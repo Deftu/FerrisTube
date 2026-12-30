@@ -347,7 +347,7 @@ fn bar(theme: &Theme) -> Stateful<Div> {
         .gap_3()
         .border_t_1()
         .border_color(theme.outline)
-        .bg(theme.background)
+        .bg(theme.page())
         .text_size(px(14.0))
         .line_height(px(20.0))
 }

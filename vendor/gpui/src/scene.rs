@@ -65,6 +65,8 @@ pub struct Scene {
     pub polychrome_sprites: Vec<PolychromeSprite>,
     pub surfaces: Vec<PaintSurface>,
     pub native_views: Vec<PaintNativeView>,
+    /// What the window is filled with before anything else, see `Window::set_backdrop`.
+    pub backdrop: Option<Hsla>,
     animations: Vec<SpriteAnimation>,
 }
 
@@ -84,6 +86,7 @@ impl Scene {
         self.polychrome_sprites.clear();
         self.surfaces.clear();
         self.native_views.clear();
+        self.backdrop = None;
         self.animations.clear();
     }
 
@@ -913,7 +916,7 @@ pub struct Shadow {
     pub shape_bounds: Bounds<ScaledPixels>,
     pub shape_corner_radii: Corners<ScaledPixels>,
     pub inset: PaddedBool32,
-    pub pad: u32, // align to 8 bytes
+    pub shows_backdrop: PaddedBool32,
 }
 
 impl From<Shadow> for Primitive {

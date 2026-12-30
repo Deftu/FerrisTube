@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferristube_innertube::{Link, RichText, Target};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ClickEvent, CursorStyle, Direction, DispatchPhase, ElementId,
+    AnyElement, App, AvailableSpace, Bounds, ClickEvent, CursorStyle, Direction, DispatchPhase, ElementId, Fill,
     HighlightStyle, HitboxBehavior, MouseButton, MouseMoveEvent, Pixels, Point, Rgba, SharedString, StyledText,
     TextLayout, Window, canvas, div, is_right_to_left, point, px, size,
 };
@@ -67,7 +67,7 @@ impl LinkedText {
     }
 
     // Shows what fits into `height`, with dots if that isn't everything. `background` is what the text is on.
-    pub fn shortened(self, height: Pixels, background: Rgba) -> Self {
+    pub fn shortened(self, height: Pixels, background: impl Into<Fill>) -> Self {
         self.shortened_with(height, div().bg(background).pr_1().child("…"))
     }
 

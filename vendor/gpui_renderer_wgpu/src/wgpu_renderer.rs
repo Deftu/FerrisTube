@@ -1,4 +1,5 @@
 // Changed for FerrisTube. See PATCHES.md.
+use crate::wgpu_backdrop::{self, BackdropPipelines};
 use crate::wgpu_corners::WindowCorners;
 use crate::wgpu_glow::GlowTools;
 #[cfg(not(target_family = "wasm"))]
@@ -48,6 +49,18 @@ const GLOW_STORAGE_BUFFER_SHADERS: &str = concat!(
     include_str!("shaders.wgsl"),
     include_str!("shaders_storage.wgsl"),
     include_str!("shaders_glow.wgsl"),
+);
+
+const BACKDROP_STORAGE_BUFFER_SHADERS: &str = concat!(
+    include_str!("shaders.wgsl"),
+    include_str!("shaders_storage.wgsl"),
+    include_str!("shaders_backdrop.wgsl"),
+);
+
+const BACKDROP_WEBGL_SHADERS: &str = concat!(
+    include_str!("shaders.wgsl"),
+    include_str!("shaders_webgl.wgsl"),
+    include_str!("shaders_backdrop.wgsl"),
 );
 
 const GLOW_WEBGL_SHADERS: &str = concat!(
@@ -113,7 +126,8 @@ struct GlobalParams {
     depth_scale: f32,
     quad_count: u32,
     premultiplied_alpha: u32,
-    pad: u32,
+    has_backdrop: u32,
+    backdrop: [f32; 4],
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -172,6 +186,8 @@ pub(crate) struct WgpuPipelines {
     poly_sprites: wgpu::RenderPipeline,
     videos: wgpu::RenderPipeline,
     corners: WindowCorners,
+    /// Only made once a window has a backdrop.
+    backdrop: Option<BackdropPipelines>,
     target_format: wgpu::TextureFormat,
     premultiplied_alpha: bool,
 }
@@ -1053,6 +1069,7 @@ impl WgpuRendererCore {
             poly_sprites,
             videos,
             corners: WindowCorners::new(device, surface_format, DEPTH_FORMAT, premultiplied_alpha),
+            backdrop: None,
             target_format: surface_format,
             premultiplied_alpha,
         }
@@ -1063,6 +1080,11 @@ impl WgpuRenderer {
     /// Rounds the window's own corners, in pixels. Only shows in a window that can be seen through.
     pub fn set_corner_radius(&mut self, radius: f32) {
         self.corner_radius = radius;
+    }
+
+    /// Whether the driver has a surface that what is behind the window shows through.
+    pub fn can_be_seen_through(&self) -> bool {
+        self.transparent_alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied
     }
 
     /// Whether the driver has a surface for HDR. Asks it once.
@@ -1608,14 +1630,21 @@ impl WgpuRendererCore {
                 )
             })?;
         let depth_scale = quad_depth_scale(scene.quads.len());
+        let premultiplied_alpha = self.resources().pipelines.premultiplied_alpha;
+        let backdrop =
+            scene.backdrop.map(|backdrop| wgpu_backdrop::in_target(backdrop, premultiplied_alpha));
+        if backdrop.is_some() {
+            self.prepare_backdrop();
+        }
         let globals = GlobalParams {
             viewport_size: [size.width.0 as f32, size.height.0 as f32],
             path_paint_base: instance_bindings.path_tiles.paint_base,
             path_curve_base: instance_bindings.path_tiles.curve_base,
             depth_scale,
             quad_count: scene.quads.len() as u32,
-            premultiplied_alpha: self.resources().pipelines.premultiplied_alpha as u32,
-            pad: 0,
+            premultiplied_alpha: premultiplied_alpha as u32,
+            has_backdrop: backdrop.is_some() as u32,
+            backdrop: backdrop.unwrap_or_default(),
         };
         self.resources().queue.write_buffer(
             &self.resources().globals_buffer,
@@ -1677,7 +1706,7 @@ impl WgpuRendererCore {
                     view: frame_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(clear_color),
+                        load: wgpu::LoadOp::Clear(backdrop.map_or(clear_color, wgpu_backdrop::color)),
                         store: wgpu::StoreOp::Store,
                     },
                     depth_slice: None,
@@ -1696,6 +1725,9 @@ impl WgpuRendererCore {
                 queries.pass_began(&mut pass);
             }
             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
+            if let Some(backdrop) = backdrop {
+                pass.set_blend_constant(wgpu_backdrop::color(backdrop));
+            }
 
             self.draw_instances(
                 &instance_bindings.quads,
@@ -1729,19 +1761,31 @@ impl WgpuRendererCore {
                 match batch {
                     PrimitiveBatch::Quads(range) => {
                         quad_cursor += range.len() as u32;
-                        self.draw_instances(
+                        let pipelines = &self.resources().pipelines;
+                        let backdrop = pipelines.backdrop.as_ref().filter(|_| backdrop.is_some());
+                        self.draw_with_backdrop(
                             &instance_bindings.quads,
-                            &self.resources().pipelines.quads,
-                            instance_range(range),
+                            &pipelines.quads,
+                            backdrop.map(|backdrop| &backdrop.quads),
+                            range.start,
+                            &scene.quads[range],
+                            |quad| quad.background.shows_backdrop(),
                             &mut pass,
                         )
                     }
-                    PrimitiveBatch::Shadows(range) => self.draw_instances(
-                        &instance_bindings.shadows,
-                        &self.resources().pipelines.shadows,
-                        instance_range(range),
-                        &mut pass,
-                    ),
+                    PrimitiveBatch::Shadows(range) => {
+                        let pipelines = &self.resources().pipelines;
+                        let backdrop = pipelines.backdrop.as_ref().filter(|_| backdrop.is_some());
+                        self.draw_with_backdrop(
+                            &instance_bindings.shadows,
+                            &pipelines.shadows,
+                            backdrop.map(|backdrop| &backdrop.shadows),
+                            range.start,
+                            &scene.shadows[range],
+                            |shadow| shadow.shows_backdrop.as_bool(),
+                            &mut pass,
+                        )
+                    }
                     PrimitiveBatch::Paths(range) => {
                         let tiles_start = path_tile_cursor;
                         path_tile_cursor += scene.paths[range]
@@ -1961,6 +2005,51 @@ impl WgpuRendererCore {
                     bind_group,
                 },
             );
+        }
+    }
+
+    fn prepare_backdrop(&mut self) {
+        let resources = &mut self.resources;
+        if resources.pipelines.backdrop.is_some() {
+            return;
+        }
+        let shader = if self.uses_texture_instance_data {
+            BACKDROP_WEBGL_SHADERS
+        } else {
+            BACKDROP_STORAGE_BUFFER_SHADERS
+        };
+        let layouts = &resources.bind_group_layouts;
+        resources.pipelines.backdrop = Some(BackdropPipelines::new(
+            &resources.device,
+            [&layouts.globals, &layouts.instances],
+            shader,
+            resources.pipelines.target_format,
+            DEPTH_FORMAT,
+        ));
+    }
+
+    /// Draws what shows the backdrop with a pipeline of its own. Without one, everything is as usual.
+    #[expect(clippy::too_many_arguments, reason = "everything that a draw takes")]
+    fn draw_with_backdrop<T>(
+        &self,
+        instances: &InstanceBinding,
+        usual: &wgpu::RenderPipeline,
+        backdrop: Option<&wgpu::RenderPipeline>,
+        first: usize,
+        primitives: &[T],
+        shows_backdrop: impl Fn(&T) -> bool,
+        pass: &mut wgpu::RenderPass<'_>,
+    ) {
+        let Some(backdrop) = backdrop else {
+            let range = instance_range(first..first + primitives.len());
+            return self.draw_instances(instances, usual, range, pass);
+        };
+        let mut start = first;
+        for part in primitives.chunk_by(|one, next| shows_backdrop(one) == shows_backdrop(next)) {
+            let pipeline = if part.first().is_some_and(&shows_backdrop) { backdrop } else { usual };
+            let end = start + part.len();
+            self.draw_instances(instances, pipeline, instance_range(start..end), pass);
+            start = end;
         }
     }
 

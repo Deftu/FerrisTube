@@ -7,7 +7,7 @@ use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
     Anchor, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, MouseDownEvent,
-    ObjectFit, Pixels, Point, SharedString, Stateful, Window, anchored, deferred, div, img, is_right_to_left,
+    ObjectFit, Pixels, Point, Rgba, SharedString, Stateful, Window, anchored, deferred, div, img, is_right_to_left,
     linear_color_stop, linear_gradient, px, transparent_black,
 };
 
@@ -894,6 +894,9 @@ fn render_more(theme: &Theme) -> Div {
     let fill = |chip| Hsla::from(theme.background.blend(chip));
     let fade =
         |color: Hsla| linear_gradient(90.0, linear_color_stop(color.opacity(0.0), 0.0), linear_color_stop(color, 1.0));
+    if theme.see_through > 0.0 {
+        return render_see_through_more(theme);
+    }
     let (color, hover) = (fill(theme.chip), fill(theme.chip_hover));
     div()
         .flex()
@@ -905,6 +908,35 @@ fn render_more(theme: &Theme) -> Div {
                 .selectable(false)
                 .bg(color)
                 .group_hover(DESCRIPTION, move |style| style.bg(hover))
+                .child("more"),
+        )
+}
+
+// The colour of the box only comes out right in two steps then: the page, and what the box adds to it.
+fn render_see_through_more(theme: &Theme) -> Div {
+    let fade = |color: Rgba| {
+        let clear = Rgba { a: 0.0, ..color };
+        linear_gradient(90.0, linear_color_stop(clear, 0.0), linear_color_stop(color, 1.0))
+    };
+    let (color, hover) = (theme.chip, theme.chip_hover);
+    let layer = || div().absolute().inset_0();
+    div()
+        .flex()
+        .font_weight(FontWeight::MEDIUM)
+        .child(
+            div()
+                .relative()
+                .w(px(FADE))
+                .bg(fade(theme.background).showing_backdrop())
+                .child(layer().bg(fade(color)).group_hover(DESCRIPTION, move |style| style.bg(fade(hover)))),
+        )
+        .child(
+            div()
+                .relative()
+                .pl_2()
+                .selectable(false)
+                .bg(theme.page())
+                .child(layer().bg(color).group_hover(DESCRIPTION, move |style| style.bg(hover)))
                 .child("more"),
         )
 }

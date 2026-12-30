@@ -77,7 +77,7 @@ impl Collaborators {
         let first = self.0.first().map(|member| div().absolute().top_0().left_0().child(picture(member)));
         let second = self.0.get(1).map(|member| {
             let ring = div().absolute().bottom(px(-RING)).right(px(-RING)).p(px(RING)).rounded_full();
-            ring.bg(theme.background).child(picture(member))
+            ring.bg(theme.page()).child(picture(member))
         });
         div().relative().flex_none().size(px(size)).children(first).children(second)
     }

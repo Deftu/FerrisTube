@@ -63,6 +63,15 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/ui_scale.rs`: `Window::set_ui_scale` makes everything in a window larger or smaller.
   `src/window.rs` and `src/platform.rs` convert positions and sizes on their way from and to the platform.
 
+## See-through windows
+
+- `src/window.rs`: `Window::set_backdrop` fills a window with a color that lets what is behind it through. `src/scene.rs` hands
+  it to the renderer. `Window::can_show_backdrop` and `PlatformWindow::can_show_backdrop` say whether that works, which it only
+  does on Linux so far. Nothing is different without a backdrop.
+- `src/color.rs`, `src/style.rs`: `Background::showing_backdrop` and `BoxShadow::showing_backdrop`, for what hides something on a
+  page. They put the backdrop in the place of what is below, because a second see-through layer would let it shine through.
+  Renderers that don't know them draw the color.
+
 ## Selecting text
 
 - `src/text_selection.rs`, `src/text_selection/shown.rs`: people can select text with the mouse, across

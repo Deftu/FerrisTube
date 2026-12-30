@@ -1,4 +1,4 @@
-use std::mem::take;
+use std::mem::{replace, take};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,9 +15,10 @@ use ferristube_tidy::Part;
 use futures::{Stream, StreamExt};
 use gpui::prelude::*;
 use gpui::{
-    AnyWindowHandle, App, Bounds, ClickEvent, ClipboardItem, Context, Direction, Div, Entity, FontWeight, KeyDownEvent,
-    KeyUpEvent, MouseButton, MouseDownEvent, NavigationDirection, Pixels, Point, SharedString, Subscription, Task,
-    Window, WindowHandle, WindowOptions, anchored, deferred, div, point, px, size,
+    AnyWindowHandle, App, Bounds, ClickEvent, ClipboardItem, Context, Direction, Div, Entity, FontWeight, Hsla,
+    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, NavigationDirection, Pixels, Point, SharedString,
+    Subscription, Task, Window, WindowBackgroundAppearance, WindowHandle, WindowOptions, anchored, deferred, div,
+    point, px, size,
 };
 
 use crate::account_menu::AccountMenu;
@@ -169,6 +170,7 @@ pub struct Root {
     notice_timer: Option<Task<()>>,
     // Nobody who asks for another page has the window at hand.
     leaves_full_screen: bool,
+    is_seen_through: bool,
     // Ends with the window, so that a link which comes too late starts the program again.
     links: Option<Task<()>>,
     pairing: Entity<PairingWindow>,
@@ -179,7 +181,7 @@ pub struct Root {
     // Before another device asked for the video.
     pub was_playing: bool,
     _device_subscriptions: [Subscription; 6],
-    _subscriptions: [Subscription; 48],
+    _subscriptions: [Subscription; 49],
 }
 
 struct Visit {
@@ -204,6 +206,7 @@ enum Paused {
 
 impl Root {
     pub fn new(first: Option<Place>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::follow_see_through(window, cx);
         watch_display(window, cx);
         let backend = cx.global::<Backend>().clone();
         let player = cx.new(PlayerView::new);
@@ -386,6 +389,7 @@ impl Root {
                 }
             }),
             cx.observe_global_in::<Streamer>(window, Self::follow_streamer),
+            cx.observe_global_in::<Settings>(window, |_, window, cx| Self::follow_see_through(window, cx)),
             cx.observe_window_appearance(window, |_, window, cx| {
                 cx.set_global(Theme::chosen(cx.global::<Settings>().appearance, window.appearance(), cx));
                 cx.refresh_windows();
@@ -475,6 +479,7 @@ impl Root {
             has_undo: false,
             notice_timer: None,
             leaves_full_screen: false,
+            is_seen_through: false,
             links: None,
             pairing,
             help,
@@ -1712,6 +1717,28 @@ impl Root {
         }
     }
 
+    fn follow_see_through(window: &Window, cx: &mut App) {
+        let settings = cx.global::<Settings>();
+        let share = settings.feel.see_through();
+        let share = if share > 0.0 && window.can_show_backdrop() { share } else { 0.0 };
+        if share != cx.global::<Theme>().see_through {
+            cx.set_global(Theme::seen_through(settings.appearance, window.appearance(), share, cx));
+            cx.refresh_windows();
+        }
+    }
+
+    // The desktop blurs what shows, if it can.
+    fn show_backdrop(&mut self, backdrop: Option<Hsla>, window: &mut Window) {
+        window.set_backdrop(backdrop);
+        if replace(&mut self.is_seen_through, backdrop.is_some()) != backdrop.is_some() {
+            window.set_background_appearance(if backdrop.is_some() {
+                WindowBackgroundAppearance::Blurred
+            } else {
+                WindowBackgroundAppearance::Opaque
+            });
+        }
+    }
+
     fn focus_queue(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let is_here = if self.mini.is_some() { self.pip.is_none() } else { self.has_video() };
         let panel = self.page.read(cx).queue_panel().read(cx);
@@ -1888,6 +1915,11 @@ impl Render for Root {
         let page_on_top = Zoom::page_on_top(cx);
         let opacity = zoom.map_or(1.0, Look::controls);
         let meter = if cx.global::<Settings>().feel.shows_frame_rate { FrameMeter::view(window, cx) } else { None };
+        // Full screen has only the video behind everything.
+        let see_through =
+            theme.backdrop().filter(|_| !window.is_fullscreen() && zoom.is_none() && !Zoom::is_copying(cx));
+        self.show_backdrop(see_through, window);
+        let has_background = see_through.is_none() && zoom.is_none() && !Zoom::is_copying(cx);
         let root = div()
             .relative()
             .size_full()
@@ -1895,7 +1927,7 @@ impl Render for Root {
             .flex_col()
             .image_cache(self.images.clone())
             .font_family(theme.font.clone())
-            .when(zoom.is_none() && !Zoom::is_copying(cx), |root| root.bg(theme.background))
+            .when(has_background, |root| root.bg(theme.background))
             .text_color(theme.text)
             .track_focus(&self.player.read(cx).focus)
             .capture_key_down(cx.listener(Self::on_menu_key))

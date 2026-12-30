@@ -278,7 +278,7 @@ impl ChannelHeader {
     // The page shows them a second time once the header has scrolled away.
     pub fn render_tabs(&self, id: &'static str, window: &Window, cx: &Context<Self>) -> Div {
         let theme = cx.global::<Theme>();
-        let row = div().w_full().h(px(TABS)).border_b_1().border_color(theme.outline).bg(theme.background);
+        let row = div().w_full().h(px(TABS)).border_b_1().border_color(theme.outline).bg(theme.page());
         let Some(channel) = &self.channel else { return row };
         let selected = self.tab.as_ref().or(channel.first_tab.as_ref()).filter(|_| self.query.is_none());
         let hides_shorts = hides(Part::ShortsOnChannels, cx);

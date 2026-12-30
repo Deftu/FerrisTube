@@ -8,7 +8,8 @@ use super::rows::{card, dependent, heading, row};
 use super::{OptionId, SettingsPage};
 use crate::background::IS_SUPPORTED as CAN_RUN_IN_BACKGROUND;
 use crate::feel::{
-    Animations, FRAME_RATES, FrameRate, OpensAs, PerRow, SCROLL_SPEEDS, SIZES, SPEEDS, SavedFeel, TOOLTIP_DELAYS,
+    Animations, FRAME_RATES, FrameRate, OpensAs, PerRow, SCROLL_SPEEDS, SEE_THROUGH, SIZES, SPEEDS, SavedFeel,
+    TOOLTIP_DELAYS,
 };
 use crate::form::{focusable, slider};
 use crate::preferences::Preferences;
@@ -23,6 +24,12 @@ const PAGE: &str = "feel";
 type About = (&'static str, &'static str, &'static str, &'static str);
 
 const THEME: About = ("theme", "Theme", "", "dark light black oled amoled device mode colours colors appearance");
+const SEEN_THROUGH: About = (
+    "see-through",
+    "See-through window",
+    "Shows what's behind FerrisTube, blurred if your desktop does that. Videos, pictures and menus stay solid.",
+    "transparent transparency translucent opacity blur glass wayland appearance",
+);
 const SIZE: About = (
     "size",
     "Size of everything",
@@ -139,6 +146,7 @@ const fn range((min, max): (u16, u16), step: f64) -> Range {
 pub fn searchable() -> impl Iterator<Item = &'static About> {
     const ALL: &[About] = &[
         THEME,
+        SEEN_THROUGH,
         SIZE,
         PER_ROW,
         FRAME_RATE,
@@ -157,7 +165,9 @@ pub fn searchable() -> impl Iterator<Item = &'static About> {
         ON_TOP,
         WITH_WINDOWS,
     ];
-    ALL.iter().filter(|about| CAN_RUN_IN_BACKGROUND || about.0 != WITH_WINDOWS.0)
+    ALL.iter()
+        .filter(|about| CAN_RUN_IN_BACKGROUND || about.0 != WITH_WINDOWS.0)
+        .filter(|about| SYSTEM.sees_through || about.0 != SEEN_THROUGH.0)
 }
 
 impl SettingsPage {
@@ -173,11 +183,16 @@ impl SettingsPage {
         let delay = Number { range: range(TOOLTIP_DELAYS, 100.0), unit: "ms", value: |feel| &mut feel.tooltip_delay };
         let runs_in_background = settings.keeps_running;
         let stays_on_top = can_stay_on_top(window);
+        let see_through = Number { range: range(SEE_THROUGH, 5.0), unit: "%", value: |feel| &mut feel.see_through };
         div()
             .child(heading("Appearance", None, theme))
             .child(
                 card(theme)
                     .child(self.render_theme(theme, window, cx))
+                    .when(SYSTEM.sees_through, |rows| {
+                        let row = self.render_slider(SEEN_THROUGH, &see_through, None, theme, cx);
+                        rows.child(dependent(row, window.can_show_backdrop()))
+                    })
                     .child(self.render_size(theme, window, cx))
                     .child(self.render_choices(
                         PER_ROW,

@@ -99,8 +99,9 @@ impl PlayerView {
         let filter = self.filter();
         let is_square = window.is_fullscreen() || is_theater(cx);
         let radius = px(if is_square { 0.0 } else { CORNER_RADIUS });
-        // What the glow doesn't reach stays black behind the controls, which are white.
-        let has_backdrop = moving.is_none() && (window.is_fullscreen() || is_light(cx));
+        // What the glow doesn't reach stays black behind the controls, which are white. Nothing shows through a player.
+        let is_seen_through = cx.global::<Theme>().see_through > 0.0;
+        let has_backdrop = moving.is_none() && (window.is_fullscreen() || is_light(cx) || is_seen_through);
         let page_top = if window.is_fullscreen() { 0.0 } else { TOP_BAR };
         let glow = Glow {
             spread: ambient.spread,

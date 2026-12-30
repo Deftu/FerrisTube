@@ -16,7 +16,8 @@ use gpui::{AnyWindowHandle, App, Context, Entity, Global, Pixels, Size, Subscrip
 
 pub use self::meter::FrameMeter;
 pub use self::saved::{
-    Animations, FRAME_RATES, FrameRate, OpensAs, PerRow, SCROLL_SPEEDS, SIZES, SPEEDS, SavedFeel, TOOLTIP_DELAYS,
+    Animations, FRAME_RATES, FrameRate, OpensAs, PerRow, SCROLL_SPEEDS, SEE_THROUGH, SIZES, SPEEDS, SavedFeel,
+    TOOLTIP_DELAYS,
 };
 use self::startup::Startup;
 pub use self::startup::{START_FLAG, forget_start};

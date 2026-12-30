@@ -48,7 +48,7 @@ impl<K: Kind> Cleaner<K> {
             content.w(px(list_width(window, cx))).h(px(HEIGHT)).mx_auto().px_3().flex().items_center().gap_3()
         });
         let bar = div().flex_none().w_full().h(px(height)).overflow_hidden().border_t_1().border_color(theme.outline);
-        Some(bar.bg(theme.background).children(content))
+        Some(bar.bg(theme.page()).children(content))
     }
 
     fn render_selection(&self, theme: &Theme, cx: &Context<Self>) -> Div {

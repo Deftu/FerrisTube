@@ -44,4 +44,5 @@ pub const SYSTEM: System = System {
     reshapes_windows: false,
     // They come from the app's desktop file.
     changes_icons: false,
+    sees_through: true,
 };

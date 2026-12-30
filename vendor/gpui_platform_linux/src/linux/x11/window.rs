@@ -300,6 +300,10 @@ impl X11WindowState {
 
     fn update_transparency(&mut self) {
         let is_transparent = self.is_transparent();
+        // Another kind of surface needs new pipelines, which would hold up the way into full screen.
+        if !is_transparent && self.fullscreen {
+            return;
+        }
         if let Some(renderer) = &mut self.renderer {
             renderer.update_transparency(is_transparent);
         }
@@ -309,6 +313,15 @@ impl X11WindowState {
         // A maximized window that gets minimized will still retain its maximized state.
         !self.hidden && self.maximized_vertical && self.maximized_horizontal
     }
+}
+
+fn is_composited(xcb: &XCBConnection, screen_index: usize) -> bool {
+    let name = format!("_NET_WM_CM_S{screen_index}");
+    let owner = || -> anyhow::Result<xproto::Window> {
+        let atom = xcb.intern_atom(false, name.as_bytes())?.reply()?.atom;
+        Ok(xcb.get_selection_owner(atom)?.reply()?.owner)
+    };
+    owner().log_err().is_some_and(|owner| owner != x11rb::NONE)
 }
 
 #[derive(Clone)]
@@ -1660,6 +1673,16 @@ impl PlatformWindow for X11Window {
 
     fn background_appearance(&self) -> WindowBackgroundAppearance {
         self.0.state.borrow().background_appearance
+    }
+
+    fn can_show_backdrop(&self) -> bool {
+        let state = self.0.state.borrow();
+        let has_surface = state
+            .renderer
+            .as_ref()
+            .is_some_and(WgpuRenderer::can_be_seen_through);
+        // Without a compositor, it would be black behind the window.
+        has_surface && is_composited(&self.0.xcb, state.x_screen_index)
     }
 
     fn is_subpixel_rendering_supported(&self) -> bool {

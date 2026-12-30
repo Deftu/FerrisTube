@@ -99,7 +99,9 @@ impl Header {
         if is_light || !is_tall {
             return color.into();
         }
-        linear_gradient(180.0, linear_color_stop(color, FADE_FROM), linear_color_stop(theme.background, 1.0))
+        // Over the page, a colour that goes away ends in the page's own.
+        let end = if theme.see_through > 0.0 { Rgba { a: 0.0, ..color } } else { theme.background };
+        linear_gradient(180.0, linear_color_stop(color, FADE_FROM), linear_color_stop(end, 1.0))
     }
 
     pub fn count_removed(&mut self, removed: usize) {

@@ -57,7 +57,7 @@ pub fn trailer_card<T: EventEmitter<PageEvent>>(
     let is_about_rtl = video.about.as_ref().is_some_and(|about| is_right_to_left(&about.text));
     let about = video.about.as_ref().filter(|about| !about.text.is_empty()).map(|about| {
         let about = rich_text("trailer-text".into(), about, on_open);
-        div().pt_4().pr(px(MORE)).child(about.on_menu(on_menu).shortened(px(LINES * LINE), theme.background)).child(
+        div().pt_4().pr(px(MORE)).child(about.on_menu(on_menu).shortened(px(LINES * LINE), theme.page())).child(
             div().flex().when(is_about_rtl, Styled::justify_end).child(
                 focusable("trailer-more", theme)
                     .ml(px(-2.0))

@@ -23,6 +23,11 @@ video surfaces, for Linux and Android:
   way and there is no output pass. The pipelines for it are made once, on another thread, while the video still plays in
   SDR. Without headroom the video looks as in SDR, and the glow always does. `HdrParams::above_white` in `gpui` has the
   numbers for it. If the driver has no such surface, or it doesn't work, the window stays in SDR.
+- `src/wgpu_backdrop.rs`, `src/shaders_backdrop.wgsl`: what `Window::set_backdrop` and `showing_backdrop` in `gpui` ask for. The
+  frame starts with the backdrop. Rectangles that show it are drawn with the opaque ones, which write their color without
+  blending. Everything softer has two pipelines whose blend constant is the backdrop. They're made with the first such frame.
+- `src/wgpu_renderer.rs`: `WgpuRenderer::can_be_seen_through`. The driver needs a surface with premultiplied alpha, which wgpu has
+  with Vulkan and not with OpenGL.
 - `src/wgpu_corners.rs`: `WgpuRenderer::set_corner_radius` rounds the corners of the whole window.
 - `src/wgpu_context.rs`: asks for `TEXTURE_FORMAT_16BIT_NORM` where the graphics card has it.
 - `src/android_fonts.rs`: Android's fonts and which one to take for each script, because `cosmic-text` knows neither.

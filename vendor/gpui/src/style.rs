@@ -358,6 +358,10 @@ pub struct BoxShadow {
     pub spread_radius: Pixels,
     /// Whether this is an inset shadow (drawn inside the element's bounds).
     pub inset: bool,
+    /// Whether this covers what is below with the window's backdrop, as
+    /// `Background::showing_backdrop` does.
+    #[serde(default)]
+    pub shows_backdrop: bool,
 }
 
 impl BoxShadow {
@@ -371,7 +375,15 @@ impl BoxShadow {
             blur_radius: px(0.),
             spread_radius: px(0.),
             inset: false,
+            shows_backdrop: false,
         }
+    }
+
+    /// Covers what is below with the window's backdrop instead of the color, which only shows where a
+    /// window has no backdrop.
+    pub fn showing_backdrop(mut self) -> Self {
+        self.shows_backdrop = true;
+        self
     }
 
     /// Sets the shadow blur radius.

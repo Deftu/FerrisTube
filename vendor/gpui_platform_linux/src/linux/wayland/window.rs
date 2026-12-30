@@ -2119,6 +2119,13 @@ impl PlatformWindow for WaylandWindow {
         self.borrow().background_appearance
     }
 
+    fn can_show_backdrop(&self) -> bool {
+        self.borrow()
+            .renderer
+            .as_ref()
+            .is_some_and(WgpuRenderer::can_be_seen_through)
+    }
+
     fn is_subpixel_rendering_supported(&self) -> bool {
         let client = self.borrow().client.get_client();
         let state = client.borrow();
@@ -2218,6 +2225,7 @@ impl PlatformWindow for WaylandWindow {
         if state.hidden {
             return;
         }
+        let is_opaque = !state.is_transparent();
         let Some(renderer) = &mut state.renderer else {
             return;
         };
@@ -2242,6 +2250,13 @@ impl PlatformWindow for WaylandWindow {
 
             state.redraw_requested = true;
             return;
+        }
+
+        // Another kind of surface needs new pipelines, which would hold up the way into full screen. An
+        // opaque region does for the time there. On the way back, the program has already said by now
+        // whether the window can be seen through again.
+        if is_opaque && !state.fullscreen {
+            renderer.update_transparency(false);
         }
 
         // Surface state changed during this GPUI tick is included in this presentation.
@@ -2638,7 +2653,10 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
     let tiling = if is_framed { tiling } else { Tiling::tiled() };
     let has_corners = state.frame.is_some() && frame::is_free(tiling);
     if let Some(renderer) = &mut state.renderer {
-        renderer.update_transparency(!opaque);
+        // The way back waits for a frame, see `draw`.
+        if !opaque {
+            renderer.update_transparency(true);
+        }
         renderer.set_corner_radius(if has_corners { frame::RADIUS as f32 * scale } else { 0.0 });
     }
     let window = &mut *state;
@@ -2679,6 +2697,12 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
         state.surface.set_opaque_region(None);
     }
 
+    let blurred_corners = if has_corners {
+        Corners::all(px(frame::RADIUS as f32))
+    } else {
+        state.client_corner_radii
+    };
+
     // Prefer the ext-background-effect protocol, as it is DE agnostic and
     // replaces the deprecated kde-blur protocol, which is no longer supported
     // since KDE Plasma 6.7.
@@ -2695,7 +2719,7 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
                 state.background_effects = Some(background_effects);
             }
 
-            add_rounded_rect(area, state.client_corner_radii, |x, y, width, height| {
+            add_rounded_rect(area, blurred_corners, |x, y, width, height| {
                 region.add(x, y, width, height);
             });
 
@@ -2714,7 +2738,13 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
                 let blur = blur_manager.create(&state.surface, &state.globals.qh, ());
                 state.kde_blur = Some(blur);
             }
-            state.kde_blur.as_ref().unwrap().commit();
+            add_rounded_rect(area, blurred_corners, |x, y, width, height| {
+                region.add(x, y, width, height);
+            });
+            // Without a region, the desktop's own title bar would count too.
+            let blur = state.kde_blur.as_ref().unwrap();
+            blur.set_region(Some(&region));
+            blur.commit();
         } else {
             blur_manager.unset(&state.surface);
             if let Some(b) = state.kde_blur.take() {

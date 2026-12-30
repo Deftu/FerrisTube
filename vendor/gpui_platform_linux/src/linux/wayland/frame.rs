@@ -227,7 +227,9 @@ fn draw(edge: ResizeEdge, width: i32, height: i32, samples: &mut Vec<u8>) {
     for y in 0..height {
         for x in 0..width {
             let (x, y) = (beyond(left, right, x, width), beyond(top, bottom, y, height));
-            let alpha = darkness(x.hypot(y) - RADIUS as f32);
+            let distance = x.hypot(y) - RADIUS as f32;
+            // None below the window itself, which can let it through. The edge pixels are only partly covered.
+            let alpha = darkness(distance) * (2.0 * distance + 1.5).clamp(0.0, 1.0);
             // Black, with the alpha last in memory.
             samples.extend([0, 0, 0, (alpha * 255.0).round() as u8]);
         }

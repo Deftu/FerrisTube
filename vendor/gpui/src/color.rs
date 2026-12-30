@@ -784,11 +784,24 @@ pub struct Background {
     pub(crate) solid: Hsla,
     pub(crate) gradient_angle_or_pattern_height: f32,
     pub(crate) colors: [LinearColorStop; 2],
-    /// Padding for alignment for repr(C) layout.
-    pad: u32,
+    /// 1 for one that shows the window's backdrop. A `u32` leaves no bytes for padding.
+    shows_backdrop: u32,
 }
 
 impl Background {
+    /// Covers what is below with the window's backdrop instead of a color of its own, as if nothing had
+    /// been painted there: see `Window::set_backdrop`. The alpha says how much of what is below goes.
+    /// The color shows where a window has no backdrop.
+    pub fn showing_backdrop(mut self) -> Self {
+        self.shows_backdrop = 1;
+        self
+    }
+
+    /// Whether this shows the window's backdrop.
+    pub fn shows_backdrop(&self) -> bool {
+        self.shows_backdrop != 0
+    }
+
     pub(crate) fn facing(mut self, direction: Direction) -> Self {
         if direction.is_rtl() && self.tag == BackgroundTag::LinearGradient {
             self.gradient_angle_or_pattern_height = 360. - self.gradient_angle_or_pattern_height;
@@ -829,7 +842,7 @@ impl Default for Background {
             color_space: ColorSpace::default(),
             gradient_angle_or_pattern_height: 0.0,
             colors: [LinearColorStop::default(), LinearColorStop::default()],
-            pad: 0,
+            shows_backdrop: 0,
         }
     }
 }

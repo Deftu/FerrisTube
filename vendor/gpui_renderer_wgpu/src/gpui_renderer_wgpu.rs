@@ -3,6 +3,7 @@
 mod android_fonts;
 mod cosmic_text_system;
 mod wgpu_atlas;
+mod wgpu_backdrop;
 mod wgpu_context;
 mod wgpu_corners;
 #[cfg(target_os = "linux")]

@@ -1546,6 +1546,7 @@ pub struct Window {
     rem_size_override_stack: SmallVec<[Pixels; 8]>,
     pub(crate) viewport_size: Size<Pixels>,
     pretended_size: Option<Size<Pixels>>,
+    backdrop: Option<Hsla>,
     layout_engine: Option<TaffyLayoutEngine>,
     pub(crate) root: Option<AnyView>,
     pub(crate) element_id_stack: ElementIdStack,
@@ -2762,6 +2763,7 @@ impl Window {
             rem_size_override_stack: SmallVec::new(),
             viewport_size: content_size,
             pretended_size: None,
+            backdrop: None,
             layout_engine: Some(TaffyLayoutEngine::new()),
             root: None,
             element_id_stack: ElementIdStack::default(),
@@ -3856,6 +3858,20 @@ impl Window {
             .set_background_appearance(background_appearance);
     }
 
+    /// Fills the window with a color that lets what is behind it through, once its background appearance
+    /// isn't opaque. Something that hides what is below it on the page then takes
+    /// [`Background::showing_backdrop`], because a second layer of that color would let the text below
+    /// through. Set it while rendering, for the same frame. Nothing shows without
+    /// [`Self::can_show_backdrop`].
+    pub fn set_backdrop(&mut self, backdrop: Option<Hsla>) {
+        self.backdrop = backdrop;
+    }
+
+    /// Whether the system shows what is behind this window through it, and the renderer draws a backdrop.
+    pub fn can_show_backdrop(&self) -> bool {
+        self.platform_window.can_show_backdrop()
+    }
+
     /// Mark the window as dirty at the platform level.
     pub fn set_window_edited(&mut self, edited: bool) {
         self.platform_window.set_edited(edited);
@@ -4380,6 +4396,7 @@ impl Window {
 
         self.layout_engine.as_mut().unwrap().clear();
         self.text_system().finish_frame();
+        self.next_frame.scene.backdrop = self.backdrop;
         self.next_frame.finish(&mut self.rendered_frame);
 
         self.invalidator.set_phase(DrawPhase::Focus);
@@ -5515,7 +5532,7 @@ impl Window {
                 shape_bounds,
                 shape_corner_radii: corner_radii.scale(scale_factor),
                 inset: false.into(),
-                pad: 0,
+                shows_backdrop: shadow.shows_backdrop.into(),
             });
         }
     }
@@ -5560,7 +5577,7 @@ impl Window {
                 shape_bounds: self.cover_bounds(hole),
                 shape_corner_radii: hole_corner_radii.scale(scale_factor),
                 inset: true.into(),
-                pad: 0,
+                shows_backdrop: shadow.shows_backdrop.into(),
             });
         }
     }
@@ -5640,6 +5657,12 @@ impl Window {
         let has_border =
             quad.border_widths != Edges::default() && !quad.border_color.is_transparent();
         if !has_background && !has_border {
+            return;
+        }
+        // A quad that shows the backdrop has no color to mix that of a border with.
+        if has_background && has_border && self.backdrop.is_some() && quad.background.shows_backdrop() {
+            self.insert_quad(Quad { border_widths: Edges::default(), ..quad });
+            self.insert_quad(Quad { background: Background::default(), ..quad });
             return;
         }
 

@@ -56,7 +56,7 @@ impl ChatPanel {
             .cursor_pointer()
             .invisible()
             .group_hover(ROW, |style| style.visible())
-            .bg(theme.background)
+            .bg(theme.page())
             .hover(move |style| style.bg(hover))
             .aria_label("More actions")
             .tooltip(tooltip("More actions"))

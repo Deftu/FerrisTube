@@ -740,7 +740,7 @@ fn field(input: &Entity<TextInput>, theme: &Theme, window: &Window, cx: &App) ->
         .rounded_full()
         .border_1()
         .border_color(border)
-        .bg(theme.background)
+        .bg(theme.page())
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             window.focus(&focus, cx);
             window.prevent_default();

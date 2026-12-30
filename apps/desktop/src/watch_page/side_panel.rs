@@ -540,7 +540,7 @@ impl Render for SidePanel {
         };
         let frame = div().opacity(look.value).border_color(theme.outline).overflow_hidden();
         let frame = match self.width_beside {
-            Some(width) => frame.w(px(width * look.value)).h(px(self.height)).bg(theme.background),
+            Some(width) => frame.w(px(width * look.value)).h(px(self.height)).bg(theme.page()),
             None => frame.w_full().h(px(self.height * look.value)).rounded(px(12.0)).border_1(),
         };
         // As tall as it gets, so the rows aren't laid out again on the way.

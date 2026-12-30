@@ -188,6 +188,7 @@ pub fn reachable(control: Stateful<Div>, ring: Rgba) -> Stateful<Div> {
             blur_radius: px(0.0),
             spread_radius: px(2.0),
             inset: true,
+            shows_backdrop: false,
         }])
     })
 }

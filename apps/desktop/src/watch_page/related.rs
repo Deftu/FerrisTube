@@ -423,7 +423,7 @@ fn render_row(index: usize, card: &CardView, theme: &Theme, cx: &Context<Related
                         .absolute()
                         .inset_0()
                         .rounded_full()
-                        .bg(theme.background)
+                        .bg(theme.page())
                         .invisible()
                         .group_hover(GROUP, |style| style.visible())
                         .child(div().size_full().rounded_full().bg(Hsla::from(theme.chip).opacity(0.5))),

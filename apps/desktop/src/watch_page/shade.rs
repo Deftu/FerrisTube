@@ -19,7 +19,10 @@ impl Shade {
 
     fn behind<E: Styled>(self, element: E, blur: f32) -> E {
         match self.0 {
-            Some(color) => element.shadow(vec![BoxShadow::new(px(0.0), px(0.0), color).blur_radius(px(blur))]),
+            Some(color) => {
+                let shadow = BoxShadow::new(px(0.0), px(0.0), color).blur_radius(px(blur));
+                element.shadow(vec![shadow.showing_backdrop()])
+            }
             None => element,
         }
     }

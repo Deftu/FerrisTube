@@ -10,7 +10,7 @@ use super::installed::{self, Installed};
 use crate::app_icon::AppIcon;
 use crate::downloads::qualities;
 use crate::extensions::{Choices, is_on};
-use crate::feel::{FRAME_RATES, SCROLL_SPEEDS, SIZES, SPEEDS, TOOLTIP_DELAYS};
+use crate::feel::{FRAME_RATES, SCROLL_SPEEDS, SEE_THROUGH, SIZES, SPEEDS, TOOLTIP_DELAYS};
 use crate::former_extension::{FOLDER, FORMER, adopt};
 use crate::key_press::KeyPress;
 use crate::player::LookOption;
@@ -114,6 +114,7 @@ const SETTINGS: &[Setting] = &[
     setting!("feel.smooth_scrolling", feel.smooth_scrolling, any),
     setting!("feel.scrolling_speed", feel.scrolling_speed, |value| whole(value, SCROLL_SPEEDS)),
     setting!("feel.middle_click_scrolling", feel.middle_click_scrolling, any),
+    setting!("feel.see_through", feel.see_through, |value| whole(value, SEE_THROUGH)),
     setting!("feel.size", feel.size, |value| any(value).filter(|size| SIZES.contains(size))),
     setting!("feel.per_row", feel.per_row, choice),
     setting!("feel.tooltips", feel.tooltips, any),

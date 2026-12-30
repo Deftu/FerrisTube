@@ -237,7 +237,9 @@ impl ShortsPage {
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .bg(theme.background)
             .map(|panel| match layout.panel {
-                PanelStyle::Card => panel.rounded(px(12.0)).border_1().border_color(theme.outline).opacity(look.value),
+                PanelStyle::Card => {
+                    panel.bg(theme.page()).rounded(px(12.0)).border_1().border_color(theme.outline).opacity(look.value)
+                }
                 PanelStyle::Sheet => panel.rounded_t(px(12.0)),
                 PanelStyle::Column => panel.opacity(look.value),
             })

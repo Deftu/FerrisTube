@@ -15,7 +15,7 @@ pub fn cover_panel(
     theme: &Theme,
     on_show: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    div().size_full().flex().items_center().justify_center().p_6().bg(theme.background).child(
+    div().size_full().flex().items_center().justify_center().p_6().bg(theme.page()).child(
         div()
             .max_w(px(WIDTH))
             .flex()

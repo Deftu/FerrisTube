@@ -512,7 +512,6 @@ impl Guide {
         div()
             .w(px(FULL))
             .h_full()
-            .bg(cx.global::<Theme>().background)
             .flex()
             .flex_col()
             .child(list(self.list.clone(), cx.processor(Self::render_row)).w_full().flex_1().min_h_0().py_3())
@@ -563,7 +562,12 @@ impl Guide {
     fn render_drawer(&self, look: Look, window: &Window, cx: &Context<Self>) -> Div {
         look.follow(window);
         let view = window.viewport_size();
-        let guide = self.render_full(cx).absolute().top_0().left(px(-FULL * (1.0 - look.value)));
+        let guide = self
+            .render_full(cx)
+            .bg(cx.global::<Theme>().background)
+            .absolute()
+            .top_0()
+            .left(px(-FULL * (1.0 - look.value)));
         let shade = div()
             .absolute()
             .top_0()
@@ -688,7 +692,7 @@ impl Render for Guide {
             self.drawer_look = Presence::panel();
         }
         let beside = if width == FULL {
-            Some(self.render_full(cx))
+            Some(self.render_full(cx).bg(cx.global::<Theme>().page()))
         } else if width == SMALL {
             Some(self.render_small(cx))
         } else {

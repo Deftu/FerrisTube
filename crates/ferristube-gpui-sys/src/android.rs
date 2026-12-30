@@ -34,4 +34,5 @@ pub const SYSTEM: System = System {
     animates_full_screen: false,
     reshapes_windows: false,
     changes_icons: false,
+    sees_through: false,
 };

@@ -14,6 +14,8 @@ pub struct System {
     // Whether a window can become smaller than it was allowed to be when it opened.
     pub reshapes_windows: bool,
     pub changes_icons: bool,
+    // Whether what is behind a window can show through it. Not every desktop does it: `Window::can_show_backdrop`.
+    pub sees_through: bool,
 }
 
 impl System {

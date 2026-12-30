@@ -85,7 +85,9 @@ struct GlobalParams {
     depth_scale: f32,
     quad_count: u32,
     premultiplied_alpha: u32,
-    pad: u32,
+    has_backdrop: u32,
+    // As it is in the target, so premultiplied where that is.
+    backdrop: vec4<f32>,
 }
 
 struct GammaParams {
@@ -149,7 +151,7 @@ struct Background {
     solid: Hsla,
     gradient_angle_or_pattern_height: f32,
     colors: array<LinearColorStop, 2>,
-    pad: u32,
+    shows_backdrop: u32,
 }
 
 struct AtlasTextureId {
@@ -597,6 +599,10 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
 
 @fragment
 fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+    return shade_quad(input);
+}
+
+fn shade_quad(input: QuadVarying) -> vec4<f32> {
     if ((input.quad_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
         return blend_color(input.background_color0, 1.0);
     }
@@ -984,7 +990,12 @@ fn vs_opaque_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let clipped = clip_to_mask(unit_vertex, quad.bounds, quad.content_mask);
     out.position = to_device_position_impl(clipped.position);
     out.position.z = quad_depth(quad_id);
-    out.color = blend_color(hsla_to_rgba(quad.background.solid), 1.0);
+    // It hides what is below by its depth, so the backdrop only has to take its place.
+    if (globals.has_backdrop != 0u && quad.background.shows_backdrop != 0u) {
+        out.color = globals.backdrop;
+    } else {
+        out.color = blend_color(hsla_to_rgba(quad.background.solid), 1.0);
+    }
     return out;
 }
 
@@ -1010,7 +1021,7 @@ struct Shadow {
     shape_corner_radii: Corners,
     // 0 = drop shadow, 1 = inset shadow.
     inset: u32,
-    pad: u32, // align to 8 bytes
+    shows_backdrop: u32,
 }
 
 struct ShadowVarying {
@@ -1108,6 +1119,10 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
 
 @fragment
 fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+    return shade_shadow(input);
+}
+
+fn shade_shadow(input: ShadowVarying) -> vec4<f32> {
     let shadow = load_shadow(input.shadow_id);
 
     var alpha: f32;

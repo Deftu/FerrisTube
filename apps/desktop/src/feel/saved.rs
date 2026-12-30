@@ -11,6 +11,8 @@ pub const FRAME_RATES: (u16, u16) = (10, 500);
 pub const SPEEDS: (u16, u16) = (50, 200);
 pub const SCROLL_SPEEDS: (u16, u16) = (50, 300);
 pub const SIZES: [u16; 9] = [75, 80, 90, 100, 110, 125, 150, 175, 200];
+// In percent. Beyond this, white text is hard to read when the desktop behind it is white too.
+pub const SEE_THROUGH: (u16, u16) = (0, 40);
 // In milliseconds.
 pub const TOOLTIP_DELAYS: (u16, u16) = (0, 2000);
 
@@ -65,6 +67,7 @@ pub struct SavedFeel {
     pub smooth_scrolling: bool,
     pub scrolling_speed: u16,
     pub middle_click_scrolling: bool,
+    pub see_through: u16,
     pub size: u16,
     pub per_row: PerRow,
     pub tooltips: bool,
@@ -90,6 +93,7 @@ impl Default for SavedFeel {
             smooth_scrolling: true,
             scrolling_speed: 100,
             middle_click_scrolling: true,
+            see_through: 0,
             size: 100,
             per_row: PerRow::default(),
             tooltips: true,
@@ -133,6 +137,11 @@ impl SavedFeel {
             Animations::On => false,
             Animations::Off => true,
         }
+    }
+
+    // How much of what is behind the window shows, from 0 to 1.
+    pub fn see_through(&self) -> f32 {
+        f32::from(self.see_through.min(SEE_THROUGH.1)) / 100.0
     }
 
     pub fn scale(&self) -> f32 {

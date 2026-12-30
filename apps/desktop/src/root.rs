@@ -269,8 +269,8 @@ impl Root {
                 PlayerEvent::FocusSearch => this.focus_search(window, cx),
                 PlayerEvent::SignIn => {
                     this.leave_pip(window, cx);
-                    let has_menu = this.account_menu.update(cx, |menu, cx| menu.sign_in(cx));
-                    if has_menu && window.is_fullscreen() {
+                    this.account_menu.update(cx, |menu, cx| menu.sign_in(cx));
+                    if window.is_fullscreen() {
                         window.toggle_fullscreen();
                     }
                 }
@@ -329,6 +329,7 @@ impl Root {
             cx.observe(&accounts, |_, _, cx| cx.notify()),
             cx.subscribe(&accounts, |this, _, event, cx| match event {
                 AccountEvent::Notice(text) => this.show_notice(text.clone(), cx),
+                AccountEvent::SignIn => {}
                 AccountEvent::Changed { was_signed_out } => {
                     LeftOff::of(cx).follow_account(&this.backend);
                     PastSearches::of(cx).follow_account(&this.backend);

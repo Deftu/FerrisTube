@@ -127,7 +127,7 @@ use std::sync::Arc;
 use std::{env, thread};
 
 use anyhow::Result;
-use ferristube_account::{Account, delete_leftover_profile, run_window, window_request};
+use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_request};
 use ferristube_backend as backend;
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
@@ -163,8 +163,8 @@ use crate::voice_search::VoiceModel;
 const APP_ID: &str = "dev.deftu.FerrisTube";
 
 fn main() -> Result<()> {
-    if let Some(profile) = window_request(env::args_os()) {
-        run_window(profile);
+    if let Some(request) = sign_in_request(env::args_os()) {
+        run_sign_in(request);
         return Ok(());
     }
     env_logger::Builder::new().parse_filters(&env::var("RUST_LOG").unwrap_or_else(|_| "warn".into())).init();

@@ -13,6 +13,7 @@ workspace = true
 anyhow.workspace = true
 cookie = "0.18"
 ferristube-account-sys.workspace = true
+ferristube-links-sys.workspace = true
 log.workspace = true
 parking_lot.workspace = true
 reqwest.workspace = true

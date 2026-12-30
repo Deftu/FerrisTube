@@ -5,11 +5,11 @@ use anyhow::{Context, Result, bail, ensure};
 use url::Url;
 
 use super::entry::{quoted, value};
-use super::programs::{ask, browser, browsers, start};
+use super::programs::{ask, browser, browsers, program, start};
 use super::sandbox::{self, is_flatpak, lasting};
 use super::{folder, start_file};
 use crate::unix::Registry as Common;
-use crate::{Browser, LINK_FLAG, SCHEME};
+use crate::{Browser, LINK_FLAG, Programs, SCHEME};
 
 // A second file, beside the one that a package brings. The desktop only offers the app as a browser while it's there.
 const OWN: &str = "dev.deftu.FerrisTube.Links.desktop";
@@ -109,6 +109,18 @@ impl Registry {
 
     pub fn browsers(self) -> Vec<Browser> {
         browsers(is_own)
+    }
+
+    // From inside a Flatpak, none of them can be started with a folder.
+    pub fn programs(self) -> Programs {
+        if is_flatpak() {
+            return Programs::default();
+        }
+        let read = |browser: Browser| {
+            let path = program(&browser);
+            (browser.name, path)
+        };
+        Programs::sort(self.default_browser().map(read), self.browsers().into_iter().map(read))
     }
 
     // Without a chosen browser that works, any other one takes the link.

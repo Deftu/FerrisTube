@@ -55,6 +55,14 @@ pub fn start(browser: &Browser, link: &Url) -> Result<()> {
     Ok(())
 }
 
+// Apps from the Microsoft Store have none. What Windows keeps of them can't be started directly.
+pub fn program(browser: &Browser) -> Option<PathBuf> {
+    let Launch::Command(command) = &browser.launch else { return None };
+    let (program, _) = split(command).ok()?;
+    let is_from_store = program.components().any(|part| part.as_os_str().eq_ignore_ascii_case("WindowsApps"));
+    (!is_from_store).then_some(program)
+}
+
 fn split(command: &str) -> Result<(PathBuf, String)> {
     let (mut program, mut arguments) = (PWSTR::null(), PWSTR::null());
     // SAFETY: the pointers outlive the call, and the strings are ours to free.

@@ -10,10 +10,12 @@ use url::Url;
 
 pub use self::only_one::claim;
 use crate::Browser;
+#[cfg(target_os = "macos")]
+use crate::Programs;
 #[cfg(target_os = "linux")]
 use crate::linux::{OPENER, start_file};
 #[cfg(target_os = "macos")]
-use crate::macos::{OPENER, start_file};
+use crate::macos::{OPENER, programs, start_file};
 
 const REASON: &str = "links from other programs aren't supported on this platform yet";
 
@@ -55,6 +57,11 @@ impl Registry {
 
     pub fn browsers(self) -> Vec<Browser> {
         Vec::new()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn programs(self) -> Programs {
+        programs()
     }
 
     // In the person's own browser, which can't be this app.

@@ -6,7 +6,7 @@ use ferristube_android_sys::{Topic, call_static, listen};
 use futures::channel::mpsc::unbounded;
 use url::Url;
 
-use crate::{Browser, Start};
+use crate::{Browser, Programs, Start};
 
 const REASON: &str = "Android's settings decide which app opens links";
 
@@ -48,6 +48,11 @@ impl Registry {
 
     pub fn browsers(self) -> Vec<Browser> {
         Vec::new()
+    }
+
+    // Android's browsers can't be started on a folder of the app's own.
+    pub fn programs(self) -> Programs {
+        Programs::default()
     }
 
     // In the person's own browser, also for links that this app takes.

@@ -12,4 +12,6 @@ pub use identity::{Identity, ProfileKey};
 pub use profile::{GoogleAccount, Profile};
 pub use saved::Summary;
 pub use session::SessionId;
-pub use sign_in::{SignIn, delete_leftover_profile, open_window, run_window, window_request};
+pub use sign_in::{
+    Remote, SignIn, WINDOW_TAKES_PASSKEYS, Way, delete_leftover_profile, run_sign_in, sign_in, sign_in_request,
+};

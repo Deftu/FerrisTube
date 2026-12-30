@@ -118,7 +118,7 @@ These are built in, and each one has its own page in the settings. You can also 
 
 Streamer mode replaces your name, handle, email and picture with "You". It covers Home, Subscriptions, your history, playlists and downloads until you click "Show". It also hides private titles, search suggestions and notifications.
 
-Once the extension is on, you can switch the mode by hand, or let it turn on while OBS or Streamlabs is running. For that, FerrisTube looks at the names of running programs every few seconds. It doesn't cover Google's sign-in window, so don't add an account while you're live.
+Once the extension is on, you can switch the mode by hand, or let it turn on while OBS or Streamlabs is running. For that, FerrisTube looks at the names of running programs every few seconds. It doesn't cover Google's sign-in page, so don't add an account while you're live.
 
 ### OBS overlay
 
@@ -164,7 +164,16 @@ Your searches go to YouTube. The list of past searches under the search box is F
 
 ## Signing in
 
-Signing in is optional. The "Sign in" button opens Google's own sign-in page in a separate WebView2 window. Once you're signed in, FerrisTube copies the YouTube cookies from that window, closes it and deletes its temporary browser profile.
+Signing in is optional, and there are two ways. Both show Google's own sign-in page.
+
+- **In a window of FerrisTube.** The "Sign in" button opens it. On Windows, passkeys and security keys may work there. On macOS and Linux they don't. Apple only lets browsers use the passkeys of any website, and Linux's web view has none.
+- **With your browser.** Passkeys, your phone and security keys work as they always do there. Choose "Use Firefox" (or whichever browser you have) next to the sign-in window, or "Sign in with your browser" in the menu with the three dots. FerrisTube starts your browser with an empty profile and closes it once you're signed in.
+
+Your everyday profile isn't touched, so your extensions and saved passwords aren't there. If your passkey is in an extension like Bitwarden, use another way that Google offers.
+
+This works with Firefox, Chrome, Edge, Brave, Vivaldi, Opera, Chromium, LibreWolf, Waterfox, Floorp and Zen. It was tested with Firefox, Chrome and Edge on Windows. It doesn't work with Safari, with portable browsers, with browsers from the Microsoft Store, or with Flatpaks and Snaps. If you only have Safari, install one of the others, or sign in with your password in FerrisTube's window. If FerrisTube itself is a Flatpak, it can't start your browser.
+
+Either way, FerrisTube copies the YouTube cookies and deletes the temporary profile. It also deletes the profile if you cancel.
 
 FerrisTube keeps the cookies in Windows Credential Manager, in entries whose names contain `ferristube`. The names, email addresses and channels in the account menu are there too. So are the cookies that YouTube gives you while you're signed out, and your Google key for fact-checks. None of this is in the settings file.
 
@@ -172,7 +181,7 @@ On a Mac, all of this is in an encrypted file, and only its key is in the Keycha
 
 FerrisTube sends the cookies only to `youtube.com` and its subdomains, over HTTPS. While it runs, it renews them every 10 minutes for the account you're using, and for the others when you switch to them. You can add several Google accounts and switch between them and their channels in the menu under your picture.
 
-Google can tie a session to the browser it was made in. The sign-in window turns that off, because a tied session would stop working in FerrisTube after a few hours. Treat the saved cookies like a password. Anyone who can read them can use your YouTube session.
+Google can tie a session to the browser it was made in. FerrisTube turns that off for both ways, because a tied session would stop working in FerrisTube after a few hours. Treat the saved cookies like a password. Anyone who can read them can use your YouTube session.
 
 "Sign out" deletes the current account's cookies from your computer, and "Sign out of all accounts" deletes the cookies of every account. Neither ends the session on Google's side. You can do that from your Google account's list of devices.
 

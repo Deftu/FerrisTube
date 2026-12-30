@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use ferristube_account::{Profile, ProfileKey, Revoked, SessionId, SignIn, Summary, open_window};
+use ferristube_account::{Profile, ProfileKey, Remote, Revoked, SessionId, SignIn, Summary, Way, sign_in};
+use ferristube_links_sys::{Program, Programs, Registry};
 use gpui::{Context, EventEmitter, ImageSource, SharedString, Task};
 
 use crate::backend::Backend;
@@ -15,7 +16,12 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(10 * 60);
 pub struct Accounts {
     backend: Backend,
     pub groups: Vec<Group>,
-    sign_in: Option<Task<()>>,
+    // The browsers that can be used to sign in, once somebody has asked.
+    pub programs: Option<Programs>,
+    // Short steps before and after somebody signs in, which can't be cancelled.
+    step: Option<Task<()>>,
+    sign_in: Option<Attempt>,
+    trouble: Option<Trouble>,
     switch: Option<Switch>,
     load: Option<Task<()>>,
     _refresh: Task<()>,
@@ -41,6 +47,21 @@ pub struct Entry {
     pub is_current: bool,
 }
 
+struct Attempt {
+    // Nothing for FerrisTube's own window.
+    browser: Option<Program>,
+    remote: Remote,
+    _task: Task<()>,
+}
+
+// Why nobody is signed in, after trying it with a browser.
+#[derive(Clone)]
+pub enum Trouble {
+    NoBrowser,
+    ClosedEarly(Program),
+    Failed(Program),
+}
+
 struct Switch {
     session: SessionId,
     key: Option<ProfileKey>,
@@ -49,6 +70,8 @@ struct Switch {
 
 pub enum AccountEvent {
     Notice(SharedString),
+    // There is more to say about signing in than a notice can.
+    SignIn,
     // Someone else is signed in now, or nobody.
     Changed { was_signed_out: bool },
 }
@@ -60,7 +83,10 @@ impl Accounts {
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
             groups: Vec::new(),
+            programs: None,
+            step: None,
             sign_in: None,
+            trouble: None,
             switch: None,
             load: None,
             _refresh: Self::keep_signed_in(cx),
@@ -75,7 +101,20 @@ impl Accounts {
     }
 
     pub fn is_signing_in(&self) -> bool {
-        self.sign_in.is_some()
+        self.sign_in.is_some() || self.step.is_some()
+    }
+
+    pub fn is_window_open(&self) -> bool {
+        self.sign_in.as_ref().is_some_and(|attempt| attempt.browser.is_none())
+    }
+
+    // The one that waits for the person to sign in.
+    pub fn open_browser(&self) -> Option<&Program> {
+        self.sign_in.as_ref()?.browser.as_ref()
+    }
+
+    pub fn trouble(&self) -> Option<&Trouble> {
+        self.trouble.as_ref()
     }
 
     pub fn is_switching_to(&self, session: SessionId, key: Option<&ProfileKey>) -> bool {
@@ -139,45 +178,132 @@ impl Accounts {
         })
     }
 
+    // In FerrisTube's own window.
     pub fn sign_in(&mut self, cx: &mut Context<Self>) {
-        if self.sign_in.is_some() {
+        self.find_programs(cx, |this, cx| {
+            let browser = this.usable().first().map(|program| program.name.clone());
+            this.start(Way::Window { browser }, cx);
+        });
+    }
+
+    // In the person's own browser: this one, or else their default.
+    pub fn sign_in_with(&mut self, program: Option<Program>, cx: &mut Context<Self>) {
+        if self.step.is_some() {
             return;
         }
-        let profile = cx.global::<Folders>().sign_in.clone();
-        let window = self.backend.run(open_window(profile));
-        let backend = self.backend.clone();
-        self.sign_in = Some(cx.spawn(async move |this, cx| {
-            let result = async {
-                match window.await? {
-                    SignIn::Cancelled => Ok(None),
-                    SignIn::Cookies(cookies) => {
-                        let youtube = backend.youtube.clone();
-                        let was_signed_out = !youtube.account().is_signed_in();
-                        let is_accepted = backend.run(async move { youtube.sign_in(&cookies).await }).await?;
-                        Ok(Some((is_accepted, was_signed_out)))
-                    }
-                }
-            };
-            let result: Result<Option<(bool, bool)>> = result.await;
+        self.cancel(cx);
+        self.find_programs(cx, |this, cx| {
+            if let Some(program) = program.or_else(|| this.usable().first().cloned()) {
+                this.start(Way::Browser(program), cx);
+            } else {
+                this.fail(Trouble::NoBrowser, cx);
+            }
+        });
+    }
+
+    pub fn usable(&self) -> &[Program] {
+        self.programs.as_ref().map_or(&[], |programs| &programs.usable)
+    }
+
+    // Whoever is signed in to the browser now is meant, even if FerrisTube hasn't noticed.
+    pub fn finish(&self) {
+        if let Some(attempt) = &self.sign_in {
+            attempt.remote.finish();
+        }
+    }
+
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.trouble = None;
+        if let Some(attempt) = self.sign_in.take() {
+            attempt.remote.cancel();
+        }
+        cx.notify();
+    }
+
+    // One can be installed at any time, so each sign-in looks again.
+    fn find_programs(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) {
+        if self.is_signing_in() {
+            return;
+        }
+        let found = self.backend.run_blocking(|| Ok(Registry::SYSTEM.programs()));
+        self.step = Some(cx.spawn(async move |this, cx| {
+            let found = found.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
-                this.sign_in = None;
-                let notice = match result {
-                    Ok(None) => return cx.notify(),
-                    Ok(Some((true, was_signed_out))) => {
+                this.step = None;
+                this.programs = Some(found);
+                then(this, cx);
+            });
+        }));
+    }
+
+    fn fail(&mut self, trouble: Trouble, cx: &mut Context<Self>) {
+        self.trouble = Some(trouble);
+        cx.emit(AccountEvent::SignIn);
+        cx.notify();
+    }
+
+    fn start(&mut self, way: Way, cx: &mut Context<Self>) {
+        self.trouble = None;
+        let profile = cx.global::<Folders>().sign_in.clone();
+        let remote = Remote::default();
+        let browser = if let Way::Browser(program) = &way { Some(program.clone()) } else { None };
+        let answer = self.backend.run(sign_in(way, profile, remote.clone()));
+        let task = cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update(cx, |this, cx| this.on_answer(answer, cx));
+        });
+        self.sign_in = Some(Attempt { browser, remote, _task: task });
+        cx.emit(AccountEvent::SignIn);
+        cx.notify();
+    }
+
+    fn on_answer(&mut self, answer: Result<SignIn>, cx: &mut Context<Self>) {
+        let Some(Attempt { browser, .. }) = self.sign_in.take() else { return };
+        let cookies = match answer {
+            Ok(SignIn::Cookies(cookies)) => cookies,
+            Ok(SignIn::Cancelled) => return self.cancel(cx),
+            Ok(SignIn::UseBrowser) => return self.sign_in_with(None, cx),
+            Ok(SignIn::ClosedEarly) => {
+                return match browser {
+                    Some(browser) => self.fail(Trouble::ClosedEarly(browser), cx),
+                    None => cx.notify(),
+                };
+            }
+            Err(error) => {
+                log::error!("the sign-in failed: {error:#}");
+                return match browser {
+                    Some(browser) => self.fail(Trouble::Failed(browser), cx),
+                    None => self.tell("The sign-in didn't work. Try again.", cx),
+                };
+            }
+        };
+        let youtube = self.backend.youtube.clone();
+        let was_signed_out = !youtube.account().is_signed_in();
+        let accepted = self.backend.run(async move { youtube.sign_in(&cookies).await });
+        self.step = Some(cx.spawn(async move |this, cx| {
+            let accepted = accepted.await;
+            let _ = this.update(cx, |this, cx| {
+                this.step = None;
+                let notice = match accepted {
+                    Ok(true) => {
                         this.load = None;
                         this.change(was_signed_out, cx);
                         "You're signed in."
                     }
-                    Ok(Some((false, _))) => "YouTube didn't accept the sign-in. Try again.",
+                    Ok(false) => "YouTube didn't accept the sign-in. Try again.",
                     Err(error) => {
                         log::error!("the sign-in failed: {error:#}");
                         "The sign-in didn't work. Try again."
                     }
                 };
-                cx.emit(AccountEvent::Notice(notice.into()));
-                cx.notify();
+                this.tell(notice, cx);
             });
         }));
+        cx.notify();
+    }
+
+    fn tell(&self, notice: &'static str, cx: &mut Context<Self>) {
+        cx.emit(AccountEvent::Notice(notice.into()));
         cx.notify();
     }
 
@@ -256,7 +382,7 @@ impl Group {
                 let is_active = active.as_ref() == Some(&profile.key);
                 Entry::new(profile, is_current && is_active)
             });
-            // An ended one leads to the sign-in window, whichever channel is clicked.
+            // An ended one leads to signing in again, whichever channel is clicked.
             let entries = entries.take(if is_ended { 1 } else { usize::MAX }).collect();
             Self { session, email: google.email.map(Into::into), is_ended, entries }
         });

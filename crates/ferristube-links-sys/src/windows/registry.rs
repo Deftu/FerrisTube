@@ -8,9 +8,9 @@ use windows::core::HSTRING;
 use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
 use super::association::{announce_change, default_id, open_page, readable};
-use super::command::start;
+use super::command::{program, start};
 use super::is_same;
-use crate::{Browser, LINK_FLAG, Launch, SCHEME};
+use crate::{Browser, LINK_FLAG, Launch, Programs, SCHEME};
 
 const NAME: &str = "FerrisTube";
 const DESCRIPTION: &str = "Opens YouTube links in FerrisTube, and all other links in your own browser.";
@@ -177,6 +177,14 @@ impl Registry {
         }
         browsers.sort_by_key(|browser| (browser.id.starts_with(EDGE_CLASS), browser.name.to_lowercase()));
         browsers
+    }
+
+    pub fn programs(self) -> Programs {
+        let read = |browser: Browser| {
+            let path = program(&browser);
+            (browser.name, path)
+        };
+        Programs::sort(self.default_browser().map(read), self.browsers().into_iter().map(read))
     }
 
     // Programs for web links, with the name they show and the class of their links.

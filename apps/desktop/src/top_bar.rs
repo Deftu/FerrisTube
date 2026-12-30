@@ -172,7 +172,6 @@ pub fn top_bar(
     let theme = cx.global::<Theme>();
     let guide_hover = theme.chip;
     let is_signed_in = matches!(account, AccountState::SignedIn(_));
-    let is_signing_in = matches!(account, AccountState::SigningIn);
     let has_button = has_button(is_signed_in, cx);
     let unseen = if hides(Part::BellCount, cx) || covers(Cover::Notifications, cx) { 0 } else { unseen };
     let is_streaming = cx.global::<Streamer>().is_on();
@@ -257,13 +256,7 @@ pub fn top_bar(
                     let button = if is_signed_in { bell_button(unseen, theme) } else { more_button(theme) };
                     side.child(shade.soft(button).rounded_full().occlude().mr(px(GAP)).on_click(on_button))
                 })
-                .child(
-                    shade
-                        .flat(account_button(account, has_word, theme))
-                        .occlude()
-                        .mr(px(GAP))
-                        .when(!is_signing_in, |button| button.on_click(on_account)),
-                )
+                .child(shade.flat(account_button(account, has_word, theme)).occlude().mr(px(GAP)).on_click(on_account))
                 .when(has_downloads, |side| {
                     let button = downloads.cached(StyleRefinement::default().size(px(BUTTON)));
                     side.child(shade.soft(div()).rounded_full().occlude().mr(px(GAP)).child(button))
@@ -401,15 +394,15 @@ fn account_button(account: AccountState, has_word: bool, theme: &Theme) -> State
         .text_size(px(14.0))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.link);
+    // Opens what there is to know about it.
+    let button = reachable(button, theme.text).cursor_pointer().hover(move |style| style.bg(hover));
     if matches!(account, AccountState::SigningIn) {
         if has_word {
             return button.child("Signing in...");
         }
         return button.tooltip(tooltip("Signing in...")).child(Icon::Account.view(24.0, theme.text_secondary));
     }
-    reachable(button, theme.text)
-        .cursor_pointer()
-        .hover(move |style| style.bg(hover))
+    button
         .child(Icon::Account.view(24.0, theme.link))
         .map(|button| if has_word { button.child("Sign in") } else { button.tooltip(tooltip("Sign in")) })
 }

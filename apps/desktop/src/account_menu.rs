@@ -1,3 +1,5 @@
+use ferristube_account::WINDOW_TAKES_PASSKEYS;
+use ferristube_links_sys::Program;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
 use gpui::{
@@ -5,7 +7,7 @@ use gpui::{
     KeyDownEvent, Point, Rgba, Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, img, px,
 };
 
-use crate::accounts::{AccountEvent, Accounts, Entry, Group};
+use crate::accounts::{AccountEvent, Accounts, Entry, Group, Trouble};
 use crate::browser::open_in_browser;
 use crate::create_menu::{CreateLink, create_links};
 use crate::focus_scope::FocusScope;
@@ -63,6 +65,7 @@ pub struct AccountMenu {
 enum Panel {
     Menu,
     Accounts,
+    SignIn,
     Create,
     Appearance,
     Choices(List),
@@ -76,7 +79,12 @@ impl AccountMenu {
         let preferences = Preferences::start(cx);
         let shortcuts = cx.new(ShortcutsDialog::new);
         let subscriptions = [
-            cx.observe(&accounts, |this, _, cx| {
+            cx.observe(&accounts, |this, accounts, cx| {
+                let accounts = accounts.read(cx);
+                let is_over = !accounts.is_signing_in() && accounts.trouble().is_none();
+                if this.panel == Panel::SignIn && this.presence.is_shown() && is_over {
+                    this.close(cx);
+                }
                 this.size.start(cx);
                 cx.notify();
             }),
@@ -85,11 +93,14 @@ impl AccountMenu {
                 cx.notify();
             }),
             Self::listen_for_shortcuts(cx),
-            cx.subscribe(&accounts, |this, _, event, cx| {
-                if matches!(event, AccountEvent::Changed { .. }) {
+            cx.subscribe(&accounts, |this, _, event, cx| match event {
+                AccountEvent::Changed { .. } => {
                     this.close(cx);
                     this.preferences.update(cx, Preferences::forget);
                 }
+                AccountEvent::SignIn if this.panel == Panel::SignIn && this.presence.is_shown() => {}
+                AccountEvent::SignIn => this.show(Panel::SignIn, cx),
+                AccountEvent::Notice(_) => {}
             }),
         ];
         Self {
@@ -128,6 +139,8 @@ impl AccountMenu {
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         if self.presence.is_shown() {
             self.close(cx);
+        } else if self.accounts.read(cx).is_signing_in() {
+            self.show(Panel::SignIn, cx);
         } else if self.accounts.read(cx).is_signed_in() {
             self.toggle_menu(cx);
             self.accounts.update(cx, |accounts, cx| accounts.load(cx));
@@ -146,15 +159,20 @@ impl AccountMenu {
         }
     }
 
-    // Offers the saved accounts first. Returns whether there are any.
-    pub fn sign_in(&mut self, cx: &mut Context<Self>) -> bool {
-        let has_saved = !self.accounts.read(cx).groups.is_empty();
-        if has_saved {
+    // Offers the saved accounts first.
+    pub fn sign_in(&mut self, cx: &mut Context<Self>) {
+        let accounts = self.accounts.read(cx);
+        if accounts.is_signing_in() {
+            self.show(Panel::SignIn, cx);
+        } else if !accounts.groups.is_empty() {
             self.show(Panel::Accounts, cx);
         } else {
             self.accounts.update(cx, |accounts, cx| accounts.sign_in(cx));
         }
-        has_saved
+    }
+
+    fn sign_in_with(&mut self, program: Option<Program>, cx: &mut Context<Self>) {
+        self.accounts.update(cx, |accounts, cx| accounts.sign_in_with(program, cx));
     }
 
     fn show(&mut self, panel: Panel, cx: &mut Context<Self>) {
@@ -238,7 +256,9 @@ impl AccountMenu {
     fn render_menu(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Div {
         div()
             .when(self.accounts.read(cx).is_signed_in(), |menu| menu.child(self.render_account(theme, window, cx)))
-            .when(!self.accounts.read(cx).is_signed_in(), Styled::pt_2)
+            .when(!self.accounts.read(cx).is_signed_in(), |menu| {
+                menu.pt_2().child(self.render_browser_way("Sign in with your browser", theme, cx)).child(line(theme))
+            })
             .child(Self::external("your-data", Icon::YourData, "Your data in YouTube", YOUR_DATA, theme, cx))
             .children(self.render_choices(theme, cx))
             .child(
@@ -429,7 +449,11 @@ impl AccountMenu {
 
     fn render_accounts(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let accounts = self.accounts.read(cx);
-        let add = if accounts.is_signed_in() { "Add account" } else { "Use another account" };
+        let (add, add_with_browser) = if accounts.is_signed_in() {
+            ("Add account", "Add account with your browser")
+        } else {
+            ("Use another account", "Use your browser")
+        };
         div()
             .children(
                 accounts.groups.iter().enumerate().map(|(index, group)| self.render_group(index, group, theme, cx)),
@@ -439,11 +463,109 @@ impl AccountMenu {
                 row("add-account", Icon::AddAccount, add, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.add_account(cx))),
             )
+            .child(self.render_browser_way(add_with_browser, theme, cx))
             .child(
                 row("sign-out-all", Icon::SignOut, "Sign out of all accounts", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.sign_out(true, cx))),
             )
             .pb_2()
+    }
+
+    fn render_browser_way(&self, label: &'static str, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        row("sign-in-with-browser", Icon::Website, label, theme)
+            .on_click(cx.listener(|this, _, _, cx| this.sign_in_with(None, cx)))
+    }
+
+    fn render_sign_in(&self, theme: &Theme, cx: &Context<Self>) -> Div {
+        let accounts = self.accounts.read(cx);
+        let panel = div().pt_1().pb_2();
+        if let Some(browser) = accounts.open_browser() {
+            let name = &browser.name;
+            return panel
+                .child(words(format!("Sign in to Google in the {name} window that just opened."), theme))
+                .child(note(
+                    "Passkeys, your phone and security keys work there. Once you're signed in, FerrisTube closes the \
+                     window by itself.",
+                    theme,
+                ))
+                .child(note(
+                    "It's an empty copy of your browser, without your extensions and saved passwords. FerrisTube \
+                     deletes it afterwards.",
+                    theme,
+                ))
+                .child(line(theme))
+                .child(
+                    row("sign-in-done", Icon::Check, "I'm signed in", theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.accounts.read(cx).finish())),
+                )
+                .children(self.render_browsers(theme, cx))
+                .child(self.render_cancel(theme, cx));
+        }
+        if accounts.is_window_open() {
+            let passkeys = if WINDOW_TAKES_PASSKEYS {
+                "If your passkey or security key doesn't work there, use your browser."
+            } else {
+                "Passkeys and security keys don't work there. Use your browser for them."
+            };
+            return panel
+                .child(words("Sign in to Google in the window that just opened.".into(), theme))
+                .child(note(passkeys, theme))
+                .child(line(theme))
+                .children(self.render_browsers(theme, cx))
+                .child(self.render_cancel(theme, cx));
+        }
+        let (text, detail) = match accounts.trouble() {
+            None => return panel.child(note("One moment...", theme)),
+            Some(Trouble::ClosedEarly(browser)) => {
+                let text = format!("{} was closed before you were signed in.", browser.name);
+                (text, "Leave it open next time. It closes by itself once you're signed in.")
+            }
+            Some(Trouble::Failed(browser)) => (
+                format!("Signing in with {} didn't work.", browser.name),
+                "Portable browsers and those from an app store often can't open an empty copy of themselves.",
+            ),
+            Some(Trouble::NoBrowser) => {
+                let default = accounts.programs.as_ref().and_then(|programs| programs.unusable_default.as_ref());
+                let text = default.map_or_else(
+                    || "FerrisTube found no browser it can use.".into(),
+                    |name| format!("{name} can't be used to sign in here."),
+                );
+                (
+                    text,
+                    "It has to be Firefox, Chrome, Edge, Brave, Vivaldi, Opera or Chromium, and not a portable one or \
+                     one from an app store. FerrisTube's own window works with a password.",
+                )
+            }
+        };
+        panel
+            .child(words(text, theme))
+            .child(note(detail, theme))
+            .child(line(theme))
+            .children(self.render_browsers(theme, cx))
+            .child(
+                row("sign-in-window", Icon::Account, "Use FerrisTube's window", theme).on_click(
+                    cx.listener(|this, _, _, cx| this.accounts.update(cx, |accounts, cx| accounts.sign_in(cx))),
+                ),
+            )
+    }
+
+    // All that aren't open already.
+    fn render_browsers(&self, theme: &Theme, cx: &Context<Self>) -> Vec<Stateful<Div>> {
+        let accounts = self.accounts.read(cx);
+        let others = accounts.usable().iter().filter(|program| accounts.open_browser() != Some(program));
+        let rows = others.enumerate().map(|(index, program)| {
+            let chosen = program.clone();
+            row_base(("sign-in-browser", index), theme.chip, theme.chip_hover)
+                .child(Icon::Website.view(24.0, theme.text))
+                .child(div().flex_1().min_w_0().truncate().child(format!("Use {}", program.name)))
+                .on_click(cx.listener(move |this, _, _, cx| this.sign_in_with(Some(chosen.clone()), cx)))
+        });
+        rows.collect()
+    }
+
+    fn render_cancel(&self, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        row("cancel-sign-in", Icon::Close, "Cancel", theme)
+            .on_click(cx.listener(|this, _, _, cx| this.accounts.update(cx, |accounts, cx| accounts.cancel(cx))))
     }
 
     fn render_group(&self, index: usize, group: &Group, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
@@ -518,10 +640,15 @@ impl AccountMenu {
     }
 
     fn render_title(&self, theme: &Theme, cx: &Context<Self>) -> Div {
-        let has_back = self.panel != Panel::Accounts || self.accounts.read(cx).is_signed_in();
+        let has_back = match self.panel {
+            Panel::SignIn => false,
+            Panel::Accounts => self.accounts.read(cx).is_signed_in(),
+            _ => true,
+        };
         let title = match self.panel {
             Panel::Accounts if has_back => "Accounts",
             Panel::Accounts => "Choose an account",
+            Panel::SignIn => "Sign in",
             Panel::Create => "Create",
             Panel::Appearance => "Appearance",
             Panel::Choices(List::Language) => "Choose your language",
@@ -582,6 +709,7 @@ impl Render for AccountMenu {
         let content = match self.panel {
             Panel::Menu => self.render_menu(theme, window, cx),
             Panel::Accounts => self.render_accounts(theme, cx),
+            Panel::SignIn => self.render_sign_in(theme, cx),
             Panel::Create => self.render_create(theme, cx),
             Panel::Appearance => self.render_appearance(theme, cx),
             Panel::Choices(list) => self.render_list(list, theme, cx),
@@ -624,7 +752,8 @@ impl Render for AccountMenu {
             .on_key_down(cx.listener(Self::on_key))
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .child(self.size.view(page));
-        let is_at_account = self.panel == Panel::Accounts || self.accounts.read(cx).is_signed_in();
+        let is_at_account =
+            matches!(self.panel, Panel::Accounts | Panel::SignIn) || self.accounts.read(cx).is_signed_in();
         let right = if is_at_account { account_right(window, cx) } else { more_right(window, cx) };
         let menu = div().absolute().top(px(TOP)).right(px(right)).w(px(WIDTH)).child(popover(
             look,
@@ -695,10 +824,15 @@ fn note(text: &'static str, theme: &Theme) -> Div {
     div().px_4().pt_3().pb_1().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(text)
 }
 
+fn words(text: String, theme: &Theme) -> Div {
+    div().px_4().pt_3().line_height(px(20.0)).text_color(theme.text).child(text)
+}
+
 fn label_id(panel: Panel) -> &'static str {
     match panel {
         Panel::Menu => "account-menu",
         Panel::Accounts => "accounts",
+        Panel::SignIn => "sign-in-panel",
         Panel::Create => "create-links",
         Panel::Appearance => "appearance",
         Panel::Choices(List::Language) => "language",

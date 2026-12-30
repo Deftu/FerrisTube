@@ -1,5 +1,6 @@
 use std::env::{split_paths, var_os};
-use std::fs::{read_dir, read_to_string};
+use std::fs::{File, canonicalize, read_dir, read_to_string};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::spawn;
@@ -13,6 +14,7 @@ use crate::{Browser, Launch};
 
 const USUAL_FOLDERS: &str = "/usr/local/share:/usr/share";
 const HTTPS: &str = "x-scheme-handler/https";
+const LONGEST_SCRIPT: u64 = 16 << 10;
 
 // Where desktop files are. Earlier ones win over later ones with the same name.
 fn folders() -> Vec<PathBuf> {
@@ -64,6 +66,28 @@ pub fn start(browser: &Browser, link: &Url) -> Result<()> {
     // It has to be waited for, or it stays in the list of programs.
     spawn(move || started.wait());
     Ok(())
+}
+
+// Nothing for Flatpaks and Snaps, which can't see a folder of the app's.
+pub fn program(browser: &Browser) -> Option<PathBuf> {
+    let Launch::Command(exec) = &browser.launch else { return None };
+    let words = command(exec, "")?;
+    let mut words = words.iter().skip_while(|word| *word == "env" || word.ends_with("/env") || word.contains('='));
+    let name = Path::new(words.next()?);
+    let path = if name.is_absolute() {
+        name.to_owned()
+    } else {
+        split_paths(&var_os("PATH")?).map(|folder| folder.join(name)).find(|path| path.is_file())?
+    };
+    let target = canonicalize(&path).ok()?;
+    let is_snap = |path: &Path| path.starts_with("/snap") || path.file_name().is_some_and(|name| name == "snap");
+    // Ubuntu puts a script in the usual place, which starts the Snap.
+    let starts_snap = || {
+        let mut start = Vec::new();
+        let read = File::open(&target).and_then(|file| file.take(LONGEST_SCRIPT).read_to_end(&mut start));
+        read.is_ok() && start.starts_with(b"#!") && String::from_utf8_lossy(&start).contains("/snap/")
+    };
+    (!is_snap(&path) && !is_snap(&target) && !starts_snap()).then_some(path)
 }
 
 // What the desktop's own tool answers.

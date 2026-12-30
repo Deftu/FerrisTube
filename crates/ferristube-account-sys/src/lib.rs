@@ -1,5 +1,9 @@
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(target_os = "android"))]
+mod browser;
+#[cfg(not(target_os = "android"))]
+mod cookies;
 #[cfg(target_os = "macos")]
 mod keychain;
 #[cfg(windows)]
@@ -16,10 +20,12 @@ mod vault;
 mod window;
 
 #[cfg(target_os = "android")]
-pub use android::{delete, delete_all, load, save, sign_in};
+pub use android::{Order, delete, delete_all, load, save, sign_in, sign_in_with};
+#[cfg(not(target_os = "android"))]
+pub use browser::{Order, sign_in_with};
 #[cfg(target_os = "macos")]
 pub use keychain::{delete, delete_all, load, save};
-pub use page::{SignIn, SignInPage};
+pub use page::{Offer, SignIn, SignInPage, WINDOW_TAKES_PASSKEYS};
 #[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub use vault::{delete, delete_all, load, save};
 #[cfg(not(target_os = "android"))]

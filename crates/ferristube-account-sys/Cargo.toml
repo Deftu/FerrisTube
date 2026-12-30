@@ -4,23 +4,33 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The sign-in window and the system credential store"
+description = "The ways to sign in and the system credential store"
 
 [lints]
 workspace = true
 
 [dependencies]
 anyhow.workspace = true
+ferristube-links-sys.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 ferristube-android-sys.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 parking_lot.workspace = true
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
 tao = "0.37"
+url.workspace = true
 wry = "0.57"
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
+# The one that `tao` and `wry` use.
+gtk = "0.18"
 keyring = { version = "3.6", features = ["crypto-rust", "sync-secret-service"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -30,9 +40,14 @@ getrandom = "0.4"
 keyring = { version = "3.6", features = ["apple-native"] }
 log.workspace = true
 security-framework = "3"
-serde_json.workspace = true
-url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

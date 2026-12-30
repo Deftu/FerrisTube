@@ -1,6 +1,9 @@
-use anyhow::Result;
+use std::sync::mpsc::Receiver;
+
+use anyhow::{Result, bail};
 use ferristube_android_sys::Argument::{Bytes, Text};
 use ferristube_android_sys::{call_static, call_static_bytes, call_static_text};
+use ferristube_links_sys::Program;
 
 use crate::{SignIn, SignInPage};
 
@@ -27,8 +30,17 @@ pub fn delete_all(prefix: &str) -> Result<()> {
 // Shows the page above the app and waits for the person, so it must not run on the main thread. The profile isn't used:
 // Android has one for the whole app, which is emptied before and after.
 pub fn sign_in(page: SignInPage) -> Result<SignIn> {
-    let SignInPage { title, start, landing, proof_cookie, profile: _ } = page;
+    let SignInPage { title, start, landing, proof_cookie, .. } = page;
     let arguments = [Text(&title), Text(&start), Text(&landing), Text(&proof_cookie)];
     let cookies = call_static_text("SignInActivity", "signIn", &arguments)?;
     Ok(cookies.map_or(SignIn::Cancelled, SignIn::Cookies))
+}
+
+pub enum Order {
+    Finish,
+    Cancel,
+}
+
+pub fn sign_in_with(_: &Program, _: &SignInPage, _: &Receiver<Order>) -> Result<SignIn> {
+    bail!("browsers can't be started on a folder of the app's own on Android")
 }

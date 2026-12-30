@@ -3,8 +3,8 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
 use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
-use ferristube_backend::{Backend, LeftOff, owner_key};
-use ferristube_innertube::{FeedKind, PageLink, page_link};
+use ferristube_backend::{Backend, LeftOff, PastSearches, owner_key};
+use ferristube_innertube::FeedKind;
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
@@ -13,20 +13,27 @@ use ferristube_ui::{CreateLink, create_links};
 use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, Entity, SharedString, StyleRefinement,
-    Subscription, Task, Window, div, px,
+    AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Entity, SharedString,
+    StyleRefinement, Subscription, Task, Window, canvas, div, px,
 };
 use url::Url;
 
 use crate::account::Deed;
+use crate::channel::ChannelPage;
+use crate::destination::{Destination, PageEvent};
 use crate::home::{Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::notice::Notice;
+use crate::pages::{Page, Pages};
 use crate::player::{Player, PlayerEvent};
+use crate::playlist_page::PlaylistPage;
+use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::soon::message;
 use crate::tabs::{Marks, TABS, Tab, tab_bar};
+use crate::topic_page::TopicPage;
+use crate::trailer::MainPlayer;
 use crate::video::Video;
 use crate::you::{You, YouEvent};
 use crate::{Phone, SharedLinks};
@@ -44,8 +51,7 @@ pub struct Shell {
     subscriptions: Entity<Home>,
     looked: SystemTime,
     you: Entity<You>,
-    // Opened over You, the newest last.
-    pages: Vec<(Entity<ListPage>, Subscription)>,
+    pages: Pages,
     accounts: Entity<Accounts>,
     player: Entity<Player>,
     sheet: Entity<Sheet>,
@@ -79,18 +85,19 @@ impl Shell {
         let subscriptions = cx.new(|cx| Home::new(FeedKind::Subscriptions, cx));
         let you = cx.new(|cx| You::new(accounts.clone(), cx));
         let player = cx.new(|cx| Player::new(window, cx));
+        cx.set_global(MainPlayer(player.downgrade()));
         let sheet = cx.new(|_| Sheet::new());
         let listeners = [
-            cx.subscribe(&home, |this, _, event, cx| this.on_home(event, cx)),
-            cx.subscribe(&subscriptions, |this, _, event, cx| {
-                this.on_home(event, cx);
+            cx.subscribe_in(&home, window, |this, _, event, window, cx| this.on_home(event, window, cx)),
+            cx.subscribe_in(&subscriptions, window, |this, _, event, window, cx| {
+                this.on_home(event, window, cx);
                 if matches!(event, HomeEvent::Loaded) {
                     this.compare_news(cx);
                 }
             }),
-            cx.subscribe(&you, |this, _, event: &YouEvent, cx| match event {
+            cx.subscribe_in(&you, window, |this, _, event: &YouEvent, window, cx| match event {
                 YouEvent::Open(video) => this.play(video.clone(), 0.0, cx),
-                YouEvent::Go(listing) => this.open_list(listing.clone(), cx),
+                YouEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
                 YouEvent::SignIn => this.sign_in(None, cx),
                 YouEvent::Settings => this.offer_settings(cx),
                 YouEvent::Switch => this.offer_accounts(None, cx),
@@ -107,11 +114,12 @@ impl Shell {
                     this.wake(cx);
                 }
             }),
-            cx.subscribe(&player, |this, _, event: &PlayerEvent, cx| match event {
+            cx.subscribe_in(&player, window, |this, _, event: &PlayerEvent, window, cx| match event {
                 PlayerEvent::Moved => cx.notify(),
                 PlayerEvent::Say(text) => this.say(text.clone(), cx),
                 PlayerEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
                 PlayerEvent::Needs(deed) => this.ask_to_sign_in(*deed, cx),
+                PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
             cx.observe_window_appearance(window, |_, window, cx| {
@@ -121,7 +129,7 @@ impl Shell {
         let links = links.map(|mut links| {
             cx.spawn_in(window, async move |this, cx| {
                 while let Some(link) = links.next().await {
-                    if this.update(cx, |this, cx| this.open_link(&link, cx)).is_err() {
+                    if this.update_in(cx, |this, window, cx| this.open_link(&link, window, cx)).is_err() {
                         return;
                     }
                 }
@@ -134,7 +142,7 @@ impl Shell {
             subscriptions,
             looked: SystemTime::now(),
             you,
-            pages: Vec::new(),
+            pages: Pages::default(),
             accounts,
             player,
             sheet,
@@ -148,11 +156,12 @@ impl Shell {
         this
     }
 
-    fn on_home(&mut self, event: &HomeEvent, cx: &mut Context<Self>) {
+    fn on_home(&mut self, event: &HomeEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             HomeEvent::Open(video) => self.play(video.clone(), 0.0, cx),
             HomeEvent::Menu(video) => self.offer(video, cx),
-            HomeEvent::Search => self.say("Search isn't here yet. Share a video to FerrisTube to play it.", cx),
+            HomeEvent::Search => self.open_search(None, window, cx),
+            HomeEvent::Channel(id) => self.go(Destination::channel(id.to_string()), window, cx),
             HomeEvent::Loaded => {}
             HomeEvent::SignIn => self.sign_in(None, cx),
         }
@@ -162,7 +171,8 @@ impl Shell {
     fn follow_account(&mut self, cx: &mut Context<Self>) {
         let backend = cx.global::<Backend>().clone();
         LeftOff::beside(&Settings::file(cx), cx).follow_account(&backend);
-        self.pages.clear();
+        PastSearches::beside(&Settings::file(cx), cx).follow_account(&backend);
+        self.pages = Pages::default();
         self.marks.has_news = false;
         self.looked = SystemTime::now();
         self.home.update(cx, Home::start);
@@ -206,19 +216,109 @@ impl Shell {
         cx.notify();
     }
 
-    fn open_list(&mut self, listing: Listing, cx: &mut Context<Self>) {
+    fn open_list(&mut self, listing: Listing, window: &mut Window, cx: &mut Context<Self>) {
+        if let Listing::Playlist { id, .. } = listing {
+            return self.go(Destination::Playlist(id), window, cx);
+        }
         let page = cx.new(|cx| ListPage::new(listing, cx));
-        let listener = cx.subscribe(&page, |this, _, event: &ListPageEvent, cx| match event {
+        let events = cx.subscribe_in(&page, window, |this, _, event: &ListPageEvent, window, cx| match event {
             ListPageEvent::Open(video) => this.play(video.clone(), 0.0, cx),
             ListPageEvent::Menu(video) => this.offer(video, cx),
-            ListPageEvent::Go(listing) => this.open_list(listing.clone(), cx),
-            ListPageEvent::Back => {
-                this.pages.pop();
-                cx.notify();
+            ListPageEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
+            ListPageEvent::Back => this.close_page(window, cx),
+        });
+        self.pages.open(self.tab, Page::List(page), None, events, cx);
+        cx.notify();
+    }
+
+    fn open_search(&mut self, query: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let from = query.clone().map(Destination::Search);
+        let page = cx.new(|cx| SearchPage::new(query, window, cx));
+        let events = cx.subscribe_in(&page, window, Self::on_page);
+        self.pages.open(self.tab, Page::Search(page), from, events, cx);
+        cx.notify();
+    }
+
+    // Wherever a link leads. The video makes room for a page, as it's over all of them.
+    fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        let to = match to.video() {
+            Ok((video, start)) => return self.play(video, start, cx),
+            Err(Destination::Outside(address)) => return self.open_outside(&address, cx),
+            Err(Destination::Missing(text)) => return self.say(text, cx),
+            Err(to) => to,
+        };
+        window.blur(cx);
+        self.player.update(cx, |player, cx| {
+            if player.is_full() {
+                player.set_full(false, cx);
+            }
+            if player.is_whole() {
+                player.shrink(cx);
             }
         });
-        self.pages.push((page, listener));
         cx.notify();
+        if self.pages.is_at(self.tab, &to) {
+            return;
+        }
+        let from = Some(to.clone());
+        let (page, events) = match to {
+            Destination::Channel { id, tab } => {
+                let page = cx.new(|cx| ChannelPage::new(id, tab, window, cx));
+                let events = cx.subscribe_in(&page, window, Self::on_page);
+                (Page::Channel(page), events)
+            }
+            Destination::Playlist(id) => {
+                let page = cx.new(|cx| PlaylistPage::new(id, cx));
+                let events = cx.subscribe_in(&page, window, Self::on_page);
+                (Page::Playlist(page), events)
+            }
+            Destination::Explore(topic) => {
+                let page = cx.new(|cx| TopicPage::new(topic, cx));
+                let events = cx.subscribe_in(&page, window, Self::on_page);
+                (Page::Topic(page), events)
+            }
+            Destination::Search(query) => return self.open_search(Some(query), window, cx),
+            Destination::Tab(tab) => {
+                self.pages.rest(self.tab, cx);
+                self.pages.clear(tab);
+                self.tab = tab;
+                return self.show_tab(cx);
+            }
+            Destination::Video { .. } | Destination::Outside(_) | Destination::Missing(_) => return,
+        };
+        self.pages.open(self.tab, page, from, events, cx);
+    }
+
+    fn on_page<T: 'static>(&mut self, _: &Entity<T>, event: &PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            PageEvent::Open(video) => {
+                // Its field can have the keyboard.
+                window.blur(cx);
+                self.play(video.clone(), 0.0, cx);
+            }
+            PageEvent::Offer(video) => self.offer(video, cx),
+            PageEvent::Go(to) => self.go(to.clone(), window, cx),
+            PageEvent::Menu(menu) => self.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+            PageEvent::Say(text) => self.say(text.clone(), cx),
+            PageEvent::Needs(deed) => self.ask_to_sign_in(*deed, cx),
+            PageEvent::Leave => self.close_page(window, cx),
+        }
+    }
+
+    fn close_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Its field can have the keyboard.
+        window.blur(cx);
+        self.pages.close(self.tab);
+        cx.notify();
+    }
+
+    fn open_outside(&self, address: &str, cx: &mut Context<Self>) {
+        let url = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
+        let opened = url.map(|url| Registry::SYSTEM.open(&url, None));
+        if !matches!(opened, Some(Ok(()))) {
+            log::warn!("a link wasn't opened: {opened:?}");
+            self.say("Couldn't open the link", cx);
+        }
     }
 
     fn offer_settings(&mut self, cx: &mut Context<Self>) {
@@ -324,26 +424,30 @@ impl Shell {
     }
 
     // From another app, which often has words around the link.
-    pub fn open_link(&mut self, text: &str, cx: &mut Context<Self>) {
-        let (id, start) = match text.split_whitespace().find_map(page_link) {
-            Some(PageLink::Video { id, start, .. }) => (id, start),
-            Some(PageLink::Short(id)) => (id, 0.0),
-            _ => return self.say("FerrisTube can't open this on a phone yet.", cx),
-        };
-        self.play(Rc::new(Video::with_id(id)), start, cx);
+    pub fn open_link(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        window.blur(cx);
+        match text.split_whitespace().find_map(Destination::at) {
+            Some(to) => self.go(to, window, cx),
+            None => self.say("Can't open this link", cx),
+        }
     }
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if tab == self.tab {
+        if tab != self.tab {
+            self.pages.rest(self.tab, cx);
+        } else if !self.pages.clear(tab) {
             match tab {
                 Tab::Home => self.home.update(cx, Home::go_up),
                 Tab::Subscriptions => self.subscriptions.update(cx, Home::go_up),
-                Tab::You => self.pages.clear(),
-                Tab::Shorts => {}
+                Tab::You | Tab::Shorts => {}
             }
         }
         self.tab = tab;
-        match tab {
+        self.show_tab(cx);
+    }
+
+    fn show_tab(&mut self, cx: &mut Context<Self>) {
+        match self.tab {
             Tab::Subscriptions => self.compare_news(cx),
             Tab::You => self.you.update(cx, You::load),
             Tab::Home | Tab::Shorts => {}
@@ -363,13 +467,20 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = Vec::with_capacity(4);
+        let mut entries = Vec::with_capacity(5);
         if CAN_SHARE {
             entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
         }
         let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
         let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
         entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+        if let Some(id) = video.channel_id.clone() {
+            let this = cx.weak_entity();
+            let go = move |window: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| this.go(Destination::channel(id.to_string()), window, cx));
+            };
+            entries.push(Entry::new(Icon::Account, "Go to channel", Rc::new(go)));
+        }
         entries.push(entry(Icon::Copy, "Copy link", copy_link, "The link couldn't be copied."));
         entries.push(entry(Icon::External, "Open in browser", open_outside, "There's no browser to open it in."));
         self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
@@ -403,14 +514,14 @@ impl Shell {
             Some(if has_panel { Back::Panel } else { Back::Player })
         } else {
             match self.tab {
+                tab if self.pages.top(tab).is_some() => Some(Back::Page),
                 Tab::Home => None,
-                Tab::You if !self.pages.is_empty() => Some(Back::Page),
                 _ => Some(Back::Tab),
             }
         }
     }
 
-    fn on_back(&mut self, event: &BackGestureEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_back(&mut self, event: &BackGestureEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.phase == BackGesturePhase::Started {
             self.back = self.way_back(cx);
         }
@@ -434,10 +545,14 @@ impl Shell {
             Back::Player if leaves => self.player.update(cx, Player::shrink),
             Back::Player if is_over => self.player.update(cx, Player::grow),
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),
-            Back::Page if leaves => {
-                self.pages.pop();
+            Back::Page => {
+                let page = self.pages.top(self.tab).cloned();
+                if !leaves {
+                    page.iter().for_each(|page| page.lean(share, cx));
+                } else if !page.is_some_and(|page| page.go_back(window, cx)) {
+                    self.close_page(window, cx);
+                }
             }
-            Back::Page => {}
             Back::Tab if leaves => self.open_tab(Tab::Home, cx),
             Back::Tab => {}
         }
@@ -448,6 +563,9 @@ impl Shell {
     }
 
     fn render_page(&self, cx: &Context<Self>) -> AnyElement {
+        if let Some(page) = self.pages.top(self.tab) {
+            return page.view();
+        }
         let theme = cx.global::<Theme>();
         let text = match self.tab {
             // It stays as it was drawn while something else moves.
@@ -456,12 +574,7 @@ impl Shell {
             Tab::Subscriptions => {
                 return self.subscriptions.clone().cached(StyleRefinement::default().size_full()).into_any_element();
             }
-            Tab::You => {
-                return match self.pages.last() {
-                    Some((page, _)) => page.clone().into_any_element(),
-                    None => self.you.clone().into_any_element(),
-                };
-            }
+            Tab::You => return self.you.clone().into_any_element(),
         };
         message(Some(self.tab.icon(false)), text.into(), None, theme).into_any_element()
     }
@@ -478,6 +591,22 @@ fn copy_link(video: &Video, cx: &mut App) -> Result<()> {
 
 fn open_outside(video: &Video, _: &mut App) -> Result<()> {
     Registry::SYSTEM.open(&Url::parse(&video.address())?, None)
+}
+
+// An element's own listener misses the gesture after a key, as the finger counts as gone then.
+fn back_area(cx: &Context<Shell>) -> impl IntoElement + use<> {
+    let shell = cx.weak_entity();
+    canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble {
+                    let _ = shell.update(cx, |shell, cx| shell.on_back(event, window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
 }
 
 impl Render for Shell {
@@ -514,6 +643,6 @@ impl Render for Shell {
             .child(self.notice.clone())
             .child(self.sheet.clone())
             // Above everything, since the page under the finger has to stay in place during the whole gesture.
-            .child(div().id("back").absolute().inset_0().on_back_gesture(cx.listener(Self::on_back)))
+            .child(back_area(cx))
     }
 }

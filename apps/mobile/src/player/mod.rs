@@ -39,12 +39,14 @@ use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Wind
 use self::chapters::Chapters;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
+pub use self::page::picture_in;
 use self::place::{Place, Screen};
 use self::sleep::SleepTimer;
 use self::system::System;
 use self::times::Times;
 use self::up_next::UpNext;
 use crate::account::Deed;
+use crate::destination::Destination;
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::touch::Finger;
@@ -64,6 +66,8 @@ pub enum PlayerEvent {
     Say(SharedString),
     Menu(Menu),
     Needs(Deed),
+    // To another page.
+    Go(Destination),
 }
 
 enum Stage {
@@ -218,7 +222,8 @@ impl Player {
 
     pub fn open(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
         let is_there = self.video.is_some() && !self.place.is_gone();
-        let is_same = is_there && self.video.as_ref().is_some_and(|open| open.id == video.id);
+        let is_part = |open: &Video| video.playlist.is_none() || video.playlist == open.playlist;
+        let is_same = is_there && self.video.as_ref().is_some_and(|open| open.id == video.id && is_part(open));
         self.place.open(is_there, cx);
         if is_same && !matches!(self.stage, Stage::Failed { .. }) {
             if start > 0.0 {
@@ -227,9 +232,7 @@ impl Player {
             self.resume(cx);
         } else {
             if let Some(last) = self.video.take().filter(|_| is_there && !is_same) {
-                self.before.push(last);
-                let extra = self.before.len().saturating_sub(MAX_BEFORE);
-                self.before.drain(..extra);
+                self.remember(last);
             } else if !is_there {
                 self.before.clear();
             }
@@ -237,6 +240,12 @@ impl Player {
         }
         cx.emit(PlayerEvent::Moved);
         cx.notify();
+    }
+
+    fn remember(&mut self, video: Rc<Video>) {
+        self.before.push(video);
+        let extra = self.before.len().saturating_sub(MAX_BEFORE);
+        self.before.drain(..extra);
     }
 
     fn show_video(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
@@ -259,9 +268,14 @@ impl Player {
     }
 
     fn go_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(video) = self.before.pop() {
+        let in_playlist = self.watch.read(cx).course().and_then(|course| course.previous.clone());
+        if let Some(video) = in_playlist.or_else(|| self.before.pop()) {
             self.show_video(video, 0.0, cx);
         }
+    }
+
+    fn has_previous(&self, cx: &Context<Self>) -> bool {
+        !self.before.is_empty() || self.watch.read(cx).course().is_some_and(|course| course.previous.is_some())
     }
 
     fn audio_wish(&self, cx: &Context<Self>) -> AudioWish {
@@ -410,6 +424,7 @@ impl Player {
             WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
             WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
             WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
+            WatchEvent::Go(page) => cx.emit(PlayerEvent::Go(page.clone())),
             WatchEvent::PanelMoved => cx.emit(PlayerEvent::Moved),
         }
     }
@@ -443,7 +458,7 @@ impl Player {
         self.screen().map(|screen| screen.playback.status())
     }
 
-    fn is_playing(&self) -> bool {
+    pub fn is_playing(&self) -> bool {
         self.status().is_some_and(|status| matches!(status.phase, Phase::Playing | Phase::Buffering))
     }
 
@@ -617,7 +632,16 @@ impl Player {
         }
         self.has_ended = true;
         self.show_controls(cx);
-        if !self.falls_asleep_at_end(cx) {
+        if self.falls_asleep_at_end(cx) {
+            return;
+        }
+        // A playlist goes on by itself.
+        if self.is_visible && self.watch.read(cx).course().is_some_and(|course| course.next.is_some()) {
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, Self::play_next);
+            });
+        } else {
             self.announce_next(cx);
         }
     }

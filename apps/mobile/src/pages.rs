@@ -1,0 +1,112 @@
+use gpui::prelude::*;
+use gpui::{AnyElement, App, Entity, StyleRefinement, Subscription, Window};
+
+use crate::channel::ChannelPage;
+use crate::destination::Destination;
+use crate::list_page::ListPage;
+use crate::playlist_page::PlaylistPage;
+use crate::search::SearchPage;
+use crate::tabs::Tab;
+use crate::topic_page::TopicPage;
+
+const TABS: usize = 4;
+// Someone can go from channel to channel for as long as they like.
+const MAX_OPEN: usize = 12;
+
+// What opened over a tab.
+#[derive(Clone)]
+pub enum Page {
+    List(Entity<ListPage>),
+    Search(Entity<SearchPage>),
+    Channel(Entity<ChannelPage>),
+    Playlist(Entity<PlaylistPage>),
+    Topic(Entity<TopicPage>),
+}
+
+struct Opened {
+    page: Page,
+    // Nothing for a page that no link leads to.
+    from: Option<Destination>,
+    _events: Subscription,
+}
+
+// Each tab has its own, the newest last.
+#[derive(Default)]
+pub struct Pages([Vec<Opened>; TABS]);
+
+impl Page {
+    // Stays as it was drawn while something else moves.
+    pub fn view(&self) -> AnyElement {
+        let style = StyleRefinement::default().size_full();
+        match self {
+            Self::List(page) => page.clone().cached(style).into_any_element(),
+            Self::Search(page) => page.clone().cached(style).into_any_element(),
+            Self::Channel(page) => page.clone().cached(style).into_any_element(),
+            Self::Playlist(page) => page.clone().cached(style).into_any_element(),
+            Self::Topic(page) => page.clone().cached(style).into_any_element(),
+        }
+    }
+
+    // One step within the page. Returns whether there was one.
+    pub fn go_back(&self, window: &mut Window, cx: &mut App) -> bool {
+        match self {
+            Self::Search(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
+            Self::Channel(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
+            Self::Playlist(page) => page.update(cx, PlaylistPage::go_back),
+            Self::List(_) | Self::Topic(_) => false,
+        }
+    }
+
+    // Follows the back gesture, from 0 to 1.
+    pub fn lean(&self, share: f32, cx: &mut App) {
+        match self {
+            Self::Channel(page) => page.update(cx, |page, cx| page.lean(share, cx)),
+            Self::Playlist(page) => page.update(cx, |page, cx| page.lean(share, cx)),
+            Self::List(_) | Self::Search(_) | Self::Topic(_) => {}
+        }
+    }
+
+    // It's out of sight, and nothing on it should go on.
+    fn rest(&self, cx: &mut App) {
+        if let Self::Channel(page) = self {
+            page.update(cx, ChannelPage::rest);
+        }
+    }
+}
+
+impl Pages {
+    pub fn top(&self, tab: Tab) -> Option<&Page> {
+        self.0[tab as usize].last().map(|opened| &opened.page)
+    }
+
+    pub fn is_at(&self, tab: Tab, place: &Destination) -> bool {
+        self.0[tab as usize].last().is_some_and(|opened| opened.from.as_ref() == Some(place))
+    }
+
+    pub fn open(&mut self, tab: Tab, page: Page, from: Option<Destination>, events: Subscription, cx: &mut App) {
+        self.rest(tab, cx);
+        let pages = &mut self.0[tab as usize];
+        if pages.len() == MAX_OPEN {
+            pages.remove(0);
+        }
+        pages.push(Opened { page, from, _events: events });
+    }
+
+    pub fn close(&mut self, tab: Tab) {
+        self.0[tab as usize].pop();
+    }
+
+    // Returns whether there were any.
+    pub fn clear(&mut self, tab: Tab) -> bool {
+        let pages = &mut self.0[tab as usize];
+        let had_any = !pages.is_empty();
+        pages.clear();
+        had_any
+    }
+
+    pub fn rest(&self, tab: Tab, cx: &mut App) {
+        if let Some(page) = self.top(tab) {
+            page.rest(cx);
+        }
+    }
+}

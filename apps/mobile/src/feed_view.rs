@@ -1,0 +1,704 @@
+use std::mem::take;
+use std::ops::Range;
+use std::rc::Rc;
+
+use ferristube_backend::Backend;
+use ferristube_innertube::{Card, Feed, FeedOrder, Layout, SearchResults, Section, is_mix};
+use ferristube_ui::icons::Icon;
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, FontWeight, ListAlignment, ListOffset,
+    ListScrollEvent, ListState, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window, div, list, px,
+};
+
+use crate::channel_card::ChannelCard;
+use crate::chips::chips;
+use crate::destination::{Destination, PageEvent, emits};
+use crate::post_card::{PostCard, PostPress};
+use crate::sheet::{Entry, Menu};
+use crate::shorts_shelf::{Shelf, short_card};
+use crate::small_row::{small_card, small_row, waiting_small_row};
+use crate::soon::wide_button;
+use crate::trailer::Trailer;
+use crate::video::{InPlaylist, Video};
+use crate::video_row::{video_row, waiting_row};
+
+// Drawn past the edges of the screen, so that a thrown list has its pictures in time.
+const OVERDRAW: f32 = 800.0;
+// This many lines before the end, more is asked for.
+const EARLY: usize = 5;
+// From here on, videos stand side by side, as wide as this at least.
+const COLUMN: f32 = 360.0;
+// The small player mustn't cover the last video for good.
+const LAST_SPACE: f32 = 140.0;
+// YouTube can send page after page with nothing that this app shows.
+const MAX_EMPTY_PAGES: usize = 3;
+// Above the items: the header, and the chips or the order.
+const ABOVE: usize = 2;
+// Guessed: Shorts in a row where there's nothing else, what is between them, headings, and the space around a shelf.
+const SHORTS: usize = 3;
+const SHORTS_GAP: f32 = 2.0;
+const HEADING: f32 = 48.0;
+const SIDE: f32 = 12.0;
+const SHELF_BELOW: f32 = 16.0;
+
+// Asks for another try at what `FeedView::fail` was about, or for another order. The params are for the page it's on.
+pub enum FeedEvent {
+    Retry,
+    Reorder(String),
+}
+
+// How the videos look, and what goes on at the end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    // Across the page, as in Home.
+    Wide,
+    // The picture beside the words, as on a channel.
+    Small,
+    // Wide, from a search.
+    Search,
+}
+
+// A list of everything that YouTube sends, with more while it scrolls.
+pub struct FeedView {
+    backend: Backend,
+    kind: Kind,
+    header: Option<AnyView>,
+    chips: Vec<Chip>,
+    chosen: usize,
+    chip_scroll: ScrollHandle,
+    orders: Vec<FeedOrder>,
+    // As it came, for the chip without a token that was open already.
+    first_page: Option<Feed>,
+    items: Vec<Item>,
+    // Which of the items each line shows.
+    lines: Vec<Range<usize>>,
+    columns: usize,
+    list: ListState,
+    next: Option<String>,
+    empty_pages: usize,
+    state: State,
+    load: Option<Task<()>>,
+}
+
+struct Chip {
+    name: SharedString,
+    token: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum State {
+    Loading,
+    Shown,
+    Empty(SharedString),
+    Failed,
+    // The page after what is there.
+    MoreFailed,
+    // Until the person asks for more.
+    Paused,
+}
+
+enum Item {
+    Heading { title: SharedString, subtitle: Option<SharedString>, more: Option<(SharedString, Destination)> },
+    Video(Rc<Video>),
+    Playlist(Rc<Video>, PageEvent),
+    // One of many.
+    Short(Rc<Video>),
+    Shorts(Shelf),
+    Shelf { cards: Vec<(Rc<Video>, PageEvent)>, scroll: ScrollHandle },
+    Channel(ChannelCard),
+    Post(PostCard),
+    Trailer(Entity<Trailer>, #[expect(dead_code, reason = "it listens for as long as the item is there")] Subscription),
+}
+
+impl EventEmitter<PageEvent> for FeedView {}
+impl EventEmitter<FeedEvent> for FeedView {}
+
+impl FeedView {
+    // `header` scrolls along, above everything else.
+    pub fn new(kind: Kind, header: Option<AnyView>, cx: &mut Context<Self>) -> Self {
+        let list = ListState::new(ABOVE + 1, ListAlignment::Top, px(OVERDRAW));
+        let this = cx.weak_entity();
+        list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                if event.visible_range.end + EARLY >= event.count {
+                    this.load_more(cx);
+                }
+                this.rest_unseen(&event.visible_range, cx);
+            });
+        });
+        Self {
+            backend: cx.global::<Backend>().clone(),
+            kind,
+            header,
+            chips: Vec::new(),
+            chosen: 0,
+            chip_scroll: ScrollHandle::new(),
+            orders: Vec::new(),
+            first_page: None,
+            items: Vec::new(),
+            lines: Vec::new(),
+            columns: 1,
+            list,
+            next: None,
+            empty_pages: 0,
+            state: State::Loading,
+            load: None,
+        }
+    }
+
+    pub fn set(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        self.chosen = feed.chips.iter().position(|chip| chip.is_selected).unwrap_or(0);
+        self.chips =
+            feed.chips.iter().map(|chip| Chip { name: chip.name.clone().into(), token: chip.token.clone() }).collect();
+        self.orders = if feed.orders.len() > 1 { feed.orders.clone() } else { Vec::new() };
+        self.first_page = feed.chips.iter().any(|chip| chip.token.is_none()).then(|| feed.clone());
+        self.list.remeasure_items(1..ABOVE);
+        self.refill(feed, cx);
+    }
+
+    // What is below the chips, for example in another order.
+    pub fn refill(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        self.clear();
+        self.add(feed, cx);
+    }
+
+    // For a page that is on its way.
+    pub fn wait(&mut self, cx: &mut Context<Self>) {
+        self.clear();
+        cx.notify();
+    }
+
+    pub fn fail(&mut self, cx: &mut Context<Self>) {
+        self.clear();
+        self.state = State::Failed;
+        cx.notify();
+    }
+
+    pub fn trailers(&self) -> impl Iterator<Item = &Entity<Trailer>> {
+        self.items.iter().filter_map(|item| if let Item::Trailer(trailer, _) = item { Some(trailer) } else { None })
+    }
+
+    // It's always among the first items.
+    fn rest_unseen(&self, seen: &Range<usize>, cx: &mut Context<Self>) {
+        let first = self.lines.iter().zip(ABOVE..).take(ABOVE + 1);
+        for (line, _) in first.filter(|(_, place)| !seen.contains(place)) {
+            if let Some([Item::Trailer(trailer, _)]) = self.items.get(line.clone()) {
+                trailer.update(cx, Trailer::end);
+            }
+        }
+    }
+
+    pub fn go_up(&self) {
+        self.list.scroll_to(ListOffset::default());
+    }
+
+    // How far the header has gone up, or nothing once it's out of sight.
+    pub fn scrolled(&self) -> Option<Pixels> {
+        let top = self.list.logical_scroll_top();
+        (top.item_ix == 0).then_some(top.offset_in_item)
+    }
+
+    // For a page with several lists below one header.
+    pub fn scroll_header(&self, offset: Pixels) {
+        self.list.scroll_to(ListOffset { item_ix: 0, offset_in_item: offset });
+    }
+
+    pub fn header_changed(&self) {
+        self.list.remeasure_items(0..1);
+    }
+
+    fn clear(&mut self) {
+        let was_below = self.list.logical_scroll_top().item_ix >= ABOVE;
+        self.items.clear();
+        let old = take(&mut self.lines).len();
+        self.list.splice(ABOVE..ABOVE + old, 0);
+        self.list.remeasure_items(ABOVE..ABOVE + 1);
+        // The chips stay where they are, or at the top if they were scrolled away.
+        if was_below {
+            self.list.scroll_to(ListOffset { item_ix: 1, offset_in_item: px(0.0) });
+        }
+        self.next = None;
+        self.empty_pages = 0;
+        self.state = State::Loading;
+        self.load = None;
+    }
+
+    fn add(&mut self, mut feed: Feed, cx: &mut Context<Self>) {
+        let (old, message) = (self.items.len(), feed.message.take());
+        let is_blank = feed.sections.is_empty();
+        for section in take(&mut feed.sections) {
+            self.add_section(section, cx);
+        }
+        self.arrange();
+        self.empty_pages = if self.items.len() == old { self.empty_pages + 1 } else { 0 };
+        let is_too_empty = self.empty_pages >= MAX_EMPTY_PAGES;
+        self.next = feed.next.filter(|_| !(is_blank && is_too_empty));
+        self.state = match message {
+            _ if is_too_empty && self.next.is_some() => State::Paused,
+            _ if !self.items.is_empty() || self.next.is_some() => State::Shown,
+            Some(message) => State::Empty(message.title.into()),
+            None if self.kind == Kind::Search => State::Empty("Nothing found".into()),
+            None => State::Empty("Nothing here".into()),
+        };
+        self.list.remeasure_items(ABOVE + self.lines.len()..ABOVE + self.lines.len() + 1);
+        // Without an item on the page, nothing else asks for the next one.
+        if self.items.is_empty() {
+            self.load_more(cx);
+        }
+        cx.notify();
+    }
+
+    fn add_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        let is_shorts = !section.cards.is_empty() && section.cards.iter().all(|card| matches!(card, Card::Short(_)));
+        let title = section.title.map(SharedString::from);
+        if is_shorts && section.layout != Layout::Grid {
+            let shorts = section.cards.into_iter().filter_map(|card| match card {
+                Card::Short(short) => Some(Rc::new(short.into())),
+                _ => None,
+            });
+            let title = title.unwrap_or_else(|| "Shorts".into());
+            return self.items.push(Item::Shorts(Shelf { title, shorts: shorts.collect() }));
+        }
+        let is_shelf = section.layout == Layout::Shelf && self.kind == Kind::Small;
+        let mut items = Vec::with_capacity(section.cards.len());
+        let mut shorts = Vec::new();
+        for card in section.cards {
+            items.push(match card {
+                Card::Short(short) if is_shorts => Item::Short(Rc::new(short.into())),
+                Card::Short(short) => {
+                    shorts.push(Rc::new(short.into()));
+                    continue;
+                }
+                Card::Video(video) => Item::Video(Rc::new(video.into())),
+                Card::Playlist(playlist) => {
+                    let id = playlist.id.clone();
+                    let video = Rc::new(Video::from(playlist));
+                    let open = opening(&video, id);
+                    Item::Playlist(video, open)
+                }
+                Card::Channel(channel) => Item::Channel(ChannelCard::new(channel, cx)),
+                Card::Post(post) => Item::Post(PostCard::new(*post)),
+                Card::Trailer(trailer) => {
+                    let trailer = cx.new(|cx| Trailer::new(*trailer, cx));
+                    let events = cx.subscribe(&trailer, |_, _, event: &PageEvent, cx| cx.emit(event.clone()));
+                    Item::Trailer(trailer, events)
+                }
+                Card::Game(_) => continue,
+            });
+        }
+        // A list can go on on the next page, with its title once more.
+        let is_known =
+            |known: &Item| matches!(known, Item::Heading { title: known, .. } if Some(known) == title.as_ref());
+        let goes_on = self.items.iter().rev().find(|item| matches!(item, Item::Heading { .. })).is_some_and(is_known);
+        if let Some(title) = title.filter(|_| !goes_on && !(items.is_empty() && shorts.is_empty())) {
+            let more = section.more.map(|more| (more.label.into(), more.page.into()));
+            self.items.push(Item::Heading { title, subtitle: section.subtitle.map(Into::into), more });
+        }
+        let is_plain = |item: &Item| matches!(item, Item::Video(_) | Item::Playlist(..));
+        if is_shelf && !items.is_empty() && items.iter().all(is_plain) {
+            let cards = items.into_iter().filter_map(|item| match item {
+                Item::Video(video) => Some((video.clone(), PageEvent::Open(video))),
+                Item::Playlist(video, open) => Some((video, open)),
+                _ => None,
+            });
+            self.items.push(Item::Shelf { cards: cards.collect(), scroll: ScrollHandle::new() });
+        } else {
+            self.items.extend(items);
+        }
+        if !shorts.is_empty() {
+            self.items.push(Item::Shorts(Shelf { title: "Shorts".into(), shorts }));
+        }
+    }
+
+    // The last line can get more videos, and those before it stay as they are.
+    fn arrange(&mut self) {
+        let old = self.lines.len();
+        let mut from = self.lines.pop().map_or(0, |line| line.start);
+        let kept = self.lines.len();
+        while let Some(first) = self.items.get(from) {
+            let count = match first {
+                Item::Video(_) | Item::Playlist(..) => {
+                    let is_video = |item: &&Item| matches!(item, Item::Video(_) | Item::Playlist(..));
+                    self.items[from..].iter().take(self.columns).take_while(is_video).count()
+                }
+                Item::Short(_) => {
+                    let is_short = |item: &&Item| matches!(item, Item::Short(_));
+                    self.items[from..].iter().take(SHORTS * self.columns).take_while(is_short).count()
+                }
+                _ => 1,
+            };
+            self.lines.push(from..from + count);
+            from += count;
+        }
+        self.list.splice(ABOVE + kept..ABOVE + old, self.lines.len() - kept);
+    }
+
+    fn follow_width(&mut self, width: f32) {
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
+        let columns = (width / COLUMN).clamp(1.0, 4.0) as usize;
+        if self.columns != columns {
+            self.columns = columns;
+            self.lines.clear();
+            self.list.reset(ABOVE + 1);
+            self.arrange();
+        }
+    }
+
+    fn load_more(&mut self, cx: &mut Context<Self>) {
+        if self.load.is_some() || self.state != State::Shown {
+            return;
+        }
+        let Some(token) = self.next.clone() else { return };
+        self.fetch(token, State::MoreFailed, cx);
+    }
+
+    fn fetch(&mut self, token: String, failure: State, cx: &mut Context<Self>) {
+        let (youtube, kind) = (self.backend.youtube.clone(), self.kind);
+        let feed = self.backend.run(async move {
+            match kind {
+                Kind::Search => youtube.more_results(&token).await.map(feed_of),
+                Kind::Wide | Kind::Small => youtube.more_feed(&token).await,
+            }
+        });
+        self.load = Some(cx.spawn(async move |this, cx| {
+            let feed = feed.await;
+            let _ = this.update(cx, |this, cx| {
+                this.load = None;
+                match feed {
+                    Ok(feed) => this.add(feed, cx),
+                    Err(error) => {
+                        log::warn!("a list didn't load: {error:#}");
+                        this.state = failure;
+                        this.list.remeasure_items(ABOVE + this.lines.len()..ABOVE + this.lines.len() + 1);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(chip) = self.chips.get(index) else { return };
+        self.chosen = index;
+        match (chip.token.clone(), self.first_page.clone()) {
+            (Some(token), _) => {
+                self.clear();
+                self.fetch(token, State::Failed, cx);
+            }
+            (None, Some(feed)) => self.refill(feed, cx),
+            (None, None) => {}
+        }
+        cx.notify();
+    }
+
+    fn offer_orders(&self, cx: &mut Context<Self>) {
+        let entries = self.orders.iter().enumerate().map(|(index, order)| {
+            let this = cx.weak_entity();
+            let act = move |_: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| this.sort(index, cx));
+            };
+            Entry::choice(order.name.clone(), order.is_selected, Rc::new(act))
+        });
+        let menu = Menu { title: Some("Sort by".into()), entries: entries.collect(), ..Menu::default() };
+        cx.emit(PageEvent::Menu(menu));
+    }
+
+    fn sort(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(chosen) = self.orders.get(index).filter(|order| !order.is_selected) else { return };
+        let params = chosen.params.clone();
+        for (place, order) in self.orders.iter_mut().enumerate() {
+            order.is_selected = place == index;
+        }
+        self.clear();
+        cx.emit(FeedEvent::Reorder(params));
+        cx.notify();
+    }
+
+    fn try_again(&mut self, cx: &mut Context<Self>) {
+        match (&self.state, self.chips.get(self.chosen).and_then(|chip| chip.token.clone())) {
+            (State::Failed, Some(token)) => {
+                self.clear();
+                self.fetch(token, State::Failed, cx);
+            }
+            (State::Failed, None) => {
+                self.clear();
+                cx.emit(FeedEvent::Retry);
+            }
+            _ => {
+                self.empty_pages = 0;
+                self.state = State::Shown;
+                self.load_more(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn render_bar(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        if self.chips.len() > 1 {
+            let this = cx.weak_entity();
+            let names = self.chips.iter().map(|chip| chip.name.clone());
+            return chips(names, self.chosen, &self.chip_scroll, theme, move |index, _, cx| {
+                let _ = this.update(cx, |this, cx| this.choose(index, cx));
+            })
+            .into_any_element();
+        }
+        let Some(order) = self.orders.iter().find(|order| order.is_selected).or(self.orders.first()) else {
+            return div().into_any_element();
+        };
+        let pressed = theme.chip;
+        let button = div()
+            .id("sort")
+            .role(Role::Button)
+            .aria_label("Sort by")
+            .h(px(36.0))
+            .px(px(SIDE))
+            .flex()
+            .items_center()
+            .gap_2()
+            .rounded_full()
+            .active(move |button| button.bg(pressed))
+            .text_size(px(14.0))
+            .font_weight(FontWeight::MEDIUM)
+            .child(Icon::Sort.view(20.0, theme.text))
+            .child(SharedString::from(&order.name))
+            .on_click(cx.listener(|this, _, _, cx| this.offer_orders(cx)));
+        div().h(px(HEADING)).flex().items_center().child(button).into_any_element()
+    }
+
+    fn render_line(&self, line: usize, width: f32, cx: &Context<Self>) -> AnyElement {
+        let theme = cx.global::<Theme>();
+        let Some(range) = self.lines.get(line).cloned() else { return self.render_end(width, theme, cx) };
+        let first = range.start;
+        let Some(items) = self.items.get(range) else { return div().into_any_element() };
+        #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
+        let columns = self.columns as f32;
+        match items {
+            [Item::Heading { title, subtitle, more }] => {
+                render_heading(line, title, subtitle.as_ref(), more.as_ref(), theme, cx).into_any_element()
+            }
+            [Item::Shorts(shelf)] => {
+                let open = |video: &Rc<Video>| PageEvent::Open(video.clone());
+                let offer = |video: &Rc<Video>| PageEvent::Offer(video.clone());
+                shelf.view(line, self.columns, width, theme, passes(open, cx), passes(offer, cx)).into_any_element()
+            }
+            [Item::Shelf { cards, scroll }] => {
+                let cards = cards.iter().enumerate();
+                let cards =
+                    cards.map(|(index, (video, open))| small_card(index, video, theme, emits(open.clone(), cx)));
+                div()
+                    .id(("shelf", line))
+                    .w_full()
+                    .px(px(SIDE))
+                    .pb(px(SHELF_BELOW))
+                    .flex()
+                    .gap(px(SIDE))
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .track_scroll(scroll)
+                    .children(cards)
+                    .into_any_element()
+            }
+            [Item::Channel(channel)] => {
+                let go = PageEvent::Go(Destination::channel(channel.id.to_string()));
+                channel.view(line, theme).on_click(emits(go, cx)).into_any_element()
+            }
+            [Item::Post(post)] => self.render_post(line, first, post, width, theme, cx),
+            [Item::Trailer(trailer, _)] => trailer.clone().into_any_element(),
+            [Item::Short(_), ..] => {
+                #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
+                let count = (SHORTS * self.columns) as f32;
+                let card = (width - SHORTS_GAP * (count - 1.0)) / count;
+                let shorts = items.iter().enumerate().filter_map(|(place, item)| {
+                    let Item::Short(short) = item else { return None };
+                    let open = emits(PageEvent::Open(short.clone()), cx);
+                    let offer = emits(PageEvent::Offer(short.clone()), cx);
+                    Some(short_card(place, short, card, 0.0, theme, open, offer))
+                });
+                let shorts = div().w_full().pb(px(SHORTS_GAP)).flex().gap(px(SHORTS_GAP)).children(shorts);
+                shorts.into_any_element()
+            }
+            videos => {
+                let width = width / columns;
+                let videos = videos.iter().enumerate().filter_map(|(column, item)| {
+                    let (video, open) = match item {
+                        Item::Video(video) => (video, PageEvent::Open(video.clone())),
+                        Item::Playlist(video, open) => (video, open.clone()),
+                        _ => return None,
+                    };
+                    let index = first + column;
+                    let is_video = matches!(item, Item::Video(_));
+                    let row = if self.kind == Kind::Small {
+                        let offer = is_video.then(|| emits(PageEvent::Offer(video.clone()), cx));
+                        small_row(index, video, theme, emits(open, cx), offer).into_any_element()
+                    } else {
+                        let offer = PageEvent::Offer(video.clone());
+                        let channel = video
+                            .channel_id
+                            .as_ref()
+                            .map(|id| emits(PageEvent::Go(Destination::channel(id.to_string())), cx));
+                        let row = video_row(index, video, width, theme, emits(open, cx), emits(offer, cx), channel);
+                        row.into_any_element()
+                    };
+                    Some(div().flex_none().w(px(width)).child(row))
+                });
+                div().w_full().flex().children(videos).into_any_element()
+            }
+        }
+    }
+
+    fn render_post(
+        &self,
+        line: usize,
+        item: usize,
+        post: &PostCard,
+        width: f32,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let this = cx.weak_entity();
+        let view = post.view(line, width, theme, move |press, _, cx| {
+            let _ = this.update(cx, |this, cx| match press {
+                PostPress::Text => {
+                    if let Some(Item::Post(post)) = this.items.get(item) {
+                        post.toggle();
+                        this.list.remeasure_items(ABOVE + line..ABOVE + line + 1);
+                        cx.notify();
+                    }
+                }
+                PostPress::Link(target) => cx.emit(PageEvent::Go(Destination::of(&target))),
+                PostPress::Video(video) => cx.emit(PageEvent::Open(video)),
+                PostPress::Playlist(id) => cx.emit(PageEvent::Go(Destination::Playlist(id.to_string()))),
+            });
+        });
+        view.into_any_element()
+    }
+
+    fn render_waiting(&self, count: usize, width: f32, theme: &Theme) -> impl Iterator<Item = AnyElement> + use<> {
+        let is_small = self.kind == Kind::Small;
+        let (theme, columns) = (theme.clone(), self.columns);
+        (0..count).map(move |_| {
+            #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
+            let width = width / columns as f32;
+            if is_small {
+                waiting_small_row(&theme).into_any_element()
+            } else {
+                waiting_row(width, &theme).into_any_element()
+            }
+        })
+    }
+
+    fn render_end(&self, width: f32, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let end = div().w_full().pb(px(LAST_SPACE));
+        let asks = |text: &'static str, id: &'static str, label: &'static str| {
+            let button = wide_button(id, label, theme).on_click(cx.listener(|this, _, _, cx| this.try_again(cx)));
+            render_words(text.into()).child(button)
+        };
+        match &self.state {
+            State::Loading => {
+                let count = if self.kind == Kind::Small { 6 } else { 3 };
+                end.children(self.render_waiting(count, width, theme)).into_any_element()
+            }
+            State::Shown if self.next.is_some() => {
+                end.children(self.render_waiting(1, width, theme)).into_any_element()
+            }
+            State::Shown => end.into_any_element(),
+            State::Empty(text) => end.child(render_words(text.clone())).into_any_element(),
+            State::Failed | State::MoreFailed => {
+                end.child(asks("Couldn't load", "try-again", "Try again")).into_any_element()
+            }
+            State::Paused => end.child(asks("Nothing new", "go-on", "Load more")).into_any_element(),
+        }
+    }
+}
+
+// With what goes on, which YouTube's own type for it leaves out.
+pub fn feed_of(mut results: SearchResults) -> Feed {
+    let next = results.next.take();
+    Feed { next, ..results.into() }
+}
+
+// A mix has no page, so it begins to play.
+fn opening(video: &Rc<Video>, id: String) -> PageEvent {
+    if is_mix(&id) && !video.id.is_empty() {
+        let playlist = Some(Rc::new(InPlaylist::new(id)));
+        return PageEvent::Open(Rc::new(Video { playlist, ..Video::clone(video) }));
+    }
+    PageEvent::Go(Destination::Playlist(id))
+}
+
+fn passes(
+    event: fn(&Rc<Video>) -> PageEvent,
+    cx: &Context<FeedView>,
+) -> impl Fn(&Rc<Video>, &mut Window, &mut App) + use<> {
+    let this = cx.weak_entity();
+    move |video, _, cx| {
+        let _ = this.update(cx, |_, cx| cx.emit(event(video)));
+    }
+}
+
+fn render_words(text: SharedString) -> Div {
+    div()
+        .w_full()
+        .px_8()
+        .py(px(48.0))
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_4()
+        .text_center()
+        .line_height(px(22.0))
+        .child(div().w_full().text_size(px(16.0)).font_weight(FontWeight::MEDIUM).child(text))
+}
+
+fn render_heading(
+    line: usize,
+    title: &SharedString,
+    subtitle: Option<&SharedString>,
+    more: Option<&(SharedString, Destination)>,
+    theme: &Theme,
+    cx: &Context<FeedView>,
+) -> impl IntoElement + use<> {
+    let pressed = theme.chip;
+    let more = more.map(|(label, page)| {
+        div()
+            .id("view-all")
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .flex_none()
+            .h(px(36.0))
+            .px_3()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .active(move |button| button.bg(pressed))
+            .text_size(px(14.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme.link)
+            .on_click(emits(PageEvent::Go(page.clone()), cx))
+            .child(label.clone())
+    });
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .child(div().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(title.clone()))
+        .children(subtitle.map(|subtitle| {
+            div().truncate().text_size(px(12.0)).text_color(theme.text_secondary).child(subtitle.clone())
+        }));
+    div().id(("heading", line)).min_h(px(HEADING)).pl(px(SIDE)).flex().items_center().child(words).children(more)
+}
+
+impl Render for FeedView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let safe = window.insets().safe_area;
+        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        self.follow_width(width);
+        let lines = cx.processor(move |this, index: usize, _, cx| match index {
+            0 => div().w_full().children(this.header.clone()).into_any_element(),
+            1 => this.render_bar(cx.global::<Theme>(), cx),
+            _ => this.render_line(index - ABOVE, width, cx),
+        });
+        list(self.list.clone(), lines).size_full()
+    }
+}

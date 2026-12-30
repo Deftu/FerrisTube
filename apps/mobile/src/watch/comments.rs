@@ -153,6 +153,11 @@ impl Comments {
                 }
                 self.remeasure(place);
             }
+            Press::Author => {
+                if let Some(id) = self.comment_mut(place).and_then(|comment| comment.channel.clone()) {
+                    cx.emit(CommentsEvent::Follow(Target::Channel(id)));
+                }
+            }
             Press::Translate => self.translate(place, cx),
             Press::Rate(wanted) => self.rate(place, wanted, cx),
             Press::Replies => {

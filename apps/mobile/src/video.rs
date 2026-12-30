@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, UpNext};
 use ferristube_ui::icons::Icon;
 use gpui::{ImageSource, SharedString};
@@ -12,6 +14,7 @@ pub struct Video {
     pub id: SharedString,
     pub title: SharedString,
     pub channel: Option<SharedString>,
+    pub channel_id: Option<SharedString>,
     // The channel, the views and the age.
     pub line: SharedString,
     pub avatar: Option<ImageSource>,
@@ -21,6 +24,22 @@ pub struct Video {
     pub is_live: bool,
     // How much of it was watched, from 0 to 1.
     pub progress: Option<f32>,
+    // What it plays as a part of.
+    pub playlist: Option<Rc<InPlaylist>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InPlaylist {
+    pub id: String,
+    pub is_shuffled: bool,
+    // Keeps a shuffled one in the same order.
+    pub params: Option<String>,
+}
+
+impl InPlaylist {
+    pub fn new(id: String) -> Self {
+        Self { id, ..Self::default() }
+    }
 }
 
 impl Video {
@@ -45,12 +64,14 @@ impl From<FoundVideo> for Video {
             id: video.video_id.into(),
             title: video.title.into(),
             channel: video.channel.map(Into::into),
+            channel_id: video.channel_id.map(Into::into),
             avatar: video.channel_avatar.map(Into::into),
             thumbnail: video.thumbnail.map(Into::into),
             badge: video.length.map(Into::into),
             badge_icon: video.is_song.then_some(Icon::Music),
             is_live: video.is_live,
             progress: video.progress,
+            ..Self::default()
         }
     }
 }
@@ -93,6 +114,7 @@ impl From<FoundPlaylist> for Video {
             title: playlist.title.into(),
             line: line(playlist.channel.as_deref(), playlist.details.as_deref()),
             channel: playlist.channel.map(Into::into),
+            channel_id: playlist.channel_id.map(Into::into),
             thumbnail: playlist.thumbnail.map(Into::into),
             badge: playlist.count.map(Into::into),
             badge_icon: Some(match playlist.kind {

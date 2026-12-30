@@ -53,86 +53,15 @@ impl Shelf {
         let card = (width - 2.0 * SIDE - GAP * (beside - 1) as f32) / beside as f32;
         let shorts = self.shorts.iter().take(COUNT.max(beside)).enumerate().map(|(place, short)| {
             let (on_open, on_more) = (on_open.clone(), on_more.clone());
-            let (opened, asked) = (short.clone(), short.clone());
-            let title = div()
-                .absolute()
-                .left_0()
-                .bottom_0()
-                .w_full()
-                .h(px(SHADE))
-                .p(px(TEXT_SIDE))
-                .flex()
-                .flex_col()
-                .justify_end()
-                .rounded_b(px(RADIUS))
-                .bg(linear_gradient(
-                    180.0,
-                    linear_color_stop(black(0.0), 0.0),
-                    linear_color_stop(black(SHADE_STRENGTH), 1.0),
-                ))
-                .child(
-                    div()
-                        .text_size(px(LETTERS))
-                        .line_height(px(LINE))
-                        .font_weight(FontWeight::MEDIUM)
-                        .line_clamp(2)
-                        .text_ellipsis()
-                        .child(short.title.clone()),
-                );
-            let badge = short.badge.clone().map(|badge| {
-                div()
-                    .absolute()
-                    .left(px(TEXT_SIDE))
-                    .top(px(TEXT_SIDE))
-                    .min_w(px(BADGE.0))
-                    .h(px(BADGE.1))
-                    .px_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(BADGE_RADIUS))
-                    .bg(white(1.0))
-                    .text_color(rgb(0x0f0f0f))
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(badge)
-            });
-            let more = div()
-                .id("more")
-                .role(Role::Button)
-                .aria_label("More")
-                .absolute()
-                .right(px(DOTS.0 - REACH / 2.0))
-                .top(px(DOTS.1 - REACH / 2.0))
-                .size(px(REACH))
-                .flex()
-                .items_center()
-                .justify_center()
-                .on_click(move |_, window, cx| {
-                    cx.stop_propagation();
-                    on_more(&asked, window, cx);
-                })
-                .child(Icon::More.view(DOTS_ICON, white(1.0)));
-            div()
-                .id(place)
-                .role(Role::Button)
-                .aria_label(short.title.clone())
-                .relative()
-                .flex_none()
-                .w(px(card))
-                .h(px(card * TALLER))
-                .overflow_hidden()
-                .rounded(px(RADIUS))
-                .bg(theme.chip)
-                .text_color(white(1.0))
-                .active(|card| card.opacity(0.8))
-                .on_click(move |_, window, cx| on_open(&opened, window, cx))
-                .children(short.thumbnail.clone().map(|picture| {
-                    img(picture).size_full().aspect_ratio(1.0 / TALLER).rounded(px(RADIUS)).object_fit(ObjectFit::Cover)
-                }))
-                .child(title)
-                .children(badge)
-                .child(more)
+            short_card(
+                place,
+                short,
+                card,
+                RADIUS,
+                theme,
+                move |short, window, cx| on_open(short, window, cx),
+                move |short, window, cx| on_more(short, window, cx),
+            )
         });
         let heading = div()
             .h(px(HEADING))
@@ -147,4 +76,91 @@ impl Shelf {
         let cards = div().px(px(SIDE)).flex().flex_wrap().gap(px(GAP)).children(shorts.collect::<Vec<_>>());
         div().id(("shorts", index)).w_full().pb(px(BELOW)).child(heading).child(cards)
     }
+}
+
+pub fn short_card(
+    place: usize,
+    short: &Rc<Video>,
+    width: f32,
+    radius: f32,
+    theme: &Theme,
+    on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let (opened, asked) = (short.clone(), short.clone());
+    let title = div()
+        .absolute()
+        .left_0()
+        .bottom_0()
+        .w_full()
+        .h(px(SHADE))
+        .p(px(TEXT_SIDE))
+        .flex()
+        .flex_col()
+        .justify_end()
+        .rounded_b(px(radius))
+        .bg(linear_gradient(180.0, linear_color_stop(black(0.0), 0.0), linear_color_stop(black(SHADE_STRENGTH), 1.0)))
+        .child(
+            div()
+                .text_size(px(LETTERS))
+                .line_height(px(LINE))
+                .font_weight(FontWeight::MEDIUM)
+                .line_clamp(2)
+                .text_ellipsis()
+                .child(short.title.clone()),
+        );
+    let badge = short.badge.clone().map(|badge| {
+        div()
+            .absolute()
+            .left(px(TEXT_SIDE))
+            .top(px(TEXT_SIDE))
+            .min_w(px(BADGE.0))
+            .h(px(BADGE.1))
+            .px_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(BADGE_RADIUS))
+            .bg(white(1.0))
+            .text_color(rgb(0x0f0f0f))
+            .text_size(px(12.0))
+            .font_weight(FontWeight::MEDIUM)
+            .child(badge)
+    });
+    let more = div()
+        .id("more")
+        .role(Role::Button)
+        .aria_label("More")
+        .absolute()
+        .right(px(DOTS.0 - REACH / 2.0))
+        .top(px(DOTS.1 - REACH / 2.0))
+        .size(px(REACH))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            on_more(&asked, window, cx);
+        })
+        .child(Icon::More.view(DOTS_ICON, white(1.0)));
+    div()
+        .id(("short", place))
+        .role(Role::Button)
+        .aria_label(short.title.clone())
+        .relative()
+        .flex_none()
+        .w(px(width))
+        .h(px(width * TALLER))
+        .overflow_hidden()
+        .rounded(px(radius))
+        .bg(theme.chip)
+        .text_color(white(1.0))
+        .active(|card| card.opacity(0.8))
+        .on_click(move |_, window, cx| on_open(&opened, window, cx))
+        .children(short.thumbnail.clone().map(|picture| {
+            img(picture).size_full().aspect_ratio(1.0 / TALLER).rounded(px(radius)).object_fit(ObjectFit::Cover)
+        }))
+        .child(title)
+        .children(badge)
+        .child(more)
 }

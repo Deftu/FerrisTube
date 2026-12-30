@@ -1,0 +1,36 @@
+use std::rc::Rc;
+
+use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_ui::icons::Icon;
+use gpui::{App, ClipboardItem, Context, EventEmitter, SharedString, Window};
+
+use crate::destination::{Destination, PageEvent};
+use crate::sheet::{Entry, Menu};
+
+// What can be done with a page's own address.
+pub fn offer_page<T: EventEmitter<PageEvent>>(title: SharedString, address: String, cx: &mut Context<T>) {
+    let mut entries = Vec::with_capacity(3);
+    if CAN_SHARE {
+        let (page, title, address) = (cx.weak_entity(), title.clone(), address.clone());
+        let act = move |_: &mut Window, cx: &mut App| {
+            if let Err(error) = share(Some(&title), &address) {
+                log::warn!("sharing: {error:#}");
+                let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say("Couldn't share".into())));
+            }
+        };
+        entries.push(Entry::new(Icon::Share, "Share", Rc::new(act)));
+    }
+    let (page, copied) = (cx.weak_entity(), address.clone());
+    let copy = move |_: &mut Window, cx: &mut App| {
+        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+        let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say("Link copied".into())));
+    };
+    entries.push(Entry::new(Icon::Copy, "Copy link", Rc::new(copy)));
+    let page = cx.weak_entity();
+    let open = move |_: &mut Window, cx: &mut App| {
+        let go = PageEvent::Go(Destination::Outside(address.clone()));
+        let _ = page.update(cx, |_, cx| cx.emit(go));
+    };
+    entries.push(Entry::new(Icon::External, "Open in browser", Rc::new(open)));
+    cx.emit(PageEvent::Menu(Menu { title: Some(title), entries, ..Menu::default() }));
+}

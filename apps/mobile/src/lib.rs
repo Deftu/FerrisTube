@@ -1,18 +1,32 @@
 mod account;
+mod channel;
+mod channel_card;
 mod chips;
+mod destination;
+mod feed_view;
+mod field;
 mod home;
 mod list_page;
 mod notice;
+mod pages;
 mod player;
+mod playlist_page;
+mod post_card;
+mod search;
 mod settings;
+mod shared_page;
 mod sheet;
 mod shell;
 mod shorts_shelf;
+mod slide_up;
 mod small_row;
 mod soon;
+mod subscribe_button;
 mod tabs;
 mod top_bar;
+mod topic_page;
 mod touch;
+mod trailer;
 mod video;
 mod video_row;
 mod watch;
@@ -79,6 +93,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     let images = Images { runtime: backend.runtime.clone(), client };
     cx.set_http_client(Arc::new(images));
     fonts::load(cx);
+    field::bind_keys(cx);
     backend.forget({
         let youtube = backend.youtube.clone();
         async move { youtube.prepare().await }

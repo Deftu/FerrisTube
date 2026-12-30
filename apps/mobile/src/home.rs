@@ -45,6 +45,7 @@ pub enum HomeEvent {
     Open(Rc<Video>),
     Menu(Rc<Video>),
     Search,
+    Channel(SharedString),
     // The start of the list is there.
     Loaded,
     SignIn,
@@ -342,6 +343,12 @@ impl Home {
         let videos = items.iter().enumerate().filter_map(|(column, item)| {
             let Item::Video(video) = item else { return None };
             let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
+            let channel = video.channel_id.clone().map(|id| {
+                let goer = cx.weak_entity();
+                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                    let _ = goer.update(cx, |_, cx| cx.emit(HomeEvent::Channel(id.clone())));
+                }
+            });
             Some(div().flex_none().w(px(width)).child(video_row(
                 line * self.columns + column,
                 video,
@@ -353,6 +360,7 @@ impl Home {
                 move |video, _, cx| {
                     let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(video.clone())));
                 },
+                channel,
             )))
         });
         div().w_full().flex().children(videos.collect::<Vec<_>>()).into_any_element()

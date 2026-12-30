@@ -1,0 +1,105 @@
+use std::rc::Rc;
+
+use ferristube_innertube::{ExplorePage, FeedKind, PageLink, Target, page_link};
+use gpui::{App, Context, EventEmitter, SharedString, Window};
+
+use crate::account::Deed;
+use crate::sheet::Menu;
+use crate::tabs::Tab;
+use crate::video::{InPlaylist, Video};
+
+// Where a link leads.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Destination {
+    Video { id: String, start: f64, playlist: Option<String> },
+    // An ID or a handle.
+    Channel { id: String, tab: Option<String> },
+    Playlist(String),
+    Search(String),
+    Explore(ExplorePage),
+    Tab(Tab),
+    // Another website.
+    Outside(String),
+    // A page that phones don't have yet, and what to say about it.
+    Missing(&'static str),
+}
+
+// What a page over the tabs asks for.
+#[derive(Clone)]
+pub enum PageEvent {
+    Open(Rc<Video>),
+    // The menu of a video.
+    Offer(Rc<Video>),
+    Go(Destination),
+    Menu(Menu),
+    Say(SharedString),
+    Needs(Deed),
+    Leave,
+}
+
+// For a handler of something that is drawn, which only knows what the page has to ask for.
+pub fn emits<T: EventEmitter<PageEvent>, W: 'static>(
+    event: PageEvent,
+    cx: &Context<T>,
+) -> impl Fn(&W, &mut Window, &mut App) + use<T, W> {
+    let page = cx.weak_entity();
+    move |_, _, cx| {
+        let _ = page.update(cx, |_, cx| cx.emit(event.clone()));
+    }
+}
+
+impl Destination {
+    pub fn channel(id: impl Into<String>) -> Self {
+        let id = id.into();
+        match ExplorePage::of_channel(&id) {
+            Some(page) => Self::Explore(page),
+            None => Self::Channel { id, tab: None },
+        }
+    }
+
+    pub fn of(target: &Target) -> Self {
+        match target {
+            Target::Web(address) => Self::at(address).unwrap_or_else(|| Self::Outside(address.clone())),
+            Target::Video { video_id, start } => Self::Video { id: video_id.clone(), start: *start, playlist: None },
+            Target::Short(short) => Self::Video { id: short.video_id.clone(), start: 0.0, playlist: None },
+            Target::Channel(id) => Self::channel(id),
+            Target::Post(_) => Self::Missing("Posts aren't here yet"),
+            Target::Search(query) => Self::Search(query.clone()),
+        }
+    }
+
+    // Nothing for another website.
+    pub fn at(address: &str) -> Option<Self> {
+        page_link(address).map(Into::into)
+    }
+
+    // The video, for a destination that is one.
+    pub fn video(self) -> Result<(Rc<Video>, f64), Self> {
+        match self {
+            Self::Video { id, start, playlist } => {
+                let playlist = playlist.map(|id| Rc::new(InPlaylist::new(id)));
+                Ok((Rc::new(Video { playlist, ..Video::with_id(id) }), start))
+            }
+            other => Err(other),
+        }
+    }
+}
+
+impl From<PageLink> for Destination {
+    fn from(link: PageLink) -> Self {
+        match link {
+            PageLink::Video { id, start, playlist, .. } => Self::Video { id, start, playlist },
+            PageLink::Short(id) => Self::Video { id, start: 0.0, playlist: None },
+            PageLink::Playlist(id) => Self::Playlist(id),
+            PageLink::Channel(id) => Self::channel(id),
+            PageLink::ChannelTab { id, params } => Self::Channel { id, tab: Some(params) },
+            PageLink::Search(query) => Self::Search(query),
+            PageLink::Explore(page) => Self::Explore(page),
+            PageLink::Feed(FeedKind::Home) => Self::Tab(Tab::Home),
+            PageLink::Feed(FeedKind::Subscriptions) | PageLink::AllSubscriptions => Self::Tab(Tab::Subscriptions),
+            PageLink::Feed(_) => Self::Tab(Tab::You),
+            PageLink::Clip(_) => Self::Missing("Clips aren't here yet"),
+            PageLink::Post(_) => Self::Missing("Posts aren't here yet"),
+        }
+    }
+}

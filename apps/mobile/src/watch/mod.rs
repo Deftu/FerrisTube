@@ -2,6 +2,7 @@ mod actions;
 mod chapters;
 mod comment;
 mod comments;
+mod course;
 mod deeds;
 mod description;
 mod details;
@@ -14,21 +15,21 @@ use std::rc::Rc;
 use anyhow::Result;
 use ferristube_backend::{Backend, DislikeCount};
 use ferristube_extension::{Extension, Options};
-use ferristube_innertube::{Card, Chapter, LikeStatus, PageLink, Related, Target, Watch as Found, page_link};
-use ferristube_links_sys::Registry;
+use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState, Role,
-    SharedString, Subscription, Task, Window, div, list, px,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState,
+    Role, SharedString, Subscription, Task, Window, div, list, px,
 };
-use url::Url;
 
 use self::comments::{Comments, CommentsEvent};
+use self::course::Course;
 use self::details::Details;
 use self::panel::{Panel, PanelKind};
 use crate::Votes;
 use crate::account::Deed;
+use crate::destination::Destination;
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::video::{Video, first_of};
@@ -43,6 +44,8 @@ const LAST_SPACE: f32 = 24.0;
 pub enum WatchEvent {
     Loaded,
     Open { video: Rc<Video>, start: f64 },
+    // To another page.
+    Go(Destination),
     Seek(f64),
     Say(SharedString),
     Menu(Menu),
@@ -56,6 +59,7 @@ pub struct Watch {
     backend: Backend,
     video: Option<Rc<Video>>,
     details: Option<Details>,
+    course: Option<Course>,
     has_failed: bool,
     dislikes: Option<DislikeCount>,
     up_next: Option<(Rc<Video>, Option<u32>)>,
@@ -99,6 +103,7 @@ impl Watch {
             backend: cx.global::<Backend>().clone(),
             video: None,
             details: None,
+            course: None,
             has_failed: false,
             dislikes: None,
             up_next: None,
@@ -119,6 +124,7 @@ impl Watch {
     pub fn open(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
         self.video = Some(video.clone());
         self.details = None;
+        self.course = None;
         self.dislikes = None;
         self.up_next = None;
         self.related.clear();
@@ -133,10 +139,19 @@ impl Watch {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
+        let Some((id, playlist)) = self.video.as_ref().map(|video| (video.id.clone(), video.playlist.clone())) else {
+            return;
+        };
         self.has_failed = false;
         let youtube = self.backend.youtube.clone();
-        let page = self.backend.run(async move { youtube.watch_page(&id, None, None).await });
+        let page = self.backend.run({
+            let playlist = playlist.map(|playlist| playlist.as_ref().clone());
+            async move {
+                let list = playlist.as_ref().map(|playlist| playlist.id.as_str());
+                let params = playlist.as_ref().and_then(|playlist| playlist.params.as_deref());
+                youtube.watch_page(&id, list, params).await
+            }
+        });
         self.load = Some(cx.spawn(async move |this, cx| {
             let page = page.await;
             let _ = this.update(cx, |this, cx| {
@@ -166,6 +181,11 @@ impl Watch {
             }
             None => self.related.first().cloned().map(|video| (video, None)),
         };
+        let playing = self.video.as_ref().and_then(|video| Some((video.id.clone(), video.playlist.clone()?)));
+        self.course = playing.and_then(|(id, playlist)| {
+            let panel = page.playlist.take().filter(|panel| !panel.videos.is_empty())?;
+            Some(Course::new(&id, &playlist, panel, &page.steps))
+        });
         self.details = Some(Details::new(page));
         self.count_your_dislike();
         self.list.remeasure_items(0..1);
@@ -253,37 +273,32 @@ impl Watch {
 
     // With the seconds that YouTube wants to wait before it.
     pub fn up_next(&self) -> Option<(Rc<Video>, Option<u32>)> {
-        self.up_next.clone()
+        let in_playlist = self.course.as_ref().and_then(|course| course.next.clone());
+        in_playlist.map(|video| (video, None)).or_else(|| self.up_next.clone())
     }
 
     fn follow(&mut self, target: &Target, cx: &mut Context<Self>) {
-        let (id, start) = match target {
-            Target::Video { video_id, start } => (video_id.clone(), *start),
-            Target::Short(short) => (short.video_id.clone(), 0.0),
-            Target::Web(address) => match page_link(address) {
-                Some(PageLink::Video { id, start, .. }) => (id, start),
-                Some(PageLink::Short(id)) => (id, 0.0),
-                _ => return self.open_outside(address, cx),
-            },
-            Target::Channel(_) => return cx.emit(WatchEvent::Say("Channels aren't here yet.".into())),
-            Target::Post(_) => return cx.emit(WatchEvent::Say("Posts aren't here yet.".into())),
-            Target::Search(_) => return cx.emit(WatchEvent::Say("Search isn't here yet.".into())),
-        };
-        self.close_panel(cx);
-        if self.video.as_ref().is_some_and(|video| video.id == id) {
-            cx.emit(WatchEvent::Seek(start));
-        } else {
-            cx.emit(WatchEvent::Open { video: Rc::new(Video::with_id(id)), start });
+        match Destination::of(target).video() {
+            Ok((video, start)) => {
+                self.close_panel(cx);
+                if self.video.as_ref().is_some_and(|open| open.id == video.id && video.playlist.is_none()) {
+                    cx.emit(WatchEvent::Seek(start));
+                } else {
+                    cx.emit(WatchEvent::Open { video, start });
+                }
+            }
+            Err(page) => {
+                if !matches!(page, Destination::Outside(_) | Destination::Missing(_)) {
+                    self.close_panel(cx);
+                }
+                cx.emit(WatchEvent::Go(page));
+            }
         }
     }
 
-    fn open_outside(&self, address: &str, cx: &mut Context<Self>) {
-        let url = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
-        let opened = url.map(|url| Registry::SYSTEM.open(&url, None));
-        if !matches!(opened, Some(Ok(()))) {
-            log::warn!("a link wasn't opened: {opened:?}");
-            cx.emit(WatchEvent::Say("The link couldn't be opened.".into()));
-        }
+    pub(super) fn open_channel(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.close_panel(cx);
+        cx.emit(WatchEvent::Go(Destination::channel(id)));
     }
 
     fn render_line(&self, index: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -291,6 +306,12 @@ impl Watch {
         let theme = cx.global::<Theme>();
         let Some(video) = self.related.get(place) else { return self.render_end(width, cx) };
         let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
+        let channel = video.channel_id.clone().map(|id| {
+            let goer = cx.weak_entity();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                let _ = goer.update(cx, |this, cx| this.open_channel(&id, cx));
+            }
+        });
         let row = video_row(
             place,
             video,
@@ -303,6 +324,7 @@ impl Watch {
                 let video = video.clone();
                 let _ = asker.update(cx, |this, cx| this.offer(&video, cx));
             },
+            channel,
         );
         row.into_any_element()
     }

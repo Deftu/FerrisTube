@@ -78,7 +78,7 @@ impl Player {
             });
         }
         let is_ad = matches!(self.stage, Stage::Ad);
-        let (has_next, has_previous) = (self.has_next(cx), !self.before.is_empty());
+        let (has_next, has_previous) = (self.has_next(cx), self.has_previous(cx));
         let (Some(video), Some(status)) = (&self.video, self.status()) else { return };
         let now = Told { id: video.id.clone(), is_playing, is_ad, has_next, has_previous };
         // Until something has played, the buttons belong to other apps.

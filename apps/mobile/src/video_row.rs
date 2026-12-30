@@ -3,7 +3,9 @@ use std::rc::Rc;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
-use gpui::{App, Div, FontWeight, ImageSource, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb};
+use gpui::{
+    App, ClickEvent, Div, FontWeight, ImageSource, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb,
+};
 
 use crate::video::Video;
 
@@ -28,6 +30,7 @@ pub fn video_row(
     theme: &Theme,
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    on_channel: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
 ) -> Stateful<Div> {
     let (opened, asked) = (video.clone(), video.clone());
     let pressed = theme.chip;
@@ -47,7 +50,18 @@ pub fn video_row(
                 .flex()
                 .items_start()
                 .gap(px(SIDE))
-                .child(avatar(video.avatar.clone(), AVATAR, theme))
+                .child(match on_channel {
+                    Some(on_channel) => avatar(video.avatar.clone(), AVATAR, theme)
+                        .id("channel")
+                        .role(Role::Button)
+                        .aria_label(video.channel.clone().unwrap_or_else(|| "Channel".into()))
+                        .on_click(move |event, window, cx| {
+                            cx.stop_propagation();
+                            on_channel(event, window, cx);
+                        })
+                        .into_any_element(),
+                    None => avatar(video.avatar.clone(), AVATAR, theme).into_any_element(),
+                })
                 .child(
                     div()
                         .flex_1()

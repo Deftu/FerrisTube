@@ -74,7 +74,9 @@ impl Player {
     pub(super) fn play_next(&mut self, cx: &mut Context<Self>) {
         let next = self.up_next.video.take().or_else(|| Some(self.watch.read(cx).up_next()?.0));
         let Some(next) = next else { return };
-        self.before.extend(self.video.take());
+        if let Some(last) = self.video.take() {
+            self.remember(last);
+        }
         self.show_video(next, 0.0, cx);
         cx.notify();
     }

@@ -26,6 +26,7 @@ pub struct Comment {
     line: SharedString,
     is_uploader: bool,
     pub avatar: Option<ImageSource>,
+    pub channel: Option<String>,
     pinned: Option<SharedString>,
     is_loved: bool,
     content: RichText,
@@ -46,6 +47,7 @@ pub struct Comment {
 #[derive(Clone, Copy, Debug)]
 pub enum Press {
     Text,
+    Author,
     Translate,
     Rate(LikeStatus),
     Replies,
@@ -60,6 +62,7 @@ impl Comment {
             author: found.author.into(),
             is_uploader: found.is_uploader,
             avatar: found.avatar.map(Into::into),
+            channel: found.channel_id,
             pinned: found.pinned.map(Into::into),
             is_loved: found.heart.is_some(),
             content: found.content,
@@ -138,7 +141,13 @@ impl Comment {
             .pt_3()
             .flex()
             .gap_3()
-            .child(avatar(self.avatar.clone(), size, theme))
+            .child(
+                avatar(self.avatar.clone(), size, theme)
+                    .id(("author", index))
+                    .role(Role::Button)
+                    .aria_label(self.author.clone())
+                    .on_click(press(Press::Author)),
+            )
             .child(
                 div()
                     .flex_1()

@@ -86,7 +86,7 @@ impl Player {
                 "previous",
                 Icon::Previous,
                 "Previous video",
-                !self.before.is_empty(),
+                self.has_previous(cx),
                 cx.listener(|this, _, _, cx| {
                     this.go_back(cx);
                 }),

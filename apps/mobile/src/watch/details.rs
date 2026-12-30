@@ -157,6 +157,7 @@ impl Watch {
         };
         head.child(render_channel(details, theme, cx))
             .child(self.render_actions(details, theme, cx))
+            .children(self.render_course(theme, cx))
             .child(self.render_teaser(theme, cx))
     }
 
@@ -202,12 +203,22 @@ fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl
     let is_subscribed = !details.creators.is_empty() && details.creators.iter().all(|creator| creator.is_subscribed);
     let (background, text) = if is_subscribed { (theme.chip, theme.text) } else { (theme.inverse, theme.inverse_text) };
     let label = if is_subscribed { "Subscribed" } else { "Subscribe" };
-    div()
-        .px(px(SIDE))
-        .py_2()
+    let channel = div()
+        .id("channel")
+        .role(Role::Button)
+        .aria_label(details.channel.clone())
+        .flex_1()
+        .min_w_0()
         .flex()
         .items_center()
         .gap(px(SIDE))
+        .active(|channel| channel.opacity(0.7))
+        .on_click(cx.listener(|this, _, _, cx| {
+            let creators = this.details.as_ref().map(|details| &details.creators);
+            if let Some(id) = creators.and_then(|creators| creators.first()).map(|creator| creator.id.clone()) {
+                this.open_channel(&id, cx);
+            }
+        }))
         .child(avatar(details.avatar.clone(), AVATAR, theme))
         .child(
             div()
@@ -228,24 +239,24 @@ fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl
                 .children(details.subscribers.clone().map(|count| {
                     div().flex_none().pl_1().text_size(px(12.0)).text_color(theme.text_secondary).child(count)
                 })),
-        )
-        .child(
-            div()
-                .id("subscribe")
-                .role(Role::Button)
-                .aria_label(label)
-                .flex_none()
-                .h(px(BUTTON))
-                .px_4()
-                .flex()
-                .items_center()
-                .rounded_full()
-                .bg(background)
-                .text_color(text)
-                .text_size(px(14.0))
-                .font_weight(FontWeight::MEDIUM)
-                .active(|button| button.opacity(0.8))
-                .on_click(cx.listener(|this, _, _, cx| this.subscribe(cx)))
-                .child(label),
-        )
+        );
+    div().px(px(SIDE)).py_2().flex().items_center().gap(px(SIDE)).child(channel).child(
+        div()
+            .id("subscribe")
+            .role(Role::Button)
+            .aria_label(label)
+            .flex_none()
+            .h(px(BUTTON))
+            .px_4()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(background)
+            .text_color(text)
+            .text_size(px(14.0))
+            .font_weight(FontWeight::MEDIUM)
+            .active(|button| button.opacity(0.8))
+            .on_click(cx.listener(|this, _, _, cx| this.subscribe(cx)))
+            .child(label),
+    )
 }

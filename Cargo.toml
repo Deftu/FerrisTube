@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "apps/desktop",
     "crates/ferristube-account",
     "crates/ferristube-account-sys",
     "crates/ferristube-ambient",

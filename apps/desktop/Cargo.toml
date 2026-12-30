@@ -1,0 +1,62 @@
+[package]
+name = "ferristube"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "A native YouTube client that looks and behaves like youtube.com"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+csv = "1"
+directories = "6"
+emojis = "0.9"
+env_logger = { version = "0.11", default-features = false, features = ["humantime"] }
+ferristube-account.workspace = true
+ferristube-account-sys.workspace = true
+ferristube-ambient.workspace = true
+ferristube-cast.workspace = true
+ferristube-context.workspace = true
+ferristube-dearrow.workspace = true
+ferristube-discord.workspace = true
+ferristube-downloads.workspace = true
+ferristube-enhancer.workspace = true
+ferristube-extension.workspace = true
+ferristube-return-dislike.workspace = true
+ferristube-sponsorblock.workspace = true
+ferristube-tidy.workspace = true
+ferristube-gpui-sys.workspace = true
+ferristube-innertube.workspace = true
+ferristube-link.workspace = true
+ferristube-links-sys.workspace = true
+ferristube-media-sys.workspace = true
+ferristube-notifications-sys.workspace = true
+ferristube-overlay.workspace = true
+ferristube-player.workspace = true
+ferristube-processes-sys.workspace = true
+ferristube-streamer.workspace = true
+ferristube-tray-sys.workspace = true
+ferristube-voice-sys.workspace = true
+ferristube-wasm.workspace = true
+futures.workspace = true
+gethostname = "1"
+gpui.workspace = true
+gpui_platform.workspace = true
+jiff.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+qrcode = { version = "0.15", default-features = false }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tokio.workspace = true
+unicode-segmentation = "1"
+url.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+ferristube-build-sys.workspace = true

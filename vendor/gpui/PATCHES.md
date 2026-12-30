@@ -1,0 +1,119 @@
+# Patches to `gpui`
+
+This is a copy of [gpui 0.3.0](https://crates.io/crates/gpui/0.3.0) (Apache-2.0). The examples, tests,
+docs and test fonts are left out, with their entries in `Cargo.toml`. These are the changes.
+
+## Video
+
+- `src/video.rs`: `VideoFrame`, with `VideoTransfer` for HDR, the `VideoSource` trait and `PaintedVideo`.
+- `src/video/color.rs`: the colors of a video, for all renderers. `VideoFrame::rgb_rows`, `VideoFilter`, `DisplayLight`, and
+  `HdrParams` for the curve of ITU-R BT.2390.
+- `src/video/picture.rs`, `src/video/params.rs`: where a picture is on systems other than Windows (a `CVPixelBuffer` on
+  Apple's, planes in memory elsewhere, and also DMA-BUFs on Linux), and the numbers that the shaders of Metal and wgpu take.
+- `src/video/sphere.rs`: videos that go all around a person, for the same systems. A video source asks for one by returning
+  a `SphereVideo` as the `keepalive` of its frame, and `SphereParams` are the numbers for its shaders.
+- `src/scene.rs`: `PaintSurface` carries a `PaintedVideo`. `Window::paint_surface`, which only Apple's systems have, paints
+  one that never changes.
+- `src/window.rs`: `Window::paint_video`, and `Window::request_present` to show a new video frame
+  without rendering, layout or paint.
+- `src/gpui.rs`: exports the new module.
+- `src/app.rs`: `App::hide_cursor_until_mouse_moves`, which upstream only calls while typing.
+- `src/window.rs`: `Window::pretend_size` lays the window out with another size. A page can then be
+  drawn as it's going to be when full screen ends.
+
+## Images
+
+- `src/assets.rs`: a still image loaded with `img()` keeps its compressed file and gives up its
+  pixels once they're uploaded, through `RenderImage::from_encoded` and `bytes_to_upload`.
+  `src/elements/img.rs`, `src/platform.rs` and `Window::paint_image` use them.
+- `src/platform.rs`: an image that would take up more than 256 MiB unpacked isn't decoded, and an animation of
+  more than 64 MiB only shows its first frame. Upstream only limits the size of the file.
+- `src/window.rs`: `Window::draw_count` and `Window::is_image_painted` tell an image cache which
+  images are on screen.
+
+## Scrolling, tooltips and focus
+
+- `src/elements/div.rs`, `src/elements/list.rs`: a notch of the mouse wheel glides instead of
+  jumping. It moves 100 pixels for Windows' default of three lines, whatever the line height is.
+  `ScrollHandle::glide_by`, `ListState::glide_by` and `ListState::scroll_by_event` do the same from
+  code. Touchpads still move the content directly, and so does everything with
+  `App::reduce_motion`.
+- `src/elements/list.rs`: items that were never drawn count as average ones, so that a scrollbar
+  has the right size.
+- `src/elements/div.rs`: a click also cancels a tooltip that is still waiting to show. It would
+  cover the menu that the click opened.
+- `src/window.rs`, `src/elements/div.rs`: `Window::focused_area` says where the element with the focus was
+  painted, so that a page can scroll to it.
+- `src/elements/div.rs`: `ScrollHandle::target_offset` says where a glide ends.
+- `src/window.rs`: a window that Windows still moves or resizes after the app has ended doesn't log an error.
+
+## Frame rate, animations and size
+
+- `src/feel.rs`: `Feel` and `App::set_feel`, for what people can choose: a limit for the frame rate, the
+  speed of animations, gliding or jumping, the distance of a notch, and the delay of tooltips.
+  `src/elements/animation.rs`, `src/elements/div.rs` and `src/elements/list.rs` follow it.
+- `src/frame_pacer.rs`: `FramePacer`, taken out of `src/window.rs`. It keeps the average of a limit that
+  doesn't divide the display's rate, like 60 on 144 Hz. What a left-out frame should have shown comes
+  with the next one.
+- `src/window.rs`: `Window::on_next_refresh`, which the limit doesn't hold back, so that a video keeps its
+  own frame rate. `Window::present_count` and `Window::listen_for_presents` are for measuring.
+- `src/window.rs`, `src/platform.rs`: `Window::on_refresh_after` and `PlatformWindow::schedule_frame_after`,
+  for a video that knows when its next picture is due. The frame request callback asks for another frame
+  where it relied on Windows asking at every refresh.
+- `src/ui_scale.rs`: `Window::set_ui_scale` makes everything in a window larger or smaller.
+  `src/window.rs` and `src/platform.rs` convert positions and sizes on their way from and to the platform.
+
+## Selecting text
+
+- `src/text_selection.rs`, `src/text_selection/shown.rs`: people can select text with the mouse, across
+  elements. Every text leaves a `TextItem` in the frame during prepaint, and `Window` holds the
+  selection: `has_text_selection`, `is_text_selected_at`, `select_all_text`, `copy_selected_text`,
+  `clear_text_selection`, `set_text_selection_color`.
+- Text is left out if it is in something that can be clicked or dragged, or that has a cursor of its own.
+  `InteractiveElement::selectable` overrides that, and `InteractiveElement::text_area` keeps a selection
+  inside a panel or a dialog.
+- Something that only draws the rows in view calls `insert_text_rows`, `with_text_row` and
+  `wants_text_row`, so that copying reaches the other rows too. `List::with_selectable_rows` does that
+  for `list()`.
+- `src/window.rs` keeps the items of a frame, also those of reused views, and passes on mouse events.
+- `src/elements/text.rs` registers the texts and paints the selection behind the glyphs.
+- `src/elements/div.rs` decides what is selectable and holds back the click that ends a selection.
+- `src/elements/list.rs` and `src/elements/uniform_list.rs` mark rows.
+- `src/element.rs` has `PathHash::as_u64`, and `src/gpui.rs` exports `TextRow`.
+
+## Android
+
+- `src/gpui.rs`: the priority queue for tasks is there on Android too.
+- `src/video/picture.rs`: `VideoPicture::HardwareBuffer`, for a picture that is still in the buffer of Android's decoder.
+- `src/window.rs`: `Window::set_back_enabled` passes on whether the app would take the back gesture, which upstream
+  only has on `PlatformWindow`.
+
+## Text from right to left
+
+- `src/text_system.rs`, `src/text_system/line_layout.rs`, `src/text_system/line.rs`: a paragraph that begins
+  with a right-to-left letter is read from right to left. It starts on the right, unless it's told where
+  to go. Paragraphs with right-to-left words wrap in reading order.
+- `src/text_system.rs` counts from the right place in the third line of a text and the ones after it.
+- `src/text_system/line.rs` finds the colours of glyphs that aren't in the text's order.
+- `src/elements/text.rs`: `TextLayout::position_for_range` finds the left edge of some letters, whichever way
+  they're read.
+- `src/elements/text.rs` and `src/text_selection/shown.rs` find positions in them, and
+  `is_right_to_left` tells which ones these are.
+
+## Layout from right to left
+
+- `src/direction.rs`, `src/styled.rs`: `Direction`, `App::set_direction` for all windows, `Styled::direction` for an element and what is in
+  it, and `Window::direction`. `left` then means the side where lines start. It is a part of `TextStyle`, so it is passed on
+  like a colour, and a cached view is drawn again when it changes.
+- `src/taffy.rs`: the layout is always made from left to right. `layout_bounds` mirrors the children of an element that
+  starts on the right, so nothing else has to know about it, and nothing changes from left to right.
+- `src/style.rs`, `src/color.rs`, `src/elements/img.rs`: borders, corners and gradients are mirrored when they're painted.
+- `src/elements/div.rs`: `ScrollHandle::offset` counts from the start of the line. The wheel, a notch with Shift and
+  `scroll_to_item` follow it.
+- `src/elements/list.rs`, `src/elements/uniform_list.rs`: insets and rows that are narrower than the list.
+- `src/elements/anchored.rs`: the corners and the offset are mirrored, so a menu opens to the left of the mouse. So does a
+  tooltip, in `src/window.rs`.
+- `src/elements/svg.rs`: `Svg::follow_direction` for arrows that mean "back" or "next".
+- `src/elements/text.rs`, `src/text_system/line.rs`, `src/text_selection/shown.rs`: text starts on the right. The spaces
+  that a line was wrapped at don't push it away from the edge, and links, selections and underlines are where the glyphs are.
+  `TextLayout::row_at` says where a row of text is.

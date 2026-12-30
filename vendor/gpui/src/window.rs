@@ -1605,6 +1605,7 @@ pub struct Window {
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
+    has_scrolled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
@@ -2815,6 +2816,7 @@ impl Window {
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
             touch_prediction_enabled: true,
+            has_scrolled: false,
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
@@ -7106,10 +7108,24 @@ impl Window {
         }));
     }
 
+    /// Elements call this when a scroll event moved their content, so that momentum ends once
+    /// nothing below the finger goes any further.
+    pub(crate) fn note_scrolled(&mut self) {
+        self.has_scrolled = true;
+    }
+
     fn schedule_touch_momentum_tick(&mut self) {
         self.on_next_frame(|window, cx| {
             if let Some(gesture) = window.touch_gestures.tick_momentum() {
+                let is_step = matches!(&gesture, RecognizedTouchGesture::Scroll(scroll)
+                    if scroll.delta.pixel_delta(px(0.)) != Point::default());
+                window.has_scrolled = false;
                 window.dispatch_recognized_touch_gesture(gesture, cx);
+                // A listener that stops the event has scrolled something by itself.
+                let has_moved = window.has_scrolled || !cx.propagate_event;
+                if is_step && let Some(end) = window.touch_gestures.momentum_scrolled(has_moved) {
+                    window.dispatch_recognized_touch_gesture(end, cx);
+                }
             }
             if window.touch_gestures.has_momentum() {
                 window.schedule_touch_momentum_tick();

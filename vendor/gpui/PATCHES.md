@@ -87,6 +87,8 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/video/picture.rs`: `VideoPicture::HardwareBuffer`, for a picture that is still in the buffer of Android's decoder.
 - `src/gestures.rs`, `src/window.rs`: a touch that stops a thrown list is offered as a drag too, so that something above
   the list can take it.
+- `src/gestures.rs`, `src/window.rs`, `src/elements/div.rs`, `src/elements/list.rs`: a throw ends once nothing below the
+  finger goes any further, so the next tap counts. Elements that scroll say so with `Window::note_scrolled`.
 - `src/window.rs`: `Window::set_back_enabled` passes on whether the app would take the back gesture, which upstream
   only has on `PlatformWindow`.
 

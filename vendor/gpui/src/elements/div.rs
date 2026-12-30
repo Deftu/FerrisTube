@@ -3608,6 +3608,16 @@ impl Interactivity {
                     if *scroll_offset != old_scroll_offset {
                         cx.notify(current_view);
                     }
+                    let max_offset = scroll_glide.borrow().max_offset;
+                    let limited = |offset: Point<Pixels>| {
+                        point(
+                            offset.x.clamp(-max_offset.x, px(0.)),
+                            offset.y.clamp(-max_offset.y, px(0.)),
+                        )
+                    };
+                    if limited(*scroll_offset) != limited(old_scroll_offset) {
+                        window.note_scrolled();
+                    }
                 }
             });
         }

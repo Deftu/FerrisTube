@@ -610,7 +610,9 @@ impl ListState {
         let distance = -scroll_distance(event.delta, viewport, cx).y;
         if event.delta.precise() {
             state.glide.stop();
-            state.scroll_down(distance, window, cx);
+            if state.scroll_down(distance, window, cx) {
+                window.note_scrolled();
+            }
         } else {
             drop(state);
             self.glide_by(distance, window, cx);
@@ -927,6 +929,29 @@ impl StateInner {
         scroll_top.item_ix..cursor.start().count + 1
     }
 
+    fn scroll_max(&self, height: Pixels) -> Pixels {
+        let padding = self.last_padding.unwrap_or_default();
+        (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.))
+    }
+
+    // Layout puts a list that is at its end a rounding error away from `scroll_max`, so less than
+    // half a pixel counts as nothing left. A list that was reset only knows how far it goes after
+    // its next layout.
+    fn can_scroll(&self, height: Pixels, delta: Pixels) -> bool {
+        if self.reset {
+            return true;
+        }
+        let offset = self.scroll_top(&self.logical_scroll_top());
+        let room = if delta > px(0.) {
+            offset
+        } else if delta < px(0.) {
+            self.scroll_max(height) - offset
+        } else {
+            px(0.)
+        };
+        room > px(0.5)
+    }
+
     fn scroll(
         &mut self,
         scroll_top: &ListOffset,
@@ -942,9 +967,7 @@ impl StateInner {
             return;
         }
 
-        let padding = self.last_padding.unwrap_or_default();
-        let scroll_max =
-            (self.items.summary().height + padding.top + padding.bottom - height).max(px(0.));
+        let scroll_max = self.scroll_max(height);
         let new_scroll_top = (self.scroll_top(scroll_top) - delta.y)
             .max(px(0.))
             .min(scroll_max);
@@ -1782,6 +1805,9 @@ impl Element for List {
                 let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
                 let mut state = list_state.0.borrow_mut();
                 state.glide.stop();
+                if state.can_scroll(height, pixel_delta.y) {
+                    window.note_scrolled();
+                }
                 state.scroll(&scroll_top, height, pixel_delta, current_view, window, cx)
             }
         });

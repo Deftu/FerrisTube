@@ -514,6 +514,11 @@ const VELOCITY_ASSUME_STOPPED_GAP: Duration = Duration::from_millis(40);
 
 const VELOCITY_MAX_SAMPLES: usize = 20;
 
+/// Momentum ends after this many steps in a row that scrolled nothing. One isn't enough: a list
+/// that reaches the end of its estimated height can turn out to be longer once it is laid out
+/// there, which happens between two steps.
+const MAX_STILL_STEPS: u8 = 2;
+
 /// The portable recognizer behind raw touch input: it watches the
 /// [`TouchEvent`] stream for one touch at a time and resolves it into either
 /// a tap or a pan, following the competition model described in the module
@@ -611,6 +616,8 @@ struct Momentum {
     duration: Duration,
     /// Distance already emitted along `direction`, in pixels.
     emitted_distance: f32,
+    /// Steps in a row that scrolled nothing.
+    still_steps: u8,
 }
 
 impl TouchGestureRecognizer {
@@ -884,6 +891,7 @@ impl TouchGestureRecognizer {
                                 started_at: now,
                                 duration,
                                 emitted_distance,
+                                still_steps: 0,
                             });
                         }
                     }
@@ -1040,6 +1048,27 @@ impl TouchGestureRecognizer {
     /// carries [`TouchPhase::Ended`] to close the synthetic scroll stream.
     pub(crate) fn tick_momentum(&mut self) -> Option<RecognizedTouchGesture> {
         self.tick_momentum_at(Instant::now())
+    }
+
+    /// Takes in whether the last step scrolled anything. Returns the end of the synthetic scroll
+    /// stream if the content can't go any further.
+    pub(crate) fn momentum_scrolled(&mut self, has_moved: bool) -> Option<RecognizedTouchGesture> {
+        let momentum = self.momentum.as_mut()?;
+        momentum.still_steps = if has_moved {
+            0
+        } else {
+            momentum.still_steps + 1
+        };
+        if momentum.still_steps < MAX_STILL_STEPS {
+            return None;
+        }
+        let position = momentum.position;
+        self.momentum = None;
+        Some(RecognizedTouchGesture::Scroll(scroll_event(
+            position,
+            Point::default(),
+            TouchPhase::Ended,
+        )))
     }
 
     fn tick_momentum_at(&mut self, now: Instant) -> Option<RecognizedTouchGesture> {

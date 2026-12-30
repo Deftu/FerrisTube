@@ -1,0 +1,131 @@
+// One that can be recognized.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Language {
+    // The model's own code. Most of them are the usual ones.
+    pub code: &'static str,
+    pub name: &'static str,
+}
+
+impl Language {
+    pub fn with_code(code: &str) -> Option<&'static Self> {
+        LANGUAGES.iter().find(|language| language.code == code)
+    }
+
+    // YouTube's codes can have a country, and some are older than the model's.
+    pub fn of_youtube(code: &str) -> Option<&'static Self> {
+        match code.split('-').next().unwrap_or_default() {
+            "iw" => Self::with_code("he"),
+            "fil" => Self::with_code("tl"),
+            "jv" => Self::with_code("jw"),
+            "nb" => Self::with_code("no"),
+            code => Self::with_code(code),
+        }
+    }
+}
+
+const fn language(code: &'static str, name: &'static str) -> Language {
+    Language { code, name }
+}
+
+// By name.
+pub const LANGUAGES: &[Language] = &[
+    language("af", "Afrikaans"),
+    language("sq", "Albanian"),
+    language("am", "Amharic"),
+    language("ar", "Arabic"),
+    language("hy", "Armenian"),
+    language("as", "Assamese"),
+    language("az", "Azerbaijani"),
+    language("bn", "Bangla"),
+    language("ba", "Bashkir"),
+    language("eu", "Basque"),
+    language("be", "Belarusian"),
+    language("bs", "Bosnian"),
+    language("br", "Breton"),
+    language("bg", "Bulgarian"),
+    language("my", "Burmese"),
+    language("ca", "Catalan"),
+    language("zh", "Chinese"),
+    language("hr", "Croatian"),
+    language("cs", "Czech"),
+    language("da", "Danish"),
+    language("nl", "Dutch"),
+    language("en", "English"),
+    language("et", "Estonian"),
+    language("fo", "Faroese"),
+    language("tl", "Filipino"),
+    language("fi", "Finnish"),
+    language("fr", "French"),
+    language("gl", "Galician"),
+    language("ka", "Georgian"),
+    language("de", "German"),
+    language("el", "Greek"),
+    language("gu", "Gujarati"),
+    language("ht", "Haitian Creole"),
+    language("ha", "Hausa"),
+    language("haw", "Hawaiian"),
+    language("he", "Hebrew"),
+    language("hi", "Hindi"),
+    language("hu", "Hungarian"),
+    language("is", "Icelandic"),
+    language("id", "Indonesian"),
+    language("it", "Italian"),
+    language("ja", "Japanese"),
+    language("jw", "Javanese"),
+    language("kn", "Kannada"),
+    language("kk", "Kazakh"),
+    language("km", "Khmer"),
+    language("ko", "Korean"),
+    language("lo", "Lao"),
+    language("la", "Latin"),
+    language("lv", "Latvian"),
+    language("ln", "Lingala"),
+    language("lt", "Lithuanian"),
+    language("lb", "Luxembourgish"),
+    language("mk", "Macedonian"),
+    language("mg", "Malagasy"),
+    language("ms", "Malay"),
+    language("ml", "Malayalam"),
+    language("mt", "Maltese"),
+    language("mi", "Maori"),
+    language("mr", "Marathi"),
+    language("mn", "Mongolian"),
+    language("ne", "Nepali"),
+    language("no", "Norwegian"),
+    language("nn", "Norwegian Nynorsk"),
+    language("oc", "Occitan"),
+    language("ps", "Pashto"),
+    language("fa", "Persian"),
+    language("pl", "Polish"),
+    language("pt", "Portuguese"),
+    language("pa", "Punjabi"),
+    language("ro", "Romanian"),
+    language("ru", "Russian"),
+    language("sa", "Sanskrit"),
+    language("sr", "Serbian"),
+    language("sn", "Shona"),
+    language("sd", "Sindhi"),
+    language("si", "Sinhala"),
+    language("sk", "Slovak"),
+    language("sl", "Slovenian"),
+    language("so", "Somali"),
+    language("es", "Spanish"),
+    language("su", "Sundanese"),
+    language("sw", "Swahili"),
+    language("sv", "Swedish"),
+    language("tg", "Tajik"),
+    language("ta", "Tamil"),
+    language("tt", "Tatar"),
+    language("te", "Telugu"),
+    language("th", "Thai"),
+    language("bo", "Tibetan"),
+    language("tr", "Turkish"),
+    language("tk", "Turkmen"),
+    language("uk", "Ukrainian"),
+    language("ur", "Urdu"),
+    language("uz", "Uzbek"),
+    language("vi", "Vietnamese"),
+    language("cy", "Welsh"),
+    language("yi", "Yiddish"),
+    language("yo", "Yoruba"),
+];

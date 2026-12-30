@@ -24,6 +24,7 @@ members = [
     "crates/ferristube-streamer",
     "crates/ferristube-tidy",
     "crates/ferristube-video-sys",
+    "crates/ferristube-voice-sys",
     "crates/ferristube-wasm",
 ]
 exclude = ["vendor"]

@@ -2,7 +2,7 @@
 
 Thanks for wanting to help. This page is for people who want to report a bug in FerrisTube or change it.
 
-If you want to add something of your own to the video page, write an extension instead. You don't need to build FerrisTube for that. [Your first extension](docs/src/first-extension.md) takes about 15 minutes.
+If you want to add something of your own to the video page, write an extension instead. You don't need to build FerrisTube for that. [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html) takes about 15 minutes.
 
 ## Report a bug
 
@@ -84,7 +84,7 @@ GitHub then checks these, and all have to pass:
 
 ## Change the documentation
 
-The pages are in [`docs/src`](docs/src/README.md). Some of their parts come from the code:
+The pages are in [`docs/src`](docs/src/README.md). GitHub turns them into [the website](https://deftu.github.io/FerrisTube/) after each change on `main`. Some of their parts come from the code:
 
 - [The reference](docs/src/reference.md) comes from the comments in `crates/ferristube-wasm/wit/extension.wit`.
 - A block of code below a line like `<!-- from ... -->` comes from that file.

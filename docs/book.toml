@@ -1,8 +1,10 @@
 [book]
 title = "FerrisTube extensions"
+description = "How to write extensions for FerrisTube"
 language = "en"
 src = "src"
 
 [output.html]
+site-url = "/FerrisTube/"
 git-repository-url = "https://github.com/Deftu/FerrisTube"
 edit-url-template = "https://github.com/Deftu/FerrisTube/edit/main/docs/{path}"

@@ -1,0 +1,27 @@
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
+mod absent;
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+mod media;
+#[cfg(target_os = "android")]
+mod phone;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod pictures;
+#[cfg(windows)]
+mod windows;
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
+mod worker;
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
+pub use absent::Controls;
+#[cfg(target_os = "macos")]
+pub use macos::Controls;
+pub use media::{Buttons, Media, Picture, Press};
+#[cfg(target_os = "android")]
+pub use phone::Phone;
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
+pub use worker::Controls;

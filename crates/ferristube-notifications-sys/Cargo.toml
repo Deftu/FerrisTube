@@ -1,0 +1,40 @@
+[package]
+name = "ferristube-notifications-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Finds new YouTube notifications and shows them as the system's own"
+
+[lints]
+workspace = true
+
+[dependencies]
+fastrand = "2"
+futures.workspace = true
+log.workspace = true
+serde.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+anyhow.workspace = true
+ferristube-android-sys.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+anyhow.workspace = true
+notify-rust = "4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSObject", "NSString", "NSURL"] }
+objc2-user-notifications = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+anyhow.workspace = true
+url.workspace = true
+windows = { version = "0.62", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+] }
+windows-registry = "0.6"

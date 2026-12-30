@@ -4,6 +4,7 @@ use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, Point, Scro
 use std::rc::Rc;
 
 use super::about::Texts;
+use super::layout::PanelStyle;
 use super::{Layout, ShortsPage};
 use crate::autoscroll::Scroller;
 use crate::cards::{hides_counts, spinner};
@@ -221,7 +222,7 @@ impl ShortsPage {
                 .track_scroll(&self.panel.scroll)
                 .child(div().px(px(PADDING)).pb_4().mt(px(-room_above)).child(content))
         };
-        let is_sheet = layout.frame.is_edge_to_edge;
+        let is_sheet = layout.panel == PanelStyle::Sheet;
         let below = (1.0 - look.value) * if is_sheet { layout.panel_height } else { PADDING };
         div()
             .absolute()
@@ -234,11 +235,11 @@ impl ShortsPage {
             .occlude()
             .text_area("panel")
             .on_scroll(|_, _, cx| cx.stop_propagation())
-            .rounded_t(px(12.0))
             .bg(theme.background)
-            .map(|panel| match is_sheet {
-                true => panel,
-                false => panel.rounded_b(px(12.0)).border_1().border_color(theme.outline).opacity(look.value),
+            .map(|panel| match layout.panel {
+                PanelStyle::Card => panel.rounded(px(12.0)).border_1().border_color(theme.outline).opacity(look.value),
+                PanelStyle::Sheet => panel.rounded_t(px(12.0)),
+                PanelStyle::Column => panel.opacity(look.value),
             })
             .child(header)
             .child(

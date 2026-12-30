@@ -11,16 +11,17 @@ pub use glow::paint_glow;
 pub use phone::{are_animations_on, is_on_battery, write_date};
 pub use picture::picture;
 pub use window::{
-    FloatingPlace, OldShape, Showing, Taskbar, WindowPlace, bring_to_front, buttons_left, buttons_right,
-    can_stay_on_top, close_window, double_click, float_window, hide_window, is_window_hidden, keep_on_top,
-    reshape_window, screen_room, set_floating_ratio, set_smallest_size, set_window_icon, show_window,
-    small_window_buttons, titlebar, window_buttons,
+    FloatingPlace, Showing, Taskbar, WindowPlace, bring_to_front, buttons_left, buttons_right, can_stay_on_top,
+    close_window, double_click, float_window, hide_window, is_window_hidden, keep_on_top, screen_room,
+    set_floating_ratio, set_smallest_size, set_window_icon, show_window, small_window_buttons, titlebar,
+    window_buttons,
 };
 
 use crate::System;
 pub use crate::elsewhere::{
-    BatteryWatch, Curtain, LastFrame, MovesWindow, display_on_screen, paint_filtered_video, paint_video,
-    place_on_screen, request_present, set_shortcut_icons,
+    BatteryWatch, Curtain, LastFrame, MovesWindow, OldShape, change_shape, display_on_screen, has_own_shape,
+    narrow_window, paint_filtered_video, paint_video, place_on_screen, request_present, reshape_window,
+    set_shortcut_icons, standing, widen_window,
 };
 
 pub const SYSTEM: System = System {

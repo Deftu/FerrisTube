@@ -15,6 +15,9 @@ mod glow;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod shape;
+#[cfg(any(windows, target_os = "macos"))]
+mod sizing;
 mod system;
 #[cfg(windows)]
 mod windows;
@@ -37,6 +40,7 @@ use ferristube_video_sys::{Colors, Sphere, Texture, View};
 
 pub use filter::Filter;
 pub use glow::Glow;
+pub use shape::{Shape, Side, Standing, Widths};
 pub use system::{ProgramIcon, System};
 
 #[derive(Clone)]

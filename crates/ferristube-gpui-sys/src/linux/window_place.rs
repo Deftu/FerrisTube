@@ -52,16 +52,3 @@ pub fn set_smallest_size(_: &Window, _: Size<Pixels>, _: &App) {}
 pub fn screen_room(_: &Window) -> Option<(f32, f32)> {
     None
 }
-
-pub enum OldShape {}
-
-impl OldShape {
-    pub fn restore(self, _: &Window, _: &App) {
-        match self {}
-    }
-}
-
-// Not without another lower limit.
-pub fn reshape_window(_: &Window, _: Size<Pixels>, _: Size<Pixels>, _: &App) -> Option<OldShape> {
-    None
-}

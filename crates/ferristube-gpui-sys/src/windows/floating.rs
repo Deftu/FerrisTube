@@ -4,12 +4,15 @@ use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromRect};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, PostMessageW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WM_APP, WM_NCDESTROY, WM_SIZING, WMSZ_BOTTOM, WMSZ_BOTTOMLEFT,
-    WMSZ_LEFT, WMSZ_RIGHT, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
+    SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WM_APP, WM_NCDESTROY, WM_SIZING, WS_EX_APPWINDOW,
+    WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
 };
 
+use super::edges::{keep_shape, room};
 use super::geometry::{area_of, frame, picture, scale, work_area};
 use super::on_top::handle;
+use crate::Shape;
+use crate::sizing::{Follow, Parts, Sizes};
 
 const SUBCLASS: usize = 1;
 const SHOW: u32 = WM_APP + 1;
@@ -20,6 +23,7 @@ const MIN_HEIGHT: f32 = 144.0;
 const MARGIN: f32 = 24.0;
 // Of the screen's width and height.
 const FIRST_SIZE: f32 = 0.2;
+const ONLY_A_PICTURE: Parts = Parts { picture: 0.0, beside: 0.0 };
 
 // Where the picture of a floating window is, in the screens' own pixels.
 #[derive(Clone, Copy, Debug)]
@@ -115,7 +119,7 @@ unsafe extern "system" fn procedure(
             // SAFETY: as above. Windows passes the rectangle that the window is about to get, to be changed here.
             let (floating, bounds) = unsafe { (&mut *floating, &mut *(lparam.0 as *mut RECT)) };
             floating.area = None;
-            keep_ratio(window, wparam.0 as u32, bounds, floating.ratio);
+            keep_shape(window, wparam.0 as u32, bounds, sizes(floating.ratio, scale(window)), ONLY_A_PICTURE);
             LRESULT(1)
         }
         WM_NCDESTROY => {
@@ -189,33 +193,14 @@ fn set_picture(window: HWND, place: RECT) {
     }
 }
 
-fn keep_ratio(window: HWND, edge: u32, bounds: &mut RECT, ratio: f32) {
-    let (Some(frame), Some(screen)) = (frame(window), work_area(window)) else { return };
-    let (across, down) = (frame.left + frame.right, frame.top + frame.bottom);
-    let width = (bounds.right - bounds.left - across) as f32;
-    let by_height = (bounds.bottom - bounds.top - down) as f32 * ratio;
-    let wanted = match edge {
-        WMSZ_TOP | WMSZ_BOTTOM => by_height,
-        WMSZ_LEFT | WMSZ_RIGHT => width,
-        _ => width.max(by_height),
-    };
-    let (width, height) = fit(wanted, ratio, scale(window), &screen);
-    if matches!(edge, WMSZ_LEFT | WMSZ_TOPLEFT | WMSZ_BOTTOMLEFT) {
-        bounds.left = bounds.right - width - across;
-    } else {
-        bounds.right = bounds.left + width + across;
-    }
-    if matches!(edge, WMSZ_TOP | WMSZ_TOPLEFT | WMSZ_TOPRIGHT) {
-        bounds.top = bounds.bottom - height - down;
-    } else {
-        bounds.bottom = bounds.top + height + down;
-    }
+fn sizes(ratio: f32, scale: f32) -> Sizes {
+    let smallest_width = MIN_WIDTH.max(MIN_HEIGHT * ratio);
+    Sizes::new(Shape { ratio, strip: 0.0, smallest_width }.scaled(scale), None)
 }
 
 // The size closest to `width` that has room for the controls and isn't larger than the screen.
 fn fit(width: f32, ratio: f32, scale: f32, screen: &RECT) -> (i32, i32) {
-    let smallest = (MIN_WIDTH * scale).max(MIN_HEIGHT * scale * ratio);
-    let largest = ((screen.right - screen.left) as f32).min((screen.bottom - screen.top) as f32 * ratio);
-    let width = width.max(smallest).min(largest);
-    (width.round() as i32, (width / ratio).round() as i32)
+    let sizes = sizes(ratio, scale);
+    let (width, height) = sizes.size(sizes.resized(Follow::Width, (width.into(), 0.0), ONLY_A_PICTURE, room(screen)));
+    (width as i32, height as i32)
 }

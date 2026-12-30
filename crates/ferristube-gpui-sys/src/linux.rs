@@ -23,13 +23,14 @@ pub use on_top::{bring_to_front, can_stay_on_top, close_window, hide_window, is_
 pub use picture::picture;
 pub use taskbar::{Taskbar, set_window_icon};
 pub use titlebar::{buttons_left, buttons_right, small_window_buttons, titlebar, window_buttons};
-pub use window_place::{OldShape, Showing, WindowPlace, reshape_window, screen_room, set_smallest_size, show_window};
+pub use window_place::{Showing, WindowPlace, screen_room, set_smallest_size, show_window};
 
 use crate::System;
 // What both systems do in the same way, or not at all yet.
 pub use crate::elsewhere::{
-    BatteryWatch, Curtain, LastFrame, display_on_screen, paint_filtered_video, paint_video, place_on_screen,
-    set_shortcut_icons, shows_hdr, watch_display,
+    BatteryWatch, Curtain, LastFrame, OldShape, change_shape, display_on_screen, has_own_shape, narrow_window,
+    paint_filtered_video, paint_video, place_on_screen, reshape_window, set_shortcut_icons, shows_hdr, standing,
+    watch_display, widen_window,
 };
 
 pub const SYSTEM: System = System {

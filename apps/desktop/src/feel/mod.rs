@@ -6,7 +6,8 @@ mod startup;
 use std::time::Duration;
 
 use ferristube_gpui_sys::{
-    BatteryWatch, Showing, WindowPlace, are_animations_on, keep_on_top, screen_room, set_smallest_size, show_window,
+    BatteryWatch, Showing, WindowPlace, are_animations_on, has_own_shape, keep_on_top, screen_room, set_smallest_size,
+    show_window,
 };
 use ferristube_links_sys::Registry;
 use futures::StreamExt;
@@ -205,7 +206,8 @@ impl Feel {
 
     fn keep_place(&mut self, window: &Window, cx: &mut Context<Self>) {
         // While all of the window is a video, its size says nothing about the next start.
-        let is_usual = !window.is_fullscreen() && window.viewport_size().width >= SMALLEST_WINDOW.width;
+        let is_usual =
+            !window.is_fullscreen() && !has_own_shape(window) && window.viewport_size().width >= SMALLEST_WINDOW.width;
         if self.applied.saved.opens_as != OpensAs::AsLeft || !is_usual {
             return;
         }

@@ -2,6 +2,7 @@ use gpui::{App, Pixels, Size, Window};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 use super::handle::{handle, into_area, work_area};
+use super::shaped::put_off_smallest_size;
 
 // Where a window is on the desktop. As everywhere on a Mac, the top has a larger number than the bottom, so here they
 // are the other way round: `top` is the lower edge.
@@ -70,6 +71,9 @@ pub fn show_window(window: &mut Window, place: Option<WindowPlace>, maximizes: b
 pub fn set_smallest_size(window: &Window, smallest: Size<Pixels>, cx: &App) {
     let Some(window) = handle(window) else { return };
     let smallest = NSSize { width: f32::from(smallest.width).into(), height: f32::from(smallest.height).into() };
+    if put_off_smallest_size(&window, smallest) {
+        return;
+    }
     window.setContentMinSize(smallest);
     let grow = async move {
         let now = window.contentRectForFrameRect(window.frame());

@@ -1,7 +1,8 @@
 use ferristube_backend::Hdr;
+use ferristube_gpui_sys::Side;
 use gpui::{App, Pixels, Size, Window, px};
 
-use super::mode::STRIP;
+use super::strip::STRIP;
 use crate::guide::page_width;
 use crate::player::hdr_on;
 use crate::watch_page::TOP_BAR;
@@ -26,9 +27,11 @@ const ALL_LABELS_FROM: f32 = 460.0;
 const PANEL: f32 = 482.0;
 const MIN_PANEL: f32 = 300.0;
 // Beside a large player, the panel grows until its lines get too long to read.
-const WIDEST_PANEL: f32 = 640.0;
+pub const WIDEST_PANEL: f32 = 640.0;
 const PANEL_SHARE: f32 = 0.8;
 const BESIDE_FROM: f32 = 1000.0;
+// In a window that is all video.
+pub const NARROWEST_BESIDE: f32 = 340.0;
 // Of the player, where the panel is a sheet over its lower part.
 pub const SHEET: f32 = 0.65;
 const WIDEST_SHEET: f32 = 640.0;
@@ -47,6 +50,16 @@ pub struct Frame {
     pub is_edge_to_edge: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelStyle {
+    // On the page, beside the player.
+    Card,
+    // Over the lower part of a player that fills the window.
+    Sheet,
+    // Beside that player, as high as the window.
+    Column,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub width: f32,
@@ -56,6 +69,9 @@ pub struct Layout {
     pub spacing: f32,
     // Where the player is alone, and where it is with the panel open.
     left: [f32; 2],
+    // How many of the pixels that places are rounded to make up one unit.
+    grid: f32,
+    pub panel: PanelStyle,
     panel_left: f32,
     pub panel_top: f32,
     pub panel_width: f32,
@@ -79,12 +95,16 @@ impl Frame {
 }
 
 impl Layout {
-    // `bar` is what something else takes from the lower edge of the window.
-    pub fn new(is_in_mode: bool, bar: f32, window: &Window, cx: &App) -> Self {
+    // `bar` is what something else takes from the lower edge of the window, and `widened` where Shorts mode made room
+    // for the panel.
+    pub fn new(is_in_mode: bool, widened: Option<Side>, bar: f32, window: &Window, cx: &App) -> Self {
         let is_fullscreen = window.is_fullscreen();
         let view = window.viewport_size();
         if is_in_mode && !is_fullscreen {
-            return Self::edge_to_edge(view, window.scale_factor(), hdr_on(window, cx));
+            let is_rtl = cx.direction().is_rtl();
+            // The layout mirrors a page from right to left, but the window has real sides.
+            let widened = widened.map(|side| if is_rtl { side.other() } else { side });
+            return Self::edge_to_edge(view, widened, window.scale_factor(), hdr_on(window, cx));
         }
         let (width, height, above, below) = if is_fullscreen {
             (f32::from(view.width), f32::from(view.height), 0.0, 0.0)
@@ -101,8 +121,7 @@ impl Layout {
 
         // The arrows go away where the panel needs their room.
         let room = width - 2.0 * MARGIN - player_width - buttons - GAP;
-        let wanted = (player_width * PANEL_SHARE).clamp(PANEL, WIDEST_PANEL).floor();
-        let panel_beside = (room - ARROW - ARROW_MARGIN).clamp(MIN_PANEL, wanted);
+        let panel_beside = (room - ARROW - ARROW_MARGIN).clamp(MIN_PANEL, wanted_panel(player_width));
         let is_beside = view.width >= px(BESIDE_FROM) && room >= panel_beside;
         let alone = ((width - player_width) / 2.0 - SHIFT).min(width - MARGIN - player_width - buttons).max(MARGIN);
         let together = player_width + buttons + GAP + panel_beside;
@@ -122,6 +141,8 @@ impl Layout {
             frame,
             spacing: SPACING,
             left: [alone, left],
+            grid: 1.0,
+            panel: PanelStyle::Card,
             panel_left,
             panel_top: top,
             panel_width,
@@ -129,19 +150,35 @@ impl Layout {
         }
     }
 
-    fn edge_to_edge(view: Size<Pixels>, scale: f32, hdr: Hdr) -> Self {
+    fn edge_to_edge(view: Size<Pixels>, widened: Option<Side>, scale: f32, hdr: Hdr) -> Self {
         let (width, height) = (f32::from(view.width), (f32::from(view.height) - STRIP).max(1.0));
-        let rows = (width.min(height * ASPECT) * scale).round() as u32;
-        let panel_width = width.min(WIDEST_SHEET);
-        let panel_height = (height * SHEET).round();
+        let video = (tall_width(width, height) * scale).round() / scale;
+        let rows = (video.min(height * ASPECT) * scale).round() as u32;
+        let free = width - video;
+        let is_beside = free >= NARROWEST_BESIDE;
+        let (panel_width, panel_height) = if is_beside {
+            // A window that was made wider has all of it for the panel.
+            (if free < WIDEST_PANEL + 1.0 { free } else { wanted_panel(video) }, height)
+        } else {
+            (width.min(WIDEST_SHEET), (height * SHEET).round())
+        };
+        let edge = (free - panel_width) / 2.0;
+        let (left, panel_left) = match widened {
+            _ if !is_beside => (free / 2.0, (width - panel_width) / 2.0),
+            Some(Side::Left) => (edge + panel_width, edge),
+            _ => (edge, edge + video),
+        };
+        let alone = if widened.is_some() { left } else { free / 2.0 };
         Self {
             width,
             height,
             top: 0.0,
-            frame: Frame { is_edge_to_edge: true, hdr, ..Frame::new(width, height, rows) },
+            frame: Frame { is_edge_to_edge: true, hdr, ..Frame::new(video, height, rows) },
             spacing: 0.0,
-            left: [0.0; 2],
-            panel_left: (width - panel_width) / 2.0,
+            left: [alone, left],
+            grid: scale,
+            panel: if is_beside { PanelStyle::Column } else { PanelStyle::Sheet },
+            panel_left,
             panel_top: height - panel_height,
             panel_width,
             panel_height,
@@ -151,11 +188,15 @@ impl Layout {
     // `opened` goes from 0 to 1 while the panel comes in.
     pub fn left(&self, opened: f32) -> f32 {
         let [alone, with_panel] = self.left;
-        (alone + (with_panel - alone) * opened).round()
+        self.on_grid(alone + (with_panel - alone) * opened)
     }
 
     pub fn panel_left(&self) -> f32 {
-        self.panel_left.round()
+        self.on_grid(self.panel_left)
+    }
+
+    fn on_grid(&self, at: f32) -> f32 {
+        (at * self.grid).round() / self.grid
     }
 
     pub fn has_arrows(&self, is_panel_open: bool) -> bool {
@@ -169,4 +210,15 @@ impl Layout {
         };
         right <= self.width - ARROW - ARROW_MARGIN
     }
+}
+
+// How wide a video is that is as high as this, in a window that can have another shape. A pixel more or less comes from
+// rounding.
+pub fn tall_width(width: f32, height: f32) -> f32 {
+    let wanted = height * ASPECT;
+    if (width - wanted).abs() < 1.5 { width } else { width.min(wanted) }
+}
+
+pub fn wanted_panel(player_width: f32) -> f32 {
+    (player_width * PANEL_SHARE).clamp(PANEL, WIDEST_PANEL).floor()
 }

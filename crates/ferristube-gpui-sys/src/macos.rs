@@ -10,6 +10,7 @@ mod handle;
 mod on_top;
 mod picture;
 mod reshape;
+mod shaped;
 mod titlebar;
 mod window_place;
 
@@ -24,6 +25,7 @@ pub use glow::paint_glow;
 pub use on_top::{bring_to_front, can_stay_on_top, close_window, hide_window, is_window_hidden, keep_on_top};
 pub use picture::picture;
 pub use reshape::{OldShape, reshape_window};
+pub use shaped::{change_shape, has_own_shape, narrow_window, standing, widen_window};
 pub use titlebar::{buttons_left, buttons_right, double_click, small_window_buttons, titlebar, window_buttons};
 pub use window_place::{Showing, WindowPlace, screen_room, set_smallest_size, show_window};
 

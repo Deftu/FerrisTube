@@ -1,6 +1,7 @@
 mod about;
 mod actions;
 mod audio;
+mod beside;
 mod buttons;
 mod captions;
 mod clip;
@@ -15,6 +16,7 @@ mod remote;
 mod seek_bar;
 mod short_view;
 mod sound;
+mod strip;
 mod wheel;
 
 use std::mem::{replace, take};
@@ -31,7 +33,7 @@ use gpui::{
     Subscription, Task, Window, anchored, deferred, div, px,
 };
 
-use self::layout::{ARROW, ARROW_MARGIN, Layout};
+use self::layout::{ARROW, ARROW_MARGIN, Layout, PanelStyle};
 use self::mode::Mode;
 use self::panel::PanelState;
 use self::short_view::{ShortEvent, ShortView};
@@ -48,7 +50,7 @@ use crate::placeholder::block;
 use crate::player::{PlayerView, Zoom};
 use crate::settings::Settings;
 use crate::shortcuts::Shortcut;
-use crate::theme::Theme;
+use crate::theme::{Theme, black};
 use crate::tooltip::tooltip;
 use crate::watch_page::SaveMenu;
 
@@ -616,17 +618,23 @@ impl ShortsPage {
 
 impl Render for ShortsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let layout = Layout::new(self.is_in_mode(), self.bar, window, cx);
+        let widened = self.follow_panel(window, cx);
+        let layout = Layout::new(self.is_in_mode(), widened, self.bar, window, cx);
         (self.rows, self.hdr) = (layout.frame.rows, layout.frame.hdr);
         if take(&mut self.wants_load)
             && let Some(short) = self.current().cloned()
         {
             short.update(cx, |short, cx| short.load(layout.frame.rows, layout.frame.hdr, cx));
         }
-        let panel = self.panel.presence.look(cx);
+        // As a sheet, it would show for a moment before the window has room beside the video.
+        let is_early = layout.panel == PanelStyle::Sheet
+            && widened.is_some()
+            && self.mode.as_ref().is_some_and(|mode| mode.beside.is_growing());
+        let look = self.panel.presence.look(cx);
+        let panel = look.filter(|_| !is_early);
         let opened = panel.map_or(0.0, |look| look.value);
         let is_gliding = self.glide.is_running();
-        if is_gliding || panel.is_some_and(|look| look.is_running) {
+        if is_gliding || look.is_some_and(|look| look.is_running || is_early) {
             window.request_animation_frame();
         }
         let left = layout.left(opened);
@@ -640,7 +648,7 @@ impl Render for ShortsPage {
                     short.frame = layout.frame;
                     short.is_gliding = is_gliding;
                     short.is_mouse_still = is_mouse_still;
-                    short.covered = opened;
+                    short.covered = if layout.panel == PanelStyle::Sheet { opened } else { 0.0 };
                 });
                 shorts.push(div().absolute().left(px(left)).top(px(top)).child(slot.view.clone()));
             }
@@ -665,11 +673,17 @@ impl Render for ShortsPage {
         let arrows = has_arrows.then(|| self.render_arrows(cx)).flatten();
         let mode =
             (SYSTEM.reshapes_windows && has_arrows && !window.is_fullscreen()).then(|| Self::render_mode_button(cx));
+        let room = (widened.is_some() && layout.panel == PanelStyle::Column).then(|| {
+            let room = div().absolute().top(px(layout.panel_top)).left(px(layout.panel_left()));
+            room.w(px(layout.panel_width)).h(px(layout.panel_height)).bg(theme.background)
+        });
         let content = div()
             .relative()
             .flex_1()
             .min_h_0()
             .overflow_hidden()
+            .when(layout.frame.is_edge_to_edge, |content| content.bg(black(1.0)))
+            .children(room)
             .children(first)
             .children(shorts)
             .children(message)

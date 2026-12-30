@@ -18,11 +18,13 @@ const ID: &str = "dev.deftu.FerrisTube";
 const PROGRAM: &str = "ferristube";
 // Of FFmpeg, without its library for cameras, which nothing here uses.
 const LIBRARIES: [&str; 6] = ["avcodec", "avfilter", "avformat", "avutil", "swresample", "swscale"];
+// Before FFmpeg 8, a GPL build has one more, which `avfilter` needs.
+const OLDER_LIBRARY: &str = "postproc";
 // Every FFmpeg library contains the options it was built with.
 const NOT_SHAREABLE: &[u8] = b"--enable-nonfree";
-// The program looks for FFmpeg beside itself first, wherever the folder was put.
-const FIND_LIBRARIES: &str =
-    r#"target."cfg(target_os = \"linux\")".rustflags=["-Clink-arg=-Wl,-rpath,$ORIGIN/../lib/ferristube"]"#;
+// The program looks for FFmpeg beside itself first, wherever the folder was put. FFmpeg's libraries need each other, and
+// only the older kind of entry counts for them too.
+const FIND_LIBRARIES: &str = r#"target."cfg(target_os = \"linux\")".rustflags=["-Clink-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN/../lib/ferristube"]"#;
 // The voice recognizer is C++, which Cargo's settings don't reach. It has to run on other processors too.
 const RECOGNIZER: (&str, &str) = ("GGML_NATIVE", "OFF");
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -90,7 +92,9 @@ fn add_libraries(contents: &Path, is_trial: bool) -> Result<()> {
     for entry in read_dir(&from).with_context(|| format!("reading {}", from.display()))? {
         let library = entry?.path();
         let Some(name) = library.file_name().and_then(|name| name.to_str()) else { continue };
-        let Some(known) = LIBRARIES.into_iter().find(|known| is_library(name, known)) else { continue };
+        let Some(known) = LIBRARIES.into_iter().chain([OLDER_LIBRARY]).find(|known| is_library(name, known)) else {
+            continue;
+        };
         add_file(&library, &to.join(name))?;
         missing.retain(|missing| *missing != known);
         let is_shareable = !read(&library)?.windows(NOT_SHAREABLE.len()).any(|bytes| bytes == NOT_SHAREABLE);

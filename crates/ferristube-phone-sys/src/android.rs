@@ -1,0 +1,31 @@
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use ferristube_android_sys::{call_static_text, prepare};
+use gpui::{App, Application, ApplicationHandle, AssetSource};
+use gpui_platform_android::current_platform;
+
+use crate::Folders;
+
+pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
+    // Java passes on the link that the app was opened with right after this function.
+    if let Err(error) = prepare() {
+        log::error!("reaching Java: {error:#}");
+    }
+    let platform = current_platform().expect("Android starts apps on the main thread");
+    Application::with_platform(platform).with_assets(assets).run_embedded(move |cx| {
+        if let Err(error) = Folders::find().and_then(|folders| start(folders, cx)) {
+            log::error!("starting: {error:#}");
+        }
+    })
+}
+
+impl Folders {
+    fn find() -> Result<Self> {
+        let folder = |method| -> Result<PathBuf> {
+            let path = call_static_text("Phone", method, &[])?;
+            Ok(path.context("Android didn't name the app's folders")?.into())
+        };
+        Ok(Self { files: folder("filesFolder")?, cache: folder("cacheFolder")? })
+    }
+}

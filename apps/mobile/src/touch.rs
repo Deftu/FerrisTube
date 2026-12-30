@@ -1,0 +1,99 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::prelude::*;
+use gpui::{App, DispatchPhase, HitboxBehavior, Pixels, Point, TouchDragEvent, TouchPhase, Window, canvas, point, px};
+
+// A finger that moved less than this only tapped.
+const SLOP: Pixels = px(10.0);
+// Of the time before the finger left, which decides how fast it was.
+const RECENT: Duration = Duration::from_millis(60);
+
+#[derive(Clone, Copy, Debug)]
+pub enum Pull {
+    Start(Point<Pixels>),
+    // How far it is from where it began.
+    Move(Point<Pixels>),
+    // Also when the system takes the finger away. The speed is in pixels per second.
+    End { way: Point<Pixels>, speed: Point<f32> },
+    Tap(Point<Pixels>),
+}
+
+// Lives as long as the view, since the area is built anew for each frame.
+#[derive(Clone, Default)]
+pub struct Finger(Rc<Cell<Option<Held>>>);
+
+#[derive(Clone, Copy)]
+struct Held {
+    start: Point<Pixels>,
+    is_moving: bool,
+    // Two places a moment apart.
+    before: (Instant, Point<Pixels>),
+    last: (Instant, Point<Pixels>),
+}
+
+impl Finger {
+    // Covers its parent, and takes every finger that lands on it. Whatever lies above it has to occlude it. A finger stays
+    // with the area that it landed on, even if that moves away.
+    pub fn area<F: Fn(Pull, &mut Window, &mut App) + 'static>(&self, listener: F) -> impl IntoElement + use<F> {
+        let held = self.0.clone();
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Bubble {
+                        return;
+                    }
+                    let now = (Instant::now(), event.position);
+                    if event.phase == TouchPhase::Started {
+                        if hitbox.is_hovered(window) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            held.set(Some(Held { start: event.position, is_moving: false, before: now, last: now }));
+                        }
+                        return;
+                    }
+                    let Some(mut finger) = held.get() else { return };
+                    cx.stop_propagation();
+                    let way = event.position - finger.start;
+                    if event.phase == TouchPhase::Moved {
+                        if now.0 - finger.last.0 > RECENT / 4 {
+                            finger.before = finger.last;
+                            finger.last = now;
+                        }
+                        let begins = !finger.is_moving && way.magnitude() > f64::from(SLOP);
+                        finger.is_moving |= begins;
+                        held.set(Some(finger));
+                        if begins {
+                            listener(Pull::Start(finger.start), window, cx);
+                        }
+                        if finger.is_moving {
+                            listener(Pull::Move(way), window, cx);
+                        }
+                        return;
+                    }
+                    held.set(None);
+                    if finger.is_moving {
+                        listener(Pull::End { way, speed: finger.speed(now) }, window, cx);
+                    } else if event.phase == TouchPhase::Ended {
+                        listener(Pull::Tap(event.position), window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+}
+
+impl Held {
+    fn speed(&self, now: (Instant, Point<Pixels>)) -> Point<f32> {
+        let time = (now.0 - self.before.0).as_secs_f32();
+        if now.0 - self.last.0 > RECENT || time <= 0.0 {
+            return point(0.0, 0.0);
+        }
+        let way = now.1 - self.before.1;
+        point(f32::from(way.x) / time, f32::from(way.y) / time)
+    }
+}

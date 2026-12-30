@@ -1,0 +1,31 @@
+[package]
+name = "ferristube-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "FerrisTube for phones"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-account.workspace = true
+ferristube-backend.workspace = true
+ferristube-gpui-sys.workspace = true
+ferristube-innertube.workspace = true
+ferristube-links-sys.workspace = true
+ferristube-media-sys.workspace = true
+ferristube-phone-sys.workspace = true
+ferristube-player.workspace = true
+ferristube-ui.workspace = true
+futures.workspace = true
+gpui.workspace = true
+log.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+url.workspace = true

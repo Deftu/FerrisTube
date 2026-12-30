@@ -1,0 +1,76 @@
+mod chips;
+mod home;
+mod notice;
+mod player;
+mod sheet;
+mod shell;
+mod shorts_shelf;
+mod soon;
+mod tabs;
+mod top_bar;
+mod touch;
+mod video;
+mod video_row;
+
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use ferristube_account::Account;
+use ferristube_backend::{Backend, Images};
+use ferristube_innertube::YouTube;
+use ferristube_links_sys::{Start, claim};
+use ferristube_phone_sys::{Folders, phone_app};
+use ferristube_ui::fonts;
+use ferristube_ui::icons::Assets;
+use ferristube_ui::theme::{Appearance, Theme};
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui::prelude::*;
+use gpui::{App, Global, TaskExt, WindowOptions};
+use reqwest::Client;
+use tokio::runtime::Runtime;
+
+pub use shell::Shell;
+
+phone_app!(Assets, start);
+
+pub struct Phone {
+    pub folders: Folders,
+}
+
+impl Global for Phone {}
+
+fn start(folders: Folders, cx: &mut App) -> Result<()> {
+    // Ends with the process, like the app.
+    let runtime: &'static Runtime = Box::leak(Box::new(Runtime::new().context("starting the network's threads")?));
+    let client = YouTube::client_builder().build()?;
+    let youtube = Arc::new(YouTube::new(client.clone(), Account::load(), &folders.cache));
+    let backend = Backend { runtime: runtime.handle().clone(), youtube };
+    let links = match claim(&folders.files, "") {
+        Ok(Start::First(links)) => Some(links),
+        Ok(Start::PassedOn) => None,
+        Err(error) => {
+            log::warn!("no links from other apps: {error:#}");
+            None
+        }
+    };
+    prepare(backend, client, folders, cx);
+    cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)))
+        .detach_and_log_err(cx);
+    Ok(())
+}
+
+// What the pages need before the first of them opens.
+pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App) {
+    let images = Images { runtime: backend.runtime.clone(), client };
+    cx.set_http_client(Arc::new(images));
+    fonts::load(cx);
+    backend.forget({
+        let youtube = backend.youtube.clone();
+        async move { youtube.prepare().await }
+    });
+    cx.set_global(Theme::chosen(Appearance::Device, cx.window_appearance(), cx));
+    cx.set_global(Phone { folders });
+    cx.set_global(backend);
+}
+
+pub type SharedLinks = UnboundedReceiver<String>;

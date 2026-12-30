@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "apps/desktop",
+    "apps/mobile",
     "crates/ferristube-account",
     "crates/ferristube-account-sys",
     "crates/ferristube-ambient",
@@ -24,6 +25,7 @@ members = [
     "crates/ferristube-notifications-sys",
     "crates/ferristube-overlay",
     "crates/ferristube-packager",
+    "crates/ferristube-phone-sys",
     "crates/ferristube-player",
     "crates/ferristube-processes-sys",
     "crates/ferristube-return-dislike",
@@ -67,6 +69,7 @@ ferristube-links-sys = { path = "crates/ferristube-links-sys" }
 ferristube-media-sys = { path = "crates/ferristube-media-sys" }
 ferristube-notifications-sys = { path = "crates/ferristube-notifications-sys" }
 ferristube-overlay = { path = "crates/ferristube-overlay" }
+ferristube-phone-sys = { path = "crates/ferristube-phone-sys" }
 ferristube-player = { path = "crates/ferristube-player" }
 ferristube-processes-sys = { path = "crates/ferristube-processes-sys" }
 ferristube-return-dislike = { path = "crates/ferristube-return-dislike" }

@@ -13,6 +13,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "accesskit_android"
+version = "0.7.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e27dedd5e1932e1f52fedcde681bc2ae4213df53bad5b295103aa36b1d0ffb6"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "jni 0.21.1",
+ "log",
+]
+
+[[package]]
 name = "accesskit_atspi_common"
 version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2783,6 +2795,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferristube-mobile"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ferristube-account",
+ "ferristube-backend",
+ "ferristube-gpui-sys",
+ "ferristube-innertube",
+ "ferristube-links-sys",
+ "ferristube-media-sys",
+ "ferristube-phone-sys",
+ "ferristube-player",
+ "ferristube-ui",
+ "futures",
+ "gpui",
+ "log",
+ "reqwest",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "ferristube-notifications-sys"
 version = "0.1.0"
 dependencies = [
@@ -2831,6 +2865,17 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "zip",
+]
+
+[[package]]
+name = "ferristube-phone-sys"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ferristube-android-sys",
+ "gpui",
+ "gpui_platform_android",
+ "log",
 ]
 
 [[package]]
@@ -3817,6 +3862,25 @@ dependencies = [
  "gpui_platform_macos",
  "gpui_platform_web",
  "gpui_platform_windows",
+]
+
+[[package]]
+name = "gpui_platform_android"
+version = "0.3.0"
+dependencies = [
+ "accesskit",
+ "accesskit_android",
+ "anyhow",
+ "futures",
+ "gpui",
+ "gpui_renderer_wgpu",
+ "jni 0.21.1",
+ "libc",
+ "log",
+ "ndk-context",
+ "ndk-sys",
+ "raw-window-handle",
+ "uuid 1.30.0",
 ]
 
 [[package]]

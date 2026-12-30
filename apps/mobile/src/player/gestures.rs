@@ -1,0 +1,122 @@
+use std::time::Duration;
+
+use gpui::prelude::*;
+use gpui::{Context, Pixels, Point, Window, px};
+
+use super::controls::PLAY;
+use super::place::Place;
+use super::{Player, PlayerEvent, Stage};
+use crate::touch::Pull;
+
+// How long the small player waits for a second tap.
+const SECOND_TAP: Duration = Duration::from_millis(250);
+
+impl Player {
+    // On the video across the page.
+    pub(super) fn page_area(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        self.page.area(move |pull, window, cx| {
+            let _ = this.update(cx, |this, cx| this.on_page_pull(pull, window, cx));
+        })
+    }
+
+    fn on_page_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
+        let screen = Self::space(window);
+        match pull {
+            Pull::Start(_) => self.controls_until = None,
+            Pull::Move(way) => self.place.pull(way.y, screen),
+            Pull::End { way, speed } => {
+                self.place.let_go(way.y, speed.y, screen, cx);
+                cx.emit(PlayerEvent::Moved);
+            }
+            // The button in the middle lies where most people pull from, so it doesn't take the finger for itself.
+            Pull::Tap(at) if self.are_controls_up() && self.is_on_play(at, window) => self.toggle(cx),
+            Pull::Tap(_) if self.are_controls_up() && self.is_playing() => self.controls_until = None,
+            Pull::Tap(_) => self.show_controls(cx),
+        }
+        cx.notify();
+    }
+
+    fn is_on_play(&self, at: Point<Pixels>, window: &Window) -> bool {
+        let is_shown = matches!(self.stage, Stage::Video) && !self.is_waiting(self.status().as_ref());
+        let way = at - Place::whole(Self::space(window)).center();
+        is_shown && way.magnitude() <= f64::from(PLAY / 2.0)
+    }
+
+    pub(super) fn small_area(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        self.small.area(move |pull, window, cx| {
+            let _ = this.update(cx, |this, cx| this.on_small_pull(pull, window, cx));
+        })
+    }
+
+    fn on_small_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
+        match pull {
+            Pull::Start(_) => self.press = None,
+            Pull::Move(_) if self.place.is_aside() => {}
+            Pull::Move(way) => self.place.carry(way),
+            Pull::End { .. } | Pull::Tap(_) if self.place.is_aside() => self.bring_back(cx),
+            Pull::End { speed, .. } => {
+                let side = self.place.drop_at(speed, Self::space(window), cx);
+                if side.is_some() {
+                    self.place.put_aside(side, cx);
+                    self.rest(cx);
+                }
+            }
+            Pull::Tap(_) if self.press.take().is_some() => self.place.resize(cx),
+            Pull::Tap(_) => {
+                self.press = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(SECOND_TAP).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.press = None;
+                        this.grow(cx);
+                    });
+                }));
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn bring_back(&mut self, cx: &mut Context<Self>) {
+        self.place.put_aside(None, cx);
+        self.resume(cx);
+        cx.notify();
+    }
+
+    pub(super) fn bar_area(&self, left: Pixels, width: Pixels, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        self.bar.area(move |pull, _, cx| {
+            let _ = this.update(cx, |this, cx| this.on_bar_pull(pull, left, width, cx));
+        })
+    }
+
+    fn on_bar_pull(&mut self, pull: Pull, left: Pixels, width: Pixels, cx: &mut Context<Self>) {
+        let duration = self.duration();
+        if !matches!(self.stage, Stage::Video) || self.is_live() || duration <= 0.0 {
+            return;
+        }
+        let width = width.max(px(1.0));
+        match pull {
+            Pull::Start(at) => {
+                self.sought = Some(self.status().map_or(0.0, |status| status.position));
+                self.bar_start = f64::from((at.x - left) / width) * duration;
+            }
+            Pull::Move(way) => {
+                let time = self.bar_start + f64::from(way.x / width) * duration;
+                self.sought = Some(time.clamp(0.0, duration));
+            }
+            Pull::End { .. } => {
+                if let Some(time) = self.sought.take() {
+                    self.seek(time, cx);
+                }
+                self.show_controls(cx);
+            }
+            Pull::Tap(at) => {
+                self.seek(f64::from((at.x - left) / width) * duration, cx);
+                self.show_controls(cx);
+            }
+        }
+        self.tell_time();
+        cx.notify();
+    }
+}

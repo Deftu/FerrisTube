@@ -1,0 +1,37 @@
+use ferristube_ui::clock;
+use gpui::SharedString;
+
+use super::Player;
+
+// The words that change while a video plays, made once a second and not for each frame.
+#[derive(Default)]
+pub struct Times {
+    pub place: SharedString,
+    pub length: SharedString,
+    pub ad: SharedString,
+    pub skip: SharedString,
+    pub visit: SharedString,
+}
+
+impl Player {
+    pub(super) fn tell_time(&mut self) {
+        let Some(status) = self.status() else { return };
+        if let Some(running) = &self.ads.current {
+            let left = clock((status.duration - status.position).max(0.0).ceil());
+            self.times.ad = match self.ads.count {
+                0 | 1 => format!("Sponsored · {left}"),
+                count => format!("Sponsored {} of {count} · {left}", self.ads.number),
+            }
+            .into();
+            let until_skip = running.seconds_until_skip(status.position).unwrap_or(0.0).ceil();
+            self.times.skip = format!("Skip in {until_skip}").into();
+            self.times.visit = running.ad.button.clone().map_or_else(|| "Visit site".into(), Into::into);
+            return;
+        }
+        let length = clock(self.duration());
+        if self.times.length != length {
+            self.times.length = length.into();
+        }
+        self.times.place = clock(self.sought.unwrap_or(status.position)).into();
+    }
+}

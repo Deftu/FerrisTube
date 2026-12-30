@@ -1,0 +1,86 @@
+use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind};
+use ferristube_ui::icons::Icon;
+use gpui::{ImageSource, SharedString};
+
+// Between the parts, as YouTube sends them, and as its phone app writes them.
+const SENT_DOT: &str = " • ";
+const DOT: &str = " · ";
+
+// Everything about a video that a list knows, ready to be drawn.
+#[derive(Clone, Default)]
+pub struct Video {
+    pub id: SharedString,
+    pub title: SharedString,
+    pub channel: Option<SharedString>,
+    // The channel, the views and the age.
+    pub line: SharedString,
+    pub avatar: Option<ImageSource>,
+    pub thumbnail: Option<ImageSource>,
+    pub badge: Option<SharedString>,
+    pub badge_icon: Option<Icon>,
+    pub is_live: bool,
+    // How much of it was watched, from 0 to 1.
+    pub progress: Option<f32>,
+}
+
+impl Video {
+    pub fn with_id(id: String) -> Self {
+        Self { id: id.into(), ..Self::default() }
+    }
+
+    pub fn address(&self) -> String {
+        format!("https://www.youtube.com/watch?v={}", self.id)
+    }
+}
+
+fn line(channel: Option<&str>, details: Option<&str>) -> SharedString {
+    let parts = channel.into_iter().chain(details.into_iter().flat_map(|details| details.split(SENT_DOT)));
+    parts.filter(|part| !part.is_empty()).collect::<Vec<_>>().join(DOT).into()
+}
+
+impl From<FoundVideo> for Video {
+    fn from(video: FoundVideo) -> Self {
+        Self {
+            line: line(video.channel.as_deref(), video.details.as_deref()),
+            id: video.video_id.into(),
+            title: video.title.into(),
+            channel: video.channel.map(Into::into),
+            avatar: video.channel_avatar.map(Into::into),
+            thumbnail: video.thumbnail.map(Into::into),
+            badge: video.length.map(Into::into),
+            badge_icon: video.is_song.then_some(Icon::Music),
+            is_live: video.is_live,
+            progress: video.progress,
+        }
+    }
+}
+
+impl From<FoundShort> for Video {
+    fn from(short: FoundShort) -> Self {
+        Self {
+            id: short.video_id.into(),
+            title: short.title.into(),
+            line: short.details.unwrap_or_default().into(),
+            thumbnail: short.thumbnail.map(Into::into),
+            ..Self::default()
+        }
+    }
+}
+
+// Leads to its first video. Nothing if YouTube doesn't name one.
+pub fn first_of(playlist: FoundPlaylist) -> Option<Video> {
+    Some(Video {
+        id: playlist.first_video?.into(),
+        title: playlist.title.into(),
+        line: line(playlist.channel.as_deref(), playlist.details.as_deref()),
+        channel: playlist.channel.map(Into::into),
+        thumbnail: playlist.thumbnail.map(Into::into),
+        badge: playlist.count.map(Into::into),
+        badge_icon: Some(match playlist.kind {
+            PlaylistKind::Videos => Icon::Playlist,
+            PlaylistKind::Songs => Icon::Music,
+            PlaylistKind::Podcast => Icon::Podcasts,
+        }),
+        ..Video::default()
+    })
+}

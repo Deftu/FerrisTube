@@ -1,0 +1,66 @@
+[package]
+name = "ferristube-gpui-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Shows decoded video in a GPUI window"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-video-sys.workspace = true
+futures.workspace = true
+gpui.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ferristube-android-sys.workspace = true
+gpui_renderer_wgpu = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform_linux = "0.3"
+gpui_renderer_wgpu = "0.3"
+libc = "0.2"
+x11rb = "0.13"
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = { version = "0.3", features = ["objc2"] }
+gpui_platform_apple = "0.3"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSDockTile", "NSImage", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "objc2-core-foundation", "objc2-quartz-core"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSCalendar", "NSData", "NSDate", "NSDateFormatter", "NSFormatter", "NSGeometry", "NSNotification", "NSOperation", "NSString", "block2"] }
+objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "libc", "ps"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer"] }
+
+[target.'cfg(windows)'.dependencies]
+gpui_renderer_d3d11 = "0.3"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Graphics_Display",
+    "System",
+    "Win32_Devices_Display",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }

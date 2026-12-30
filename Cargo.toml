@@ -5,6 +5,7 @@ members = [
     "crates/ferristube-account-sys",
     "crates/ferristube-android-sys",
     "crates/ferristube-challenge",
+    "crates/ferristube-gpui-sys",
     "crates/ferristube-innertube",
     "crates/ferristube-player",
     "crates/ferristube-video-sys",

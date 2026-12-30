@@ -1,67 +1,84 @@
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
-use gpui::{App, Direction, Div, EntityId, Global, SharedString, Window, WindowId, div, px};
+use gpui::{AnyWindowHandle, App, Direction, Div, EntityId, Global, SharedString, Task, Window, div, px};
 
 use crate::theme::{black, white};
 
 const PERIOD: Duration = Duration::from_millis(500);
-// Nothing was drawn for a while, which would count as slow.
-const REST: Duration = Duration::from_millis(1500);
 
-// How many frames the window really shows. It never asks for one: the number changes with whatever else is drawn.
+// How many frames the window really shows. It's drawn again only when the number changes, so a still window stays still.
 #[derive(Default)]
 pub struct FrameMeter {
-    window: Option<WindowId>,
+    window: Option<AnyWindowHandle>,
+    // When it was last counted, and up to which frame.
     since: Option<(Instant, u64)>,
     text: SharedString,
     // Who showed the number since it last changed. Never more than the corner and the player's stats.
     readers: Vec<EntityId>,
+    // Whether one of the frames since then may be there only for a new number.
+    has_own_frame: bool,
+    // Counts for as long as somebody shows the number.
+    clock: Option<Task<()>>,
 }
 
 impl Global for FrameMeter {}
 
 impl FrameMeter {
     // Once for the window whose frames count.
-    pub fn start(window: &mut Window, cx: &mut App) {
-        cx.set_global(Self { window: Some(window.window_handle().window_id()), ..Self::default() });
-        window.listen_for_presents(|_, cx| {
-            let meter = cx.global::<Self>();
-            if meter.readers.is_empty() || meter.since.is_none_or(|(since, _)| since.elapsed() < PERIOD) {
-                return;
-            }
-            // Only the picture of a video is about to change, so the number has to be drawn along with it.
-            while let Some(reader) = cx.global_mut::<Self>().readers.pop() {
-                cx.notify(reader);
-            }
-        });
+    pub fn start(window: &Window, cx: &mut App) {
+        cx.set_global(Self { window: Some(window.window_handle()), ..Self::default() });
     }
 
     // Empty until there is something to count.
     pub fn read(window: &Window, cx: &mut App) -> SharedString {
-        let id = window.window_handle().window_id();
-        let count = window.present_count();
         let reader = window.current_view();
-        let Some(meter) = cx.try_global::<Self>().filter(|meter| meter.window == Some(id)) else {
+        let handle = window.window_handle();
+        if cx.try_global::<Self>().is_none_or(|meter| meter.window != Some(handle)) {
             return SharedString::default();
-        };
-        let elapsed = meter.since.map(|(since, _)| since.elapsed());
+        }
+        if cx.global::<Self>().clock.is_none() {
+            let clock = cx.spawn(async move |cx| {
+                loop {
+                    cx.background_executor().timer(PERIOD).await;
+                    if !handle.update(cx, |_, window, cx| Self::count(window, cx)).unwrap_or(false) {
+                        break;
+                    }
+                }
+            });
+            let meter = cx.global_mut::<Self>();
+            meter.since = Some((Instant::now(), window.present_count()));
+            meter.clock = Some(clock);
+        }
         let meter = cx.global_mut::<Self>();
         if !meter.readers.contains(&reader) {
             meter.readers.push(reader);
         }
-        match (meter.since, elapsed) {
-            (Some((_, before)), Some(elapsed)) if elapsed >= PERIOD => {
-                if elapsed < REST {
-                    let rate = (count - before) as f32 / elapsed.as_secs_f32();
-                    meter.text = format!("{rate:.0} fps").into();
-                }
-                meter.since = Some((Instant::now(), count));
-            }
-            (None, _) => meter.since = Some((Instant::now(), count)),
-            _ => {}
-        }
         meter.text.clone()
+    }
+
+    // Returns whether anybody still shows it.
+    fn count(window: &Window, cx: &mut App) -> bool {
+        let count = window.present_count();
+        let meter = cx.global_mut::<Self>();
+        // The last number was drawn by nobody.
+        if meter.readers.is_empty() {
+            (meter.since, meter.clock, meter.text) = (None, None, SharedString::default());
+            return false;
+        }
+        let Some((since, before)) = meter.since.replace((Instant::now(), count)) else { return true };
+        let frames = count.saturating_sub(before);
+        let is_still = frames <= u64::from(meter.has_own_frame);
+        let rate = if is_still { 0.0 } else { frames as f32 / since.elapsed().as_secs_f32() };
+        let text = format!("{rate:.0} fps");
+        meter.has_own_frame = meter.text != text;
+        if meter.has_own_frame {
+            meter.text = text.into();
+            while let Some(reader) = cx.global_mut::<Self>().readers.pop() {
+                cx.notify(reader);
+            }
+        }
+        true
     }
 
     pub fn view(window: &Window, cx: &mut App) -> Option<Div> {

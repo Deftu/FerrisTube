@@ -56,7 +56,7 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   doesn't divide the display's rate, like 60 on 144 Hz. What a left-out frame should have shown comes
   with the next one.
 - `src/window.rs`: `Window::on_next_refresh`, which the limit doesn't hold back, so that a video keeps its
-  own frame rate. `Window::present_count` and `Window::listen_for_presents` are for measuring.
+  own frame rate. `Window::present_count` is for measuring.
 - `src/window.rs`, `src/platform.rs`: `Window::on_refresh_after` and `PlatformWindow::schedule_frame_after`,
   for a video that knows when its next picture is due. The frame request callback asks for another frame
   where it relied on Windows asking at every refresh.

@@ -1572,7 +1572,6 @@ pub struct Window {
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
     next_refresh_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
-    present_listener: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     present_count: u64,
     pub(crate) dirty_views: FxHashSet<EntityId>,
     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
@@ -2360,16 +2359,6 @@ impl Window {
                         .log_err();
                 }
 
-                if needs_present.get() && !invalidator.is_dirty() && !force_render {
-                    handle
-                        .update(&mut cx, |_, window, cx| {
-                            if let Some(listener) = window.present_listener.clone() {
-                                listener(window, cx);
-                            }
-                        })
-                        .log_err();
-                }
-
                 let should_draw = invalidator.is_dirty() || force_render;
                 let needs_present = request_frame_options.require_presentation
                     || needs_present.get()
@@ -2789,7 +2778,6 @@ impl Window {
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame_callbacks,
             next_refresh_callbacks,
-            present_listener: None,
             present_count: 0,
             next_hitbox_id: HitboxId(0),
             native_views: Vec::new(),
@@ -3433,12 +3421,6 @@ impl Window {
             return self.on_next_refresh(callback);
         }
         RefCell::borrow_mut(&self.next_refresh_callbacks).push(Box::new(callback));
-    }
-
-    /// Calls the listener right before the last drawn scene is shown once more, as for the next picture
-    /// of a video. A view that it notifies is drawn along, without a frame of its own.
-    pub fn listen_for_presents(&mut self, listener: impl Fn(&mut Window, &mut App) + 'static) {
-        self.present_listener = Some(Rc::new(listener));
     }
 
     /// How many frames this window has shown so far.

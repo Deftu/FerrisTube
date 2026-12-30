@@ -60,7 +60,7 @@ const SLOWS_ON_BATTERY: About = (
 const SHOWS_RATE: About = (
     "shows-frame-rate",
     "Show frame rate",
-    "In the lower left corner. The number only changes while something on screen does.",
+    "In the lower left corner. It shows 0 while nothing on screen changes, because FerrisTube draws nothing then.",
     "fps hz counter meter lag performance",
 );
 const ANIMATIONS: About = (

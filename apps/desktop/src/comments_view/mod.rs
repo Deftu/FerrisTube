@@ -12,7 +12,8 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_innertube::{CommentBox, CommentSource, Comments, EditFailure, Order as SortOrder, Target};
+use ferristube_backend::{CommentOrder, CommentPages};
+use ferristube_innertube::{CommentBox, CommentSource, Comments, EditFailure, Target};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
@@ -47,13 +48,6 @@ pub enum CommentsEvent {
     Reveal(Pixels),
 }
 
-struct Order {
-    name: SharedString,
-    description: Option<SharedString>,
-    token: String,
-    is_current: bool,
-}
-
 // Where a new comment is written.
 struct OwnBox {
     avatar: Option<SharedString>,
@@ -69,18 +63,11 @@ pub struct CommentsView {
     own_box: Option<OwnBox>,
     emojis: Rc<EmojiShelf>,
     own_box_size: Stretch,
-    title: SharedString,
-    orders: Vec<Order>,
+    pages: CommentPages,
     order_menu: Entity<PageMenu>,
     order_button: Rc<Cell<Bounds<Pixels>>>,
     // Someone came for the first comment.
     reveals_first: bool,
-    is_turned_off: bool,
-    // Why, in YouTube's words.
-    reason: Option<SharedString>,
-    is_loaded: bool,
-    has_failed: bool,
-    next: Option<String>,
     load: Option<Task<()>>,
     _threads: Subscription,
 }
@@ -101,16 +88,10 @@ impl CommentsView {
             own_box: None,
             emojis: Rc::default(),
             own_box_size: Stretch::default(),
-            title: SharedString::default(),
-            orders: Vec::new(),
+            pages: CommentPages::default(),
             order_menu: cx.new(PageMenu::new),
             order_button: Rc::default(),
             reveals_first: false,
-            is_turned_off: true,
-            reason: None,
-            is_loaded: false,
-            has_failed: false,
-            next: None,
             load: None,
             _threads: subscription,
         }
@@ -124,15 +105,11 @@ impl CommentsView {
 
     // Nothing when comments are turned off. Loading waits until the comments come into view.
     pub fn open(&mut self, token: Option<String>, cx: &mut Context<Self>) {
-        self.title = SharedString::default();
-        self.orders.clear();
-        self.is_turned_off = token.is_none();
-        self.reason = None;
-        self.is_loaded = false;
+        self.pages = CommentPages::new(token);
         self.reveals_first = false;
         self.own_box = None;
         self.popup.update(cx, Popup::close);
-        self.start_from(token, cx);
+        self.start_over(cx);
     }
 
     // Loads the comments right away, and asks for the first one to be scrolled to.
@@ -142,37 +119,31 @@ impl CommentsView {
     }
 
     pub fn are_turned_off(&self) -> bool {
-        self.is_turned_off
+        self.pages.is_turned_off
     }
 
     // Why there are none.
     pub fn explain(&mut self, message: Option<String>) {
-        self.reason = message.map(Into::into);
+        self.pages.explain(message);
     }
 
-    fn start_from(&mut self, token: Option<String>, cx: &mut Context<Self>) {
+    fn start_over(&mut self, cx: &mut Context<Self>) {
         self.threads.update(cx, |threads, cx| threads.clear(cx));
         self.order_menu.update(cx, PageMenu::drop_entries);
-        self.has_failed = false;
         self.load = None;
-        self.next = token;
         cx.notify();
     }
 
     fn choose_order(&mut self, chosen: usize, cx: &mut Context<Self>) {
-        for (index, order) in self.orders.iter_mut().enumerate() {
-            order.is_current = index == chosen;
-        }
-        let token = self.orders.get(chosen).map(|order| order.token.clone());
-        self.start_from(token, cx);
+        self.pages.choose_order(chosen);
+        self.start_over(cx);
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
         if self.load.is_some() {
             return;
         }
-        let Some(token) = self.next.clone() else { return };
-        self.has_failed = false;
+        let Some(token) = self.pages.next_token() else { return };
         let (youtube, source) = (self.backend.youtube.clone(), self.source);
         let page = self.backend.run(async move { youtube.comments(source, &token).await });
         self.load = Some(cx.spawn(async move |this, cx| {
@@ -184,36 +155,15 @@ impl CommentsView {
 
     fn receive(&mut self, page: Result<Comments>, cx: &mut Context<Self>) {
         self.load = None;
-        match page {
-            Ok(page) => {
-                if !self.is_loaded {
-                    self.title = page.count.map_or("Comments".into(), SharedString::from);
-                }
-                if !page.orders.is_empty() {
-                    let order = |order: SortOrder| Order {
-                        name: order.name.into(),
-                        description: order.description.map(Into::into),
-                        token: order.token,
-                        is_current: order.is_current,
-                    };
-                    self.orders = page.orders.into_iter().map(order).collect();
-                }
-                if let Some(own_box) = page.comment_box {
-                    self.set_own_box(own_box, cx);
-                }
-                self.is_loaded = true;
-                // A page without comments that still points to another one would load forever.
-                self.next = page.next.filter(|_| !page.threads.is_empty());
-                let reveals_first = take(&mut self.reveals_first);
-                self.threads.update(cx, |threads, cx| {
-                    threads.reveals_first = reveals_first;
-                    threads.extend(page.threads, cx);
-                });
+        if let Some((comments, own_box)) = self.pages.receive(page) {
+            if let Some(own_box) = own_box {
+                self.set_own_box(own_box, cx);
             }
-            Err(error) => {
-                log::error!("comments didn't load: {error:#}");
-                self.has_failed = true;
-            }
+            let reveals_first = take(&mut self.reveals_first);
+            self.threads.update(cx, |threads, cx| {
+                threads.reveals_first = reveals_first;
+                threads.extend(comments, cx);
+            });
         }
         cx.notify();
     }
@@ -343,9 +293,9 @@ impl CommentsView {
             .child(div().text_size(px(20.0)).line_height(px(28.0)).headline().child(if hides_counts(cx) {
                 "Comments".into()
             } else {
-                self.title.clone()
+                self.pages.title.clone()
             }))
-            .when(!self.orders.is_empty() && !hides(Part::CommentOrder, cx), |header| {
+            .when(!self.pages.orders.is_empty() && !hides(Part::CommentOrder, cx), |header| {
                 header.child(
                     div()
                         .relative()
@@ -376,29 +326,21 @@ impl CommentsView {
         if self.order_menu.read(cx).is_shown() {
             return;
         }
-        let entry = |(index, order): (usize, &Order)| {
+        let entry = |(index, order): (usize, &CommentOrder)| {
             let this = cx.weak_entity();
             let choose = move |_: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |this, cx| this.choose_order(index, cx));
             };
             MenuEntry::choice(order.name.clone(), order.is_current, choose).with_detail(order.description.clone())
         };
-        let entries = self.orders.iter().enumerate().map(entry).collect();
+        let entries = self.pages.orders.iter().enumerate().map(entry).collect();
         let position = self.order_button.get().bottom_left() + point(px(0.0), px(8.0));
         self.order_menu.update(cx, |menu, cx| menu.open(position, entries, window, cx));
     }
 
     fn render_message(&self, theme: &Theme, cx: &Context<Self>) -> Option<Div> {
-        let message: SharedString = if self.is_turned_off {
-            self.reason.clone().unwrap_or("Comments are turned off.".into())
-        } else if self.has_failed {
-            "Comments didn't load.".into()
-        } else if self.is_loaded && self.next.is_none() && self.threads.read(cx).is_empty() {
-            "No comments yet.".into()
-        } else {
-            return None;
-        };
-        let retry = self.has_failed.then(|| {
+        let message = self.pages.message(self.threads.read(cx).is_empty())?;
+        let retry = self.pages.has_failed.then(|| {
             div()
                 .id("retry-comments")
                 .h(px(36.0))
@@ -457,12 +399,12 @@ impl Render for CommentsView {
             self.threads.clone().cached(StyleRefinement::default().w_full().h(height))
         });
         let theme = cx.global::<Theme>();
-        let has_more = self.next.is_some() && !self.has_failed;
+        let has_more = self.pages.has_more();
         div()
             .flex()
             .flex_col()
             .pt_6()
-            .when(self.is_loaded, |comments| comments.child(self.render_header(theme, cx)))
+            .when(self.pages.is_loaded, |comments| comments.child(self.render_header(theme, cx)))
             .children(self.own_box.as_ref().map(|own_box| self.render_own_box(own_box, theme, cx)))
             .children(threads)
             .children(self.render_message(theme, cx))

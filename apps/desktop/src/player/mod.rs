@@ -3,9 +3,7 @@ mod ambient;
 mod audio_tracks;
 mod backdrop;
 mod breaks;
-mod caption_look;
 mod caption_menu;
-mod caption_text;
 mod caption_track;
 mod captions;
 mod cards_button;
@@ -66,9 +64,7 @@ mod zoom;
 
 pub use audio_tracks::{audio_wish, sound_of};
 pub use backdrop::backdrop;
-pub use caption_look::{CaptionLook, LookOption, SavedCaptions};
-pub use caption_track::{CaptionRow, CaptionState, Captioned};
-pub use captions::{Overlay, captions_over};
+pub use caption_track::CaptionKeys;
 pub use cards_button::OpenCards;
 pub use controls::{button, clock, pill};
 pub use cover::Cover;
@@ -76,6 +72,9 @@ pub use devices::DevicePick;
 pub use end_screen::Subscribe;
 pub use facts::Chapter as ChapterFact;
 pub use feedback::Feedback;
+pub use ferristube_ui::captions::{
+    CaptionLook, CaptionRow, CaptionState, Captioned, LookOption, Overlay, SavedCaptions, captions_over,
+};
 pub use hdr::hdr_on;
 pub use layout::{BACKDROP, Layout};
 pub use menu::{SPEEDS, speed_label};

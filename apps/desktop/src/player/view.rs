@@ -5,12 +5,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ferristube_backend::{
-    AdBreak, AudioWish, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, explain, normalization, video_track,
+    AdBreak, AudioWish, Breaks, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, Settled, explain,
+    normalization, video_track,
 };
 use ferristube_gpui_sys::{MovesWindow, paint_filtered_video, request_present};
 use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Player, Refused, Reports};
 use ferristube_player::{Options, Phase, Stats, Status};
 use ferristube_tidy::Part;
+use ferristube_ui::captions::{CaptionState, Captioned};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Corners, Direction, EventEmitter, FocusHandle, HoverListenerMode,
@@ -20,8 +22,6 @@ use gpui::{
 
 use super::ad_reasons::AdReasons;
 use super::ambient::{GlowState, Place, is_light};
-use super::breaks::Breaks;
-use super::caption_track::{CaptionState, Captioned};
 use super::cards_button::CardsButton;
 use super::cover::Cover;
 use super::devices::DevicePick;
@@ -60,7 +60,7 @@ use crate::devices::TvSearch;
 use crate::discord::Moment;
 use crate::extensions::{Extensions, hides};
 use crate::icons::Icon;
-use crate::left_off::LeftOff;
+use crate::left_off::{LeftOff, left_off};
 use crate::motion::{APPEAR, Transition, VANISH};
 use crate::settings::Settings;
 use crate::theme::{BRAND, Theme, black, white};
@@ -276,7 +276,7 @@ impl PlayerView {
             video_id: None,
             start: 0.0,
             wishes: Wishes::default(),
-            left_off: LeftOff::of(cx),
+            left_off: left_off(cx),
             keeps_place: false,
             place_owner: Arc::default(),
             kept_at: now,
@@ -981,20 +981,10 @@ impl PlayerView {
     pub(super) fn set_quality(&mut self, choice: Option<String>, cx: &mut Context<Self>) {
         self.settle_quality(cx);
         let Some(content) = &mut self.content else { return };
-        let format = match &choice {
-            Some(label) => content.qualities.offered.iter().find(|format| format.label == *label),
-            None => self.hdr.best(&content.player, Rows::Shown(self.rows).of(&content.player)),
-        };
-        let Some(format) = format.cloned() else { return };
-        let qualities = &mut content.qualities;
-        qualities.failed.clear();
-        if qualities.opened.is_none() && format.label == qualities.shown.format.label {
-            qualities.requested = None;
-            qualities.shown.choice = choice;
-        } else if format.label == qualities.wanted().format.label {
-            qualities.wanted_mut().choice = choice;
-        } else {
-            self.load_video(Quality { format, choice }, cx);
+        let format = content.qualities.format_of(choice.as_deref(), &content.player, self.hdr, self.rows);
+        let Some(format) = format else { return };
+        if let Some(quality) = content.qualities.choose(format, choice) {
+            self.load_video(quality, cx);
         }
         cx.notify();
     }
@@ -1025,22 +1015,14 @@ impl PlayerView {
 
     fn settle_quality(&mut self, cx: &mut Context<Self>) {
         let Some(content) = &mut self.content else { return };
-        let Some(quality) = content.qualities.opened.take() else { return };
-        // The playback notes a failure when it's polled. In this order, one in between isn't taken for a success.
-        let playback = &content.screen.playback;
-        let is_pending = playback.is_picture_pending();
-        if playback.poll() {
-            cx.notify();
+        match content.qualities.settle(&content.screen.playback) {
+            Settled::No { has_new_picture: false } => {}
+            Settled::No { has_new_picture: true } | Settled::Yes => cx.notify(),
+            Settled::Failed(quality) => {
+                self.on_failed_quality(quality, cx);
+                cx.notify();
+            }
         }
-        if playback.take_failed_video() {
-            self.on_failed_quality(quality, cx);
-        } else if is_pending {
-            content.qualities.opened = Some(quality);
-            return;
-        } else {
-            content.qualities.shown = quality;
-        }
-        cx.notify();
     }
 
     fn on_failed_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {

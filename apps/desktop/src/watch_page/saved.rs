@@ -1,3 +1,4 @@
+use ferristube_backend::short;
 use ferristube_downloads::{Creator, Info, Picture, Saved, SubjectList};
 use ferristube_gpui_sys::write_date;
 use ferristube_innertube::{
@@ -9,7 +10,6 @@ use jiff::tz::TimeZone;
 
 use super::WatchPage;
 use super::details::text_button;
-use super::dislikes::short;
 use super::saved_comments::SavedComments;
 use crate::downloads::{DownloadList, UNTITLED, length};
 use crate::extensions::Extensions;

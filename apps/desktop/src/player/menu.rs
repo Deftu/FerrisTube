@@ -1,13 +1,12 @@
 use ferristube_gpui_sys::{SYSTEM, can_stay_on_top};
 use ferristube_tidy::Part;
+use ferristube_ui::captions::{Captioned, LookOption};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, ScrollHandle, SharedString, Stateful, Window, div, px,
     transparent_black,
 };
 
-use super::caption_look::LookOption;
-use super::caption_track::Captioned;
 use super::layout::Layout;
 use super::picture::is_offered;
 use super::progress::HEIGHT as PROGRESS;

@@ -7,6 +7,7 @@ mod tile;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use ferristube_backend::Translation;
 use ferristube_innertube::{Attachment, LikeStatus, MemberBadge, Post, PostActions, PostLink, ReportForm, RichText};
 use gpui::{App, ImageSource, Pixels, Point, SharedString};
 
@@ -21,7 +22,6 @@ use crate::motion::Pop;
 use crate::navigation::Place;
 use crate::share_dialog::Shared;
 use crate::streamer::{channel_label, is_hidden_channel};
-use crate::translation::Translation;
 
 const PADDING: f32 = 16.0;
 const RADIUS: f32 = 12.0;

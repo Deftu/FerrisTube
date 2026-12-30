@@ -115,7 +115,6 @@ mod text_lines;
 mod tooltip;
 mod top_bar;
 mod trailer_card;
-mod translation;
 mod user_extensions;
 mod video_tile;
 mod voice_search;

@@ -48,7 +48,7 @@ use crate::feel::{FrameMeter, SavedFeel};
 use crate::focus_scroll::FocusScroll;
 use crate::guide::Guide;
 use crate::images::RecentImages;
-use crate::left_off::LeftOff;
+use crate::left_off::left_off;
 use crate::media_controls::{Key, MediaControls};
 use crate::motion::{Entrance, Presence};
 use crate::navigation::{PageEvent, Place};
@@ -331,7 +331,7 @@ impl Root {
                 AccountEvent::Notice(text) => this.show_notice(text.clone(), cx),
                 AccountEvent::SignIn => {}
                 AccountEvent::Changed { was_signed_out } => {
-                    LeftOff::of(cx).follow_account(&this.backend);
+                    left_off(cx).follow_account(&this.backend);
                     PastSearches::of(cx).follow_account(&this.backend);
                     this.refresh(cx);
                     // It may have been waiting for a sign-in.

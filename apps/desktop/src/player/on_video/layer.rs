@@ -10,8 +10,8 @@ use gpui::{
 };
 
 use super::Placed;
+use crate::player::Overlay;
 use crate::player::ambient::Place;
-use crate::player::captions::Overlay;
 use crate::user_extensions::Corner;
 
 // Of the picture, for all of them together: a quarter for the cards and what a spot says, and another for the

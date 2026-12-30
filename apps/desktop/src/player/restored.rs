@@ -1,6 +1,6 @@
+use ferristube_ui::captions::Captioned;
 use gpui::Context;
 
-use super::caption_track::Captioned;
 use super::view::{PlayerView, Stage};
 
 impl PlayerView {

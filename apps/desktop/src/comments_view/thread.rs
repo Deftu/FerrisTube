@@ -1,3 +1,4 @@
+use ferristube_backend::reply_label;
 use ferristube_innertube::Comment;
 use ferristube_tidy::{Part, Parts};
 use gpui::{App, Entity, Pixels, SharedString, Subscription, Task, Window, px};
@@ -277,12 +278,7 @@ impl Thread {
     }
 
     pub fn label(&self) -> SharedString {
-        match self.reply_count {
-            0 => "View replies".into(),
-            1 => "1 reply".into(),
-            count @ 2..1000 => format!("{count} replies").into(),
-            count => format!("{}K replies", f64::from(count / 100) / 10.0).into(),
-        }
+        reply_label(self.reply_count)
     }
 
     // The first place to load replies from, while there are none yet.

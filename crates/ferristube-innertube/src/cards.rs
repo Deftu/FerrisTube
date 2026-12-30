@@ -94,6 +94,8 @@ pub struct FoundShort {
     pub video_id: String,
     pub title: String,
     pub details: Option<String>,
+    // "New".
+    pub badge: Option<String>,
     pub thumbnail: Option<String>,
     pub link: ShortLink,
     pub dismissals: Vec<Dismissal>,
@@ -339,6 +341,7 @@ fn read_short(short: &Value) -> Option<FoundShort> {
         // The list of Shorts with one sound leaves titles out.
         title: text(&texts["primaryText"]).unwrap_or_default(),
         details: join(&details).or_else(|| text(&texts["secondaryText"])),
+        badge: text(&short["badge"]["badgeViewModel"]["badgeText"]),
         thumbnail: picture(&short["thumbnailViewModel"], 405).or_else(|| picture(&short["thumbnail"], 405)),
         link: short_link(&short["onTap"]["innertubeCommand"], video_id, true)?,
         dismissals: Dismissal::read_all(&short["menuOnTap"]),
@@ -351,6 +354,7 @@ fn read_reel(reel: &Value) -> Option<FoundShort> {
         video_id: video_id.to_owned(),
         title: text(&reel["headline"])?,
         details: text(&reel["viewCountText"]),
+        badge: None,
         thumbnail: image(&reel["thumbnail"], 405),
         link: short_link(&reel["navigationEndpoint"], video_id, true)?,
         dismissals: Dismissal::read_all(&reel["menu"]),

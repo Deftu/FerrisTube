@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use ferristube_backend::{AudioWish, location};
 use ferristube_innertube::{AudioFormat, AudioTaste, AudioTrack, Player};
+use ferristube_ui::captions::Captioned;
 use gpui::{App, Context};
 
-use super::caption_track::Captioned;
 use super::view::{PlayerEvent, PlayerView};
 use crate::settings::Settings;
 

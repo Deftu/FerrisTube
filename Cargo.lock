@@ -2565,6 +2565,7 @@ name = "ferristube-backend"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ferristube-account",
  "ferristube-gpui-sys",
  "ferristube-innertube",
  "ferristube-player",
@@ -2573,6 +2574,8 @@ dependencies = [
  "log",
  "parking_lot",
  "reqwest",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
@@ -3012,8 +3015,12 @@ name = "ferristube-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ferristube-backend",
+ "ferristube-innertube",
+ "futures",
  "gpui",
  "log",
+ "reqwest",
  "serde",
 ]
 

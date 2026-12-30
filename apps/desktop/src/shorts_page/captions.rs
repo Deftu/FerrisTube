@@ -8,23 +8,28 @@ use gpui::{AnyElement, Bounds, Context, Pixels, canvas, px};
 
 use super::layout::SHEET;
 use super::short_view::ShortView;
-use crate::player::{CaptionState, Captioned, Feedback, captions_over};
+use crate::player::{CaptionKeys, CaptionState, Captioned, Feedback, captions_over};
+use crate::settings::Settings;
 
 const ABOVE_ABOUT: f32 = 12.0;
 // Room for the progress bar, if there are no words about the Short.
 const LOWEST: f32 = 32.0;
 
+impl CaptionKeys for ShortView {
+    fn feedback_mut(&mut self) -> &mut Feedback {
+        &mut self.feedback
+    }
+}
+
 impl Captioned for ShortView {
+    type Store = Settings;
+
     fn captions(&self) -> &CaptionState {
         &self.captions
     }
 
     fn captions_mut(&mut self) -> &mut CaptionState {
         &mut self.captions
-    }
-
-    fn feedback_mut(&mut self) -> &mut Feedback {
-        &mut self.feedback
     }
 
     fn captioned(&self) -> Option<(&Arc<Player>, Option<&str>)> {

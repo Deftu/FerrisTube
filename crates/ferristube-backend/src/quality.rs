@@ -1,4 +1,5 @@
 use ferristube_innertube::{Player, VideoFormat};
+use ferristube_player::Playback;
 use gpui::Task;
 
 use crate::hdr::Hdr;
@@ -40,6 +41,14 @@ pub struct Qualities {
     pub failed: Vec<String>,
 }
 
+// Whether the quality that was opened last shows now.
+pub enum Settled {
+    // It still loads, or there is none.
+    No { has_new_picture: bool },
+    Yes,
+    Failed(Quality),
+}
+
 impl Qualities {
     pub fn new(format: VideoFormat, offered: Vec<VideoFormat>) -> Self {
         Self { offered, shown: Quality { format, choice: None }, opened: None, requested: None, failed: Vec::new() }
@@ -51,6 +60,45 @@ impl Qualities {
 
     pub fn wanted_mut(&mut self) -> &mut Quality {
         self.requested.as_mut().map(|(quality, _)| quality).or(self.opened.as_mut()).unwrap_or(&mut self.shown)
+    }
+
+    // Without a label, it's what Auto takes.
+    pub fn format_of(&self, label: Option<&str>, player: &Player, hdr: Hdr, rows: u32) -> Option<VideoFormat> {
+        match label {
+            Some(label) => self.offered.iter().find(|format| format.label == *label),
+            None => hdr.best(player, Rows::Shown(rows).of(player)),
+        }
+        .cloned()
+    }
+
+    // Returns what has to be loaded for it, if that is another one.
+    pub fn choose(&mut self, format: VideoFormat, choice: Option<String>) -> Option<Quality> {
+        self.failed.clear();
+        if self.opened.is_none() && format.label == self.shown.format.label {
+            self.requested = None;
+            self.shown.choice = choice;
+        } else if format.label == self.wanted().format.label {
+            self.wanted_mut().choice = choice;
+        } else {
+            return Some(Quality { format, choice });
+        }
+        None
+    }
+
+    pub fn settle(&mut self, playback: &Playback) -> Settled {
+        let Some(quality) = self.opened.take() else { return Settled::No { has_new_picture: false } };
+        // The playback notes a failure when it's polled. In this order, one in between isn't taken for a success.
+        let is_pending = playback.is_picture_pending();
+        let has_new_picture = playback.poll();
+        if playback.take_failed_video() {
+            Settled::Failed(quality)
+        } else if is_pending {
+            self.opened = Some(quality);
+            Settled::No { has_new_picture }
+        } else {
+            self.shown = quality;
+            Settled::Yes
+        }
     }
 
     pub fn upgrade(&self, player: &Player, hdr: Hdr, rows: u32) -> Option<VideoFormat> {

@@ -26,6 +26,7 @@ use std::collections::HashMap;
 use std::mem::{replace, take};
 use std::rc::Rc;
 
+use ferristube_backend::DislikeCount;
 use ferristube_innertube::{Related, Step, Target, UpNext, Watch, comment_params};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -38,7 +39,6 @@ use gpui::{
 use self::context::ContextPanel;
 pub use self::details::rating;
 use self::details::{Details, placeholder as details_placeholder};
-use self::dislikes::DislikeCount;
 use self::extension_cards::ExtensionCards;
 use self::full_screen::{FullScreen, Offer, Panel};
 use self::live_chat::{ChatPanel, ChatPanelEvent, ChatWindow};

@@ -34,6 +34,10 @@ impl Translation {
         self.text.as_ref().filter(|_| self.is_shown)
     }
 
+    pub fn is_waiting(&self) -> bool {
+        self.is_loading
+    }
+
     // Returns what to ask YouTube for, if it wasn't asked before.
     pub fn toggle(&mut self) -> Option<TranslateOffer> {
         if self.is_loading {

@@ -17,7 +17,7 @@ use crate::extensions::{Extensions, hides};
 use crate::feed_heading::{FeedHeading, HeadingEvent};
 use crate::feed_view::{FeedView, Placeholder, Removal, Retry};
 use crate::history_column::{HistoryColumn, HistoryEvent};
-use crate::left_off::LeftOff;
+use crate::left_off::left_off;
 use crate::library::{Subscriptions, library_changes};
 use crate::navigation::PageEvent;
 use crate::past_searches::PastSearches;
@@ -260,7 +260,7 @@ impl FeedPage {
         let clears_searches = switch.action == HistoryAction::Clear && switch.is_about_searches;
         let clear_own = move |cx: &mut App| {
             if empties {
-                LeftOff::of(cx).clear_own(cx.global::<Backend>());
+                left_off(cx).clear_own(cx.global::<Backend>());
             }
             if clears_searches {
                 PastSearches::of(cx).clear_own(cx.global::<Backend>());

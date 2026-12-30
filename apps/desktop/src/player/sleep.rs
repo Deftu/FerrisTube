@@ -1,15 +1,14 @@
 use std::time::{Duration, Instant};
 
 use ferristube_player::Phase;
+use ferristube_ui::{SLEEP_MINUTES, SleepPlan as Plan, time_until};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, Task};
 
-use super::controls::clock;
 use super::menu::{Menu, choice, go_to, heading};
 use super::notes::NoteButton;
 use super::view::{PlayerEvent, PlayerView};
 
-const MINUTES: [u64; 6] = [10, 15, 20, 30, 45, 60];
 const LAST_MINUTE: Duration = Duration::from_secs(60);
 const LATER: Duration = Duration::from_secs(10 * 60);
 const SECOND: Duration = Duration::from_secs(1);
@@ -21,20 +20,9 @@ pub struct SleepTimer {
     clock: Option<Task<()>>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Plan {
-    // `minutes` until more were added.
-    After { minutes: Option<u64>, end: Instant },
-    AtEnd,
-}
-
 impl PlayerView {
     pub(super) fn sleep_label(&self) -> SharedString {
-        match self.sleep.plan {
-            None => "Off".into(),
-            Some(Plan::AtEnd) => "End of video".into(),
-            Some(Plan::After { end, .. }) => time_until(end).into(),
-        }
+        Plan::label(self.sleep.plan)
     }
 
     pub(super) fn sleep_menu(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
@@ -48,15 +36,10 @@ impl PlayerView {
         };
         let mut items = vec![heading("Sleep timer").on_click(cx.listener(go_to(Menu::Main)))];
         items.push(choice("sleep-off", "Off".into(), plan.is_none()).on_click(pick(|_| None, 0)));
-        items.extend(MINUTES.into_iter().enumerate().map(|(index, minutes)| {
+        items.extend(SLEEP_MINUTES.into_iter().enumerate().map(|(index, minutes)| {
             let is_chosen = matches!(plan, Some(Plan::After { minutes: Some(chosen), .. }) if chosen == minutes);
-            choice(("sleep", index), format!("{minutes} minutes").into(), is_chosen).on_click(pick(
-                |minutes| {
-                    let end = Instant::now() + Duration::from_secs(minutes * 60);
-                    Some(Plan::After { minutes: Some(minutes), end })
-                },
-                minutes,
-            ))
+            choice(("sleep", index), format!("{minutes} minutes").into(), is_chosen)
+                .on_click(pick(|minutes| Some(Plan::after(minutes)), minutes))
         }));
         if !self.is_live() {
             let is_chosen = plan == Some(Plan::AtEnd);
@@ -130,8 +113,4 @@ impl PlayerView {
         self.has_reported_end = true;
         self.status().is_some_and(|status| status.phase == Phase::Ended)
     }
-}
-
-fn time_until(end: Instant) -> String {
-    clock(end.saturating_duration_since(Instant::now()).as_secs_f64().ceil())
 }

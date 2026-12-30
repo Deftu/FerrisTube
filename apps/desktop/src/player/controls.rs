@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use ferristube_player::{Phase, Status};
+use ferristube_ui::captions::Captioned;
 pub use ferristube_ui::clock;
 use gpui::prelude::*;
 use gpui::{
@@ -8,7 +9,6 @@ use gpui::{
     Transformation, Window, div, percentage, px, rgb,
 };
 
-use super::caption_track::Captioned;
 use super::control_row::{Row, Tool};
 use super::layout::Layout;
 use super::menu::Menu;

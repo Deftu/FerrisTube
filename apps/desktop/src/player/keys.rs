@@ -2,7 +2,7 @@ use ferristube_gpui_sys::SYSTEM;
 use ferristube_player::Phase;
 use gpui::{Context, KeyDownEvent, Window};
 
-use super::caption_track::Captioned;
+use super::caption_track::CaptionKeys;
 use super::hold::Trigger;
 use super::look_around::Way;
 use super::section_loop::Edge;

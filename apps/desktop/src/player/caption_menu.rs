@@ -1,9 +1,8 @@
 use ferristube_innertube::AudioTrack;
+use ferristube_ui::captions::{CaptionLook, CaptionRow, Captioned, LookOption};
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, px};
 
-use super::caption_look::{CaptionLook, LookOption};
-use super::caption_track::{CaptionRow, Captioned};
 use super::menu::{Menu, choice, go_to, heading, setting_row};
 use super::view::PlayerView;
 use crate::icons::Icon;

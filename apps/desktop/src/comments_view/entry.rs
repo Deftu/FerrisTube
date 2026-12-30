@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ferristube_backend::Translation;
 use ferristube_innertube::{
     Comment, CommentActions, EditedComment, Heart, LikeStatus, MemberBadge, RichText, SuperThanks, Target,
 };
@@ -24,7 +25,6 @@ use crate::rich_text::{LinkedText, OnMenu, OnOpen, rich_text};
 use crate::streamer::{Me, YOU, without_me};
 use crate::theme::Theme;
 use crate::tooltip::tooltip;
-use crate::translation::Translation;
 
 const LINE: f32 = 20.0;
 const CLAMPED: f32 = 4.0 * LINE;

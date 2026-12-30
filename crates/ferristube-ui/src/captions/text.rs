@@ -6,7 +6,7 @@ use gpui::{
     SharedString, TextAlign, TextRun, UnderlineStyle, Window, fill, font, point, px, rgb, size,
 };
 
-use super::caption_look::{CaptionLook, Ink};
+use super::look::{CaptionLook, Ink};
 use crate::theme::Theme;
 
 // Of the letters' size, beside each line.

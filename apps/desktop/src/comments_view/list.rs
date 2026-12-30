@@ -2,6 +2,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
+use ferristube_backend::Translation;
 use ferristube_innertube::{
     Comment, CommentAnswer, CommentSource, Comments, DeleteAction, EditFailure, EditedComment, LikeStatus, RichText,
     Target,
@@ -29,7 +30,6 @@ use crate::icons::Icon;
 use crate::rich_text::link_menu;
 use crate::streamer::Streamer;
 use crate::theme::Theme;
-use crate::translation::Translation;
 
 // Comments this close to the visible part of the page are drawn too, so their pictures are ready.
 const AHEAD: f32 = 300.0;

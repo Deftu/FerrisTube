@@ -26,7 +26,7 @@ use crate::library::Subscriptions;
 use crate::motion::Transition;
 use crate::navigation::PageEvent;
 use crate::overlay::show as show_in_overlay;
-use crate::player::{CaptionState, Captioned, Feedback, PlayerView, Warned, audio_wish};
+use crate::player::{CaptionKeys, CaptionState, Captioned, Feedback, PlayerView, Warned, audio_wish};
 use crate::settings::Settings;
 use crate::shortcuts::Shortcut;
 use crate::streamer::is_title_covered;

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>FerrisTube</title>
+<style nonce="{{nonce}}">
+/* One pixel of the design. Everything grows and shrinks with the source in OBS. */
+:root { --u: min(100vw / 600, 100vh / 140); --back: #0f0f0feb; --front: #fff; --quiet: #ffffffb3; --line: #ffffff40; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { display: flex; align-items: flex-end; color: var(--front); font-family: Roboto, "Segoe UI", system-ui, sans-serif, "Segoe UI Emoji"; }
+#box { position: relative; display: flex; align-items: center; gap: calc(16 * var(--u)); width: calc(600 * var(--u)); height: calc(140 * var(--u)); padding: calc(16 * var(--u)); border-radius: calc(16 * var(--u)); overflow: hidden; background: var(--back); opacity: 0; transform: translateY(calc(8 * var(--u))); transition: opacity .5s, transform .5s; }
+#box.shown { opacity: 1; transform: none; }
+#picture { flex: none; height: 100%; aspect-ratio: 16 / 9; border-radius: calc(8 * var(--u)); object-fit: cover; }
+#words { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); }
+#title { font-size: calc(24 * var(--u)); line-height: 1.25; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#channel { font-size: calc(17 * var(--u)); line-height: 1.35; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#track { flex: none; height: calc(5 * var(--u)); margin-top: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); overflow: hidden; background: var(--line); }
+#done { height: 100%; width: 100%; background: #f03; transform-origin: left; transform: scaleX(0); }
+#live { align-self: flex-start; padding: 0 calc(6 * var(--u)); border-radius: calc(4 * var(--u)); background: #f03; color: #fff; font-size: calc(13 * var(--u)); line-height: 1.5; font-weight: 600; }
+[hidden] { display: none !important; }
+
+.light { --back: #fffffff0; --front: #0f0f0f; --quiet: #0f0f0fb3; --line: #0f0f0f26; }
+.clear { --back: transparent; --quiet: #ffffffe0; --line: #ffffff66; }
+.clear #words { filter: drop-shadow(0 0 calc(2 * var(--u)) #000c) drop-shadow(0 calc(1 * var(--u)) calc(3 * var(--u)) #000a); }
+
+.bar { --u: min(100vw / 800, 100vh / 56); }
+.bar #box { width: calc(800 * var(--u)); height: calc(56 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)); border-radius: calc(12 * var(--u)); gap: calc(12 * var(--u)); }
+.bar #picture { border-radius: calc(6 * var(--u)); }
+.bar #words { flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(12 * var(--u)); }
+.bar #title { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: calc(20 * var(--u)); }
+.bar #channel { flex: 0 1 auto; max-width: 35%; min-width: calc(60 * var(--u)); }
+.bar #live { align-self: center; }
+.bar #track { position: absolute; left: 0; right: 0; bottom: 0; height: calc(3 * var(--u)); margin: 0; border-radius: 0; }
+
+.text { --u: min(100vw / 600, 100vh / 96); }
+.text #box { height: calc(96 * var(--u)); padding: calc(10 * var(--u)) calc(14 * var(--u)); }
+.text #title { font-size: calc(22 * var(--u)); -webkit-line-clamp: 1; }
+.text.lonely #title { -webkit-line-clamp: 2; }
+
+/* A source as large as the whole picture: the overlay keeps to its corner. */
+@media (max-aspect-ratio: 5/2) and (min-width: 800px) { :root, .bar, .text { --u: 1.25px; } .bar { --u: min(1.25px, 100vw / 800); } #box { margin: 24px; } }
+/* A narrow one: the picture goes above the words. */
+@media (max-aspect-ratio: 4/3) and (max-width: 799px) {
+  :root { --u: min(100vw / 320, 100vh / 312); }
+  .card #box { flex-direction: column; align-items: stretch; width: calc(320 * var(--u)); height: auto; gap: calc(12 * var(--u)); }
+  .card #picture { width: 100%; height: auto; }
+  .card #words { flex: none; }
+  .text { --u: min(100vw / 320, 100vh / 130); }
+  .text #box { width: calc(320 * var(--u)); height: auto; }
+  .text #title { -webkit-line-clamp: 3; }
+}
+@media (prefers-reduced-motion: reduce) { #box { transition: none; } }
+</style>
+</head>
+<body>
+<div id="box">
+<img id="picture" alt="" hidden>
+<div id="words">
+<div id="title" dir="auto"></div>
+<div id="channel" dir="auto"></div>
+<div id="live" hidden>LIVE</div>
+<div id="track" hidden><div id="done"></div></div>
+</div>
+</div>
+<script nonce="{{nonce}}">
+"use strict";
+const part = (id) => document.getElementById(id);
+const [box, picture, title, channel, live, track, done] = ["box", "picture", "title", "channel", "live", "track", "done"].map(part);
+const RETRY = 3000;
+let look = null, playing = null, number = null, clock = null, fading = null;
+
+const position = () => {
+  const passed = playing.paused ? 0 : (Date.now() - playing.at) / 1000 * playing.speed;
+  return Math.min(Math.max(playing.position + passed, 0), playing.duration ?? Infinity);
+};
+
+const move = () => {
+  if (playing?.duration) done.style.transform = `scaleX(${position() / playing.duration})`;
+};
+
+const write = () => {
+  document.body.className = `${look.style} ${look.colors} ${look.channel && playing.channel || look.progress ? "" : "lonely"}`;
+  title.textContent = playing.title;
+  channel.textContent = playing.channel ?? "";
+  channel.hidden = !look.channel || !playing.channel;
+  live.hidden = !look.progress || playing.duration !== null;
+  track.hidden = !look.progress || playing.duration === null;
+  move();
+  if (look.picture && number !== null) {
+    const address = `picture?${number}`;
+    if (picture.getAttribute("src") !== address) picture.src = address;
+    picture.hidden = false;
+  } else {
+    picture.hidden = true;
+  }
+};
+
+const show = () => {
+  clearInterval(clock);
+  clearTimeout(fading);
+  if (!playing || !look) return box.classList.remove("shown");
+  write();
+  let left = Infinity;
+  if (playing.paused && look.fade !== null) left = playing.at + look.fade * 1000 - Date.now();
+  if (left <= 0) return box.classList.remove("shown");
+  box.classList.add("shown");
+  if (playing.paused) {
+    if (left < Infinity) fading = setTimeout(() => box.classList.remove("shown"), left);
+  } else if (look.progress && playing.duration) {
+    clock = setInterval(move, 250);
+  }
+};
+
+picture.addEventListener("error", () => { picture.hidden = true; });
+
+const listen = () => {
+  const source = new EventSource("events");
+  source.onmessage = (event) => {
+    ({ look, playing, picture: number } = JSON.parse(event.data));
+    show();
+  };
+  // FerrisTube was closed, or the overlay turned off.
+  source.onerror = () => {
+    source.close();
+    playing = null;
+    show();
+    setTimeout(listen, RETRY);
+  };
+};
+listen();
+</script>
+</body>
+</html>

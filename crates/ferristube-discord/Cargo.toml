@@ -1,0 +1,16 @@
+[package]
+name = "ferristube-discord"
+description = "Shows the video that plays in the user's Discord profile."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+discord-rich-presence = "1.2"
+ferristube-extension.workspace = true
+log.workspace = true

@@ -1,0 +1,996 @@
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use iroh::endpoint::{Connection, ConnectionError};
+use iroh::{EndpointId, SecretKey};
+use tokio::sync::mpsc::{Receiver, Sender, channel};
+use tokio::sync::{oneshot, watch};
+use tokio::time::{Instant, sleep_until, timeout};
+
+use crate::closing::Closing;
+use crate::code::{MAX_ADDRESSES, PairingCode, SECRET, is_local};
+use crate::command::Command;
+use crate::device::{DeviceId, Status, clean_name};
+use crate::finding::{self, Marks};
+use crate::handover::{HandoverId, HandoverProblem, Handovers, Step, failed};
+use crate::link::Event;
+use crate::message::Message;
+use crate::nearby::{self, Found, MAX_NEARBY, random_name};
+use crate::neighbourhood::{Heard, Neighbour, Neighbourhood, Notice};
+use crate::network::{LINK, Network, PAIR, Route, address};
+use crate::pairing::{Answer, CODE_LIFE, Identity, OpenCode, PairingProblem, Question, Talk};
+use crate::peer::{Active, Peer};
+use crate::playback::{Playback, Queue};
+use crate::session::{Arrival, Outbox, greet, run};
+use crate::store::{SavedDevice, SavedDevices, Store, key, save_devices};
+use crate::wire::unix_millis;
+
+pub const MAX_DEVICES: usize = 16;
+const CALL: Duration = Duration::from_secs(20);
+// How long two devices that called each other at once may take to both get through.
+const AT_ONCE: Duration = Duration::from_secs(3);
+const IGNORED: Duration = Duration::from_secs(60);
+const OTHER_VERSION: Duration = Duration::from_secs(600);
+const FIRST_CALL: Duration = Duration::from_secs(15);
+const NO_NETWORK: Duration = Duration::from_secs(30);
+const SAME_PLACE: Duration = Duration::from_secs(1);
+// The codes that TLS has in QUIC.
+const TLS: Range<u64> = 0x100..0x200;
+
+#[derive(Clone, Default)]
+pub struct Local {
+    pub playback: Option<Playback>,
+    pub queue: Arc<Queue>,
+}
+
+// What the app wants.
+pub enum Request {
+    OpenPairing,
+    EnterCode(PairingCode),
+    PairWith(EndpointId),
+    AnswerPairing(bool),
+    StopPairing,
+    Remove(EndpointId),
+    Rename(String),
+    Command(EndpointId, Command),
+    Take(EndpointId),
+    Offer(EndpointId),
+    Stopped(HandoverId, Option<Playback>),
+    Wake,
+    Close(oneshot::Sender<()>),
+}
+
+// What the connections report.
+pub enum Inner {
+    Accepted(Connection),
+    // By a device that wants to be paired.
+    Called { window: u64, connection: Connection },
+    Moved { endpoint: EndpointId },
+    // For the pairing with that number, or for finding paired devices.
+    Heard { window: Option<u64>, heard: Heard },
+    Greeted { peer: EndpointId, is_caller: bool, result: Result<Box<Arrival>, Option<Closing>> },
+    Said { peer: EndpointId, number: u64, message: Message },
+    Seen { peer: EndpointId, address: SocketAddr },
+    Lost { peer: EndpointId, number: u64, reason: Option<Closing> },
+    Compare { talk: u64, with: EndpointId, name: String, question: Question, answer: oneshot::Sender<Answer> },
+    Identify { talk: u64, identity: oneshot::Sender<Identity> },
+    Save { talk: u64, device: SavedDevice, saved: oneshot::Sender<bool> },
+    PairingEnded { talk: u64, result: Result<(), PairingProblem> },
+}
+
+type Presence = Box<dyn Send + Sync>;
+
+// Everything that lasts as long as the window. It has an identity of its own, which is gone with it.
+struct Pairing {
+    number: u64,
+    network: Network,
+    name: String,
+    // Until it's used or too old.
+    code: Option<Arc<OpenCode>>,
+    nearby: Vec<Found>,
+    presence: Option<Presence>,
+    talk: Option<Talking>,
+}
+
+// The one device that this one is being paired with.
+struct Talking {
+    number: u64,
+    with: EndpointId,
+    is_caller: bool,
+    answer: Option<oneshot::Sender<Answer>>,
+    // From here on the usual identity is needed too.
+    is_agreed: bool,
+    // Saved here, but not certain to be saved on the other device yet.
+    added: Option<EndpointId>,
+}
+
+pub struct Engine {
+    store: Arc<dyn Store>,
+    name: String,
+    route: Route,
+    key: Option<SecretKey>,
+    port: u16,
+    network: Option<Network>,
+    next_open: Option<Instant>,
+    neighbourhood: Arc<dyn Neighbourhood>,
+    // For the paired devices that are away.
+    presence: Option<Presence>,
+    next_join: Option<Instant>,
+    peers: HashMap<EndpointId, Peer>,
+    pairing: Option<Pairing>,
+    // None until there is a key.
+    handovers: Option<Handovers>,
+    counter: u64,
+    local: watch::Receiver<Local>,
+    // What the others were told last.
+    told: Local,
+    requests: Receiver<Request>,
+    inner: Receiver<Inner>,
+    inner_sender: Sender<Inner>,
+    events: Sender<Event>,
+    waiting_events: Vec<Event>,
+    has_changed: bool,
+}
+
+impl Engine {
+    #[expect(clippy::too_many_arguments, reason = "everything the engine stands on, for one caller")]
+    pub fn new(
+        store: Arc<dyn Store>,
+        saved: SavedDevices,
+        name: String,
+        route: Route,
+        neighbourhood: Arc<dyn Neighbourhood>,
+        local: watch::Receiver<Local>,
+        requests: Receiver<Request>,
+        events: Sender<Event>,
+    ) -> Self {
+        let (inner_sender, inner) = channel(64);
+        let port = saved.port;
+        let peers = saved.devices.into_iter().map(|it| (it.id, Peer::new(it, Duration::ZERO))).collect();
+        Self {
+            store,
+            name: clean_name(&name),
+            route,
+            key: None,
+            port,
+            network: None,
+            next_open: None,
+            neighbourhood,
+            presence: None,
+            next_join: None,
+            peers,
+            pairing: None,
+            handovers: None,
+            counter: 0,
+            local,
+            told: Local::default(),
+            requests,
+            inner,
+            inner_sender,
+            events,
+            waiting_events: Vec::new(),
+            has_changed: true,
+        }
+    }
+
+    pub async fn run(mut self) {
+        let closed = loop {
+            self.settle().await;
+            self.tell().await;
+            let deadline = self.deadline();
+            tokio::select! {
+                request = self.requests.recv() => match request {
+                    None => break None,
+                    Some(Request::Close(closed)) => break Some(closed),
+                    Some(request) => self.on_request(request).await,
+                },
+                Some(inner) = self.inner.recv() => self.on_inner(inner).await,
+                Ok(()) = self.local.changed() => self.on_local(),
+                () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => self.on_time().await,
+            }
+        };
+        for peer in self.peers.values() {
+            if let Some(active) = &peer.active {
+                Closing::Off.close(&active.connection);
+            }
+        }
+        self.presence = None;
+        if let Some(pairing) = self.pairing.take() {
+            pairing.network.close().await;
+        }
+        if let Some(network) = self.network.take() {
+            network.close().await;
+        }
+        if let Some(closed) = closed {
+            let _ = closed.send(());
+        }
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        let calls = self.peers.values().filter(|_| self.network.is_some()).filter_map(|peer| peer.next_call);
+        let code = self.pairing.as_ref().and_then(|pairing| pairing.code.as_ref()).map(|code| code.expires);
+        let handover = self.handovers.as_ref().and_then(Handovers::deadline);
+        calls.chain(code).chain(handover).chain(self.next_open).chain(self.next_join).min()
+    }
+
+    async fn tell(&mut self) {
+        if self.has_changed {
+            self.has_changed = false;
+            let mut devices: Vec<_> = self.peers.values().map(Peer::device).collect();
+            devices.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+            self.waiting_events.push(Event::Devices(devices.into()));
+        }
+        for event in self.waiting_events.drain(..) {
+            // Without a receiver nobody wants to know.
+            let _ = self.events.send(event).await;
+        }
+    }
+
+    // Listens only while there is someone to listen to.
+    async fn settle(&mut self) {
+        let is_pairing = self.pairing.as_ref().and_then(|pairing| pairing.talk.as_ref()).is_some_and(|it| it.is_agreed);
+        if self.peers.is_empty() && !is_pairing {
+            self.next_open = None;
+            self.presence = None;
+            self.next_join = None;
+            if let Some(network) = self.network.take() {
+                tokio::spawn(network.close());
+            }
+            return;
+        }
+        if self.network.is_none() && self.next_open.is_none_or(|next| next <= Instant::now()) {
+            self.next_open = None;
+            if let Err(error) = self.open().await {
+                log::warn!("devices can't be reached: {error:#}");
+                self.next_open = Some(Instant::now() + NO_NETWORK);
+            }
+        }
+        self.look_for_devices();
+    }
+
+    async fn open(&mut self) -> Result<()> {
+        let key = match &self.key {
+            Some(key) => key.clone(),
+            None => {
+                let store = self.store.clone();
+                tokio::task::spawn_blocking(move || key(&*store)).await??
+            }
+        };
+        self.handovers.get_or_insert_with(|| Handovers::new(key.public()));
+        self.key = Some(key.clone());
+        let network =
+            Network::open(key, self.port, &self.route, LINK, Inner::Accepted, self.inner_sender.clone()).await?;
+        if self.port == 0 {
+            self.port = network.port().unwrap_or(0);
+        }
+        self.network = Some(network);
+        Ok(())
+    }
+
+    // Tells the network about this device only while one of the paired ones is missing.
+    fn look_for_devices(&mut self) {
+        let is_any_missing = self.peers.values().any(|peer| peer.active.is_none());
+        let port = self.network.as_ref().and_then(Network::port).filter(|_| is_any_missing);
+        let (Some(port), Some(own)) = (port, self.own()) else {
+            self.presence = None;
+            self.next_join = None;
+            return;
+        };
+        if self.presence.is_some() || self.next_join.is_some_and(|next| next > Instant::now()) {
+            return;
+        }
+        self.presence =
+            self.join(Notice { port, facts: finding::facts(own, self.peers.values().map(|peer| &peer.saved)) }, None);
+        self.next_join = self.presence.is_none().then(|| Instant::now() + NO_NETWORK);
+    }
+
+    fn join(&self, notice: Notice, window: Option<u64>) -> Option<Presence> {
+        let inner = self.inner_sender.clone();
+        let hear = move |heard| {
+            let _ = inner.blocking_send(Inner::Heard { window, heard });
+        };
+        let presence = self.neighbourhood.join(notice, Box::new(hear));
+        presence.inspect_err(|error| log::warn!("devices nearby can't be found: {error:#}")).ok()
+    }
+
+    fn own(&self) -> Option<EndpointId> {
+        self.key.as_ref().map(SecretKey::public)
+    }
+
+    async fn on_request(&mut self, request: Request) {
+        match request {
+            Request::OpenPairing => self.open_pairing().await,
+            Request::EnterCode(code) => self.enter_code(code).await,
+            Request::PairWith(id) => self.pair_with(id).await,
+            Request::AnswerPairing(is_same) => {
+                let talk = self.pairing.as_mut().and_then(|pairing| pairing.talk.as_mut());
+                if let Some(answer) = talk.and_then(|talk| talk.answer.take()) {
+                    let _ = answer.send(if is_same { Answer::Yes } else { Answer::No });
+                }
+            }
+            Request::StopPairing => self.forget_pairing(),
+            Request::Remove(id) => {
+                if self.forget(id) {
+                    self.save().await;
+                }
+            }
+            Request::Rename(name) => {
+                self.name = clean_name(&name);
+                self.send_all(&Message::Name { name: self.name.clone() });
+            }
+            Request::Command(id, command) => self.send(id, Message::Command { command }),
+            Request::Take(id) => self.hand_over(id, Handovers::take),
+            Request::Offer(id) => self.hand_over(id, Handovers::offer),
+            Request::Stopped(handover, playback) => {
+                let queue = self.local.borrow().queue.clone();
+                self.step(|handovers| handovers.on_stopped(handover, playback, &queue));
+            }
+            Request::Wake => {
+                if let Some(network) = &self.network {
+                    let endpoint = network.endpoint.clone();
+                    tokio::spawn(async move { endpoint.network_change().await });
+                }
+                self.next_open = None;
+                self.call_everyone(Duration::ZERO);
+            }
+            Request::Close(_) => {}
+        }
+    }
+
+    async fn on_inner(&mut self, inner: Inner) {
+        match inner {
+            Inner::Accepted(connection) => self.on_accepted(connection),
+            Inner::Called { window, connection } => self.on_called(window, connection),
+            Inner::Moved { endpoint } if self.own() == Some(endpoint) => {
+                // Under new marks, as this may be another network.
+                self.presence = None;
+                self.call_everyone(SAME_PLACE);
+            }
+            Inner::Moved { .. } => {}
+            Inner::Heard { window: None, heard } => self.on_marks(heard),
+            Inner::Heard { window: Some(window), heard } => self.on_nearby(window, heard),
+            Inner::Greeted { peer, is_caller, result } => {
+                if is_caller && let Some(peer) = self.peers.get_mut(&peer) {
+                    peer.call = None;
+                }
+                match result {
+                    Ok(arrival) => self.on_arrival(*arrival).await,
+                    Err(reason) => self.on_no_greeting(peer, is_caller, reason).await,
+                }
+            }
+            Inner::Said { peer, number, message } => {
+                if self.is_current(peer, number) {
+                    self.on_message(peer, message).await;
+                }
+            }
+            Inner::Seen { peer, address } => {
+                let Some(peer) = self.peers.get_mut(&peer) else { return };
+                if peer.saved.addresses.first() != Some(&address) {
+                    peer.saved.addresses.retain(|it| *it != address);
+                    peer.saved.addresses.insert(0, address);
+                    peer.saved.addresses.truncate(MAX_ADDRESSES);
+                    self.save().await;
+                }
+            }
+            Inner::Lost { peer, number, reason } => {
+                if self.is_current(peer, number) {
+                    self.on_lost(peer, reason).await;
+                }
+            }
+            Inner::Compare { talk, with, name, question, answer } => {
+                self.on_compare(talk, with, &name, question, answer);
+            }
+            Inner::Identify { talk, identity } => {
+                let Some(talk) = self.talk(talk) else { return };
+                talk.is_agreed = true;
+                self.next_open = None;
+                self.settle().await;
+                if let (Some(network), Some(key)) = (&self.network, &self.key) {
+                    let port = network.port().unwrap_or(0);
+                    let _ = identity.send(Identity { key: key.clone(), name: self.name.clone(), port });
+                }
+            }
+            Inner::Save { talk, device, saved } => {
+                if self.talk(talk).is_some() {
+                    let _ = saved.send(self.add(device).await);
+                }
+            }
+            Inner::PairingEnded { talk, result } => self.on_pairing_ended(talk, result).await,
+        }
+    }
+
+    async fn on_time(&mut self) {
+        let now = Instant::now();
+        if self.pairing.as_ref().and_then(|it| it.code.as_ref()).is_some_and(|code| code.expires <= now) {
+            self.close_code();
+            self.waiting_events.push(Event::CodeExpired);
+        }
+        self.step(|handovers| handovers.on_time(now));
+        let due: Vec<_> = self
+            .peers
+            .values()
+            .filter(|it| it.next_call.is_some_and(|next| next <= now))
+            .map(|it| it.saved.id)
+            .collect();
+        for id in due {
+            self.call(id);
+        }
+    }
+
+    // The conversation with that number, if it's the one that counts.
+    fn talk(&mut self, number: u64) -> Option<&mut Talking> {
+        self.pairing.as_mut()?.talk.as_mut().filter(|talk| talk.number == number)
+    }
+
+    fn close_code(&mut self) {
+        if let Some(code) = self.pairing.as_mut().and_then(|pairing| pairing.code.take()) {
+            code.close();
+        }
+    }
+
+    // A new code gets a new identity, which the notice for others nearby names too.
+    async fn open_pairing(&mut self) {
+        let name = self.pairing.as_ref().map_or_else(random_name, |pairing| pairing.name.clone());
+        self.forget_pairing();
+        if self.peers.len() >= MAX_DEVICES {
+            self.waiting_events.push(Event::PairingFailed(PairingProblem::TooManyDevices));
+            return;
+        }
+        self.counter += 1;
+        let window = self.counter;
+        let mut code = PairingCode { secret: rand::random(), addresses: Vec::new() };
+        let report = move |connection| Inner::Called { window, connection };
+        let network = Network::open(code.key(), 0, &self.route, PAIR, report, self.inner_sender.clone()).await;
+        let network = match network {
+            Ok(network) => network,
+            Err(error) => {
+                log::warn!("devices can't be paired: {error:#}");
+                self.waiting_events.push(Event::PairingFailed(PairingProblem::NoNetwork));
+                return;
+            }
+        };
+        code.addresses = network.local_addresses();
+        if code.addresses.is_empty() && self.route.relays.is_empty() {
+            self.waiting_events.push(Event::PairingFailed(PairingProblem::NoNetwork));
+            return;
+        }
+        let notice = network.port().map(|port| Notice { port, facts: nearby::facts(&name, code.id()) });
+        self.pairing = Some(Pairing {
+            number: window,
+            network,
+            name,
+            code: Some(Arc::new(OpenCode::new(code.secret))),
+            nearby: Vec::new(),
+            presence: notice.and_then(|notice| self.join(notice, Some(window))),
+            talk: None,
+        });
+        self.waiting_events.push(Event::Code { code, lasts: CODE_LIFE });
+        self.tell_nearby();
+    }
+
+    async fn enter_code(&mut self, code: PairingCode) {
+        if self.pairing.is_none() {
+            self.open_pairing().await;
+        }
+        let Some(pairing) = &self.pairing else { return };
+        let id = code.id();
+        if pairing.network.endpoint.id() == id {
+            self.end_pairing(PairingProblem::OwnCode);
+            return;
+        }
+        self.start_talk(id, &code.addresses, Some(code.secret));
+    }
+
+    async fn pair_with(&mut self, id: EndpointId) {
+        let nearby = self.pairing.as_ref().map(|pairing| pairing.nearby.as_slice()).unwrap_or_default();
+        match nearby.iter().find(|found| found.device.id.0 == id).map(|found| found.addresses.clone()) {
+            Some(addresses) => self.start_talk(id, &addresses, None),
+            None => self.end_pairing(PairingProblem::NotReached),
+        }
+    }
+
+    fn start_talk(&mut self, with: EndpointId, addresses: &[SocketAddr], secret: Option<[u8; SECRET]>) {
+        let Some(pairing) = &mut self.pairing else { return };
+        self.counter += 1;
+        let number = self.counter;
+        pairing.talk = Some(Talking { number, with, is_caller: true, answer: None, is_agreed: false, added: None });
+        let own = pairing.network.endpoint.id();
+        let endpoint = pairing.network.endpoint.clone();
+        let address = address(with, addresses, &self.route.relays);
+        let (name, random_name) = (self.name.clone(), pairing.name.clone());
+        let inner = self.inner_sender.clone();
+        tokio::spawn(async move {
+            let problem = match timeout(CALL, endpoint.connect(address, PAIR)).await {
+                Ok(Ok(connection)) => {
+                    return Talk { own, connection, name, random_name, number, inner }.scan(secret).await;
+                }
+                Ok(Err(error)) if is_refused(&error) => PairingProblem::CodeRefused,
+                _ => PairingProblem::NotReached,
+            };
+            let _ = inner.send(Inner::PairingEnded { talk: number, result: Err(problem) }).await;
+        });
+    }
+
+    fn on_called(&mut self, window: u64, connection: Connection) {
+        let Some(pairing) = self.pairing.as_mut().filter(|pairing| pairing.number == window) else { return };
+        // Both people clicked at the same moment. The device with the lower ID gets its way.
+        let caller = connection.remote_id();
+        if pairing.talk.as_ref().is_some_and(|talk| talk.is_caller && talk.with == caller) {
+            if pairing.network.endpoint.id() < caller {
+                Closing::Crossed.close(&connection);
+                return;
+            }
+            pairing.talk = None;
+        }
+        self.counter += 1;
+        let talk = Talk {
+            own: pairing.network.endpoint.id(),
+            connection,
+            name: self.name.clone(),
+            random_name: pairing.name.clone(),
+            number: self.counter,
+            inner: self.inner_sender.clone(),
+        };
+        tokio::spawn(talk.show(pairing.code.clone()));
+    }
+
+    // The first of those who called gets here, and the others are turned away.
+    fn on_compare(
+        &mut self,
+        number: u64,
+        with: EndpointId,
+        name: &str,
+        question: Question,
+        answer: oneshot::Sender<Answer>,
+    ) {
+        let Some(pairing) = &mut self.pairing else { return };
+        match &pairing.talk {
+            None => {}
+            Some(talk) if talk.number == number => {}
+            // The same as in `on_called`, for a call that came in before this device made its own.
+            Some(talk) if talk.with == with && talk.is_caller => {
+                if pairing.network.endpoint.id() < with {
+                    let _ = answer.send(Answer::Crossed);
+                    return;
+                }
+                pairing.talk = None;
+            }
+            Some(_) => {
+                let _ = answer.send(Answer::No);
+                return;
+            }
+        }
+        let talk = pairing.talk.get_or_insert(Talking {
+            number,
+            with,
+            is_caller: false,
+            answer: None,
+            is_agreed: false,
+            added: None,
+        });
+        let name = name.into();
+        let event = match question {
+            Question::IsIt => Event::ConfirmPairing { name },
+            Question::IsSame(number) => Event::ComparePairing { name, number },
+            Question::None => {
+                let _ = answer.send(Answer::Yes);
+                self.waiting_events.push(Event::AwaitPairing { name });
+                return;
+            }
+        };
+        talk.answer = Some(answer);
+        pairing.presence = None;
+        self.close_code();
+        self.waiting_events.push(event);
+    }
+
+    fn on_nearby(&mut self, window: u64, heard: Heard) {
+        let Some(pairing) = self.pairing.as_mut().filter(|pairing| pairing.number == window) else { return };
+        match heard {
+            Heard::Gone(notice) => pairing.nearby.retain(|found| found.notice != notice),
+            Heard::Notice(neighbour) => {
+                let Some(found) = nearby::read(local(neighbour)) else { return };
+                if found.device.id.0 == pairing.network.endpoint.id() || found.addresses.is_empty() {
+                    return;
+                }
+                pairing.nearby.retain(|it| it.notice != found.notice && it.device.id != found.device.id);
+                if pairing.nearby.len() >= MAX_NEARBY {
+                    return;
+                }
+                pairing.nearby.push(found);
+                pairing.nearby.sort_by(|a, b| a.device.name.cmp(&b.device.name));
+            }
+        }
+        self.tell_nearby();
+    }
+
+    fn tell_nearby(&mut self) {
+        let Some(pairing) = &self.pairing else { return };
+        self.waiting_events.push(Event::Nearby {
+            name: pairing.name.as_str().into(),
+            devices: pairing.nearby.iter().map(|found| found.device.clone()).collect(),
+            is_searching: pairing.presence.is_some(),
+        });
+    }
+
+    // One of the paired devices may be somewhere else now.
+    fn on_marks(&mut self, heard: Heard) {
+        let Heard::Notice(neighbour) = heard else { return };
+        let Some(marks) = Marks::of(&neighbour) else { return };
+        let neighbour = local(neighbour);
+        let missing = self.peers.values_mut().filter(|peer| peer.active.is_none() && peer.status == Status::Away);
+        for peer in missing.filter(|peer| marks.are_from(&peer.saved)) {
+            let addresses = &mut peer.saved.addresses;
+            if peer.call.is_some() && neighbour.addresses.iter().all(|address| addresses.contains(address)) {
+                continue;
+            }
+            addresses.retain(|address| !neighbour.addresses.contains(address));
+            addresses.splice(..0, neighbour.addresses.iter().copied());
+            addresses.truncate(MAX_ADDRESSES);
+            // It goes to where the device no longer is.
+            if let Some(call) = peer.call.take() {
+                call.abort();
+            }
+            peer.call_soon();
+        }
+    }
+
+    // Dropping the answer ends the conversation, if there is one.
+    fn forget_pairing(&mut self) {
+        self.close_code();
+        if let Some(pairing) = self.pairing.take() {
+            tokio::spawn(pairing.network.close());
+        }
+    }
+
+    fn end_pairing(&mut self, problem: PairingProblem) {
+        if self.pairing.is_none() {
+            return;
+        }
+        self.forget_pairing();
+        if problem != PairingProblem::Stopped {
+            self.waiting_events.push(Event::PairingFailed(problem));
+        }
+    }
+
+    async fn on_pairing_ended(&mut self, number: u64, result: Result<(), PairingProblem>) {
+        let Some(talk) = self.talk(number) else {
+            // One that called and never got as far as a question.
+            if let Err(problem @ (PairingProblem::CodeRefused | PairingProblem::OtherVersion)) = result {
+                self.end_pairing(problem);
+            } else if self.pairing.as_ref().and_then(|it| it.code.as_ref()).is_some_and(|code| !code.is_open()) {
+                self.close_code();
+                self.waiting_events.push(Event::CodeExpired);
+            }
+            return;
+        };
+        let added = talk.added;
+        match result {
+            Ok(()) => {
+                self.forget_pairing();
+                if let Some(peer) = added.and_then(|id| self.peers.get(&id)) {
+                    let paired = Event::Paired { id: DeviceId(peer.saved.id), name: peer.name.clone() };
+                    self.waiting_events.push(paired);
+                }
+            }
+            // The other device's own call is on its way.
+            Err(PairingProblem::Crossed) => {
+                if let Some(pairing) = &mut self.pairing {
+                    pairing.talk = None;
+                }
+            }
+            Err(problem) => {
+                if added.is_some_and(|id| self.forget(id)) {
+                    self.save().await;
+                }
+                self.end_pairing(problem);
+            }
+        }
+    }
+
+    async fn add(&mut self, device: SavedDevice) -> bool {
+        let id = device.id;
+        // The one that scanned calls first. This is for when it doesn't.
+        let talk = self.pairing.as_ref().and_then(|pairing| pairing.talk.as_ref());
+        let first_call = if talk.is_some_and(|talk| talk.is_caller) { Duration::ZERO } else { FIRST_CALL };
+        self.forget(id);
+        self.peers.insert(id, Peer::new(device, first_call));
+        self.presence = None;
+        self.has_changed = true;
+        if !self.save().await {
+            self.forget(id);
+            return false;
+        }
+        if let Some(talk) = self.pairing.as_mut().and_then(|pairing| pairing.talk.as_mut()) {
+            talk.added = Some(id);
+        }
+        true
+    }
+
+    // From here on it's a stranger, and strangers are turned away.
+    fn forget(&mut self, id: EndpointId) -> bool {
+        self.lose_handover(id);
+        let Some(peer) = self.peers.remove(&id) else { return false };
+        self.presence = None;
+        if let Some(active) = peer.active {
+            Closing::NotPaired.close(&active.connection);
+        }
+        self.has_changed = true;
+        true
+    }
+
+    async fn on_removed_by(&mut self, id: EndpointId) {
+        let Some(name) = self.peers.get(&id).map(|peer| peer.name.clone()) else { return };
+        self.forget(id);
+        self.save().await;
+        self.waiting_events.push(Event::RemovedBy { id: DeviceId(id), name });
+    }
+
+    async fn save(&mut self) -> bool {
+        let devices = self.peers.values().map(|peer| peer.saved.clone()).collect();
+        let saved = SavedDevices::new(self.port, devices);
+        let store = self.store.clone();
+        let result = tokio::task::spawn_blocking(move || save_devices(&*store, &saved)).await;
+        let result = result.map_err(Into::into).flatten();
+        if let Err(error) = &result {
+            log::error!("the paired devices couldn't be saved: {error:#}");
+            self.waiting_events.push(Event::NotSaved);
+        }
+        result.is_ok()
+    }
+
+    fn call_everyone(&mut self, wait: Duration) {
+        for peer in self.peers.values_mut().filter(|peer| peer.active.is_none() && peer.status == Status::Away) {
+            peer.call_soon();
+            peer.call_in(wait);
+        }
+    }
+
+    fn call(&mut self, id: EndpointId) {
+        let (Some(network), Some(own), Some(peer)) = (&self.network, self.own(), self.peers.get_mut(&id)) else {
+            return;
+        };
+        peer.next_call = None;
+        if peer.call.is_some() || peer.active.is_some() {
+            return;
+        }
+        if peer.status == Status::Ignored {
+            peer.status = Status::Away;
+            self.has_changed = true;
+        }
+        let endpoint = network.endpoint.clone();
+        let address = address(id, &peer.saved.addresses, &self.route.relays);
+        let name = self.name.clone();
+        let inner = self.inner_sender.clone();
+        let call = tokio::spawn(async move {
+            let result = match timeout(CALL, endpoint.connect(address, LINK)).await {
+                Ok(Ok(connection)) => greet(connection, own, name, true).await.map(Box::new),
+                _ => Err(None),
+            };
+            let _ = inner.send(Inner::Greeted { peer: id, is_caller: true, result }).await;
+        });
+        peer.call = Some(call.abort_handle());
+    }
+
+    fn on_accepted(&mut self, connection: Connection) {
+        let Some(own) = self.own() else { return };
+        let id = connection.remote_id();
+        let name = self.name.clone();
+        let inner = self.inner_sender.clone();
+        match self.peers.get(&id) {
+            None => Closing::NotPaired.close(&connection),
+            Some(peer) if peer.status == Status::Ignored => Closing::Ignored.close(&connection),
+            Some(_) => {
+                tokio::spawn(async move {
+                    let result = greet(connection, own, name, false).await.map(Box::new);
+                    let _ = inner.send(Inner::Greeted { peer: id, is_caller: false, result }).await;
+                });
+            }
+        }
+    }
+
+    async fn on_arrival(&mut self, arrival: Arrival) {
+        let id = arrival.peer;
+        // Things may have changed since it was let in.
+        let Some(peer) = self.peers.get_mut(&id) else {
+            Closing::NotPaired.close(&arrival.connection);
+            return;
+        };
+        if peer.status == Status::Ignored {
+            Closing::Ignored.close(&arrival.connection);
+            return;
+        }
+        let is_spare = peer.active.as_ref().is_some_and(|active| match arrival.turn {
+            // Only one of the two decides, so that they can't pick different ones. A later connection means that the
+            // other side has lost the one before, unless both called at once.
+            None => active.since.elapsed() < AT_ONCE && active.connection.close_reason().is_none(),
+            Some(turn) => turn <= active.turn,
+        });
+        if is_spare {
+            Closing::Spare.close(&arrival.connection);
+            return;
+        }
+        let last_turn = peer.active.as_ref().map_or(0, |active| active.turn);
+        let turn = arrival.turn.unwrap_or_else(|| unix_millis().max(last_turn + 1));
+        let welcome = arrival.turn.is_none().then_some(turn);
+        self.counter += 1;
+        let number = self.counter;
+        let outbox = Arc::new(Outbox::default());
+        let connection = arrival.connection.clone();
+        let active = Active { number, turn, since: Instant::now(), connection, outbox: outbox.clone() };
+        peer.next_call = None;
+        peer.status = Status::Connected;
+        peer.playback = None;
+        let earlier = peer.active.replace(active);
+        if let Some(earlier) = earlier {
+            Closing::Spare.close(&earlier.connection);
+            self.lose_handover(id);
+        }
+        self.has_changed = true;
+        // What it is told is what all are told. If the app has said something newer, that follows for everyone.
+        self.send(id, Message::State { playback: self.told.playback.clone() });
+        self.send(id, Message::Queue { queue: (*self.told.queue).clone() });
+        let name = arrival.name.clone();
+        run(arrival, number, welcome, outbox, self.inner_sender.clone());
+        self.rename(id, &name).await;
+    }
+
+    async fn on_no_greeting(&mut self, id: EndpointId, is_caller: bool, reason: Option<Closing>) {
+        let Some(peer) = self.peers.get_mut(&id) else { return };
+        if peer.active.is_some() {
+            return;
+        }
+        match reason {
+            Some(Closing::NotPaired) if is_caller => self.on_removed_by(id).await,
+            Some(Closing::OtherVersion) => {
+                peer.on_away(Status::OtherVersion);
+                peer.call_in(OTHER_VERSION);
+                self.has_changed = true;
+            }
+            Some(Closing::Ignored) => peer.call_in(IGNORED),
+            _ if is_caller => peer.call_later(),
+            _ => {}
+        }
+    }
+
+    async fn on_lost(&mut self, id: EndpointId, reason: Option<Closing>) {
+        self.lose_handover(id);
+        let Some(peer) = self.peers.get_mut(&id) else { return };
+        peer.on_away(Status::Away);
+        self.has_changed = true;
+        match reason {
+            Some(Closing::NotPaired) => self.on_removed_by(id).await,
+            // This side ended it. The other one is let in again after a while.
+            Some(Closing::TooLarge | Closing::TooMuch) => {
+                peer.status = Status::Ignored;
+                peer.call_in(IGNORED);
+            }
+            Some(Closing::Ignored) => peer.call_in(IGNORED),
+            // It was closed over there and calls when it's opened again.
+            Some(Closing::Off) => peer.call_in(IGNORED),
+            _ => peer.call_soon(),
+        }
+    }
+
+    fn is_current(&self, id: EndpointId, number: u64) -> bool {
+        self.peers.get(&id).and_then(|peer| peer.active.as_ref()).is_some_and(|active| active.number == number)
+    }
+
+    fn send(&mut self, id: EndpointId, message: Message) {
+        let Some(active) = self.peers.get(&id).and_then(|peer| peer.active.as_ref()) else { return };
+        if !active.outbox.push(message) {
+            Closing::Broken.close(&active.connection);
+        }
+    }
+
+    fn send_all(&mut self, message: &Message) {
+        let connected: Vec<_> = self.peers.values().filter(|it| it.active.is_some()).map(|it| it.saved.id).collect();
+        for id in connected {
+            self.send(id, message.clone());
+        }
+    }
+
+    async fn rename(&mut self, id: EndpointId, name: &str) {
+        let name = clean_name(name);
+        let Some(peer) = self.peers.get_mut(&id).filter(|peer| peer.saved.name != name) else { return };
+        peer.name = name.as_str().into();
+        peer.saved.name = name;
+        self.has_changed = true;
+        self.save().await;
+    }
+
+    async fn on_message(&mut self, id: EndpointId, message: Message) {
+        match message {
+            Message::Name { name } => self.rename(id, &name).await,
+            Message::State { playback } => {
+                let Some(peer) = self.peers.get_mut(&id) else { return };
+                peer.playback = playback;
+                self.has_changed = true;
+            }
+            Message::Queue { queue } => {
+                let Some(peer) = self.peers.get_mut(&id) else { return };
+                peer.queue = Arc::new(queue);
+                self.has_changed = true;
+            }
+            Message::Command { command } => {
+                self.waiting_events.push(Event::Command { from: DeviceId(id), command });
+            }
+            Message::Offer { handover } => self.step(|it| it.on_offer(id, handover)),
+            Message::Ask { handover } => {
+                let has_video = self.local.borrow().playback.is_some();
+                self.step(|it| it.on_ask(id, handover, has_video));
+            }
+            Message::Give { handover, playback, queue } => {
+                self.step(|it| it.on_give(id, handover, playback, queue));
+            }
+            Message::Took { handover } => self.step(|it| it.on_took(id, handover)),
+            Message::Decline { handover } => self.step(|it| it.on_decline(id, handover)),
+            Message::Unknown => {}
+        }
+    }
+
+    fn on_local(&mut self) {
+        let local = self.local.borrow_and_update().clone();
+        if !Playback::is_expected(self.told.playback.as_ref(), local.playback.as_ref()) {
+            self.send_all(&Message::State { playback: local.playback.clone() });
+            self.told.playback = local.playback;
+        }
+        if self.told.queue != local.queue {
+            self.send_all(&Message::Queue { queue: (*local.queue).clone() });
+            self.told.queue = local.queue;
+        }
+    }
+
+    fn hand_over(&mut self, id: EndpointId, start: impl FnOnce(&mut Handovers, EndpointId) -> Vec<Step>) {
+        let is_connected = self.peers.get(&id).is_some_and(|peer| peer.active.is_some());
+        if is_connected {
+            self.step(|handovers| start(handovers, id));
+        } else if let Step::Tell(event) = failed(id, HandoverProblem::NotConnected, true) {
+            self.waiting_events.push(event);
+        }
+    }
+
+    fn lose_handover(&mut self, id: EndpointId) {
+        self.step(|handovers| handovers.on_lost(id));
+    }
+
+    fn step(&mut self, step: impl FnOnce(&mut Handovers) -> Vec<Step>) {
+        let Some(handovers) = &mut self.handovers else { return };
+        for step in step(handovers) {
+            match step {
+                Step::Send(id, message) => self.send(id, message),
+                Step::Tell(event) => self.waiting_events.push(event),
+            }
+        }
+    }
+}
+
+// Only the addresses on this device's own networks. A notice could name any.
+fn local(neighbour: Neighbour) -> Neighbour {
+    let mut addresses = neighbour.addresses;
+    addresses.retain(|address| is_local(address.ip()));
+    addresses.sort_by_key(SocketAddr::is_ipv6);
+    addresses.truncate(MAX_ADDRESSES);
+    Neighbour { addresses, ..neighbour }
+}
+
+// Whether something answered that isn't the device with the code.
+fn is_refused(error: &iroh::endpoint::ConnectError) -> bool {
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(error) = source {
+        let code = match error.downcast_ref() {
+            Some(ConnectionError::ConnectionClosed(close)) => Some(close.error_code),
+            Some(ConnectionError::TransportError(error)) => Some(error.code),
+            _ => None,
+        };
+        if let Some(code) = code {
+            return TLS.contains(&u64::from(code));
+        }
+        source = error.source();
+    }
+    false
+}

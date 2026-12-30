@@ -14,6 +14,7 @@ members = [
     "crates/ferristube-extension",
     "crates/ferristube-gpui-sys",
     "crates/ferristube-innertube",
+    "crates/ferristube-link",
     "crates/ferristube-overlay",
     "crates/ferristube-player",
     "crates/ferristube-processes-sys",

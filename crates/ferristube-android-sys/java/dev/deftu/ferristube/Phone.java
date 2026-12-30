@@ -1,0 +1,69 @@
+package dev.deftu.ferristube;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.os.BatteryManager;
+import android.provider.Settings;
+import android.text.format.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+
+/** Questions about the phone and its settings. */
+final class Phone {
+    private Phone() {}
+
+    static boolean isOnBattery(Context context) {
+        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0;
+    }
+
+    static boolean areAnimationsOn(Context context) {
+        return Settings.Global.getFloat(context.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1) > 0;
+    }
+
+    /** Like "5 Mar 2007", in the person's language and order. */
+    static String writeDate(Context context, int year, int month, int day) {
+        Locale locale = context.getResources().getConfiguration().getLocales().get(0);
+        String pattern = DateFormat.getBestDateTimePattern(locale, "dMMMy");
+        return new SimpleDateFormat(pattern, locale).format(new GregorianCalendar(year, month - 1, day).getTime());
+    }
+
+    static String filesFolder(Context context) {
+        return context.getFilesDir().getPath();
+    }
+
+    static String cacheFolder(Context context) {
+        return context.getCacheDir().getPath();
+    }
+
+    static boolean mayUseMicrophone(Context context) {
+        return context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static void askForMicrophone(Context context) {
+        MainActivity.onScreen(
+            activity -> activity.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 0));
+    }
+
+    /** Where the person can let this app open links. Android leaves that off for sites that don't belong to the app. */
+    static void openLinkSettings(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            openAppSettings(context);
+            return;
+        }
+        context.startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+            android.net.Uri.fromParts("package", context.getPackageName(), null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /** The page of Android's settings where the person can allow what they refused before. */
+    static void openAppSettings(Context context) {
+        context.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", context.getPackageName(), null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "ferristube-android-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+anyhow.workspace = true
+jni = "0.21"
+# What reqwest checks certificates with, which speaks another version of JNI.
+jni-of-tls = { package = "jni", version = "0.22" }
+log.workspace = true
+ndk-context = "0.1"
+parking_lot.workspace = true
+rustls-platform-verifier = "0.7"
+
+[lints]
+workspace = true

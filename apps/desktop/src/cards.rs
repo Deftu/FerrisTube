@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ferristube_innertube::{
     Audience, Card, DismissalKind, ExplorePage, FoundChannel, FoundPlaylist, FoundShort, FoundVideo, KnownVideo,
-    PlaylistKind, RichText, ShortLink, UpNext,
+    PlaylistKind, RichText, ShortLink, UpNext, is_mix,
 };
 use ferristube_tidy::{Frame, Listed, ListedKind, Part};
 use gpui::prelude::*;
@@ -327,11 +327,6 @@ pub enum Subject {
 // Of "1:02:03". Nothing for "LIVE", and for digits that aren't these.
 fn seconds(length: &str) -> Option<u32> {
     length.split(':').try_fold(0_u32, |sum, part| sum.checked_mul(60)?.checked_add(part.parse().ok()?))
-}
-
-// It's made up while it plays, unlike the ones that YouTube Music's editors make.
-fn is_mix(id: &str) -> bool {
-    id.starts_with("RD") && !id.starts_with("RDCLAK5uy_")
 }
 
 impl Subject {

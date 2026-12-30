@@ -2494,7 +2494,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
- "unicode-segmentation",
  "url",
 ]
 
@@ -3022,12 +3021,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-backend",
+ "ferristube-gpui-sys",
  "ferristube-innertube",
  "futures",
  "gpui",
  "log",
  "reqwest",
  "serde",
+ "unicode-segmentation",
 ]
 
 [[package]]

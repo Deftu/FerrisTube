@@ -122,7 +122,7 @@ pub use offline::{OfflineCaptions, OfflineVideo};
 pub use on_website::{OnWebsite, Product, Shop, ShopNotice};
 pub use overlays::{PaidPromotion, Watermark};
 pub use player::{Player, Refused};
-pub use playlist::{HiddenVideos, NoPlaylist, Playlist, PlaylistPanel, PlaylistVideo};
+pub use playlist::{HiddenVideos, NoPlaylist, Playlist, PlaylistPanel, PlaylistVideo, is_mix};
 pub use playlist_edit::{DetailsChange, PlaylistEdit, Privacy};
 pub use playlist_rights::{OrderChange, PlaylistAction, PlaylistOrder, PlaylistRights, RowEdit, RowEdits};
 pub use posts::{

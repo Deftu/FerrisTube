@@ -4,6 +4,7 @@ use std::time::Duration;
 use std::{fs, mem};
 
 use anyhow::Result;
+use ferristube_backend::{read_file, write_file};
 use ferristube_innertube::WatchedChannels;
 use gpui::{App, Context, Task};
 use jiff::civil::Date;
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::channels::Channels;
 use super::cleaner::Cleaner;
 use super::receipt::Owner;
-use super::store::{is_fresh, now, read, write};
+use super::store::{is_fresh, now};
 use crate::settings::Folders;
 
 const PAUSE: Duration = Duration::from_millis(600);
@@ -84,7 +85,7 @@ impl History {
         let owner = Owner::current(this.backend.youtube.account());
         let Some(saved) = this.kind.history.save(owner) else { return };
         let path = path(cx);
-        this.backend.finish(this.backend.run_blocking(move || write(&path, &saved)));
+        this.backend.finish(this.backend.run_blocking(move || write_file(&path, &saved)));
     }
 
     pub fn delete(cx: &App) {
@@ -114,7 +115,7 @@ impl History {
         this.kind.history.check = Some(cx.spawn(async move |this, cx| {
             let Ok(is_read) = this.read_with(cx, |this, _| this.kind.history.is_read) else { return };
             if !is_read {
-                let saved = backend.run_blocking(move || read::<Saved>(&path)).await.unwrap_or_else(|error| {
+                let saved = backend.run_blocking(move || read_file::<Saved>(&path)).await.unwrap_or_else(|error| {
                     log::warn!("what was read of the history is damaged: {error:#}");
                     Saved::default()
                 });

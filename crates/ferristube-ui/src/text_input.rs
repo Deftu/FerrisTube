@@ -9,8 +9,8 @@ use gpui::{
     Action, App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font, Global, GlobalElementId, Hsla, InspectorElementId,
     KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions, anchored, black,
-    deferred, div, fill, is_right_to_left, point, px, relative, size,
+    SharedString, Style, TextInputConfiguration, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions,
+    anchored, black, deferred, div, fill, is_right_to_left, point, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -83,11 +83,14 @@ pub struct TextInput {
     // Where the cursor wants to be while it moves up and down through shorter lines.
     column: Option<Pixels>,
     menu: Option<Menu>,
+    keyboard: TextInputConfiguration,
 }
 
 struct Menu {
     position: Point<Pixels>,
     can_paste: bool,
+    // Leaves out what does nothing now.
+    is_short: bool,
 }
 
 // Only for what the person does, not for `set_text`.
@@ -113,6 +116,7 @@ impl TextInput {
             is_hidden: false,
             column: None,
             menu: None,
+            keyboard: TextInputConfiguration::default(),
         }
     }
 
@@ -123,6 +127,11 @@ impl TextInput {
 
     pub fn hidden(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self { is_hidden: true, ..Self::new(placeholder, cx) }
+    }
+
+    // What a keyboard on the screen offers for it.
+    pub fn with_keyboard(self, keyboard: TextInputConfiguration) -> Self {
+        Self { keyboard, ..self }
     }
 
     pub fn text(&self) -> &SharedString {
@@ -154,13 +163,23 @@ impl TextInput {
     fn open_menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         window.prevent_default();
+        let can_paste = cx.read_from_clipboard().and_then(|item| item.text()).is_some_and(|text| !text.is_empty());
+        self.show_menu(Menu { position: event.position, can_paste, is_short: false }, window, cx);
+    }
+
+    // For a finger that stays on the text. Whether there is something to paste shows once it's pressed: phones tell people
+    // about every look at the clipboard.
+    pub fn open_touch_menu(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_menu(Menu { position, can_paste: true, is_short: true }, window, cx);
+    }
+
+    fn show_menu(&mut self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
-        let index = self.index_for_mouse_position(event.position);
+        let index = self.index_for_mouse_position(menu.position);
         if !(self.selected_range.start..=self.selected_range.end).contains(&index) {
             self.move_to(index, window, cx);
         }
-        let can_paste = cx.read_from_clipboard().and_then(|item| item.text()).is_some_and(|text| !text.is_empty());
-        self.menu = Some(Menu { position: event.position, can_paste });
+        self.menu = Some(menu);
         cx.notify();
     }
 
@@ -185,7 +204,8 @@ impl TextInput {
             (Icon::SelectAll, "Select all", has_more, Box::new(SelectAll)),
         ];
         let hover = theme.chip;
-        let entries = entries.into_iter().enumerate().map(|(index, (icon, label, is_enabled, action))| {
+        let shown = entries.into_iter().filter(|(_, _, is_enabled, _)| *is_enabled || !menu.is_short);
+        let entries = shown.enumerate().map(|(index, (icon, label, is_enabled, action))| {
             let color = if is_enabled { theme.text } else { theme.text_secondary };
             let entry = div().id(index).h(px(36.0)).px_4().flex().items_center().gap_4().text_color(color);
             let entry = entry.child(icon.view(24.0, color)).child(label);
@@ -721,6 +741,10 @@ impl EntityInputHandler for TextInput {
 
     fn text_length_utf16(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
         Some(self.content.encode_utf16().count())
+    }
+
+    fn text_input_configuration(&mut self, _: &mut Window, _: &mut Context<Self>) -> TextInputConfiguration {
+        self.keyboard.clone()
     }
 
     fn marked_text_range(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<Range<usize>> {

@@ -1,4 +1,4 @@
-pub use ferristube_backend::{LeftOff, owner_key};
+pub use ferristube_backend::LeftOff;
 use gpui::App;
 
 use crate::settings::Folders;

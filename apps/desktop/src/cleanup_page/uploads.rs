@@ -3,6 +3,7 @@ use std::mem;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::{read_file, write_file};
 use ferristube_innertube::LastUpload;
 use futures::{FutureExt, StreamExt, stream};
 use gpui::{App, Context, Task};
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::channels::Channels;
 use super::cleaner::Cleaner;
-use super::store::{is_fresh, now, read, write};
+use super::store::{is_fresh, now};
 use crate::settings::Folders;
 
 // Every channel has its own feed, so this asks slowly, a few at a time.
@@ -74,7 +75,7 @@ impl Uploads {
 
     fn save(this: &Cleaner<Channels>, cx: &App) {
         let (known, path) = (this.kind.uploads.known.clone(), path(cx));
-        this.backend.finish(this.backend.run_blocking(move || write(&path, &known)));
+        this.backend.finish(this.backend.run_blocking(move || write_file(&path, &known)));
     }
 
     pub fn start(this: &mut Cleaner<Channels>, cx: &mut Context<Cleaner<Channels>>) {
@@ -86,7 +87,7 @@ impl Uploads {
         this.kind.uploads.check = Some(cx.spawn(async move |this, cx| {
             let Ok(is_read) = this.read_with(cx, |this, _| this.kind.uploads.is_read) else { return };
             if !is_read {
-                let known = backend.run_blocking(move || read::<HashMap<String, Known>>(&path)).await;
+                let known = backend.run_blocking(move || read_file::<HashMap<String, Known>>(&path)).await;
                 let known = known.unwrap_or_else(|error| {
                     log::warn!("the saved upload dates are damaged: {error:#}");
                     HashMap::new()

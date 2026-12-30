@@ -55,7 +55,7 @@ use crate::navigation::{PageEvent, Place};
 use crate::notifications_panel::{NotificationsPanel, want_comment};
 use crate::page_change::PageChange;
 use crate::page_menu::PageMenu;
-use crate::past_searches::PastSearches;
+use crate::past_searches::past_searches;
 use crate::picture_viewer::PictureViewer;
 use crate::player::{
     Look, MiniFrame, PipView, PlayerEvent, PlayerView, Pull, Shape, Zoom, start_video, toggle_theater,
@@ -337,7 +337,7 @@ impl Root {
                 AccountEvent::SignIn => {}
                 AccountEvent::Changed { was_signed_out } => {
                     left_off(cx).follow_account(&this.backend);
-                    PastSearches::of(cx).follow_account(&this.backend);
+                    past_searches(cx).follow_account(&this.backend);
                     this.refresh(cx);
                     // It may have been waiting for a sign-in.
                     let is_saved = this.player.read(cx).offline().is_some_and(|offline| !offline.is_instead);
@@ -822,7 +822,7 @@ impl Root {
         }
         self.clip_load = None;
         if let Place::Search(query) = &place {
-            PastSearches::of(cx).add(query, &self.backend);
+            past_searches(cx).add(query, &self.backend);
         }
         if self.place != place {
             self.ahead.clear();

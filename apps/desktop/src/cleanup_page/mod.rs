@@ -23,7 +23,6 @@ use self::channels::Channels;
 use self::cleaner::Cleaner;
 use self::kind::Kind;
 pub use self::list_name::{ListName, grouped};
-pub use self::store::{read as read_file, write as write_file};
 use self::videos::Videos;
 use self::work::estimate;
 use crate::autoscroll::Scroller;

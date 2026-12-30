@@ -1,7 +1,6 @@
-use std::collections::VecDeque;
 use std::rc::Rc;
-use std::time::Duration;
 
+use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE};
 use ferristube_innertube::page_link;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -17,7 +16,7 @@ use crate::extensions::hides;
 use crate::form::reachable;
 use crate::icons::Icon;
 use crate::motion::{Look, Presence};
-use crate::past_searches::PastSearches;
+use crate::past_searches::past_searches;
 use crate::popover::{Origin, card, popover};
 use crate::streamer::{Streamer, covers};
 use crate::text_input::{Edited, TextInput};
@@ -34,8 +33,6 @@ const ICON_WIDTH: f32 = 32.0;
 // In a narrower window the text needs that room.
 const ICON_FROM: f32 = 1240.0;
 const MIN_LIST_WIDTH: f32 = 320.0;
-const TYPING_PAUSE: Duration = Duration::from_millis(120);
-const MAX_KNOWN: usize = 32;
 
 actions!(search_field, [Submit, Next, Previous, Dismiss, Forget]);
 
@@ -49,21 +46,11 @@ pub struct SearchField {
     scroll: ScrollHandle,
     is_open: bool,
     list: Presence,
-    // Answers for earlier texts, oldest first.
-    known: VecDeque<(SharedString, Rc<[SharedString]>)>,
+    known: KnownSuggestions,
     request: Option<Task<()>>,
     // These need the window, which there is only while drawing.
     focus_changes: Option<[Subscription; 2]>,
     _edits: Subscription,
-}
-
-struct Suggestion {
-    text: SharedString,
-    // Both parts of `text`: what was already typed, and the rest.
-    typed: SharedString,
-    added: SharedString,
-    // Someone searched for it here before.
-    is_past: bool,
 }
 
 pub struct Submitted(pub String);
@@ -89,7 +76,7 @@ impl SearchField {
             scroll: ScrollHandle::new(),
             is_open: false,
             list: Presence::hidden(),
-            known: VecDeque::new(),
+            known: KnownSuggestions::default(),
             request: None,
             focus_changes: None,
             _edits: cx.subscribe(&input, |this, input, _: &Edited, cx| {
@@ -132,7 +119,7 @@ impl SearchField {
             self.is_open = !self.suggestions.is_empty();
             return;
         }
-        if let Some(known) = self.known.iter().find(|(text, _)| *text == query).map(|(_, known)| known.clone()) {
+        if let Some(known) = self.known.get(&query) {
             self.offer(&query, &known, cx);
             self.is_open = true;
             return;
@@ -162,10 +149,7 @@ impl SearchField {
                 if this.chosen.is_none() {
                     this.offer(&query, &answer, cx);
                 }
-                if this.known.len() == MAX_KNOWN {
-                    this.known.pop_front();
-                }
-                this.known.push_back((query, answer));
+                this.known.keep(query, answer);
                 cx.notify();
             });
         }));
@@ -174,10 +158,8 @@ impl SearchField {
     // Shows what was searched for before, and then what others search for.
     fn offer(&mut self, query: &str, others: &[SharedString], cx: &mut App) {
         let is_private = cx.global::<Streamer>().is_on();
-        let past = if is_private { Vec::new() } else { PastSearches::of(cx).like(query) };
-        let is_new = |text: &&SharedString| !past.contains(text);
-        let others = others.iter().filter(is_new).map(|text| Suggestion::new(text.clone(), query, false));
-        self.suggestions = past.iter().map(|text| Suggestion::new(text.clone(), query, true)).chain(others).collect();
+        let past = if is_private { Vec::new() } else { past_searches(cx).like(query) };
+        self.suggestions = Suggestion::list(query, &past, others);
     }
 
     // Only while the list has nothing else.
@@ -186,13 +168,13 @@ impl SearchField {
     }
 
     fn remove(&mut self, text: &str, cx: &mut Context<Self>) {
-        PastSearches::of(cx).remove(text, &self.backend);
+        past_searches(cx).remove(text, &self.backend);
         self.input.update(cx, |input, cx| input.set_text(self.typed.clone(), cx));
         self.suggest(cx);
     }
 
     fn clear_past(&mut self, cx: &mut Context<Self>) {
-        PastSearches::of(cx).clear_own(&self.backend);
+        past_searches(cx).clear_own(&self.backend);
         self.close(cx);
     }
 
@@ -415,17 +397,6 @@ impl SearchField {
                 this.input.update(cx, |input, cx| input.set_text(text.clone(), cx));
                 this.submit(cx);
             }))
-    }
-}
-
-impl Suggestion {
-    fn new(text: SharedString, query: &str, is_past: bool) -> Self {
-        let mut query = query.chars().flat_map(char::to_lowercase);
-        let same =
-            text.chars().take_while(|letter| query.next().is_some_and(|typed| letter.to_lowercase().eq([typed])));
-        let (typed, added) = text.split_at(same.map(char::len_utf8).sum());
-        let (typed, added) = (typed.to_owned().into(), added.to_owned().into());
-        Self { typed, added, text, is_past }
     }
 }
 

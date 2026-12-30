@@ -38,7 +38,7 @@ Adapted for FerrisTube and changed in December 2026:
 | `vendor/gpui_renderer_d3d11` | The `gpui_renderer_d3d11` crate | [`PATCHES.md`](vendor/gpui_renderer_d3d11/PATCHES.md) |
 | `vendor/gpui_renderer_wgpu` | The `gpui_renderer_wgpu` crate | [`PATCHES.md`](vendor/gpui_renderer_wgpu/PATCHES.md) |
 | `crates/ferristube-notifications-sys/src/macos/delegate.rs` | The delegate for notifications in `gpui_platform_macos` | Only hears about clicks |
-| `apps/desktop/src/text_input.rs` | The text input example, `examples/input.rs` | Turned into the link box |
+| `crates/ferristube-ui/src/text_input.rs` | The text input example, `examples/input.rs` | Turned into the link box |
 
 The licence text is in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt), and beside each vendored crate.
 

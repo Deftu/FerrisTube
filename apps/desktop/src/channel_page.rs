@@ -2,6 +2,7 @@ use std::mem;
 
 use ferristube_innertube::ChannelPage;
 use ferristube_streamer::Cover;
+use ferristube_ui::is_shorts_tab;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Global, Pixels, SharedString, Subscription, Task, Window, div};
 
@@ -9,7 +10,7 @@ use crate::autoscroll::Scroller;
 use crate::backend::Backend;
 use crate::card_list::Spot;
 use crate::channel_about::{AboutEvent, AboutPanel};
-use crate::channel_header::{ChannelHeader, HeaderEvent, PINNED_TABS, channel_margin, is_shorts_tab};
+use crate::channel_header::{ChannelHeader, HeaderEvent, PINNED_TABS, channel_margin};
 use crate::feed_view::{FeedView, Outside, Placeholder, Reorder, Retry};
 use crate::navigation::{PageEvent, Place};
 use crate::placeholder::GridOf;

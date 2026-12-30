@@ -20,7 +20,7 @@ use crate::history_column::{HistoryColumn, HistoryEvent};
 use crate::left_off::left_off;
 use crate::library::{Subscriptions, library_changes};
 use crate::navigation::PageEvent;
-use crate::past_searches::PastSearches;
+use crate::past_searches::past_searches;
 use crate::placeholder::GridOf;
 use crate::playlist_form::{FormEvent, PlaylistForm};
 use crate::scrollbar::page_scrollbar;
@@ -218,7 +218,7 @@ impl FeedPage {
                         // The answer to a search leaves the column out.
                         if let Some(column) = feed.column.as_ref().filter(|_| !is_search) {
                             if let Some(who) = &feed.who {
-                                PastSearches::of(cx).learn(who, &loaded.tools, cx.global::<Backend>());
+                                past_searches(cx).learn(who, &loaded.tools, cx.global::<Backend>());
                             }
                             column.update(cx, |column, cx| column.set_tools(loaded.tools, cx));
                         }
@@ -263,7 +263,7 @@ impl FeedPage {
                 left_off(cx).clear_own(cx.global::<Backend>());
             }
             if clears_searches {
-                PastSearches::of(cx).clear_own(cx.global::<Backend>());
+                past_searches(cx).clear_own(cx.global::<Backend>());
             }
         };
         self.send(switch.token.clone(), subject, refusal, cx, clear_own, move |feed, is_done, cx| {

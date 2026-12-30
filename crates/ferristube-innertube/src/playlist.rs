@@ -66,6 +66,11 @@ pub struct PlaylistPanel {
     pub can_shuffle: bool,
 }
 
+// It's made up while it plays, unlike the ones that YouTube Music's editors make, and has no page of its own.
+pub fn is_mix(id: &str) -> bool {
+    id.starts_with("RD") && !id.starts_with("RDCLAK5uy_")
+}
+
 impl YouTube {
     // `params` comes from `OrderChange::View`.
     pub async fn playlist(&self, id: &str, params: Option<&str>) -> Result<Playlist> {

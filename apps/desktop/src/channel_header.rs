@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use ferristube_innertube::{ChannelPage, TabKind, is_same_tab};
 use ferristube_tidy::Part;
+use ferristube_ui::is_shorts_tab;
 use gpui::prelude::*;
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ImageSource, KeyDownEvent,
@@ -40,8 +41,6 @@ const MIN_TAB: f32 = 48.0;
 const FEED_OUTSET: f32 = 10.0;
 const BELOW_INFO: f32 = 12.0;
 const FACT_ICON: f32 = 14.0;
-// How the params of the Shorts tab begin, in every language.
-const SHORTS_TAB: &str = "EgZzaG9ydHP";
 const ARROW: f32 = 40.0;
 const LINK_ICON: f32 = 16.0;
 const SEARCH: f32 = 200.0;
@@ -99,10 +98,6 @@ struct Tab {
 }
 
 impl EventEmitter<HeaderEvent> for ChannelHeader {}
-
-pub fn is_shorts_tab(params: &str) -> bool {
-    params.starts_with(SHORTS_TAB)
-}
 
 impl ChannelHeader {
     pub fn new(cx: &mut Context<Self>) -> Self {

@@ -1,7 +1,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use ferristube_innertube::{BellChoice, BellLevel, ChannelBell, EditFailure, Question, SubscribeAction, Unsubscribe};
+use ferristube_backend::{Subscribed, SubscriptionChange};
+use ferristube_innertube::{ChannelBell, EditFailure, Question};
+use ferristube_ui::bell_icon;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point, SharedString, Stateful,
@@ -13,7 +15,7 @@ use crate::buttons::{BUTTON_ICON, pill, strong};
 use crate::card_state::Turns;
 use crate::confirm::Confirm;
 use crate::icons::Icon;
-use crate::library::{Subscribed, Subscriptions};
+use crate::library::{Subscribed as News, Subscriptions};
 use crate::navigation::PageEvent;
 use crate::page_menu::{MenuEntry, PageMenu};
 use crate::theme::Theme;
@@ -29,7 +31,7 @@ pub struct SubscribeButton {
     is_subscribed: bool,
     bell: ChannelBell,
     // What YouTube has said last, for when it refuses what is shown.
-    known: Known,
+    known: Subscribed,
     // Changes on their way.
     pending: usize,
     // Goes up with every channel that is shown.
@@ -50,45 +52,6 @@ pub enum SubscribeEvent {
     Page(PageEvent),
 }
 
-#[derive(Clone, Copy)]
-struct Known {
-    is_subscribed: bool,
-    level: Option<BellLevel>,
-}
-
-enum Change {
-    Subscribe,
-    Unsubscribe(Option<Unsubscribe>),
-    Bell(BellChoice),
-}
-
-impl Change {
-    // What it leads to.
-    fn apply(&self, known: &mut Known) {
-        match self {
-            // What every new subscription starts with.
-            Self::Subscribe => *known = Known { is_subscribed: true, level: Some(BellLevel::Personalized) },
-            Self::Unsubscribe(_) => known.is_subscribed = false,
-            Self::Bell(choice) => known.level = Some(choice.level),
-        }
-    }
-
-    fn notice(&self, failure: &EditFailure) -> &'static str {
-        match (self, failure) {
-            (Self::Bell(_), EditFailure::Refused(_)) => {
-                "Your notifications for this channel weren't changed. Try again."
-            }
-            (Self::Bell(_), EditFailure::Unclear(_)) => {
-                "YouTube didn't answer, so it's unclear whether your notifications for this channel were changed."
-            }
-            (_, EditFailure::Refused(_)) => "Your subscription wasn't changed. Try again.",
-            (_, EditFailure::Unclear(_)) => {
-                "YouTube didn't answer, so it's unclear whether your subscription was changed."
-            }
-        }
-    }
-}
-
 impl EventEmitter<SubscribeEvent> for SubscribeButton {}
 
 impl Focusable for SubscribeButton {
@@ -105,7 +68,7 @@ impl SubscribeButton {
             name: SharedString::default(),
             is_subscribed: false,
             bell: ChannelBell::default(),
-            known: Known { is_subscribed: false, level: None },
+            known: Subscribed { is_subscribed: false, level: None },
             pending: 0,
             round: 0,
             turns: Turns::default(),
@@ -120,10 +83,11 @@ impl SubscribeButton {
     }
 
     // Also after a change from another place.
-    fn on_subscribed(&mut self, news: &Subscribed, cx: &mut Context<Self>) {
+    fn on_subscribed(&mut self, news: &News, cx: &mut Context<Self>) {
         let Some(is_subscribed) = news.is_subscribed.filter(|_| news.channel == self.channel) else { return };
         if self.known.is_subscribed != is_subscribed {
-            let change = if is_subscribed { Change::Subscribe } else { Change::Unsubscribe(None) };
+            let change =
+                if is_subscribed { SubscriptionChange::Subscribe } else { SubscriptionChange::Unsubscribe(None) };
             change.apply(&mut self.known);
         }
         if self.pending == 0 && self.is_subscribed != is_subscribed {
@@ -149,7 +113,7 @@ impl SubscribeButton {
         bell: ChannelBell,
         cx: &mut Context<Self>,
     ) {
-        self.known = Known { is_subscribed, level: bell.level() };
+        self.known = Subscribed { is_subscribed, level: bell.level() };
         self.channel = channel;
         self.name = name;
         self.is_subscribed = is_subscribed;
@@ -167,12 +131,12 @@ impl SubscribeButton {
     }
 
     pub fn change(&mut self, is_subscribed: bool, cx: &mut Context<Self>) {
-        let unsubscribe = || Change::Unsubscribe(self.bell.unsubscribe.clone());
-        let change = if is_subscribed { Change::Subscribe } else { unsubscribe() };
+        let unsubscribe = || SubscriptionChange::Unsubscribe(self.bell.unsubscribe.clone());
+        let change = if is_subscribed { SubscriptionChange::Subscribe } else { unsubscribe() };
         self.send(change, cx);
     }
 
-    fn show(&mut self, known: Known, cx: &mut Context<Self>) {
+    fn show(&mut self, known: Subscribed, cx: &mut Context<Self>) {
         let has_changed = self.is_subscribed != known.is_subscribed;
         self.is_subscribed = known.is_subscribed;
         if let Some(level) = known.level {
@@ -185,44 +149,29 @@ impl SubscribeButton {
         cx.notify();
     }
 
-    fn send(&mut self, change: Change, cx: &mut Context<Self>) {
+    fn send(&mut self, change: SubscriptionChange, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else {
             cx.emit(SubscribeEvent::Page(PageEvent::Notice("Sign in to subscribe to this channel.".into())));
             return;
         };
-        let mut shown = Known { is_subscribed: self.is_subscribed, level: self.bell.level() };
+        let mut shown = Subscribed { is_subscribed: self.is_subscribed, level: self.bell.level() };
         change.apply(&mut shown);
         self.show(shown, cx);
         self.pending += 1;
         let (round, channel, backend) = (self.round, self.channel.clone(), self.backend.clone());
         let mut turn = self.turns.take();
-        let change = Rc::new(change);
         cx.spawn(async move |this, cx| {
             turn.start().await;
             let youtube = backend.youtube.clone();
             let changed = channel.clone();
-            let sent = match &*change {
-                Change::Subscribe => {
-                    let send = async move {
-                        Ok(youtube.change_subscription(&who, &channel, SubscribeAction::Subscribe).await)
-                    };
-                    backend.run(send).await
-                }
-                Change::Unsubscribe(sent) => {
-                    let sent = sent.clone();
-                    backend.run(async move { Ok(youtube.unsubscribe(&who, &channel, sent.as_ref()).await) }).await
-                }
-                Change::Bell(choice) => {
-                    let choice = choice.clone();
-                    backend.run(async move { Ok(youtube.set_bell(&who, &choice).await) }).await
-                }
-            };
+            let sending = change.clone();
+            let sent = backend.run(async move { Ok(sending.send(&youtube, &who, &channel).await) }).await;
             let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             // The button may be gone by now.
-            cx.update(|cx| match &*change {
-                Change::Subscribe => Subscriptions::report(changed, true, &result, cx),
-                Change::Unsubscribe(_) => Subscriptions::report(changed, false, &result, cx),
-                Change::Bell(_) => {}
+            cx.update(|cx| match &change {
+                SubscriptionChange::Subscribe => Subscriptions::report(changed, true, &result, cx),
+                SubscriptionChange::Unsubscribe(_) => Subscriptions::report(changed, false, &result, cx),
+                SubscriptionChange::Bell(_) => {}
             });
             let _ = this.update(cx, |this, cx| {
                 let is_here = this.round == round;
@@ -248,7 +197,7 @@ impl SubscribeButton {
 
     fn press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_subscribed {
-            return self.send(Change::Subscribe, cx);
+            return self.send(SubscriptionChange::Subscribe, cx);
         }
         let bounds = self.bounds.get();
         let corner = if cx.direction().is_rtl() { bounds.bottom_right() } else { bounds.bottom_left() };
@@ -265,7 +214,7 @@ impl SubscribeButton {
                 MenuEntry::new(bell_icon(Some(choice.level)), choice.label.clone(), move |_, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if this.bell.level() != Some(chosen.level) {
-                            this.send(Change::Bell(chosen.clone()), cx);
+                            this.send(SubscriptionChange::Bell(chosen.clone()), cx);
                         }
                     });
                 })
@@ -306,14 +255,6 @@ pub fn bell_button(bell: &ChannelBell, theme: &Theme) -> Stateful<Div> {
         .tooltip(tooltip(label))
         .child(bell_icon(bell.level()).view(BUTTON_ICON, theme.text))
         .child(Icon::ExpandMore.view(BUTTON_ICON, theme.text))
-}
-
-fn bell_icon(level: Option<BellLevel>) -> Icon {
-    match level {
-        Some(BellLevel::All) => Icon::NotificationsActive,
-        Some(BellLevel::None) => Icon::NotificationsOff,
-        Some(BellLevel::Personalized) | None => Icon::Notifications,
-    }
 }
 
 impl Render for SubscribeButton {

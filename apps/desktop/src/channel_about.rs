@@ -1,6 +1,7 @@
 use std::mem::take;
 
-use ferristube_innertube::{ChannelAbout, ReportForm};
+use ferristube_innertube::ChannelAbout;
+use ferristube_ui::{ChannelAddress, ChannelDetails};
 use gpui::prelude::*;
 use gpui::{
     Context, Div, Empty, EventEmitter, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, SharedString, Stateful,
@@ -36,7 +37,7 @@ pub struct AboutPanel {
     name: SharedString,
     description: Option<SharedString>,
     token: Option<String>,
-    details: Option<Details>,
+    details: Option<ChannelDetails>,
     has_failed: bool,
     load: Option<Task<()>>,
     presence: Presence,
@@ -47,19 +48,6 @@ pub struct AboutPanel {
 pub enum AboutEvent {
     Page(PageEvent),
     Close,
-}
-
-struct Details {
-    biography: Option<SharedString>,
-    links: Vec<Link>,
-    facts: Vec<(Icon, SharedString)>,
-    report: Option<ReportForm>,
-}
-
-struct Link {
-    title: SharedString,
-    label: SharedString,
-    url: SharedString,
 }
 
 impl EventEmitter<AboutEvent> for AboutPanel {}
@@ -113,28 +101,11 @@ impl AboutPanel {
         cx.notify();
     }
 
-    fn set(&mut self, about: ChannelAbout) {
-        if let Some(description) = about.description {
+    fn set(&mut self, mut about: ChannelAbout) {
+        if let Some(description) = about.description.take() {
             self.description = Some(description.into());
         }
-        let facts = [
-            (Icon::Website, about.address),
-            (Icon::Country, about.country),
-            (Icon::Info, about.joined),
-            (Icon::Account, about.subscribers),
-            (Icon::Play, about.videos),
-            (Icon::Trending, about.views),
-        ];
-        self.details = Some(Details {
-            biography: about.biography.map(Into::into),
-            links: about
-                .links
-                .into_iter()
-                .map(|(title, link)| Link { title: title.into(), label: link.label.into(), url: link.url.into() })
-                .collect(),
-            report: about.report,
-            facts: facts.into_iter().filter_map(|(icon, text)| Some((icon, text?.into()))).collect(),
-        });
+        self.details = Some(about.into());
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
@@ -165,7 +136,7 @@ impl AboutPanel {
         )
     }
 
-    fn render_link(index: usize, link: &Link, theme: &Theme, cx: &Context<Self>) -> Div {
+    fn render_link(index: usize, link: &ChannelAddress, theme: &Theme, cx: &Context<Self>) -> Div {
         let (url, menu_url) = (link.url.clone(), link.url.clone());
         div().flex().flex_col().pt_3().child(div().font_weight(FontWeight::MEDIUM).child(link.title.clone())).child(
             div().flex().child(

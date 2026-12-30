@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use ferristube_backend::downloads::fraction;
 use ferristube_downloads::{Problem, ProblemKind, State, VideoId};
 use gpui::prelude::*;
 use gpui::{
@@ -10,7 +11,7 @@ use gpui::{
 use super::line::{DamagedText, Entry, HEADING, ItemText, Key, ROW};
 use super::{DownloadsPage, MARGIN};
 use crate::buttons::pill as button_pill;
-use crate::downloads::{ListOrder, VideoOrder, fraction};
+use crate::downloads::{ListOrder, VideoOrder};
 use crate::fonts::Headline;
 use crate::form::focusable;
 use crate::icons::Icon;

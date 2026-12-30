@@ -3,6 +3,7 @@ mod video;
 
 use std::mem::take;
 
+use ferristube_backend::downloads::NOTICE;
 use ferristube_downloads::{CaptionChoice, Choice, PlaylistInfo, Quality};
 use gpui::prelude::*;
 use gpui::{
@@ -14,7 +15,7 @@ use self::playlist::PlaylistForm;
 use self::video::VideoForm;
 use crate::backend::Backend;
 use crate::dialog::{Dialog, cycle_focus, dialog_button};
-use crate::downloads::{DownloadList, ListOrder, NOTICE, VideoOrder};
+use crate::downloads::{DownloadList, ListOrder, VideoOrder};
 use crate::form::focusable;
 use crate::icons::Icon;
 use crate::motion::Presence;

@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use ferristube_extension::{Branding, Extension, Info, Options, Rating, VideoExtras};
+use ferristube_downloads::SavedSegment;
+use ferristube_extension::{Branding, Extension, Info, Options, Rating, Segment, VideoExtras};
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
@@ -76,6 +77,17 @@ impl Tools {
 
     pub fn title(&self, original: &str) -> Option<String> {
         self.branding.iter().find_map(|running| running.extension.title(original, &running.options))
+    }
+
+    // What was saved with a download, as far as it's still wanted.
+    pub fn saved_segments(&self, saved: &[SavedSegment]) -> Vec<Segment> {
+        let restore = |saved: &SavedSegment| {
+            self.video.iter().find_map(|running| {
+                let range = saved.start..saved.end;
+                running.extension.saved_segment(&saved.id, &saved.name, range, &running.options)
+            })
+        };
+        saved.iter().filter_map(restore).collect()
     }
 
     // Fails only if an extension failed and no other one had an answer, so that it's worth asking again.

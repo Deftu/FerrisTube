@@ -1,7 +1,7 @@
+use ferristube_ui::downloads::Kind;
 use gpui::{App, Context, KeyDownEvent, Pixels, Point, Window, point, px};
 
 use super::deed::{Deed, Stop};
-use super::row_text::Kind;
 use super::{DownloadsPanel, ROW};
 use crate::downloads_page::ask_to_remove;
 use crate::page_direction::{arrow_key, before_end};

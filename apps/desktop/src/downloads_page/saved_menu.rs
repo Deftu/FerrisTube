@@ -3,10 +3,11 @@ use std::sync::Arc;
 
 use ferristube_downloads::{ExportKind, Item};
 use ferristube_innertube::Question;
+use ferristube_ui::downloads::{megabytes, title};
 use gpui::{App, Context, Entity, Window};
 
 use crate::confirm::Confirm;
-use crate::downloads::{DownloadList, megabytes, title};
+use crate::downloads::DownloadList;
 use crate::extensions::Extensions;
 use crate::icons::Icon;
 use crate::navigation::Place;

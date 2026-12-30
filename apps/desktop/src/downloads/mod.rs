@@ -1,26 +1,22 @@
 mod export;
 mod order;
-mod saved;
 mod total;
-mod viewers;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ferristube_backend::downloads::{KnownDownloads, Viewers};
 use ferristube_downloads::{
-    Choice, Disk, Downloads, Item, Pace, PlaylistInfo, Problem, ProblemKind, Request, Setup, Snapshot, State, VideoId,
+    Choice, Disk, Downloads, Item, Pace, PlaylistInfo, Problem, ProblemKind, Request, Setup, Snapshot, VideoId,
 };
+use ferristube_ui::downloads::{label, menu_label};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, Task};
-use jiff::Timestamp;
-use jiff::tz::TimeZone;
 
 pub use self::export::Export;
 pub use self::order::{ListOrder, PlaylistOrder, VideoOrder};
-pub use self::saved::{NOTICE, SavedDownloads, qualities, quality_name};
 pub use self::total::{RoundDone, Total};
-use self::viewers::Viewers;
 use crate::backend::Backend;
 use crate::extensions::Extensions;
 use crate::icons::Icon;
@@ -43,8 +39,7 @@ pub struct DownloadList {
     viewers: Arc<Viewers>,
     disk: Disk,
     folder: PathBuf,
-    snapshot: Arc<Snapshot>,
-    places: HashMap<VideoId, usize>,
+    known: KnownDownloads,
     exports: HashMap<VideoId, Export>,
     // YouTube is asked about these again, because the person wanted it.
     updating: HashSet<VideoId>,
@@ -72,8 +67,7 @@ impl DownloadList {
                 viewers,
                 disk,
                 folder,
-                snapshot: Arc::default(),
-                places: HashMap::new(),
+                known: KnownDownloads::default(),
                 exports: HashMap::new(),
                 updating: HashSet::new(),
                 export_folder: None,
@@ -111,8 +105,7 @@ impl DownloadList {
     }
 
     fn show(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
-        self.places = snapshot.items.iter().enumerate().map(|(place, item)| (item.id, place)).collect();
-        self.snapshot = snapshot;
+        self.known.show(snapshot);
         cx.notify();
     }
 
@@ -140,14 +133,13 @@ impl DownloadList {
         self.updating.clear();
         self.downloads = open(&self.backend, folder.clone(), self.disk.clone(), self.viewers.clone());
         self.folder = folder;
-        self.snapshot = Arc::default();
-        self.places.clear();
+        self.known = KnownDownloads::default();
         self.follow = Self::follow(&self.downloads, cx);
         cx.notify();
     }
 
     pub fn snapshot(&self) -> &Arc<Snapshot> {
-        &self.snapshot
+        self.known.snapshot()
     }
 
     pub fn downloads(&self) -> &Downloads {
@@ -155,37 +147,29 @@ impl DownloadList {
     }
 
     pub fn item(&self, id: VideoId) -> Option<&Arc<Item>> {
-        self.snapshot.items.get(*self.places.get(&id)?)
+        self.known.item(id)
     }
 
     pub fn find(&self, video_id: &str) -> Option<&Arc<Item>> {
-        self.item(video_id.parse().ok()?)
+        self.known.find(video_id)
     }
 
     pub fn is_downloaded(&self, video_id: &str) -> bool {
-        self.find(video_id).is_some_and(|item| matches!(item.state, State::Finished(_)))
+        self.known.is_downloaded(video_id)
     }
 
     // What a button for the video says.
     pub fn label(&self, video_id: &str) -> (Icon, SharedString) {
-        let Some(item) = self.find(video_id) else { return (Icon::Download, "Download".into()) };
-        match &item.state {
-            State::Finished(_) => (Icon::DownloadDone, "Downloaded".into()),
-            State::Waiting => (Icon::Download, "Waiting".into()),
-            State::Paused(_) => (Icon::Pause, "Paused".into()),
-            State::Failed(_) => (Icon::Download, "Download".into()),
-            State::Downloading { .. } => (Icon::Download, format!("{}%", percent(item)).into()),
-        }
+        label(self.find(video_id).map(AsRef::as_ref))
     }
 
     pub fn menu_label(&self, video_id: &str) -> (Icon, SharedString) {
-        let (icon, label) = self.label(video_id);
-        (icon, if label.ends_with('%') { format!("Downloading ({label})").into() } else { label })
+        menu_label(self.find(video_id).map(AsRef::as_ref))
     }
 
     // Whether a click on that button asks for a download, or else shows the one there is.
     pub fn can_order(&self, video_id: &str) -> bool {
-        self.find(video_id).is_none_or(|item| matches!(item.state, State::Failed(_)))
+        self.known.can_order(video_id)
     }
 
     // `playlist` is the one they were chosen from.
@@ -224,24 +208,14 @@ impl DownloadList {
     }
 
     pub fn pause_all(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self.snapshot.clone();
-        let all = |is_running: bool| {
-            snapshot.items.iter().filter(move |item| match item.state {
-                State::Waiting => !is_running,
-                State::Downloading { .. } => is_running,
-                _ => false,
-            })
-        };
-        // The running one goes last, or the next one would start meanwhile.
-        for item in all(false).chain(all(true)) {
-            self.pause(item.id, cx);
+        for id in self.known.to_pause() {
+            self.pause(id, cx);
         }
     }
 
     pub fn resume_all(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self.snapshot.clone();
-        for item in snapshot.items.iter().filter(|item| can_resume(item)) {
-            self.resume(item.id, cx);
+        for id in self.known.to_resume() {
+            self.resume(id, cx);
         }
     }
 
@@ -295,7 +269,7 @@ impl DownloadList {
     pub fn move_before(&mut self, id: VideoId, before: Option<VideoId>, cx: &mut Context<Self>) {
         // The answer takes until the next snapshot, and the row was let go where it belongs.
         if let Some(moved) = self.item(id).cloned() {
-            let mut snapshot = Snapshot::clone(&self.snapshot);
+            let mut snapshot = Snapshot::clone(self.snapshot());
             snapshot.items.retain(|item| item.id != id);
             let at = snapshot.items.iter().position(|item| Some(item.id) == before);
             snapshot.items.insert(at.unwrap_or(snapshot.items.len()), moved);
@@ -329,60 +303,6 @@ fn open(backend: &Backend, root: PathBuf, disk: Disk, viewers: Arc<Viewers>) -> 
         community: viewers,
         disk,
         pace: Pace::default(),
+        is_held: false,
     })
-}
-
-// Also what only the connection has stopped, which can be the whole list.
-pub fn can_resume(item: &Item) -> bool {
-    match &item.state {
-        State::Paused(_) => true,
-        State::Failed(problem) => problem.kind == ProblemKind::Network,
-        _ => false,
-    }
-}
-
-// Nothing until the size is known.
-pub fn fraction(item: &Item) -> Option<f32> {
-    let size = item.size.filter(|size| *size > 0)?;
-    Some((item.saved as f64 / size as f64).min(1.0) as f32)
-}
-
-// Never 100 before it's done.
-pub fn percent(item: &Item) -> u32 {
-    fraction(item).map_or(0, |fraction| ((fraction * 100.0) as u32).min(99))
-}
-
-// For a video whose title YouTube hasn't told yet.
-pub const UNTITLED: &str = "Untitled video";
-
-// `is_better` is whether to take the one of other viewers.
-pub fn title(item: &Item, is_better: bool) -> String {
-    match item.info.better_title.as_ref().filter(|_| is_better) {
-        _ if item.title.is_empty() => UNTITLED.to_owned(),
-        Some(better) => better.clone(),
-        None => item.title.clone(),
-    }
-}
-
-// About one that finished at `at`.
-pub fn saved_facts(item: &Item, at: Timestamp) -> String {
-    let quality = item.quality.as_deref().unwrap_or("Audio only");
-    let date = at.to_zoned_datetime(TimeZone::system()).strftime("%b %-d, %Y");
-    format!("{quality} • {} • {date}", megabytes(item.saved))
-}
-
-pub fn length(seconds: f64) -> SharedString {
-    let seconds = seconds.max(0.0) as u64;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }.into()
-}
-
-pub fn megabytes(bytes: u64) -> String {
-    const MEGABYTE: f64 = 1024.0 * 1024.0;
-    let size = bytes as f64 / MEGABYTE;
-    match size {
-        _ if size >= 1024.0 => format!("{:.1} GB", size / 1024.0),
-        _ if size >= 10.0 => format!("{size:.0} MB"),
-        _ => format!("{size:.1} MB"),
-    }
 }

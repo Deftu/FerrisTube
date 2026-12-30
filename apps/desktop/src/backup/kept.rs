@@ -1,3 +1,4 @@
+use ferristube_backend::downloads::qualities;
 use ferristube_extension::{
     Entry as ListEntry, Info, Kind, MAX_ENTRY_LENGTH, OptionInfo, Options, Value as OptionValue,
 };
@@ -8,7 +9,6 @@ use serde_json::{Map, Value, json};
 
 use super::installed::{self, Installed};
 use crate::app_icon::AppIcon;
-use crate::downloads::qualities;
 use crate::extensions::{Choices, is_on};
 use crate::feel::{FRAME_RATES, SCROLL_SPEEDS, SEE_THROUGH, SIZES, SPEEDS, TOOLTIP_DELAYS};
 use crate::former_extension::{FOLDER, FORMER, adopt};

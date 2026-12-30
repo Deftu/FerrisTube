@@ -27,6 +27,11 @@ impl VideoHardwareBuffer for Buffer {
     fn refuse(&self) {
         self.0.refuse();
     }
+
+    fn wanted_samples(&self) -> Option<Box<dyn FnOnce(Vec<u8>) + Send>> {
+        let request = self.0.take_request()?;
+        Some(Box::new(move |samples| drop(request.send(samples))))
+    }
 }
 
 pub fn picture(texture: &Arc<Texture>) -> VideoPicture {

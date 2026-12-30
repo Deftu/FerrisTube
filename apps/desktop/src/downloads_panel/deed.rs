@@ -1,6 +1,6 @@
 use ferristube_downloads::VideoId;
+use ferristube_ui::downloads::Kind;
 
-use super::row_text::Kind;
 use crate::icons::Icon;
 use crate::player::AGREE;
 

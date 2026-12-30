@@ -1,11 +1,14 @@
 use std::ops::Range;
 
+pub use ferristube_backend::Edge;
+use ferristube_backend::{SHORTEST_SECTION, SectionLoop};
 use ferristube_player::Phase;
 use ferristube_tidy::Part;
+use ferristube_ui::exact_clock;
 use gpui::prelude::*;
 use gpui::{
     BorderStyle, Bounds, Context, CursorStyle, DispatchPhase, Div, FontWeight, HitboxBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, canvas, div, point, px, quad, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, canvas, div, point, px, quad, size,
 };
 
 use super::progress::{HEIGHT, MIDDLE};
@@ -14,70 +17,15 @@ use crate::extensions::hides;
 use crate::icons::Icon;
 use crate::theme::{black, white};
 
-// A shorter section would spend its time seeking.
-const SHORTEST: f64 = 1.0;
 const HANDLE: (f32, f32) = (5.0, 16.0);
 // Around a handle, where it can be taken.
 const REACH: f32 = 7.0;
 const LABEL: f32 = 200.0;
 const OVER_BAR: f32 = 24.0;
 
-// The part of the video that repeats.
-#[derive(Default)]
-pub struct SectionLoop {
-    range: Option<Range<f64>>,
-    // To repeat as soon as the video is there.
-    wanted: Option<Range<f64>>,
-    drag: Option<Edge>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Edge {
-    Start,
-    End,
-}
-
-impl SectionLoop {
-    pub fn is_dragged(&self) -> bool {
-        self.drag.is_some()
-    }
-
-    pub fn range(&self) -> Option<&Range<f64>> {
-        self.range.as_ref()
-    }
-
-    // What repeats or is about to, for when the same video loads again.
-    pub fn take_range(&mut self) -> Option<Range<f64>> {
-        self.wanted.take().or_else(|| self.range.take())
-    }
-
-    fn mark(&mut self, edge: Edge, position: f64, duration: f64) {
-        let range = self.range.take().unwrap_or(0.0..duration);
-        self.range = Some(match edge {
-            Edge::Start => {
-                let start = position.clamp(0.0, (duration - SHORTEST).max(0.0));
-                start..if range.end >= start + SHORTEST { range.end } else { duration }
-            }
-            Edge::End => {
-                let end = position.clamp(SHORTEST.min(duration), duration);
-                (if range.start <= end - SHORTEST { range.start } else { 0.0 })..end
-            }
-        });
-    }
-
-    // The other handle stays where it is.
-    fn pull(&mut self, position: f64, duration: f64) {
-        let (Some(edge), Some(range)) = (self.drag, &mut self.range) else { return };
-        match edge {
-            Edge::Start => range.start = position.clamp(0.0, (range.end - SHORTEST).max(0.0)),
-            Edge::End => range.end = position.clamp((range.start + SHORTEST).min(duration), duration),
-        }
-    }
-}
-
 impl PlayerView {
     pub(super) fn can_loop_section(&self) -> bool {
-        matches!(self.stage, Stage::Video) && !self.is_or_was_live() && self.duration() > SHORTEST
+        matches!(self.stage, Stage::Video) && !self.is_or_was_live() && self.duration() > SHORTEST_SECTION
     }
 
     pub(super) fn offers_section_loop(&self, cx: &Context<Self>) -> bool {
@@ -117,8 +65,8 @@ impl PlayerView {
         };
         self.mark_section(edge, position, cx);
         let text = match edge {
-            Edge::Start => format!("From {}", exact_time(position)),
-            Edge::End => format!("Until {}", exact_time(position)),
+            Edge::Start => format!("From {}", exact_clock(position)),
+            Edge::End => format!("Until {}", exact_clock(position)),
         };
         self.feedback.show(Icon::Loop, Some(text.into()));
     }
@@ -139,8 +87,7 @@ impl PlayerView {
 
     // Where to go on from, once the section is over.
     fn next_repeat(&self, position: f64) -> Option<f64> {
-        let section = self.section.range.as_ref().filter(|range| position >= range.end).map(|range| range.start);
-        section.or_else(|| self.chapter_start_after(position))
+        self.section.start_after(position).or_else(|| self.chapter_loop.as_ref()?.start_after(position))
     }
 
     pub(super) fn repeat_section(&mut self, phase: Phase, position: f64, cx: &mut Context<Self>) {
@@ -244,7 +191,7 @@ impl PlayerView {
         let label = drag.map(|edge| {
             let at = share(if edge == Edge::Start { range.start } else { range.end });
             let left = (at * width - LABEL / 2.0).min(width - LABEL).max(0.0);
-            let times = format!("{} – {}", exact_time(range.start), exact_time(range.end));
+            let times = format!("{} – {}", exact_clock(range.start), exact_clock(range.end));
             div().absolute().bottom(px(OVER_BAR)).left(px(left)).w(px(LABEL)).flex().justify_center().child(
                 div()
                     .h(px(28.0))
@@ -262,16 +209,5 @@ impl PlayerView {
         });
         let room = div().absolute().bottom_0().left_0().w_full().h(px(HEIGHT));
         Some(room.child(handles.absolute().inset_0()).children(label))
-    }
-}
-
-// Tenths of a second, because a section often starts between two seconds.
-fn exact_time(seconds: f64) -> SharedString {
-    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
-    let (hours, minutes, seconds, tenths) = (tenths / 36_000, tenths / 600 % 60, tenths / 10 % 60, tenths % 10);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}.{tenths}").into()
-    } else {
-        format!("{minutes}:{seconds:02}.{tenths}").into()
     }
 }

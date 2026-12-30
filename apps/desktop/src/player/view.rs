@@ -1,12 +1,11 @@
 use std::mem::{replace, take};
-use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ferristube_backend::{
-    AdBreak, AudioWish, Breaks, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, Settled, explain,
-    normalization, video_track,
+    AdBreak, AudioWish, Breaks, ChapterLoop, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, SectionLoop,
+    Settled, UsualSpeed, explain, normalization, video_track,
 };
 use ferristube_gpui_sys::{MovesWindow, paint_filtered_video, request_present};
 use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Player, Refused, Reports};
@@ -44,12 +43,10 @@ use super::preview::Preview;
 use super::progress::Progress;
 use super::remote::Wishes;
 use super::screenshot_card::Shots;
-use super::section_loop::SectionLoop;
 use super::segments::{Prompt, SegmentMarks};
 use super::sleep::SleepTimer;
 use super::still::{ShownOn, Watched};
 use super::theater::is_theater;
-use super::usual_speed::UsualSpeed;
 use super::volume::VolumePanel;
 use super::warned::Warned;
 use super::watermark::Mark;
@@ -180,7 +177,7 @@ pub struct PlayerView {
     pub(super) shows_time_left: bool,
     pub(super) is_looping: bool,
     // The chapter that repeats.
-    pub(super) chapter_loop: Option<Range<f64>>,
+    pub(super) chapter_loop: Option<ChapterLoop>,
     pub(super) section: SectionLoop,
     // The volume in percent, from 100 on, for a video that is too quiet at that.
     pub(super) boost: i32,

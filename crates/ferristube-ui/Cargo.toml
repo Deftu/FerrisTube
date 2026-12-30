@@ -12,10 +12,12 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 ferristube-backend.workspace = true
+ferristube-downloads.workspace = true
 ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
 futures.workspace = true
 gpui.workspace = true
+jiff.workspace = true
 log.workspace = true
 reqwest.workspace = true
 serde.workspace = true

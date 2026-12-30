@@ -1,12 +1,13 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
+use ferristube_backend::downloads::percent;
 use ferristube_downloads::{Damaged, Info, Item, ProblemKind, State, VideoId};
+use ferristube_ui::downloads::{length, megabytes, saved_facts, title};
 use gpui::SharedString;
 use jiff::Timestamp;
 use jiff::civil::Date;
 
-use crate::downloads::{length, megabytes, percent, saved_facts, title};
 use crate::motion::Transition;
 
 pub const ROW: f32 = 92.0;

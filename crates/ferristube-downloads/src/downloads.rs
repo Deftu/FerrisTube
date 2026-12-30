@@ -35,6 +35,8 @@ pub struct Setup {
     pub community: Arc<dyn Community>,
     pub disk: Disk,
     pub pace: Pace,
+    // Whether `hold` is on from the start.
+    pub is_held: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -65,7 +67,7 @@ pub struct Downloads {
 impl Downloads {
     // Goes on with what was waiting or downloading when the app closed.
     pub fn open(setup: Setup) -> Self {
-        let Setup { root, runtime, client, site, community, disk, pace } = setup;
+        let Setup { root, runtime, client, site, community, disk, pace, is_held } = setup;
         let (orders, received) = mpsc::unbounded_channel();
         let (sender, snapshots) = watch::channel(Arc::default());
         let engine = Engine {
@@ -73,6 +75,7 @@ impl Downloads {
             site: site.clone(),
             community,
             pace,
+            is_held,
             client,
             disk: disk.clone(),
             orders: received,
@@ -137,6 +140,11 @@ impl Downloads {
         self.command(Command::Remove(id))
     }
 
+    // Deletes the folder of a damaged one with all that is in it. Only for a root that nobody else puts files into.
+    pub fn discard(&self, id: VideoId) -> impl Future<Output = Result<(), Problem>> + Send + use<> {
+        self.command(Command::Discard(id))
+    }
+
     // To the end without `before`. What is downloading goes on.
     pub fn move_before(
         &self,
@@ -144,6 +152,12 @@ impl Downloads {
         before: Option<VideoId>,
     ) -> impl Future<Output = Result<(), Problem>> + Send + use<> {
         self.command(Command::Move { id, before })
+    }
+
+    // While it's on, everything waits, and what was downloading goes on afterwards from where it was. For a connection that
+    // is gone or costs money.
+    pub fn hold(&self, is_held: bool) -> impl Future<Output = Result<(), Problem>> + Send + use<> {
+        self.command(Command::Hold(is_held))
     }
 
     // Stops cleanly, for when the app closes or the folder changes. Wait for the answer.
@@ -215,12 +229,23 @@ impl Downloads {
         target: ExportTarget,
     ) -> (ExportProgress, impl Future<Output = Result<Exported, Problem>> + Send + use<>) {
         let progress = ExportProgress::default();
+        let work = self.export_as(id, target, &progress);
+        (progress, work)
+    }
+
+    // With a progress that somebody may have cancelled already.
+    pub fn export_as(
+        &self,
+        id: VideoId,
+        target: ExportTarget,
+        progress: &ExportProgress,
+    ) -> impl Future<Output = Result<Exported, Problem>> + Send + use<> {
         let (shown, saved, disk, root) = (progress.clone(), self.saved(id), self.disk.clone(), self.root.clone());
         let work = async move {
             let saved = saved.await?;
             blocking(move || export(&saved, &target, &root, &disk, &shown)).await
         };
-        (progress, self.spawn(work.boxed()))
+        self.spawn(work.boxed())
     }
 
     fn command(&self, command: Command) -> impl Future<Output = Result<(), Problem>> + Send + use<> {

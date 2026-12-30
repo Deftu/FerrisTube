@@ -33,7 +33,9 @@ pub enum Command {
     Resume(VideoId),
     Cancel(VideoId),
     Remove(VideoId),
+    Discard(VideoId),
     Move { id: VideoId, before: Option<VideoId> },
+    Hold(bool),
     Close,
 }
 
@@ -48,6 +50,7 @@ pub struct Engine {
     pub site: Arc<dyn Site>,
     pub community: Arc<dyn Community>,
     pub pace: Pace,
+    pub is_held: bool,
     pub client: Client,
     pub disk: Disk,
     pub orders: mpsc::UnboundedReceiver<Order>,
@@ -80,6 +83,7 @@ pub struct Queue {
     pub refills: Refills,
     has_changed: bool,
     published: Instant,
+    is_held: bool,
     is_closed: bool,
 }
 
@@ -109,6 +113,7 @@ impl Engine {
         let queue = Queue {
             entries: loaded.manifests.into_iter().map(|manifest| Entry::new(manifest, &engine.store)).collect(),
             refills: Refills::new(engine.pace),
+            is_held: engine.is_held,
             engine,
             damaged: loaded.damaged.into(),
             problem,
@@ -216,7 +221,7 @@ impl Queue {
     async fn next_event(&mut self) -> Event {
         let is_running = self.running.is_some();
         let publish_at = self.published + PUBLISH_INTERVAL;
-        let lacks_something = self.lacks_something();
+        let lacks_something = !self.is_held && self.lacks_something();
         let progress = async {
             match &mut self.running {
                 Some(running) => tokio::select! {
@@ -276,7 +281,7 @@ impl Queue {
     }
 
     fn start_next(&mut self) {
-        if self.running.is_some() || self.problem.is_some() {
+        if self.running.is_some() || self.problem.is_some() || self.is_held {
             return;
         }
         let refills = &self.refills;
@@ -366,6 +371,13 @@ impl Queue {
     async fn obey(&mut self, command: Command) -> Result<(), Problem> {
         match command {
             Command::Close => self.is_closed = true,
+            Command::Hold(is_held) => {
+                self.is_held = is_held;
+                if is_held {
+                    self.stop_refill(None).await;
+                    self.halt(Stage::Waiting).await;
+                }
+            }
             _ if self.problem.is_some() => return self.problem.clone().map_or(Ok(()), Err),
             Command::Add(requests) => self.add_all(requests).await?,
             Command::Pause(id) => self.pause(id).await?,
@@ -382,6 +394,7 @@ impl Queue {
                 self.remove(id).await?;
             }
             Command::Remove(id) => self.remove(id).await?,
+            Command::Discard(id) => self.discard(id).await?,
             Command::Move { id, before } => self.move_before(id, before).await?,
         }
         Ok(())
@@ -494,6 +507,17 @@ impl Queue {
         self.entries.retain(|entry| entry.manifest.id != id);
         self.has_changed = true;
         self.write_order().await
+    }
+
+    async fn discard(&mut self, id: VideoId) -> Result<(), Problem> {
+        if !self.damaged.iter().any(|damaged| damaged.id == id) {
+            return Err(Problem::not_found());
+        }
+        let folder = self.engine.store.folder(id);
+        blocking(move || folder.discard()).await?;
+        self.damaged = self.damaged.iter().filter(|damaged| damaged.id != id).cloned().collect();
+        self.has_changed = true;
+        Ok(())
     }
 
     // Some of the files may be gone after a removal that failed.

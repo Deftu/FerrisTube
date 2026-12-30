@@ -1,24 +1,19 @@
 use std::ops::Range;
 
+use ferristube_backend::{ChapterLoop, SectionLoop};
 use gpui::prelude::*;
 use gpui::{Context, Div, div, px, relative, rgb};
 
-use super::section_loop::SectionLoop;
 use super::view::PlayerView;
 use crate::theme::{BRAND, white};
 
-// The chapter ends this much sooner, so that none of the next one plays.
-const EARLY: f64 = 1.0;
-const SHORTEST: f64 = 0.5;
-// How far beside the chapter the video can go before it no longer repeats.
-const SLACK: f64 = 1.0;
 // How much taller its part of the progress bar is.
 const TALLER: f32 = 1.8;
 
 impl PlayerView {
     // The start of the chapter that repeats.
     pub fn repeated_chapter(&self) -> Option<f64> {
-        self.chapter_loop.as_ref().map(|chapter| chapter.start)
+        self.chapter_loop.as_ref().map(|chapter| chapter.0.start)
     }
 
     pub fn toggle_chapter_repeat(&mut self, start: f64, cx: &mut Context<Self>) {
@@ -33,28 +28,24 @@ impl PlayerView {
         if end <= start || self.is_or_was_live() {
             return;
         }
-        let is_playing_it = self.status().is_some_and(|status| (start..end - EARLY).contains(&status.position));
+        let chapter = ChapterLoop(start..end);
+        let is_playing_it = self.status().is_some_and(|status| (start..chapter.last()).contains(&status.position));
         self.section = SectionLoop::default();
-        self.chapter_loop = Some(start..end);
+        self.chapter_loop = Some(chapter);
         if !is_playing_it {
             self.seek(start, cx);
         }
         cx.notify();
     }
 
-    // Where to go on from, once the chapter is over.
-    pub(super) fn chapter_start_after(&self, position: f64) -> Option<f64> {
-        let chapter = self.chapter_loop.as_ref()?;
-        (position >= last(chapter)).then_some(chapter.start)
-    }
-
     // Going somewhere else ends it.
     pub(super) fn leave_chapter(&mut self, position: f64) {
-        self.chapter_loop.take_if(|chapter| !(chapter.start - SLACK..=last(chapter)).contains(&position));
+        self.chapter_loop.take_if(|chapter| chapter.is_left_at(position));
     }
 
     pub(super) fn render_repeated_part(&self, duration: f64, played: f32) -> Option<Div> {
-        let Range { start, end } = self.section.range().or(self.chapter_loop.as_ref())?.clone();
+        let Range { start, end } =
+            self.section.range.as_ref().or(self.chapter_loop.as_ref().map(|chapter| &chapter.0))?.clone();
         let share = |time: f64| (time / duration).clamp(0.0, 1.0) as f32;
         let (left, width) = (share(start), share(end) - share(start));
         let done = if width > 0.0 { ((played - left) / width).clamp(0.0, 1.0) } else { 0.0 };
@@ -71,8 +62,4 @@ impl PlayerView {
                 .child(div().h_full().w(relative(done)).bg(rgb(BRAND))),
         )
     }
-}
-
-fn last(chapter: &Range<f64>) -> f64 {
-    (chapter.end - EARLY).max(chapter.start + SHORTEST)
 }

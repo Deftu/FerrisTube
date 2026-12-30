@@ -1,17 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
+use ferristube_backend::downloads::{Offline as Opened, is_unreachable, open_files};
 use ferristube_backend::{Qualities, Screen, normalization};
 use ferristube_downloads::Saved;
-use ferristube_gpui_sys::SYSTEM;
-use ferristube_innertube::{Captions, OfflineCaptions, OfflineVideo, Player, Refused, Reports};
+use ferristube_innertube::{Captions, Reports};
 use ferristube_link::{Download, Title};
-use ferristube_player::{Options, Playback};
+use ferristube_player::Options;
 use futures::future::OptionFuture;
 use gpui::prelude::*;
 use gpui::{App, Context, Img, ObjectFit, SharedString, img};
-use reqwest::Error as RequestError;
 use tokio::time::timeout;
 
 use super::view::{Content, PlayerView, Stage};
@@ -19,7 +18,6 @@ use crate::downloads::DownloadList;
 use crate::settings::Settings;
 use crate::streamer::{Streamer, is_title_covered};
 
-const SOUND: &str = "Audio only";
 const ACCOUNT_PATIENCE: Duration = Duration::from_secs(2);
 
 // A video that plays from the downloads folder.
@@ -41,9 +39,7 @@ impl PlayerView {
 
     // Returns false if there is another reason than the connection, or no download.
     pub(super) fn open_saved_instead(&mut self, error: &anyhow::Error, start: f64, cx: &mut Context<Self>) -> bool {
-        let is_offline =
-            !error.is::<Refused>() && error.chain().any(|cause| cause.downcast_ref::<RequestError>().is_some());
-        let Some(video_id) = self.video_id.clone().filter(|_| is_offline) else { return false };
+        let Some(video_id) = self.video_id.clone().filter(|_| is_unreachable(error)) else { return false };
         if !DownloadList::of(cx).read(cx).is_downloaded(&video_id) {
             return false;
         }
@@ -105,27 +101,7 @@ impl PlayerView {
     }
 
     fn start_saved(&mut self, saved: Saved, start: f64, cx: &mut Context<Self>) -> Result<()> {
-        let captions = saved.captions.iter().map(|captions| OfflineCaptions {
-            id: captions.id.clone(),
-            name: captions.name.clone(),
-            language: captions.language.clone(),
-            is_auto_generated: captions.is_auto_generated,
-            is_right_to_left: captions.is_right_to_left,
-        });
-        let video = OfflineVideo {
-            video_id: saved.id.to_string(),
-            title: saved.title.clone(),
-            duration: saved.duration,
-            quality: saved.quality.clone(),
-            loudness_db: saved.loudness_db,
-            captions: captions.collect(),
-            storyboard: saved.storyboard(),
-        };
-        let (mut format, audio) = video.formats();
-        if saved.quality.is_none() {
-            format.label = SOUND.into();
-        }
-        let player = Player::offline(video)?;
+        let Opened { player, video: format, audio } = Opened::new(&saved)?;
         let start = self.place_to_start(&player, start, cx);
         let options = Options {
             start,
@@ -133,11 +109,7 @@ impl PlayerView {
             gain: Self::volume(cx) * normalization(saved.loudness_db),
             speed: self.speed,
         };
-        let client = self.backend.youtube.client().clone();
-        let mut files = saved.files();
-        files.sphere = files.sphere.filter(|_| SYSTEM.has_spheres);
-        let playback = Playback::open_files(&self.backend.runtime, client, files, &options);
-        let playback = playback.context("opening the files")?;
+        let playback = open_files(&saved, &self.backend, &options)?;
         self.content = Some(Content {
             reports: Reports::new(&player),
             player: Arc::new(player),

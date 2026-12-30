@@ -1,12 +1,13 @@
 use ferristube_downloads::{
     AudioChoice, AudioOffer, CaptionChoice, CaptionOffer, Choice, Offer, Problem, ProblemKind, Quality,
 };
+use ferristube_ui::downloads::megabytes;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, Entity, SharedString, Stateful, Task, Window, div, px};
 
 use super::{Chosen, DownloadDialog, Form, Stops, usual};
 use crate::cards::spinner;
-use crate::downloads::{DownloadList, VideoOrder, megabytes};
+use crate::downloads::{DownloadList, VideoOrder};
 use crate::form::{dropdown, menu, menu_entry};
 use crate::streamer::shown_title;
 use crate::theme::Theme;

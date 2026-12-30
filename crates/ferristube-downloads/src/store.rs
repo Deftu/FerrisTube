@@ -222,6 +222,15 @@ impl Folder {
         delete(&self.file(name)?)
     }
 
+    // Also what isn't known, so only for one whose manifest can't say.
+    pub fn discard(&self) -> Result<(), Problem> {
+        self.check()?;
+        for entry in fs::read_dir(&self.path).map_err(|error| Problem::from_io(&error))?.flatten() {
+            delete(&self.file_in_checked(&entry.file_name().to_string_lossy())?)?;
+        }
+        fs::remove_dir(&self.path).map_err(|error| Problem::from_io(&error))
+    }
+
     // Everything is looked at before anything is deleted.
     pub fn remove(&self, manifest: &Manifest) -> Result<(), Problem> {
         if !self.path.exists() {

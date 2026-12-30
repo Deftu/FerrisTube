@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ferristube_innertube::{Chapter, TranscriptLine};
+use ferristube_ui::TranscriptRow;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, Context, Div, Entity, EventEmitter, FocusHandle,
@@ -74,7 +75,7 @@ enum Content {
 enum Transcript {
     Loading { _load: Task<()> },
     Failed,
-    Ready { lines: Vec<LineRow>, found: Vec<Found> },
+    Ready { lines: Vec<TranscriptRow>, found: Vec<Found> },
 }
 
 // A line on screen, with the part that was searched for.
@@ -91,13 +92,6 @@ pub struct ChapterRow {
     pub thumbnail: Option<ImageSource>,
 }
 
-struct LineRow {
-    text: SharedString,
-    lowercase: String,
-    time: SharedString,
-    start: f64,
-}
-
 impl From<Chapter> for ChapterRow {
     fn from(chapter: Chapter) -> Self {
         Self {
@@ -106,25 +100,6 @@ impl From<Chapter> for ChapterRow {
             start: chapter.start,
             thumbnail: chapter.thumbnail.map(picture),
         }
-    }
-}
-
-impl From<TranscriptLine> for LineRow {
-    fn from(line: TranscriptLine) -> Self {
-        Self { lowercase: line.text.to_lowercase(), text: line.text.into(), time: line.time.into(), start: line.start }
-    }
-}
-
-impl LineRow {
-    fn find(&self, words: &str) -> Option<Option<Range<usize>>> {
-        if words.is_empty() {
-            return Some(None);
-        }
-        let start = self.lowercase.find(words)?;
-        let part = start..start + words.len();
-        // A few letters take up more or less room in lowercase.
-        let fits = self.lowercase.len() == self.text.len() && self.text.get(part.clone()).is_some();
-        Some(fits.then_some(part))
     }
 }
 

@@ -1,7 +1,6 @@
 mod deed;
 mod keys;
 mod row;
-mod row_text;
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -9,8 +8,10 @@ use std::mem::take;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::downloads::can_resume;
 use ferristube_downloads::VideoId;
 use ferristube_streamer::Cover;
+use ferristube_ui::downloads::{Kind, RowText, finished_at, megabytes};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Empty, Entity, EventEmitter, FocusHandle, Pixels, Point, ScrollHandle,
@@ -18,12 +19,11 @@ use gpui::{
 };
 
 use self::deed::{Deed, Stop};
-use self::row_text::{Kind, RowText, finished_at};
 use crate::autoscroll::Scroller;
 use crate::buttons::plain;
 use crate::cards::spinner;
 use crate::confirm::Confirm;
-use crate::downloads::{DownloadList, Total, can_resume, megabytes};
+use crate::downloads::{DownloadList, Total};
 use crate::downloads_page::saved_menu;
 use crate::extensions::Extensions;
 use crate::motion::{GLIDE_TIME, Presence, SLIDE, Transition};

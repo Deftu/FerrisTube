@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use ferristube_backend::downloads::{SavedDownloads, qualities, quality_name};
 use ferristube_downloads::{PlaylistInfo, Quality};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Entity, SharedString, Task, div};
@@ -7,7 +8,7 @@ use gpui::{AnyElement, Context, Entity, SharedString, Task, div};
 use super::{Chosen, DownloadDialog, Form, usual};
 use crate::backend::Backend;
 use crate::cards::VideoCard;
-use crate::downloads::{DownloadList, PlaylistOrder, SavedDownloads, qualities, quality_name};
+use crate::downloads::{DownloadList, PlaylistOrder};
 use crate::settings::Settings;
 use crate::theme::Theme;
 

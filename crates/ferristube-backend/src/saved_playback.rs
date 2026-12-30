@@ -2,6 +2,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use ferristube_enhancer::{ChannelSpeeds, Filters};
+use ferristube_gpui_sys::Filter;
 use ferristube_innertube::Av1;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,14 @@ pub enum Keep {
     #[default]
     Clipboard,
     File,
+}
+
+// Of the menu's 100%. The shader can do more than looks good.
+const SHARPEST: f32 = 2.0;
+
+pub fn filter(filters: Filters) -> Filter {
+    let Filters { brightness, contrast, saturation, sharpness } = filters;
+    Filter { brightness, contrast, saturation, sharpness: sharpness * SHARPEST }
 }
 
 // One of the numbers that make up a picture.

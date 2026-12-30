@@ -190,14 +190,7 @@ impl Extensions {
 
     // What was saved with a download, as far as it's still wanted.
     pub fn saved_segments(&self, saved: &[SavedSegment]) -> Vec<Segment> {
-        let restore = |saved: &SavedSegment| {
-            let mut running = self.active.tools.video.iter();
-            running.find_map(|running| {
-                let range = saved.start..saved.end;
-                running.extension.saved_segment(&saved.id, &saved.name, range, &running.options)
-            })
-        };
-        saved.iter().filter_map(restore).collect()
+        self.active.tools.saved_segments(saved)
     }
 
     pub fn has_better_titles(&self) -> bool {

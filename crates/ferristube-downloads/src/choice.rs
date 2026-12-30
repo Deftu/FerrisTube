@@ -112,7 +112,7 @@ impl Offer {
         video.map(Some).ok_or_else(gone)
     }
 
-    pub(crate) fn audio(&self, choice: &AudioChoice) -> Result<&AudioOffer, Problem> {
+    pub fn audio(&self, choice: &AudioChoice) -> Result<&AudioOffer, Problem> {
         let default = || self.audios.iter().find(|audio| audio.is_default).or_else(|| self.audios.first());
         let audio = match choice {
             AudioChoice::Default => default(),

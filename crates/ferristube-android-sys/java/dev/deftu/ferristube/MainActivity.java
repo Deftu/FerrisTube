@@ -57,6 +57,10 @@ public final class MainActivity extends GpuiActivity {
 
     private void receive(Intent intent) {
         String pressed = intent.getStringExtra(Notices.PRESSED);
+        if (Downloads.OPEN.equals(pressed)) {
+            Events.happened(Events.DOWNLOADS, Downloads.OPEN, 0);
+            return;
+        }
         if (pressed != null) {
             Events.happened(Events.NOTIFICATION, pressed, 0);
             return;

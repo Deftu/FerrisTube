@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use ferristube_android_sys::Argument::{Int, Text};
+use ferristube_android_sys::Argument::{Bytes, Int, Text};
 use ferristube_android_sys::{call_static, call_static_bool, call_static_text, prepare};
 use gpui::{App, Application, ApplicationHandle, AssetSource};
 use gpui_platform_android::current_platform;
 
-use crate::{Folders, Turn};
+use crate::{Folders, Haptic, Turn};
 
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
     // Java passes on the link that the app was opened with right after this function.
@@ -32,6 +32,18 @@ pub fn turn(turn: Turn) {
     }
 }
 
+pub fn haptic(haptic: Haptic) {
+    let kind = match haptic {
+        Haptic::Tick => 0,
+        Haptic::LongPress => 1,
+        Haptic::Confirm => 2,
+        Haptic::Reject => 3,
+    };
+    if let Err(error) = call_static("Haptics", "play", &[Int(kind)]) {
+        log::warn!("the phone didn't vibrate: {error:#}");
+    }
+}
+
 // Whether each byte may cost the person something.
 pub fn is_on_mobile_data() -> bool {
     call_static_bool("Phone", "isOnMobileData", &[]).unwrap_or_else(|error| {
@@ -50,6 +62,11 @@ pub fn licences() -> Vec<String> {
 
 pub fn licence(name: &str) -> Result<String> {
     call_static_text("Phone", "licence", &[Text(name)])?.context("the licence is empty")
+}
+
+// Where the phone's gallery finds it.
+pub fn save_picture(name: &str, png: &[u8]) -> Result<()> {
+    call_static("Pictures", "save", &[Text(name), Bytes(png)])
 }
 
 // What the person calls it.

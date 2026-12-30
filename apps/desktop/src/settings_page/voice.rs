@@ -1,3 +1,4 @@
+use ferristube_ui::downloads::megabytes;
 use ferristube_voice_sys::MODEL;
 use gpui::prelude::*;
 use gpui::{Context, Div, Window, div};
@@ -6,7 +7,6 @@ use super::buttons::button;
 use super::general::Choice;
 use super::rows::{card, heading, row};
 use super::{OptionId, SettingsPage};
-use crate::downloads::megabytes;
 use crate::settings::Settings;
 use crate::theme::Theme;
 use crate::voice_search::{ModelStage, Spoken, VoiceModel};

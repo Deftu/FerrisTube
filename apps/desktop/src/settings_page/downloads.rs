@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
+use ferristube_backend::downloads::{NOTICE, qualities, quality_name};
+use ferristube_ui::downloads::megabytes;
 use gpui::prelude::*;
 use gpui::{Context, Div, KeyDownEvent, PathPromptOptions, Window, div, px};
 
 use super::buttons::button;
 use super::rows::{card, folder_label, heading, row};
 use super::{OptionId, SettingsPage};
-use crate::downloads::{DownloadList, NOTICE, megabytes, qualities, quality_name};
+use crate::downloads::DownloadList;
 use crate::form::{dropdown, menu, menu_entry};
 use crate::navigation::PageEvent;
 use crate::page_direction::arrow_key;

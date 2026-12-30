@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use directories::ProjectDirs;
+use ferristube_backend::downloads::SavedDownloads;
 use ferristube_innertube::AudioTaste;
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,6 @@ use tokio::task::spawn_blocking;
 use crate::app_icon::AppIcon;
 use crate::backend::Backend;
 use crate::browser::SavedLinks;
-use crate::downloads::SavedDownloads;
 use crate::extensions::SavedExtensions;
 use crate::feel::SavedFeel;
 use crate::former_extension::adopt_saved;

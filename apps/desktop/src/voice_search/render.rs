@@ -1,4 +1,5 @@
 use ferristube_gpui_sys::SYSTEM;
+use ferristube_ui::downloads::megabytes;
 use ferristube_voice_sys::{MODEL, PERMISSION_PAGE};
 use gpui::prelude::*;
 use gpui::{Context, Div, Empty, SharedString, Stateful, Window, div, px, relative, rgb};
@@ -6,7 +7,6 @@ use gpui::{Context, Div, Empty, SharedString, Stateful, Window, div, px, relativ
 use super::{Stage, VoiceDialog};
 use crate::confirm::lines;
 use crate::dialog::{Dialog, dialog_button};
-use crate::downloads::megabytes;
 use crate::form::focusable;
 use crate::icons::Icon;
 use crate::theme::{BRAND, Theme, white};

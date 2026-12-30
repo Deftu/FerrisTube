@@ -1,13 +1,24 @@
 #[cfg(target_os = "android")]
 mod android;
+mod downloads;
+mod gallery;
+mod network;
 
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
-pub use android::{device_name, is_on_mobile_data, launch, licence, licences, turn};
+pub use android::{device_name, haptic, is_on_mobile_data, launch, licence, licences, save_picture, turn};
+pub use downloads::{
+    DownloadNotice, DownloadPress, ask_for_notifications, download_presses, forget_downloaded, show_downloads,
+    tell_downloaded,
+};
+pub use gallery::{save_to_gallery, tidy_gallery};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use gpui_platform_android::android_main;
+#[cfg(target_os = "android")]
+pub use gpui_platform_android::keep_gestures;
+pub use network::{Network, networks};
 
 // What only this app can read.
 #[derive(Clone, Debug)]
@@ -26,6 +37,20 @@ pub enum Turn {
     Sideways,
     Upright,
 }
+
+// What the phone lets a finger feel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Haptic {
+    // One step of something that has several.
+    Tick,
+    LongPress,
+    Confirm,
+    Reject,
+}
+
+// A computer has nothing to feel.
+#[cfg(not(target_os = "android"))]
+pub fn haptic(_: Haptic) {}
 
 // What the person calls it.
 #[cfg(not(target_os = "android"))]
@@ -52,6 +77,16 @@ pub fn licence(name: &str) -> anyhow::Result<String> {
         _ => include_str!("../../../THIRD-PARTY.md").into(),
     })
 }
+
+// A PNG, among the phone's own pictures. It waits for the disk.
+#[cfg(not(target_os = "android"))]
+pub fn save_picture(_: &str, _: &[u8]) -> anyhow::Result<()> {
+    anyhow::bail!("a computer has no gallery")
+}
+
+// A swipe that begins in this area of the window is never the system's way back. Left, top, right and bottom, in pixels.
+#[cfg(not(target_os = "android"))]
+pub fn keep_gestures(_: Option<[i32; 4]>) {}
 
 // There's nothing to turn on a computer.
 #[cfg(not(target_os = "android"))]

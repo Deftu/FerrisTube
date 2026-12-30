@@ -5,6 +5,8 @@ mod memory;
 use std::ptr::null_mut;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 use ffmpeg_next::codec::Context as CodecContext;
@@ -15,6 +17,7 @@ use ffmpeg_next::ffi::{
 use ffmpeg_next::format::Pixel;
 use ffmpeg_next::frame::Video;
 use ffmpeg_next::util::color::TransferCharacteristic;
+use parking_lot::Mutex;
 
 pub use self::hdr_decoders::HdrDecoders;
 use self::images::{Image, Images};
@@ -104,6 +107,7 @@ impl Gpu {
             height: (frame.height() & !1).max(2),
             is_ten_bit,
             picture: Pixels::Image(image),
+            wanted: Mutex::default(),
         }))
     }
 
@@ -157,8 +161,13 @@ fn is_hdr(frame: &Video) -> bool {
     )
 }
 
+// How long the screen may take to draw a picture that is wanted in memory.
+const PATIENCE: Duration = Duration::from_secs(3);
+
 pub struct Texture {
     picture: Pixels,
+    // Whoever waits for the samples of a picture on the graphics card.
+    wanted: Mutex<Option<Sender<Vec<u8>>>>,
     pub id: u64,
     pub width: u32,
     pub height: u32,
@@ -175,7 +184,14 @@ enum Pixels {
 impl Texture {
     fn empty(shape: Shape) -> Self {
         let Shape { width, height, is_ten_bit } = shape;
-        Self { picture: Pixels::Memory(Memory::for_shape(shape)), id: 0, width, height, is_ten_bit }
+        Self {
+            picture: Pixels::Memory(Memory::for_shape(shape)),
+            wanted: Mutex::default(),
+            id: 0,
+            width,
+            height,
+            is_ten_bit,
+        }
     }
 
     fn shape(&self) -> Shape {
@@ -207,8 +223,21 @@ impl Texture {
         false
     }
 
+    // From the graphics card, it comes once the window has drawn the picture again. Never call it on the thread that
+    // draws.
     pub fn read_back(&self) -> Result<Vec<u8>> {
-        let (luma, chroma) = self.planes().context("the picture is only on the graphics card")?;
-        Ok([luma, chroma].concat())
+        if let Some((luma, chroma)) = self.planes() {
+            return Ok([luma, chroma].concat());
+        }
+        let (sender, receiver) = channel();
+        *self.wanted.lock() = Some(sender);
+        let samples = receiver.recv_timeout(PATIENCE);
+        self.wanted.lock().take();
+        samples.context("the graphics card didn't give the picture")
+    }
+
+    // For the renderer, which sends the samples there.
+    pub fn take_request(&self) -> Option<Sender<Vec<u8>>> {
+        self.wanted.lock().take()
     }
 }

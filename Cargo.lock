@@ -2565,6 +2565,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-account",
+ "ferristube-downloads",
  "ferristube-enhancer",
  "ferristube-extension",
  "ferristube-gpui-sys",
@@ -2909,6 +2910,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-android-sys",
+ "futures",
  "gpui",
  "gpui_platform_android",
  "log",
@@ -3029,10 +3031,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-backend",
+ "ferristube-downloads",
  "ferristube-gpui-sys",
  "ferristube-innertube",
  "futures",
  "gpui",
+ "jiff 1.1.1",
  "log",
  "reqwest",
  "serde",

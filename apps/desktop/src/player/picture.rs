@@ -8,13 +8,11 @@ use super::menu::{Menu, go_to, heading};
 use super::speed_menu::chip;
 use super::view::PlayerView;
 use crate::extensions::hides;
-use crate::saved_playback::{PICTURE, PicturePart};
+use crate::saved_playback::{PICTURE, PicturePart, filter};
 use crate::settings::Settings;
 use crate::slider::{Slide, slide_area};
 use crate::theme::white;
 
-// Of the menu's 100%. The shader can do more than looks good.
-const SHARPEST: f32 = 2.0;
 const STEP: f32 = 0.05;
 const ROW: f32 = 40.0;
 const NAME: f32 = 72.0;
@@ -43,8 +41,7 @@ impl PictureLook {
 
 impl PlayerView {
     pub(super) fn filter(&self) -> Filter {
-        let Filters { brightness, contrast, saturation, sharpness } = self.picture.filters;
-        Filter { brightness, contrast, saturation, sharpness: sharpness * SHARPEST }
+        filter(self.picture.filters)
     }
 
     // For another video.

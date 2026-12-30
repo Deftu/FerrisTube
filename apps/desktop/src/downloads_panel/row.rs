@@ -1,3 +1,5 @@
+use ferristube_backend::downloads::fraction;
+use ferristube_ui::downloads::Kind;
 use gpui::prelude::*;
 use gpui::{
     ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, ObjectFit, SharedString, Stateful, Window, div, img,
@@ -6,9 +8,7 @@ use gpui::{
 use gpui::{Div, Point};
 
 use super::deed::{Deed, Stop};
-use super::row_text::Kind;
 use super::{BUTTON, DownloadsPanel, ROW, Row};
-use crate::downloads::fraction;
 use crate::form::focusable;
 use crate::theme::Theme;
 use crate::tooltip::tooltip;

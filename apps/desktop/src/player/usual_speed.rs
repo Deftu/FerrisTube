@@ -9,26 +9,10 @@ use crate::extensions::hides;
 use crate::form::switch_track;
 use crate::settings::Settings;
 
-// Why the video plays at the speed it has.
-pub struct UsualSpeed {
-    // Goes on to the next video.
-    chosen: f64,
-    // For this video, which a channel's speed leaves alone then.
-    is_picked: bool,
-    of_channel: Option<f64>,
-}
-
-impl Default for UsualSpeed {
-    fn default() -> Self {
-        Self { chosen: 1.0, is_picked: false, of_channel: None }
-    }
-}
-
 impl PlayerView {
     // Picked by hand.
     pub fn set_speed(&mut self, speed: f64, cx: &mut Context<Self>) {
-        self.usual_speed.chosen = speed;
-        self.usual_speed.is_picked = true;
+        self.usual_speed.pick(speed);
         self.play_at(speed, cx);
     }
 
@@ -41,32 +25,22 @@ impl PlayerView {
     }
 
     pub(super) fn forget_picked_speed(&mut self) {
-        self.usual_speed.is_picked = false;
-        self.usual_speed.of_channel = None;
+        self.usual_speed.forget();
     }
 
     // For a video that is about to load. Its channel isn't known yet.
     pub(super) fn start_speed(&mut self, cx: &mut Context<Self>) {
         if !self.usual_speed.is_picked {
-            let speed = self.usual_speed.of_channel.unwrap_or_else(|| self.speed_of_most(cx));
+            let speed = self.usual_speed.speed(cx.global::<Settings>().playback.speed);
             self.play_at(speed, cx);
         }
-    }
-
-    fn speed_of_most(&self, cx: &App) -> f64 {
-        let usual = cx.global::<Settings>().playback.speed;
-        if usual == 1.0 { self.usual_speed.chosen } else { usual }
     }
 
     // Once the channel is known, and when the saved speeds change.
     pub(super) fn follow_channel_speed(&mut self, cx: &mut Context<Self>) {
         let of_channel = self.channel_speed(cx);
-        if self.usual_speed.of_channel == of_channel {
-            return;
-        }
-        self.usual_speed.of_channel = of_channel;
-        if !self.usual_speed.is_picked && !self.is_or_was_live() {
-            let speed = of_channel.unwrap_or_else(|| self.speed_of_most(cx));
+        let speed = self.usual_speed.follow(of_channel, cx.global::<Settings>().playback.speed);
+        if let Some(speed) = speed.filter(|_| !self.is_or_was_live()) {
             self.play_at(speed, cx);
         }
     }

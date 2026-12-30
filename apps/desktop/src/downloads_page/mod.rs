@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ferristube_downloads::{Item, VideoId};
+use ferristube_ui::downloads::megabytes;
 use gpui::prelude::*;
 use gpui::{
     ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, Point, ScrollHandle, SharedString,
@@ -24,7 +25,7 @@ use crate::autoscroll::Scroller;
 use crate::buttons::plain;
 use crate::cards::{notice, spinner};
 use crate::confirm::Confirm;
-use crate::downloads::{DownloadList, megabytes};
+use crate::downloads::DownloadList;
 use crate::extensions::Extensions;
 use crate::icons::Icon;
 use crate::motion::{GLIDE_TIME, SLIDE, Transition};

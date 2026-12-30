@@ -24,6 +24,10 @@ pub enum Topic {
     Media = 2,
     // The number is 1 when the window became small, and 0 when it's back.
     PictureInPicture = 3,
+    // The number is 0 without a connection, 1 for one that costs money, and 2 for any other.
+    Network = 4,
+    // From the notification of the downloads. The text says what was pressed, or that Android has ended it.
+    Downloads = 5,
 }
 
 #[derive(Clone, Debug)]

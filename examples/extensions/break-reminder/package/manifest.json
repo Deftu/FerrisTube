@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "break-reminder",
+  "name": "Break reminder",
+  "author": "FerrisTube examples",
+  "version": "1.0.0",
+  "description": "Counts how long you've been watching, and tells you when it's time for a break.",
+  "license": "GPL-3.0-only",
+  "permissions": { "playing": true, "slots": ["video", "beside"] },
+  "settings": [
+    {
+      "id": "minutes",
+      "name": "Remind me after",
+      "kind": { "number": { "min": 5, "max": 180, "step": 5, "unit": "minutes", "default": 45 } }
+    }
+  ]
+}

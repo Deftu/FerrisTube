@@ -8,7 +8,7 @@ FerrisTube is not affiliated with YouTube or Google.
 
 ## Status
 
-This is an early version. It only runs on Windows for now. The code also compiles for macOS and Linux, but nobody has tried it there.
+This is an early version, and there's no release yet. Windows is where it's used and tested. A few people have started to try it on macOS and Linux, so expect faults there. A phone app for Android has just begun.
 
 You can use most of it without an account. Live streams and ads during a video were only tested with recorded or made-up data, so they may fail on the real YouTube.
 
@@ -137,6 +137,8 @@ Before FerrisTube installs one, it shows you what the extension may do, such as 
 - They hear nothing about private and unlisted videos unless you allow it for that extension.
 - FerrisTube turns off an extension that keeps crashing or takes too long, and tells you why.
 
+To write one yourself, start with [Your first extension](docs/src/first-extension.md). [`examples/extensions`](examples/extensions) has a template and complete examples.
+
 ## Privacy
 
 FerrisTube collects nothing itself. It talks to these services:
@@ -256,6 +258,8 @@ Looping, looping a section or stopping that, the most replayed part, picture in 
 
 ## Building
 
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug or change the code.
+
 You need:
 
 - Windows and the stable Rust toolchain, recent enough for edition 2024
@@ -322,7 +326,7 @@ It needs Rust's `aarch64-linux-android` target, `cargo-about` and these:
 
 ### On GitHub
 
-GitHub Actions builds the packages too, for Windows, Linux and Macs with Apple silicon. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions haven't been tried on a real computer yet.
+GitHub Actions builds the packages too, for Windows, Linux and Macs with Apple silicon. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions have hardly been tried so far.
 
 To make a release, set the version in `Cargo.toml` and push a tag with the same number, such as `v0.1.0`. GitHub then builds all packages and puts them into a draft. Nobody sees it until you publish it.
 
@@ -353,4 +357,4 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 
 ## Licence
 
-FerrisTube is licensed under [GPL-3.0-only](LICENSE). Code and artwork from other projects are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+FerrisTube is licensed under [GPL-3.0-only](LICENSE). The [template for extensions](examples/extensions/template) and [their interface](crates/ferristube-wasm/wit/extension.wit) are under the [MIT licence](examples/extensions/template/LICENSE), so that extensions can have any licence. Code and artwork from other projects are listed in [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -1,0 +1,19 @@
+[package]
+name = "my-extension"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.64"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+# Stands on its own, even inside the folder of another project.
+[workspace]

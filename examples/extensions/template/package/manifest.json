@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "my-extension",
+  "name": "My extension",
+  "author": "Your name",
+  "version": "0.1.0",
+  "description": "Says which video you're watching.",
+  "license": "MIT",
+  "permissions": { "playing": true }
+}

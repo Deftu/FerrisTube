@@ -1,0 +1,12 @@
+[package]
+name = "ferristube-docs"
+description = "Writes the parts of the documentation that come from the code"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/Deftu/FerrisTube"
+publish = false
+
+[dependencies]
+anyhow = "1"
+wit-parser = "0.264"

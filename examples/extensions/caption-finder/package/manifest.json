@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "caption-finder",
+  "name": "Caption finder",
+  "author": "FerrisTube examples",
+  "version": "1.0.0",
+  "description": "Lists every place in the captions where one of your words comes up, and marks them on the progress bar.",
+  "license": "GPL-3.0-only",
+  "permissions": { "playing": true, "slots": ["beside", "bar"] },
+  "settings": [
+    {
+      "id": "words",
+      "name": "Words to find",
+      "description": "Capital letters don't matter.",
+      "kind": { "list": { "hint": "A word or a few" } }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "bookmarks",
+  "name": "Bookmarks",
+  "author": "FerrisTube examples",
+  "version": "1.0.0",
+  "description": "Saves moments of a video, so you can jump back to them later. They stay on this computer.",
+  "license": "GPL-3.0-only",
+  "permissions": { "playing": true, "slots": ["beside", "bar"] },
+  "settings": [
+    {
+      "id": "color",
+      "name": "Color of the marks",
+      "kind": {
+        "choice": {
+          "choices": [
+            { "id": "orange", "name": "Orange" },
+            { "id": "blue", "name": "Blue" },
+            { "id": "green", "name": "Green" }
+          ],
+          "default": "orange"
+        }
+      }
+    }
+  ]
+}

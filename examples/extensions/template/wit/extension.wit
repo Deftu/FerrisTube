@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Deftu
+
+/// What a FerrisTube extension can see and do.
+///
+/// Within version 1, functions and interfaces can be added. Records and variants never change.
+///
+/// All text is UTF-8. FerrisTube takes out control characters and the ones that turn the direction of text.
+package ferristube:extension@1.0.0;
+
+interface types {
+    /// What the player is doing.
+    enum state {
+        /// It has to load more before it can go on.
+        loading,
+        playing,
+        /// Also during an advert, and after a failure.
+        paused,
+        ended,
+    }
+
+    record video {
+        /// The 11 characters after `watch?v=`.
+        id: string,
+        title: string,
+        /// Empty until the page has loaded, like `channel-name`.
+        channel-id: string,
+        channel-name: string,
+        /// In seconds. Unknown for a live stream, and until the video has loaded. During an advert, it can be the length
+        /// of that.
+        length: option<f64>,
+        is-live: bool,
+        /// Always false in `playing.now`, because extensions don't hear about Shorts.
+        is-short: bool,
+        /// Always false in `playing.now`, because extensions don't hear about adverts there.
+        is-advert: bool,
+    }
+
+    record now-playing {
+        video: video,
+        state: state,
+        /// In seconds.
+        position: f64,
+        /// 1 is the usual speed.
+        speed: f64,
+    }
+
+    /// It ends where the next one starts, and the last one at the end of the video.
+    record chapter {
+        title: string,
+        /// In seconds.
+        start: f64,
+    }
+
+    /// What is said between two moments of the video, in seconds.
+    record caption {
+        start: f64,
+        end: f64,
+        /// Can have several lines.
+        text: string,
+    }
+
+    /// FerrisTube draws it, in its own look.
+    record card {
+        /// Up to 200 characters. A card with the same id replaces the one before it.
+        id: string,
+        /// Up to 200 characters.
+        title: string,
+        /// What it shows in each place it can go to, each of them once. The person picks the place.
+        looks: list<look>,
+    }
+
+    variant look {
+        /// Beside or below the video, with room for lists: 20 parts and 500 rows. Needs the slot "beside".
+        beside(list<part>),
+        /// Small, in a corner of the picture: 6 parts and 8 rows. Needs the slot "video".
+        corner(list<part>),
+    }
+
+    /// One piece of a card or a spot. They go below each other.
+    variant part {
+        text(text),
+        picture(picture),
+        rows(list<row>),
+        progress(progress),
+        button(button),
+        link(link),
+    }
+
+    enum text-style {
+        normal,
+        /// A little bolder.
+        strong,
+        /// In a paler color.
+        quiet,
+    }
+
+    record text {
+        /// Up to 2000 characters, or 300 in a corner and for a spot. It wraps, and can have several lines.
+        text: string,
+        style: text-style,
+    }
+
+    /// PNG, JPEG or WebP, not animated, and at most 2048 pixels on a side.
+    ///
+    /// All pictures of a card can have 512 KB and 4 million pixels together, and so can all pictures of the spots.
+    record picture {
+        data: list<u8>,
+        /// For people who can't see it.
+        description: string,
+    }
+
+    /// One line of a list. What doesn't fit is cut off. The texts can have 200 characters.
+    record row {
+        title: string,
+        /// At the end of the line, in a paler color.
+        detail: option<string>,
+        /// What pressing the row does.
+        action: option<action>,
+        /// Whether it stands out from the others.
+        is-current: bool,
+    }
+
+    record progress {
+        /// Can be empty.
+        label: string,
+        /// From 0 to 1. Nothing while it's unknown.
+        value: option<f64>,
+    }
+
+    record button {
+        label: string,
+        action: action,
+    }
+
+    record link {
+        label: string,
+        /// Has to start with https://
+        address: string,
+    }
+
+    /// What happens when a person presses something. Only a press can do it.
+    variant action {
+        /// Sends `pressed` with this text, which nobody sees. Up to 2000 bytes.
+        tell(string),
+        /// Goes to a time in the video, in seconds.
+        go-to(f64),
+        /// Opens an https:// address in the browser. FerrisTube shows the name of the site beside it.
+        open(string),
+    }
+
+    /// Something to point out on the progress bar.
+    record marker {
+        /// In seconds.
+        start: f64,
+        /// Nothing for a single moment.
+        end: option<f64>,
+        /// Shows when someone points at that place of the bar. Without one, only the color shows.
+        label: string,
+        /// 0xRRGGBB
+        colour: u32,
+    }
+
+    /// An area of the picture that says something when someone points at it.
+    record spot {
+        /// Comes back as the `source` of a press.
+        id: string,
+        title: string,
+        /// What it says, up to 6 parts with 8 rows.
+        parts: list<part>,
+        /// Where it is, in order of time. FerrisTube moves it evenly from one to the next. It's there from the
+        /// first until the last, and until the end of the video if there is only one.
+        path: list<waypoint>,
+    }
+
+    record waypoint {
+        /// Of the video, in seconds.
+        time: f64,
+        area: area,
+    }
+
+    /// In shares of the picture without its black bars, from 0 to 1, from its top left corner. A quarter of the
+    /// picture is the most that one can cover.
+    record area {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    }
+
+    /// What the person chose for one of the settings.
+    variant setting {
+        switch(bool),
+        number(f64),
+        /// The id of a choice, or what the person typed.
+        text(string),
+        /// The entries of a list.
+        words(list<string>),
+    }
+
+    enum method {
+        get,
+        post,
+    }
+
+    record request {
+        method: method,
+        /// Has to start with https://, and has to be on a site that the manifest names.
+        address: string,
+        /// Up to 20, each with its name and its value. FerrisTube sets `host`, `cookie`, `content-length` and some
+        /// others itself, and refuses them here.
+        headers: list<tuple<string, string>>,
+        /// Up to 256 KB. Only `post` sends it.
+        body: list<u8>,
+    }
+
+    record answer {
+        /// Such as 200. One like 404 is an answer too, and not a `web-problem`.
+        status: u16,
+        /// Up to 4 MB, already unpacked.
+        body: list<u8>,
+    }
+
+    enum web-problem {
+        /// No connection, or the site didn't answer in time.
+        unreachable,
+        /// It sent the request on to a site that the manifest doesn't name, or more than 5 times.
+        left-the-site,
+        /// The answer has more than 4 MB.
+        too-big,
+    }
+
+    record response {
+        /// What `web.send` returned.
+        request: u32,
+        outcome: result<answer, web-problem>,
+    }
+
+    record press {
+        /// The id of the card or the spot.
+        source: string,
+        /// The text of the `tell` action.
+        text: string,
+    }
+
+    /// Why FerrisTube didn't do something.
+    variant refusal {
+        /// Says what is wrong.
+        invalid(string),
+        /// Says what is too big, and the limit.
+        too-big(string),
+        /// Try again later. FerrisTube doesn't do it by itself.
+        too-often,
+        /// The manifest doesn't name this site.
+        unknown-site(string),
+    }
+
+    /// Several of the same kind become one while the extension is busy, but every `pressed` counts, up to 8 at once.
+    variant event {
+        /// Another video, no video, another state, or chapters or captions that have loaded.
+        playing-changed,
+        /// About once for every second of the video, and after a jump.
+        position-changed(f64),
+        settings-changed,
+        pressed(press),
+        response(response),
+    }
+
+    /// Something that is about to play, a video or an advert.
+    record upcoming {
+        video: video,
+        /// The video that an advert belongs to.
+        advert-for: option<string>,
+    }
+
+    variant verdict {
+        play,
+        skip,
+        /// Plays the video with this id instead.
+        replace(string),
+    }
+
+    record decision {
+        verdict: verdict,
+        /// Where to start, in seconds.
+        start: option<f64>,
+        is-muted: bool,
+    }
+
+    /// The page that a list of videos is on.
+    enum place {
+        home,
+        subscriptions,
+        search,
+        channel,
+        playlist,
+        related,
+        shorts,
+        other,
+    }
+
+    record page-item {
+        /// Nothing for something that isn't a video.
+        video-id: option<string>,
+        title: string,
+        channel-id: option<string>,
+        channel-name: option<string>,
+        is-sponsored: bool,
+        is-live: bool,
+        is-short: bool,
+    }
+
+    variant change {
+        hide,
+        /// Another title.
+        rename(string),
+        /// A short word on the item.
+        label(string),
+    }
+
+    record item-change {
+        /// Where the item is in the list that FerrisTube sent.
+        item: u32,
+        change: change,
+    }
+}
+
+/// What an extension shows beside the video or in a corner of it. Needs no permission.
+interface cards {
+    use types.{card, refusal};
+
+    /// Up to 3 at once. They stay until `hide`, also when another video starts.
+    ///
+    /// Together with `spots.set` and `markers.set`, this works 10 times a second, and 20 times at once after a pause.
+    show: func(card: card) -> result<_, refusal>;
+    /// Does nothing if there is no card with this id.
+    hide: func(id: string);
+}
+
+/// Needs the permission "playing" and the slot "video". For the video that plays now. They go away with it.
+interface spots {
+    use types.{spot, refusal};
+
+    /// Replaces all of them. Up to 50, with 5000 places in their paths together. An empty list takes them away.
+    ///
+    /// Before the first `playing-changed` of a video, this does nothing.
+    set: func(spots: list<spot>) -> result<_, refusal>;
+}
+
+/// Needs the permission "playing" and the slot "bar". For the video that plays now. They go away with it.
+interface markers {
+    use types.{marker, refusal};
+
+    /// Replaces all of them. Up to 200. An empty list takes them away.
+    ///
+    /// Before the first `playing-changed` of a video, this does nothing.
+    set: func(markers: list<marker>) -> result<_, refusal>;
+}
+
+/// What the person chose for the settings in the manifest.
+interface settings {
+    use types.{setting};
+
+    /// The default until the person changes it. Nothing for an unknown id, a heading, and a secret without a value.
+    get: func(id: string) -> option<setting>;
+}
+
+/// Stays on this computer until the extension is removed. Holds 1000 keys and 1 MB.
+interface store {
+    use types.{refusal};
+
+    get: func(key: string) -> option<string>;
+    /// A key can have 200 bytes.
+    set: func(key: string, value: string) -> result<_, refusal>;
+    remove: func(key: string);
+    /// In alphabetical order.
+    keys: func() -> list<string>;
+}
+
+/// There is nothing that waits or repeats. Use the events for that.
+interface clock {
+    /// Whole seconds since 1970, in UTC.
+    now: func() -> u64;
+}
+
+/// Lines for the person who writes the extension. They're in the settings, under "Log".
+interface log {
+    /// Keeps the last 200 lines, with 500 characters each.
+    write: func(line: string);
+}
+
+/// Needs the permission "playing".
+interface playing {
+    use types.{now-playing, chapter, caption};
+
+    /// Nothing without a video, and while one plays that the extension may not hear about.
+    now: func() -> option<now-playing>;
+    /// Empty if the video has none, and until they have loaded.
+    chapters: func() -> list<chapter>;
+    /// Asking for the first time loads them. `playing-changed` follows when they're here. An empty list says that
+    /// there are none.
+    captions: func() -> option<list<caption>>;
+}
+
+/// Needs a site in the manifest.
+interface web {
+    use types.{request, refusal};
+
+    /// Never waits. The answer comes as `response`, with the number that this returns.
+    ///
+    /// One request a second, 10 at once after a pause, and 4 that wait for their answer.
+    send: func(request: request) -> result<u32, refusal>;
+}
+
+/// Needs the permission "control", which no FerrisTube gives yet.
+interface control {
+    use types.{refusal};
+
+    play: func() -> result<_, refusal>;
+    pause: func() -> result<_, refusal>;
+    seek: func(position: f64) -> result<_, refusal>;
+    /// Ends what plays now, a video or an advert.
+    skip: func() -> result<_, refusal>;
+    set-muted: func(is-muted: bool) -> result<_, refusal>;
+}
+
+/// Needs the permission "pages", which no FerrisTube gives yet.
+interface pages {
+    use types.{refusal};
+
+    /// Asks `page-hooks` again for everything on the page, because its answers have changed.
+    refresh: func() -> result<_, refusal>;
+}
+
+/// What every extension has.
+interface events {
+    use types.{event};
+
+    /// Once, before anything else, and again after a crash. It can take 5 seconds.
+    start: func();
+    /// For every event, one after the other. It can take a second.
+    handle: func(event: event);
+}
+
+/// Needs the permission "control", which no FerrisTube gives yet.
+interface playback-hooks {
+    use types.{upcoming, decision};
+
+    /// FerrisTube waits for a tenth of a second at most, and then plays it.
+    before-play: func(upcoming: upcoming) -> decision;
+}
+
+/// Needs the permission "pages", which no FerrisTube gives yet.
+interface page-hooks {
+    use types.{place, page-item, item-change};
+
+    /// Items that aren't in the answer stay as they are.
+    look-at: func(place: place, items: list<page-item>) -> list<item-change>;
+}
+
+/// For every extension. It only has to use the imports that it needs.
+world extension {
+    import cards;
+    import spots;
+    import markers;
+    import settings;
+    import store;
+    import clock;
+    import log;
+    import playing;
+    import web;
+    import control;
+    import pages;
+    export events;
+}
+
+/// Include it beside `extension` to decide what plays.
+world with-playback-hooks {
+    export playback-hooks;
+}
+
+/// Include it beside `extension` to change lists of videos.
+world with-page-hooks {
+    export page-hooks;
+}

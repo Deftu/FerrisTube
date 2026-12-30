@@ -1,0 +1,331 @@
+# Recipes
+
+Each one is a file of [`examples/extensions/recipes`](https://github.com/Deftu/FerrisTube/tree/main/examples/extensions/recipes), an extension that tries them all. To use one, copy its file into your `src` folder, add `mod` with its name to your `lib.rs`, and call its functions where the text says.
+
+## Do something once for each video
+
+`playing-changed` also comes when somebody pauses or when chapters load. This keeps the ID of the last video, and `is_new` is only `true` the first time.
+
+<!-- from examples/extensions/recipes/src/new_video.rs -->
+```rust
+use std::cell::RefCell;
+
+use crate::ferristube::extension::playing;
+
+thread_local! {
+    static LAST: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+// Whether another video plays than the last time that this was asked.
+pub fn is_new() -> bool {
+    let video = playing::now().map(|now| now.video.id);
+    let last = LAST.replace(video.clone());
+    video.is_some() && video != last
+}
+```
+
+```rust
+Event::PlayingChanged => {
+    if new_video::is_new() {
+        // Once for each video.
+    }
+}
+```
+
+## Find out why it crashed
+
+Rust knows where your code panicked, but its message has nowhere to go. This writes it to the log, and also to the store, because the log is empty once FerrisTube turns the extension off.
+
+<!-- from examples/extensions/recipes/src/last_words.rs -->
+```rust
+use std::panic::set_hook;
+
+use crate::ferristube::extension::{log, store};
+
+const KEY: &str = "last-words";
+
+// Call it first in `start`.
+pub fn remember_panics() {
+    if let Some(words) = store::get(KEY) {
+        log::write(&format!("Before the restart: {words}"));
+        store::remove(KEY);
+    }
+    set_hook(Box::new(|panic| {
+        let words = panic.to_string();
+        log::write(&words);
+        // The log goes away when FerrisTube turns the extension off. The store stays.
+        let _ = store::set(KEY, &words);
+    }));
+}
+```
+
+Call `last_words::remember_panics()` first in `start`. The log then has the file and the line:
+
+```text
+panicked at src\lib.rs:37:112:
+index out of bounds: the len is 0 but the index is 3
+```
+
+If FerrisTube has turned your extension off, turn it on again and open the log. It begins with "Before the restart:" and the last words.
+
+## A spot that follows something
+
+This one follows a balloon that crosses the picture in 30 seconds and comes back. Call `spot::place()` for every `playing-changed`. Your extension needs `"slots": ["video"]`.
+
+<!-- from examples/extensions/recipes/src/spot.rs -->
+```rust
+use crate::ferristube::extension::types::{Area, Part, Spot, Text, TextStyle, Waypoint};
+use crate::ferristube::extension::{log, spots};
+
+pub fn place() {
+    let at = |time: f64, x: f64| Waypoint { time, area: Area { x, y: 0.2, width: 0.13, height: 0.36 } };
+    let text = "It crosses the lake in 30 seconds, and then it comes back.".to_owned();
+    let balloon = Spot {
+        id: "balloon".to_owned(),
+        title: "The balloon".to_owned(),
+        parts: vec![Part::Text(Text { text, style: TextStyle::Normal })],
+        // The whole way at once. FerrisTube moves the spot evenly from each place to the next.
+        path: vec![at(0.0, 0.085), at(30.0, 0.785), at(60.0, 0.085), at(90.0, 0.785), at(119.0, 0.108)],
+    };
+    if let Err(refusal) = spots::set(&[balloon]) {
+        log::write(&format!("The spot wasn't placed: {refusal:?}"));
+    }
+}
+```
+
+To find the numbers, pause the video, and measure how far the thing is from the left and from the top. Divide by the width and the height of the picture. Something that changes its speed needs more places.
+
+## Ask a website
+
+This asks for notes about the video, reads JSON and shows a row for each note. Add these to `Cargo.toml`:
+
+```toml
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+```
+
+And the site to the permissions: `"sites": ["api.example.org"]`. That one is made up, so replace it here and in the code.
+
+<!-- from examples/extensions/recipes/src/notes.rs -->
+```rust
+use std::cell::Cell;
+
+use serde::Deserialize;
+
+use crate::ferristube::extension::types::{Action, Card, Look, Method, Part, Request, Response, Row, Setting};
+use crate::ferristube::extension::{cards, log, playing, settings, web};
+
+#[derive(Deserialize)]
+struct Note {
+    time: f64,
+    text: String,
+}
+
+thread_local! {
+    // The number of the last request. Answers to older ones are about another video.
+    static WAITING: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+pub fn ask() {
+    cards::hide("notes");
+    let Some(now) = playing::now() else { return };
+    let mut headers = vec![("accept".to_owned(), "application/json".to_owned())];
+    // Nothing until the person has typed one in the settings.
+    if let Some(Setting::Text(key)) = settings::get("key") {
+        headers.push(("authorization".to_owned(), format!("Bearer {key}")));
+    }
+    let request = Request {
+        method: Method::Get,
+        address: format!("https://api.example.org/notes/{}", now.video.id),
+        headers,
+        body: Vec::new(),
+    };
+    match web::send(&request) {
+        Ok(number) => WAITING.set(Some(number)),
+        Err(refusal) => log::write(&format!("The notes weren't asked for: {refusal:?}")),
+    }
+}
+
+pub fn receive(response: Response) {
+    if WAITING.get() != Some(response.request) {
+        return;
+    }
+    WAITING.set(None);
+    let notes: Vec<Note> = match response.outcome {
+        Ok(answer) if answer.status == 200 => match serde_json::from_slice(&answer.body) {
+            Ok(notes) => notes,
+            Err(error) => return log::write(&format!("The notes make no sense: {error}")),
+        },
+        Ok(answer) => return log::write(&format!("The site answered with {}", answer.status)),
+        Err(problem) => return log::write(&format!("No answer: {problem:?}")),
+    };
+    let row = |note: Note| Row {
+        title: note.text,
+        detail: Some(format!("{} s", note.time)),
+        action: Some(Action::GoTo(note.time)),
+        is_current: false,
+    };
+    let rows = Part::Rows(notes.into_iter().map(row).collect());
+    let card = Card { id: "notes".to_owned(), title: "Notes".to_owned(), looks: vec![Look::Beside(vec![rows])] };
+    if let Err(refusal) = cards::show(&card) {
+        log::write(&format!("The notes weren't shown: {refusal:?}"));
+    }
+}
+```
+
+Call `notes::ask()` once for each video, and `notes::receive(response)` for `response`.
+
+### With a key
+
+Many sites want a key. The code above already sends one if there is one. Let people type it into the settings:
+
+```json
+{
+  "id": "key",
+  "name": "Key",
+  "description": "The recipe sends it along with each request for notes.",
+  "kind": { "secret": { "label": "Get a key", "address": "https://example.org/keys" } }
+}
+```
+
+Call `notes::ask()` for `settings-changed` too, so it works right after somebody has added the key.
+
+## Show a picture
+
+A picture can come with your extension or from a website. This shows its own at first, and then the one from the website.
+
+<!-- from examples/extensions/recipes/src/picture.rs -->
+```rust
+use std::cell::Cell;
+
+use crate::ferristube::extension::types::{Action, Button, Card, Look, Method, Part, Picture, Request, Response};
+use crate::ferristube::extension::{cards, log, web};
+
+// A picture that comes with the extension. It counts toward the 4 MB of code.
+const OWN: &[u8] = include_bytes!("../package/icon.png");
+
+thread_local! {
+    static WAITING: Cell<Option<u32>> = const { Cell::new(None) };
+}
+
+pub fn ask() {
+    show(OWN.to_vec(), "An open book");
+    let address = "https://api.example.org/picture.png".to_owned();
+    let request = Request { method: Method::Get, address, headers: Vec::new(), body: Vec::new() };
+    WAITING.set(web::send(&request).ok());
+}
+
+pub fn receive(response: &Response) {
+    if WAITING.get() != Some(response.request) {
+        return;
+    }
+    match &response.outcome {
+        Ok(answer) if answer.status == 200 => show(answer.body.clone(), "The balloon"),
+        outcome => log::write(&format!("The picture didn't come: {:?}", outcome.as_ref().map(|it| it.status))),
+    }
+}
+
+fn show(data: Vec<u8>, description: &str) {
+    let picture = Part::Picture(Picture { data, description: description.to_owned() });
+    let surprise = Action::Tell("surprise".to_owned());
+    let button = Part::Button(Button { label: "Surprise me".to_owned(), action: surprise });
+    let looks = vec![Look::Beside(vec![picture, button])];
+    let card = Card { id: "picture".to_owned(), title: "A picture".to_owned(), looks };
+    if let Err(refusal) = cards::show(&card) {
+        log::write(&format!("The picture wasn't shown: {refusal:?}"));
+    }
+}
+```
+
+A picture can have 512 KB, so ask for a small one. The description is for people who can't see it.
+
+## Pick something at random
+
+Extensions have no random numbers. These start from the clock, which is good enough to pick a chapter and not good enough for anything secret.
+
+<!-- from examples/extensions/recipes/src/random.rs -->
+```rust
+use std::cell::Cell;
+
+use crate::ferristube::extension::{clock, log, playing};
+
+thread_local! {
+    static STATE: Cell<u64> = const { Cell::new(0) };
+}
+
+// Xorshift: good enough to pick something, and never for a secret.
+pub fn below(most: usize) -> usize {
+    let mut state = STATE.get();
+    if state == 0 {
+        state = clock::now() | 1;
+    }
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    STATE.set(state);
+    (state % most.max(1) as u64) as usize
+}
+
+pub fn press(text: &str) {
+    let chapters = playing::chapters();
+    if text == "surprise" && !chapters.is_empty() {
+        log::write(&format!("How about \"{}\"?", chapters[below(chapters.len())].title));
+    }
+}
+```
+
+## Do long work in small steps
+
+One event can take a second at most, and a slow extension also waits longer for its next event. This counts the words in the captions, a few captions at a time, and shows how far it is.
+
+<!-- from examples/extensions/recipes/src/small_steps.rs -->
+```rust
+use std::cell::RefCell;
+
+use crate::ferristube::extension::types::{Card, Look, Part, Progress};
+use crate::ferristube::extension::{cards, log, playing};
+
+// How much one event may do. Choose it so that a step takes a few milliseconds.
+const STEP: usize = 5;
+
+#[derive(Default)]
+struct Work {
+    captions: Option<Vec<playing::Caption>>,
+    done: usize,
+    words: usize,
+}
+
+thread_local! {
+    static WORK: RefCell<Work> = RefCell::default();
+}
+
+pub fn begin() {
+    WORK.take();
+}
+
+// Call it for `playing-changed` and `position-changed`. It does one step each time.
+pub fn go_on() {
+    WORK.with_borrow_mut(|work| {
+        if work.captions.is_none() {
+            work.captions = playing::captions();
+        }
+        let Some(captions) = &work.captions else { return };
+        if work.done == captions.len() {
+            return;
+        }
+        let end = (work.done + STEP).min(captions.len());
+        work.words += captions[work.done..end].iter().map(|it| it.text.split_whitespace().count()).sum::<usize>();
+        work.done = end;
+
+        let label = format!("{} words so far", work.words);
+        let value = Some(end as f64 / captions.len() as f64);
+        let looks = vec![Look::Beside(vec![Part::Progress(Progress { label, value })])];
+        let card = Card { id: "words".to_owned(), title: "Counting words".to_owned(), looks };
+        if let Err(refusal) = cards::show(&card) {
+            log::write(&format!("The count wasn't shown: {refusal:?}"));
+        }
+    });
+}
+```
+
+Call `small_steps::begin()` for each new video, and `small_steps::go_on()` for `playing-changed` and `position-changed`. The work goes on while the video plays.

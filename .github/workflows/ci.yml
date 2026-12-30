@@ -46,3 +46,42 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/prepare
       - run: cargo clippy --workspace --locked -- --deny warnings
+
+  extensions:
+    name: Extensions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples/extensions
+        shell: bash
+    env:
+      # The same as for the app.
+      RUST: 1.101.0
+      # The template is a workspace of its own, and builds the same crates.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/examples/extensions/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt \
+            --target wasm32-unknown-unknown --no-self-update
+          rustup default "$RUST"
+      - name: Check the format
+        run: |
+          cargo fmt --all --check
+          cargo fmt --manifest-path template/Cargo.toml --check
+      - name: Check that the documentation fits the code
+        run: cargo run --locked --package ferristube-docs -- --check
+      - name: Lint
+        run: |
+          cargo clippy --workspace --locked -- --deny warnings
+          cargo clippy --manifest-path template/Cargo.toml --locked -- --deny warnings
+      - name: Pack every extension
+        run: |
+          cargo build --release --locked --package ferristube-pack
+          for extension in template bookmarks break-reminder caption-finder recipes; do
+            (cd "$extension" && "$CARGO_TARGET_DIR/release/ferristube-pack")
+          done

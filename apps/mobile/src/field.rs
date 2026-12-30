@@ -67,7 +67,7 @@ pub fn search_field<T: 'static>(
 }
 
 // A finger that stays opens the menu with Paste.
-fn menu_area(input: Entity<TextInput>) -> impl IntoElement {
+pub fn menu_area(input: Entity<TextInput>) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, _| {

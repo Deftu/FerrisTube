@@ -123,7 +123,8 @@ impl ShortView {
         });
         let list = Devices::of(cx).read(cx);
         // Any TV that is known, because there is no other way to connect it here.
-        let devices = list.rows(cx).into_iter().filter(|device| device.is_connected).chain(list.tv_rows(cx));
+        let devices =
+            list.rows(cx).into_iter().filter(|device| device.is_connected && device.can_play).chain(list.tv_rows(cx));
         let devices = devices.enumerate().map(|(index, device)| {
             entry(("device", index), theme)
                 .child(Icon::Devices.view(24.0, theme.text))

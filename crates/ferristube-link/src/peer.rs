@@ -55,6 +55,7 @@ impl Peer {
             id: DeviceId(self.saved.id),
             name: self.name.clone(),
             status: self.status,
+            abilities: self.saved.abilities,
             playback: self.playback.clone(),
             queue: self.queue.clone(),
         }

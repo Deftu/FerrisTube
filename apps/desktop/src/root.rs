@@ -34,7 +34,7 @@ use crate::cleanup_page::CleanupPage;
 use crate::collaborators::{CollaboratorsDialog, SubscriptionChanged};
 use crate::context_menu::{Action, ContextMenu};
 use crate::create_menu::create_menu;
-use crate::devices::{DeviceBar, Devices, PairingWindow, TvWindow};
+use crate::devices::{DeviceBar, Devices, HelpWindow, PairingWindow, TvWindow};
 use crate::download_dialog::DownloadDialog;
 use crate::download_progress::show_in_taskbar;
 use crate::downloads::{DownloadList, ListOrder, Told};
@@ -172,6 +172,7 @@ pub struct Root {
     // Ends with the window, so that a link which comes too late starts the program again.
     links: Option<Task<()>>,
     pairing: Entity<PairingWindow>,
+    help: Entity<HelpWindow>,
     tv_window: Entity<TvWindow>,
     device_bar: Entity<DeviceBar>,
     media: Entity<MediaControls>,
@@ -391,6 +392,7 @@ impl Root {
             }),
         ];
         let pairing = cx.new(PairingWindow::new);
+        let help = cx.new(HelpWindow::new);
         let tv_window = cx.new(|cx| TvWindow::new(window, cx));
         let device_bar = cx.new(DeviceBar::new);
         let device_subscriptions = [
@@ -475,6 +477,7 @@ impl Root {
             leaves_full_screen: false,
             links: None,
             pairing,
+            help,
             tv_window,
             device_bar,
             media,
@@ -720,6 +723,10 @@ impl Root {
 
     pub fn pairing(&self) -> &Entity<PairingWindow> {
         &self.pairing
+    }
+
+    pub fn help(&self) -> &Entity<HelpWindow> {
+        &self.help
     }
 
     pub fn tv_window(&self) -> &Entity<TvWindow> {
@@ -1937,6 +1944,7 @@ impl Render for Root {
                 .child(self.collaborators.clone())
                 .child(self.account_menu.clone())
                 .child(self.pairing.clone())
+                .child(self.help.clone())
                 .child(self.tv_window.clone())
                 .children(meter)
                 .children(self.render_notice(ABOVE_CONTROLS, &theme, window, cx));
@@ -2055,6 +2063,7 @@ impl Render for Root {
             .child(self.report.clone())
             .child(self.install.clone())
             .child(self.pairing.clone())
+            .child(self.help.clone())
             .child(self.tv_window.clone())
             .child(div().absolute().top_0().left_0().child(self.pictures.clone()))
             .child(self.collaborators.clone())

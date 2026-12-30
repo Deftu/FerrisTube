@@ -171,7 +171,7 @@ Signing in is optional, and there are two ways. Both show Google's own sign-in p
 - **In a window of FerrisTube.** The "Sign in" button opens it. On Windows, passkeys and security keys may work there. On macOS and Linux they don't. Apple only lets browsers use the passkeys of any website, and Linux's web view has none.
 - **With your browser.** Passkeys, your phone and security keys work as they always do there. Choose "Use Firefox" (or whichever browser you have) next to the sign-in window, or "Sign in with your browser" in the menu with the three dots. FerrisTube starts your browser with an empty profile and closes it once you're signed in.
 
-On an Android phone, "Sign in" on the "You" page opens Google's page inside FerrisTube. Passkeys don't work there, so choose "Try another way" and use your password. The phone keeps the cookies in encrypted files that aren't part of its backups. The key to them is in Android's Keystore.
+On an Android phone, "Sign in" on the "You" page opens Google's page inside FerrisTube. Passkeys don't work there, so choose "Try another way" and use your password, or [let your computer sign in for the phone](#signing-in-on-a-phone-with-your-computer). The phone keeps the cookies in encrypted files that aren't part of its backups. The key to them is in Android's Keystore.
 
 On Linux, FerrisTube's window needs WebKitGTK 4.1. The package is called `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, and `webkit2gtk-4.1` on Arch. Without it, FerrisTube uses your browser instead. Nothing else in FerrisTube needs it, and the Flatpak brings it along.
 
@@ -195,11 +195,32 @@ Google can tie a session to the browser it was made in. FerrisTube turns that of
 
 You can pair FerrisTube with FerrisTube on another computer in the same network. A button in the player then moves the video there, at the same second and with the queue, or brings it back. You can also control what the other one plays, or start a video there from the right-click menu. This was only tested on one computer so far, not between two.
 
-To pair two computers, open Settings, Devices, "Pair a device" on both. Click the other one's name and check that both show the same number. If they don't find each other, type a code instead. The window also shows a QR code for a phone app, which doesn't exist yet.
+To pair two computers, open Settings, Devices, "Pair a device" on both. Click the other one's name and check that both show the same number. If they don't find each other, type a code instead.
 
-Paired devices talk to each other directly over an encrypted connection. They send which video plays and where it is, but never your account. Each one plays videos with its own sign-in. The list of paired devices is in Windows Credential Manager.
+To pair an Android phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any. A phone can't control the computer or take over its video yet.
+
+Paired devices talk to each other directly over an encrypted connection. They tell each other their names, which video plays and where it is, your queue, and the buttons you press for the other one. They never send the account that's signed in on them, and each one plays videos with its own sign-in. The list of paired devices is in Windows Credential Manager.
 
 FerrisTube doesn't listen for other devices until you open the pairing window. Windows may ask then whether you want to allow it.
+
+### Signing in on a phone with your computer
+
+Passkeys don't work in the phone app, but they do in your computer's browser. So a paired computer can sign in for the phone:
+
+1. On the phone, tap "Sign in with your computer" and choose the computer.
+2. Both show a number with six digits. If it's the same, say yes on both.
+3. Your browser opens on the computer with an empty profile. Sign in to Google there.
+4. The browser closes, and the phone is signed in.
+
+In step 4, the computer sends the cookies of this new session to the phone, over the encrypted connection between the two. That's the only time a device sends anything of an account. The session is made for the phone, and the one your computer uses never leaves it.
+
+Your computer keeps nothing of the phone's session. It doesn't save the cookies, use them or write them to a log, and it deletes the browser's profile afterwards, also if you cancel.
+
+Only say yes if you started this yourself a moment ago. If the numbers differ, or the phone in your hand shows none, say no. Whoever gets the session can use your YouTube account. A question that nobody answers goes away after two minutes, and the sign-in ends after five. A device that keeps asking has to wait longer each time, up to an hour.
+
+If the connection breaks right after you've signed in, the session can get lost on the way. Nobody has it then, but it may still be in your Google account's list of devices, where you can remove it.
+
+This was only tested with made-up accounts on one computer, not with a real phone or with Google.
 
 ## Play on a TV
 

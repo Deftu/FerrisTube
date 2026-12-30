@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::playback::{Playback, Queue};
+use crate::sign_in::{Cookies, SignInProblem};
 
 // Raised when something changes that older versions would get wrong. New kinds don't need it: they're ignored.
 pub const VERSION: u16 = 1;
@@ -13,11 +14,31 @@ pub struct Hello {
     pub version: u16,
     pub oldest: u16,
     pub name: String,
+    // Older versions don't say it.
+    #[serde(default)]
+    pub abilities: Option<Abilities>,
+}
+
+// What a device can do for the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Abilities {
+    // Takes over videos, and does what it's told about them.
+    pub plays: bool,
+    // Signs in for a device that asks for it.
+    pub signs_in: bool,
+}
+
+// What older versions can do.
+impl Default for Abilities {
+    fn default() -> Self {
+        Self { plays: true, signs_in: false }
+    }
 }
 
 impl Hello {
-    pub fn new(name: String) -> Self {
-        Self { version: VERSION, oldest: OLDEST_VERSION, name }
+    pub fn new(name: String, abilities: Abilities) -> Self {
+        Self { version: VERSION, oldest: OLDEST_VERSION, name, abilities: Some(abilities) }
     }
 
     pub fn is_understood(&self) -> bool {
@@ -74,6 +95,36 @@ pub enum Message {
     Decline {
         handover: u64,
     },
+    // "Sign in for me." With a promise about the random part that comes later.
+    SignInAsk {
+        request: u64,
+        commitment: [u8; 32],
+    },
+    SignInShow {
+        request: u64,
+        random: [u8; 32],
+    },
+    SignInReveal {
+        request: u64,
+        random: [u8; 32],
+    },
+    // "My person says that the number is right."
+    SignInAgree {
+        request: u64,
+    },
+    // The only message that ever has cookies: those of a session that was made for the device it goes to.
+    SignInGive {
+        request: u64,
+        cookies: Cookies,
+    },
+    SignInDone {
+        request: u64,
+        is_accepted: bool,
+    },
+    SignInEnd {
+        request: u64,
+        problem: SignInProblem,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -84,6 +135,7 @@ impl Message {
             // The numbers inside a playback are checked when it's read.
             Self::Queue { queue } | Self::Give { queue, .. } => queue.is_valid(),
             Self::Command { command } => command.is_valid(),
+            Self::SignInGive { cookies, .. } => cookies.is_valid(),
             Self::Unknown => false,
             _ => true,
         }

@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import java.text.SimpleDateFormat;
@@ -32,6 +33,12 @@ final class Phone {
         return new SimpleDateFormat(pattern, locale).format(new GregorianCalendar(year, month - 1, day).getTime());
     }
 
+    /** The one from the settings, or else the model. */
+    static String deviceName(Context context) {
+        String name = Settings.Global.getString(context.getContentResolver(), Settings.Global.DEVICE_NAME);
+        return name == null || name.trim().isEmpty() ? Build.MODEL : name;
+    }
+
     static String filesFolder(Context context) {
         return context.getFilesDir().getPath();
     }
@@ -51,7 +58,7 @@ final class Phone {
 
     /** Where the person can let this app open links. Android leaves that off for sites that don't belong to the app. */
     static void openLinkSettings(Context context) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             openAppSettings(context);
             return;
         }

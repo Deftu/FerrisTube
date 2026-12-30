@@ -256,7 +256,13 @@ impl Devices {
                 Some((Stage::Reconnecting, _)) => "Connecting again".into(),
                 Some((Stage::Connected, playback)) => self.playback_state(playback.as_ref(), cx),
             };
-            Row { id: Target::Tv(tv.id), name: self.tv_name(tv.id, cx), state, is_connected: now.is_some() }
+            Row {
+                id: Target::Tv(tv.id),
+                name: self.tv_name(tv.id, cx),
+                state,
+                is_connected: now.is_some(),
+                can_play: true,
+            }
         };
         self.tvs.all.iter().map(row).collect()
     }

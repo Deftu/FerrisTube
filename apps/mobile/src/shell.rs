@@ -20,6 +20,7 @@ use url::Url;
 
 use crate::account::Deed;
 use crate::channel::ChannelPage;
+use crate::computers::{Computers, ComputersPage};
 use crate::destination::{Destination, PageEvent};
 use crate::home::{Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
@@ -40,6 +41,8 @@ use crate::{Phone, SharedLinks};
 
 // How far a page follows the back gesture before the finger lets go.
 const LEANS: f32 = 0.35;
+// What the picture on a computer holds.
+const PAIRING: &str = "ferristube://pair/";
 // How old the newest videos of the subscriptions may be when the app comes back.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
@@ -53,6 +56,7 @@ pub struct Shell {
     you: Entity<You>,
     pages: Pages,
     accounts: Entity<Accounts>,
+    computers: Entity<Computers>,
     player: Entity<Player>,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
@@ -81,6 +85,7 @@ impl Shell {
             on_arrange: |_, _| {},
         };
         let accounts = cx.new(|cx| Accounts::new(setup, cx));
+        let computers = cx.new(|cx| Computers::new(accounts.clone(), cx));
         let home = cx.new(|cx| Home::new(FeedKind::Home, cx));
         let subscriptions = cx.new(|cx| Home::new(FeedKind::Subscriptions, cx));
         let you = cx.new(|cx| You::new(accounts.clone(), cx));
@@ -99,6 +104,7 @@ impl Shell {
                 YouEvent::Open(video) => this.play(video.clone(), 0.0, cx),
                 YouEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
                 YouEvent::SignIn => this.sign_in(None, cx),
+                YouEvent::SignInThere => this.open_computers(window, cx),
                 YouEvent::Settings => this.offer_settings(cx),
                 YouEvent::Switch => this.offer_accounts(None, cx),
                 YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
@@ -144,6 +150,7 @@ impl Shell {
             you,
             pages: Pages::default(),
             accounts,
+            computers,
             player,
             sheet,
             notice: cx.new(|_| Notice::new()),
@@ -195,6 +202,7 @@ impl Shell {
     // The app was put aside, and the phone may have slept.
     fn wake(&mut self, cx: &mut Context<Self>) {
         self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
+        self.computers.read(cx).wake();
         let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
         if is_old && self.tab != Tab::Subscriptions && self.accounts.read(cx).is_signed_in() {
             self.looked = SystemTime::now();
@@ -331,8 +339,48 @@ impl Shell {
             });
         };
         let chosen = cx.global::<Settings>().appearance.short_name();
-        let entries = vec![Entry::new(Icon::DarkMode, "Appearance", Rc::new(choose)).set_to(chosen)];
+        let this = cx.weak_entity();
+        let open = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.open_computers(window, cx));
+        };
+        let entries = vec![
+            Entry::new(Icon::DarkMode, "Appearance", Rc::new(choose)).set_to(chosen),
+            Entry::new(Icon::Devices, "Your computers", Rc::new(open)),
+        ];
         let menu = Menu { title: Some("Settings".into()), entries, ..Menu::default() };
+        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
+    }
+
+    fn open_computers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, cx| {
+            if player.is_whole() {
+                player.shrink(cx);
+            }
+        });
+        self.pages.rest(self.tab, cx);
+        self.tab = Tab::You;
+        if !matches!(self.pages.top(Tab::You), Some(Page::Computers(_))) {
+            let page = cx.new(|cx| ComputersPage::new(self.computers.clone(), cx));
+            let events = cx.subscribe_in(&page, window, Self::on_page);
+            self.pages.open(Tab::You, Page::Computers(page), None, events, cx);
+        }
+        cx.notify();
+    }
+
+    // Any website can open such a link, so nothing happens before the person has said so.
+    fn offer_to_pair(&mut self, code: String, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let pair = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                this.open_computers(window, cx);
+                this.computers.update(cx, |computers, cx| computers.enter_code(&code, cx));
+            });
+        };
+        let menu = Menu {
+            title: Some("Pair a computer?".into()),
+            entries: vec![Entry::new(Icon::Devices, "Pair", Rc::new(pair))],
+            ..Menu::default()
+        };
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
@@ -397,6 +445,11 @@ impl Shell {
         };
         let add = if entries.is_empty() { "Sign in" } else { "Add account" };
         entries.push(Entry::new(Icon::AddAccount, add, act(Accounts::sign_in)));
+        let this = cx.weak_entity();
+        let there = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.open_computers(window, cx));
+        };
+        entries.push(Entry::new(Icon::Devices, "Sign in with your computer", Rc::new(there)));
         if has_others {
             let sign_out = act(|accounts, cx| accounts.sign_out(true, cx));
             entries.push(Entry::new(Icon::SignOut, "Sign out of all accounts", sign_out));
@@ -426,6 +479,9 @@ impl Shell {
     // From another app, which often has words around the link.
     pub fn open_link(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.blur(cx);
+        if let Some(code) = text.split_whitespace().find(|word| word.starts_with(PAIRING)) {
+            return self.offer_to_pair(code.to_owned(), cx);
+        }
         match text.split_whitespace().find_map(Destination::at) {
             Some(to) => self.go(to, window, cx),
             None => self.say("Can't open this link", cx),

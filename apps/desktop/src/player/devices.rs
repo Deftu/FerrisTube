@@ -57,7 +57,7 @@ impl PlayerView {
         let mut rows = vec![
             device("this-device", "This computer".into(), None, chosen.is_none()).on_click(pick(DevicePick::Here)),
         ];
-        for (index, row) in devices.rows(cx).into_iter().enumerate() {
+        for (index, row) in devices.rows(cx).into_iter().filter(|row| row.can_play).enumerate() {
             let entry = device(("device", index), row.name, Some(row.state), chosen == Some(row.id));
             rows.push(match row.is_connected {
                 true => entry.on_click(pick(DevicePick::There(row.id))),

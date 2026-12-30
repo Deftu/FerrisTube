@@ -18,6 +18,7 @@ mod peer;
 mod playback;
 mod rate;
 mod session;
+mod sign_in;
 mod store;
 mod title;
 mod video_id;
@@ -32,10 +33,12 @@ pub use handover::{HandoverId, HandoverProblem};
 pub use link::{Event, Link, Settings};
 #[cfg(feature = "mdns")]
 pub use mdns::Mdns;
+pub use message::Abilities;
 pub use nearby::Nearby;
 pub use neighbourhood::{Hear, Heard, Neighbour, Neighbourhood, Notice};
 pub use pairing::PairingProblem;
 pub use playback::{Captions, Download, MAX_QUEUE, Phase, Playback, Queue, Video};
+pub use sign_in::{Cookies, SignInId, SignInProblem};
 pub use store::Store;
 #[cfg(feature = "system-store")]
 pub use store::SystemStore;

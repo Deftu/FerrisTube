@@ -19,6 +19,7 @@ ferristube-backend.workspace = true
 ferristube-extension.workspace = true
 ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
+ferristube-link = { workspace = true, default-features = false, features = ["system-store"] }
 ferristube-links-sys.workspace = true
 ferristube-media-sys.workspace = true
 ferristube-phone-sys.workspace = true

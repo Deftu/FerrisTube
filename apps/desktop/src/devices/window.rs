@@ -181,7 +181,7 @@ impl PairingWindow {
         column
             .child(title("A phone"))
             .child(picture)
-            .child(div().child("For FerrisTube on a phone. That app isn't out yet."))
+            .child(div().child("On your phone: You, the gear, \"Your computers\". Type a code there."))
             .child(below)
     }
 
@@ -410,7 +410,7 @@ impl Render for PairingWindow {
             ),
             Stage::Paired { name } => (
                 format!("Paired with {}", shown_name(name, cx)).into(),
-                says("You find it under the devices button in the player.".into()),
+                says("You find it in Settings, under Devices.".into()),
                 vec![close("Done")],
             ),
             Stage::Failed(text) => {

@@ -2827,6 +2827,7 @@ dependencies = [
  "ferristube-extension",
  "ferristube-gpui-sys",
  "ferristube-innertube",
+ "ferristube-link",
  "ferristube-links-sys",
  "ferristube-media-sys",
  "ferristube-phone-sys",

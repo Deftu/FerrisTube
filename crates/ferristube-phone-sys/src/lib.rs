@@ -4,7 +4,7 @@ mod android;
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
-pub use android::{launch, turn};
+pub use android::{device_name, launch, turn};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use gpui_platform_android::android_main;
@@ -25,6 +25,12 @@ pub enum Turn {
     // Both last until the person holds the phone that way.
     Sideways,
     Upright,
+}
+
+// What the person calls it.
+#[cfg(not(target_os = "android"))]
+pub fn device_name() -> String {
+    "Phone".into()
 }
 
 // There's nothing to turn on a computer.

@@ -349,7 +349,7 @@ impl Talk {
             _ => None,
         });
         let addresses = address.into_iter().collect();
-        Ok(SavedDevice { id: theirs.id, name: clean_name(&theirs.name), addresses, finding })
+        Ok(SavedDevice { id: theirs.id, name: clean_name(&theirs.name), addresses, abilities: None, finding })
     }
 
     async fn save(&self, device: SavedDevice) -> Result<(), PairingProblem> {

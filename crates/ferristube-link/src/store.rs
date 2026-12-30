@@ -4,6 +4,8 @@ use anyhow::{Context, Result, bail};
 use iroh::{EndpointId, SecretKey};
 use serde::{Deserialize, Serialize};
 
+use crate::message::Abilities;
+
 const KEY: &str = "device link key";
 const DEVICES: &str = "device link devices";
 const FORMAT: u32 = 1;
@@ -40,6 +42,9 @@ pub struct SavedDevice {
     pub name: String,
     // Where it was on the home network, newest first.
     pub addresses: Vec<SocketAddr>,
+    // Nothing if it wasn't connected yet, or has an older version.
+    #[serde(default)]
+    pub abilities: Option<Abilities>,
     // Only the two devices know it. See `finding`.
     pub finding: [u8; 32],
 }

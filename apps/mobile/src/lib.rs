@@ -2,6 +2,7 @@ mod account;
 mod channel;
 mod channel_card;
 mod chips;
+mod computers;
 mod destination;
 mod feed_view;
 mod field;
@@ -51,6 +52,7 @@ use tokio::runtime::Runtime;
 
 use crate::settings::Settings;
 
+pub use computers::Setup as LinkSetup;
 pub use shell::Shell;
 
 phone_app!(Assets, start);
@@ -94,6 +96,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     cx.set_http_client(Arc::new(images));
     fonts::load(cx);
     field::bind_keys(cx);
+    computers::bind_keys(cx);
     backend.forget({
         let youtube = backend.youtube.clone();
         async move { youtube.prepare().await }

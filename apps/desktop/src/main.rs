@@ -141,7 +141,7 @@ use tokio::runtime::Builder;
 use crate::backend::{Backend, Images, shut_down};
 use crate::background::{Background, IS_SUPPORTED as CAN_RUN_IN_BACKGROUND};
 use crate::browser::{Links, first_link, link_to_show, package_path};
-use crate::devices::{Devices, Setup};
+use crate::devices::{Devices, Setup, profile_for_others};
 use crate::downloads::DownloadList;
 use crate::extensions::Extensions;
 use crate::feel::{Feel, SMALLEST_WINDOW, START_FLAG};
@@ -188,7 +188,10 @@ fn main() -> Result<()> {
     });
 
     let profile = folders.sign_in.clone();
-    thread::spawn(move || delete_leftover_profile(&profile));
+    thread::spawn(move || {
+        delete_leftover_profile(&profile);
+        delete_leftover_profile(&profile_for_others(&profile));
+    });
 
     let images = Images { runtime: runtime.handle().clone(), client: client.clone() };
     let app = application().with_assets(Assets).with_http_client(Arc::new(images));

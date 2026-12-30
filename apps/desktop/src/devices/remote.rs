@@ -146,6 +146,7 @@ impl Root {
     pub fn on_device_event(&mut self, event: &DeviceEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             DeviceEvent::Notice(text) => self.show_notice(text.clone(), cx),
+            DeviceEvent::Help => self.help().clone().update(cx, |help, cx| help.open(window, cx)),
             DeviceEvent::Pair => self.pairing().clone().update(cx, |pairing, cx| pairing.open(window, cx)),
             DeviceEvent::Command(command) => self.obey(command, window, cx),
             DeviceEvent::Stop(handover) => {

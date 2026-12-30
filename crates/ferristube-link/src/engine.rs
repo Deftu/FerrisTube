@@ -18,7 +18,7 @@ use crate::device::{DeviceId, Status, clean_name};
 use crate::finding::{self, Marks};
 use crate::handover::{HandoverId, HandoverProblem, Handovers, Step, failed};
 use crate::link::Event;
-use crate::message::Message;
+use crate::message::{Abilities, Hello, Message};
 use crate::nearby::{self, Found, MAX_NEARBY, random_name};
 use crate::neighbourhood::{Heard, Neighbour, Neighbourhood, Notice};
 use crate::network::{LINK, Network, PAIR, Route, address};
@@ -26,6 +26,7 @@ use crate::pairing::{Answer, CODE_LIFE, Identity, OpenCode, PairingProblem, Ques
 use crate::peer::{Active, Peer};
 use crate::playback::{Playback, Queue};
 use crate::session::{Arrival, Outbox, greet, run};
+use crate::sign_in::{Cookies, SignInId, SignInProblem, SignIns, ended};
 use crate::store::{SavedDevice, SavedDevices, Store, key, save_devices};
 use crate::wire::unix_millis;
 
@@ -60,6 +61,11 @@ pub enum Request {
     Take(EndpointId),
     Offer(EndpointId),
     Stopped(HandoverId, Option<Playback>),
+    AskToSignIn(EndpointId),
+    AnswerSignIn(SignInId, bool),
+    GiveSignIn(SignInId, Cookies),
+    FinishSignIn(SignInId, bool),
+    StopSignIn(SignInId, SignInProblem),
     Wake,
     Close(oneshot::Sender<()>),
 }
@@ -111,6 +117,7 @@ struct Talking {
 pub struct Engine {
     store: Arc<dyn Store>,
     name: String,
+    abilities: Abilities,
     route: Route,
     key: Option<SecretKey>,
     port: u16,
@@ -124,6 +131,7 @@ pub struct Engine {
     pairing: Option<Pairing>,
     // None until there is a key.
     handovers: Option<Handovers>,
+    sign_ins: Option<SignIns>,
     counter: u64,
     local: watch::Receiver<Local>,
     // What the others were told last.
@@ -142,6 +150,7 @@ impl Engine {
         store: Arc<dyn Store>,
         saved: SavedDevices,
         name: String,
+        abilities: Abilities,
         route: Route,
         neighbourhood: Arc<dyn Neighbourhood>,
         local: watch::Receiver<Local>,
@@ -154,6 +163,7 @@ impl Engine {
         Self {
             store,
             name: clean_name(&name),
+            abilities,
             route,
             key: None,
             port,
@@ -165,6 +175,7 @@ impl Engine {
             peers,
             pairing: None,
             handovers: None,
+            sign_ins: None,
             counter: 0,
             local,
             told: Local::default(),
@@ -214,7 +225,8 @@ impl Engine {
         let calls = self.peers.values().filter(|_| self.network.is_some()).filter_map(|peer| peer.next_call);
         let code = self.pairing.as_ref().and_then(|pairing| pairing.code.as_ref()).map(|code| code.expires);
         let handover = self.handovers.as_ref().and_then(Handovers::deadline);
-        calls.chain(code).chain(handover).chain(self.next_open).chain(self.next_join).min()
+        let sign_in = self.sign_ins.as_ref().and_then(SignIns::deadline);
+        calls.chain(code).chain(handover).chain(sign_in).chain(self.next_open).chain(self.next_join).min()
     }
 
     async fn tell(&mut self) {
@@ -261,6 +273,7 @@ impl Engine {
             }
         };
         self.handovers.get_or_insert_with(|| Handovers::new(key.public()));
+        self.sign_ins.get_or_insert_with(|| SignIns::new(key.public()));
         self.key = Some(key.clone());
         let network =
             Network::open(key, self.port, &self.route, LINK, Inner::Accepted, self.inner_sender.clone()).await?;
@@ -329,6 +342,22 @@ impl Engine {
                 let queue = self.local.borrow().queue.clone();
                 self.step(|handovers| handovers.on_stopped(handover, playback, &queue));
             }
+            Request::AskToSignIn(id) => {
+                let peer = self.peers.get(&id).filter(|peer| peer.active.is_some());
+                let problem = match peer.map(|peer| peer.saved.abilities) {
+                    None => Some(SignInProblem::NotConnected),
+                    Some(None) => Some(SignInProblem::OtherVersion),
+                    Some(Some(abilities)) => (!abilities.signs_in).then_some(SignInProblem::Unable),
+                };
+                match problem {
+                    Some(problem) => self.do_steps(vec![ended(0, id, problem)]),
+                    None => self.sign_in(|it| it.ask(id)),
+                }
+            }
+            Request::AnswerSignIn(id, is_same) => self.sign_in(|it| it.answer(id, is_same)),
+            Request::GiveSignIn(id, cookies) => self.sign_in(|it| it.give(id, cookies)),
+            Request::FinishSignIn(id, is_accepted) => self.sign_in(|it| it.finish(id, is_accepted)),
+            Request::StopSignIn(id, problem) => self.sign_in(|it| it.stop(id, problem)),
             Request::Wake => {
                 if let Some(network) = &self.network {
                     let endpoint = network.endpoint.clone();
@@ -410,6 +439,7 @@ impl Engine {
             self.waiting_events.push(Event::CodeExpired);
         }
         self.step(|handovers| handovers.on_time(now));
+        self.sign_in(|it| it.on_time(now));
         let due: Vec<_> = self
             .peers
             .values()
@@ -714,6 +744,7 @@ impl Engine {
     // From here on it's a stranger, and strangers are turned away.
     fn forget(&mut self, id: EndpointId) -> bool {
         self.lose_handover(id);
+        self.sign_in(|it| it.forget(id));
         let Some(peer) = self.peers.remove(&id) else { return false };
         self.presence = None;
         if let Some(active) = peer.active {
@@ -764,11 +795,11 @@ impl Engine {
         }
         let endpoint = network.endpoint.clone();
         let address = address(id, &peer.saved.addresses, &self.route.relays);
-        let name = self.name.clone();
+        let hello = Hello::new(self.name.clone(), self.abilities);
         let inner = self.inner_sender.clone();
         let call = tokio::spawn(async move {
             let result = match timeout(CALL, endpoint.connect(address, LINK)).await {
-                Ok(Ok(connection)) => greet(connection, own, name, true).await.map(Box::new),
+                Ok(Ok(connection)) => greet(connection, own, hello, true).await.map(Box::new),
                 _ => Err(None),
             };
             let _ = inner.send(Inner::Greeted { peer: id, is_caller: true, result }).await;
@@ -779,14 +810,14 @@ impl Engine {
     fn on_accepted(&mut self, connection: Connection) {
         let Some(own) = self.own() else { return };
         let id = connection.remote_id();
-        let name = self.name.clone();
+        let hello = Hello::new(self.name.clone(), self.abilities);
         let inner = self.inner_sender.clone();
         match self.peers.get(&id) {
             None => Closing::NotPaired.close(&connection),
             Some(peer) if peer.status == Status::Ignored => Closing::Ignored.close(&connection),
             Some(_) => {
                 tokio::spawn(async move {
-                    let result = greet(connection, own, name, false).await.map(Box::new);
+                    let result = greet(connection, own, hello, false).await.map(Box::new);
                     let _ = inner.send(Inner::Greeted { peer: id, is_caller: false, result }).await;
                 });
             }
@@ -824,11 +855,14 @@ impl Engine {
         let active = Active { number, turn, since: Instant::now(), connection, outbox: outbox.clone() };
         peer.next_call = None;
         peer.status = Status::Connected;
+        let is_changed = peer.saved.abilities != arrival.abilities;
+        peer.saved.abilities = arrival.abilities;
         peer.playback = None;
         let earlier = peer.active.replace(active);
         if let Some(earlier) = earlier {
             Closing::Spare.close(&earlier.connection);
             self.lose_handover(id);
+            self.sign_in(|it| it.on_lost(id));
         }
         self.has_changed = true;
         // What it is told is what all are told. If the app has said something newer, that follows for everyone.
@@ -836,6 +870,10 @@ impl Engine {
         self.send(id, Message::Queue { queue: (*self.told.queue).clone() });
         let name = arrival.name.clone();
         run(arrival, number, welcome, outbox, self.inner_sender.clone());
+        self.sign_in(|it| it.on_connected(id));
+        if is_changed {
+            self.save().await;
+        }
         self.rename(id, &name).await;
     }
 
@@ -859,6 +897,7 @@ impl Engine {
 
     async fn on_lost(&mut self, id: EndpointId, reason: Option<Closing>) {
         self.lose_handover(id);
+        self.sign_in(|it| it.on_lost(id));
         let Some(peer) = self.peers.get_mut(&id) else { return };
         peer.on_away(Status::Away);
         self.has_changed = true;
@@ -919,6 +958,8 @@ impl Engine {
             Message::Command { command } => {
                 self.waiting_events.push(Event::Command { from: DeviceId(id), command });
             }
+            // An older version doesn't know that nothing can play here, and would stop its video for that.
+            Message::Offer { handover } if !self.abilities.plays => self.send(id, Message::Decline { handover }),
             Message::Offer { handover } => self.step(|it| it.on_offer(id, handover)),
             Message::Ask { handover } => {
                 let has_video = self.local.borrow().playback.is_some();
@@ -929,6 +970,19 @@ impl Engine {
             }
             Message::Took { handover } => self.step(|it| it.on_took(id, handover)),
             Message::Decline { handover } => self.step(|it| it.on_decline(id, handover)),
+            Message::SignInAsk { request, commitment } => {
+                if self.abilities.signs_in {
+                    self.sign_in(|it| it.on_ask(id, request, commitment));
+                } else {
+                    self.send(id, Message::SignInEnd { request, problem: SignInProblem::Unable });
+                }
+            }
+            Message::SignInShow { request, random } => self.sign_in(|it| it.on_show(id, request, random)),
+            Message::SignInReveal { request, random } => self.sign_in(|it| it.on_reveal(id, request, random)),
+            Message::SignInAgree { request } => self.sign_in(|it| it.on_agree(id, request)),
+            Message::SignInGive { request, cookies } => self.sign_in(|it| it.on_give(id, request, cookies)),
+            Message::SignInDone { request, is_accepted } => self.sign_in(|it| it.on_done(id, request, is_accepted)),
+            Message::SignInEnd { request, problem } => self.sign_in(|it| it.on_end(id, request, problem)),
             Message::Unknown => {}
         }
     }
@@ -959,8 +1013,21 @@ impl Engine {
     }
 
     fn step(&mut self, step: impl FnOnce(&mut Handovers) -> Vec<Step>) {
-        let Some(handovers) = &mut self.handovers else { return };
-        for step in step(handovers) {
+        if let Some(handovers) = &mut self.handovers {
+            let steps = step(handovers);
+            self.do_steps(steps);
+        }
+    }
+
+    fn sign_in(&mut self, step: impl FnOnce(&mut SignIns) -> Vec<Step>) {
+        if let Some(sign_ins) = &mut self.sign_ins {
+            let steps = step(sign_ins);
+            self.do_steps(steps);
+        }
+    }
+
+    fn do_steps(&mut self, steps: Vec<Step>) {
+        for step in steps {
             match step {
                 Step::Send(id, message) => self.send(id, message),
                 Step::Tell(event) => self.waiting_events.push(event),

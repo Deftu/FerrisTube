@@ -1,4 +1,6 @@
 mod bar;
+mod help;
+mod help_window;
 mod pairing;
 mod qr;
 mod remote;
@@ -15,8 +17,8 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use ferristube_cast::{Command as TvCommand, Start, TvId};
 use ferristube_link::{
-    Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Link, Mdns, Neighbourhood, Playback, Queue,
-    Settings as LinkSettings, Status, Store, SystemStore, Video, VideoId,
+    Abilities, Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Link, Mdns, Neighbourhood, Playback,
+    Queue, Settings as LinkSettings, Status, Store, SystemStore, Video, VideoId,
 };
 use ferristube_streamer::Cover;
 use gethostname::gethostname;
@@ -25,6 +27,9 @@ use gpui::{App, Context, Entity, EventEmitter, Global, ImageSource, SharedString
 use tokio::sync::mpsc::Receiver;
 
 pub use self::bar::DeviceBar;
+use self::help::Help;
+pub use self::help::profile_for_others;
+pub use self::help_window::HelpWindow;
 pub use self::pairing::Stage;
 pub use self::tv_window::TvWindow;
 use self::tvs::Tvs;
@@ -63,6 +68,8 @@ pub enum DeviceEvent {
     Notice(SharedString),
     // Someone wants to pair a device, wherever that button is.
     Pair,
+    // Another device wants to be signed in from here.
+    Help,
     Command(Command),
     Stop(HandoverId),
     // Without a queue, the one here stays.
@@ -83,6 +90,7 @@ pub struct Row {
     pub name: SharedString,
     pub state: SharedString,
     pub is_connected: bool,
+    pub can_play: bool,
 }
 
 // The app's one link to the person's other devices and TVs. Nothing listens until a device is paired.
@@ -95,6 +103,7 @@ pub struct Devices {
     is_damaged: bool,
     all: Arc<[Device]>,
     stage: Stage,
+    help: Help,
     // Where the person moved their video, or what they control.
     chosen: Option<DeviceId>,
     // What the bar was closed for.
@@ -120,6 +129,7 @@ impl Devices {
                 is_damaged: false,
                 all: Arc::new([]),
                 stage: Stage::Closed,
+                help: Help::default(),
                 chosen: None,
                 dismissed: None,
                 titles: HashMap::new(),
@@ -159,6 +169,7 @@ impl Devices {
     fn connect(&mut self, cx: &mut Context<Self>) {
         let settings = LinkSettings {
             name: Self::own_name(cx).to_string(),
+            abilities: Abilities { plays: true, signs_in: true },
             relays: Vec::new(),
             only_on: self.setup.only_on,
             neighbourhood: self.setup.neighbourhood.clone(),
@@ -223,6 +234,12 @@ impl Devices {
                 cx.emit(DeviceEvent::Notice(text.into()));
                 cx.emit(DeviceEvent::Settled { may_resume });
             }
+            Event::SignInAsked { .. }
+            | Event::CompareSignIn { .. }
+            | Event::SignInAgreed { .. }
+            | Event::SignInArrived { .. }
+            | Event::SignInDone { .. }
+            | Event::SignInEnded { .. } => self.on_help_event(event, cx),
             event => self.on_pairing_event(event),
         }
         cx.notify();
@@ -232,8 +249,9 @@ impl Devices {
         self.is_damaged
     }
 
+    // To play videos on.
     pub fn has_any(&self) -> bool {
-        !self.all.is_empty()
+        self.all.iter().any(can_play)
     }
 
     fn device(&self, id: DeviceId) -> Option<&Device> {
@@ -258,6 +276,7 @@ impl Devices {
             name: self.name_of(Target::Device(device.id), cx),
             state: self.state(device, cx),
             is_connected: device.status == Status::Connected,
+            can_play: can_play(device),
         };
         self.all.iter().map(row).collect()
     }
@@ -280,7 +299,7 @@ impl Devices {
 
     // Where a video can be sent from its menu.
     pub fn connected(&self, cx: &App) -> Vec<(Target, SharedString)> {
-        let rows = self.rows(cx).into_iter().chain(self.tv_rows(cx)).filter(|row| row.is_connected);
+        let rows = self.rows(cx).into_iter().chain(self.tv_rows(cx)).filter(|row| row.is_connected && row.can_play);
         rows.map(|row| (row.id, row.name)).collect()
     }
 
@@ -550,6 +569,10 @@ impl Devices {
         }
         cx.notify();
     }
+}
+
+fn can_play(device: &Device) -> bool {
+    device.abilities.unwrap_or_default().plays
 }
 
 // For a device that isn't on the list.

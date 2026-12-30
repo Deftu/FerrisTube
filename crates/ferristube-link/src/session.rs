@@ -14,7 +14,7 @@ use crate::closing::Closing;
 use crate::code::is_local;
 use crate::command::Command;
 use crate::engine::Inner;
-use crate::message::{Envelope, Hello, Message, Welcome};
+use crate::message::{Abilities, Envelope, Hello, Message, Welcome};
 use crate::rate::Rate;
 use crate::wire::{self, ReadProblem, unix_millis};
 
@@ -32,6 +32,7 @@ const LONGEST_DELAY: u64 = 15_000;
 pub struct Arrival {
     pub peer: EndpointId,
     pub name: String,
+    pub abilities: Option<Abilities>,
     // Given by the device with the lower ID, which decides about spare connections. None on that device itself.
     pub turn: Option<u64>,
     pub connection: Connection,
@@ -42,10 +43,10 @@ pub struct Arrival {
 pub async fn greet(
     connection: Connection,
     own: EndpointId,
-    name: String,
+    hello: Hello,
     is_caller: bool,
 ) -> Result<Arrival, Option<Closing>> {
-    let greeting = timeout(GREETING, exchange(&connection, own, name, is_caller)).await;
+    let greeting = timeout(GREETING, exchange(&connection, own, hello, is_caller)).await;
     let (hello, turn, send, recv) = match greeting {
         Ok(Some(greeting)) => greeting,
         // Both sides find out by themselves, so it doesn't matter which one closes first.
@@ -63,21 +64,29 @@ pub async fn greet(
         Closing::OtherVersion.close(&connection);
         return Err(Some(Closing::OtherVersion));
     }
-    Ok(Arrival { peer: connection.remote_id(), name: hello.name, turn, connection, send, recv })
+    Ok(Arrival {
+        peer: connection.remote_id(),
+        name: hello.name,
+        abilities: hello.abilities,
+        turn,
+        connection,
+        send,
+        recv,
+    })
 }
 
 type Greeting = (Hello, Option<u64>, SendStream, RecvStream);
 
-async fn exchange(connection: &Connection, own: EndpointId, name: String, is_caller: bool) -> Option<Greeting> {
+async fn exchange(connection: &Connection, own: EndpointId, ours: Hello, is_caller: bool) -> Option<Greeting> {
     let (mut send, mut recv, hello): (_, _, Hello);
     if is_caller {
         (send, recv) = connection.open_bi().await.ok()?;
-        wire::write(&mut send, &Hello::new(name)).await.ok()?;
+        wire::write(&mut send, &ours).await.ok()?;
         hello = wire::read_as(&mut recv).await.ok()?;
     } else {
         (send, recv) = connection.accept_bi().await.ok()?;
         hello = wire::read_as(&mut recv).await.ok()?;
-        wire::write(&mut send, &Hello::new(name)).await.ok()?;
+        wire::write(&mut send, &ours).await.ok()?;
     }
     let decides = own < connection.remote_id();
     let turn = match decides || !hello.is_understood() {

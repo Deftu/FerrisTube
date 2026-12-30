@@ -32,6 +32,15 @@ pub fn turn(turn: Turn) {
     }
 }
 
+// What the person calls it.
+pub fn device_name() -> String {
+    let name = call_static_text("Phone", "deviceName", &[]).unwrap_or_else(|error| {
+        log::warn!("the phone's name: {error:#}");
+        None
+    });
+    name.unwrap_or_else(|| "Phone".into())
+}
+
 impl Folders {
     fn find() -> Result<Self> {
         let folder = |method| -> Result<PathBuf> {

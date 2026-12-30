@@ -4,6 +4,7 @@ use std::sync::Arc;
 use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
 
+use crate::message::Abilities;
 use crate::playback::{Playback, Queue};
 
 const MAX_NAME: usize = 40;
@@ -29,6 +30,8 @@ pub struct Device {
     pub id: DeviceId,
     pub name: Arc<str>,
     pub status: Status,
+    // As it said when it was connected last. Nothing if it has an older version.
+    pub abilities: Option<Abilities>,
     // What it has open, playing or not. Stays empty while the device is away.
     pub playback: Option<Playback>,
     pub queue: Arc<Queue>,

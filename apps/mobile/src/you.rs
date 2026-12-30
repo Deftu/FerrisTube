@@ -26,6 +26,8 @@ pub enum YouEvent {
     Open(Rc<Video>),
     Go(Listing),
     SignIn,
+    // On one of the person's computers.
+    SignInThere,
     Switch,
     SignOut,
     Settings,
@@ -124,7 +126,10 @@ impl You {
         let button = wide_button("sign-in", if is_busy { "Signing in..." } else { "Sign in" }, theme)
             .when(is_busy, |button| button.opacity(0.5))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
-        message(Some(Icon::Account), "See your subscriptions and playlists".into(), None, theme).child(button)
+        let there = pill("sign-in-there", None, "Sign in with your computer", theme)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignInThere)));
+        let page = message(Some(Icon::Account), "See your subscriptions and playlists".into(), None, theme);
+        page.child(button).child(there)
     }
 
     fn render_person(&self, person: Option<&Entry>, theme: &Theme) -> Div {

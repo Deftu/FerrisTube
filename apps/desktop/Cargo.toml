@@ -31,7 +31,7 @@ ferristube-sponsorblock.workspace = true
 ferristube-tidy.workspace = true
 ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
-ferristube-link.workspace = true
+ferristube-link = { workspace = true, features = ["mdns", "system-store"] }
 ferristube-links-sys.workspace = true
 ferristube-media-sys.workspace = true
 ferristube-notifications-sys.workspace = true

@@ -2,6 +2,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Entity, StyleRefinement, Subscription, Window};
 
 use crate::channel::ChannelPage;
+use crate::computers::ComputersPage;
 use crate::destination::Destination;
 use crate::list_page::ListPage;
 use crate::playlist_page::PlaylistPage;
@@ -21,6 +22,7 @@ pub enum Page {
     Channel(Entity<ChannelPage>),
     Playlist(Entity<PlaylistPage>),
     Topic(Entity<TopicPage>),
+    Computers(Entity<ComputersPage>),
 }
 
 struct Opened {
@@ -44,6 +46,7 @@ impl Page {
             Self::Channel(page) => page.clone().cached(style).into_any_element(),
             Self::Playlist(page) => page.clone().cached(style).into_any_element(),
             Self::Topic(page) => page.clone().cached(style).into_any_element(),
+            Self::Computers(page) => page.clone().cached(style).into_any_element(),
         }
     }
 
@@ -53,6 +56,7 @@ impl Page {
             Self::Search(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
             Self::Channel(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
             Self::Playlist(page) => page.update(cx, PlaylistPage::go_back),
+            Self::Computers(page) => page.update(cx, ComputersPage::go_back),
             Self::List(_) | Self::Topic(_) => false,
         }
     }
@@ -62,7 +66,7 @@ impl Page {
         match self {
             Self::Channel(page) => page.update(cx, |page, cx| page.lean(share, cx)),
             Self::Playlist(page) => page.update(cx, |page, cx| page.lean(share, cx)),
-            Self::List(_) | Self::Search(_) | Self::Topic(_) => {}
+            Self::List(_) | Self::Search(_) | Self::Topic(_) | Self::Computers(_) => {}
         }
     }
 

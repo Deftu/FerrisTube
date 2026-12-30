@@ -1,5 +1,6 @@
 // Adapted from Aeri (GPL-3.0-only). See THIRD-PARTY.md.
 
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -24,8 +25,12 @@ const BROWSER_FLAG: &str = "--sign-in-browser";
 const FIREFOX: &str = "firefox";
 const FINISH: &str = "finish";
 
-// A late cleanup must not delete the profile of a new sign-in.
-static PROFILE: Mutex<()> = Mutex::new(());
+// A late cleanup must not delete the profile of a new sign-in. The app only ever uses a few folders.
+static PROFILES: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+
+fn turn(profile: &Path) -> Arc<Mutex<()>> {
+    PROFILES.lock().entry(profile.to_owned()).or_default().clone()
+}
 
 #[derive(Clone, Debug)]
 pub enum Way {
@@ -79,7 +84,8 @@ pub async fn sign_in(way: Way, profile: PathBuf, remote: Remote) -> Result<SignI
 // The window can't share a process with GPUI, and the browser has to end when the app does. So both get a process of
 // their own.
 fn wait_for(way: &Way, profile: &Path, remote: &Remote) -> Result<SignIn> {
-    let _guard = PROFILE.lock();
+    let turn = turn(profile);
+    let _guard = turn.lock();
     if remote.is_cancelled() {
         return Ok(SignIn::Cancelled);
     }
@@ -186,7 +192,8 @@ fn pass_on(orders: &Sender<Order>) {
 
 // Blocks. A profile can hold a signed-in session, and is left behind if the app ends before its window.
 pub fn delete_leftover_profile(profile: &Path) {
-    let _guard = PROFILE.lock();
+    let turn = turn(profile);
+    let _guard = turn.lock();
     if let Err(error) = forget_profile(profile) {
         log::warn!("{error:#}");
     }

@@ -333,6 +333,11 @@ impl Accounts {
                 };
             }
         };
+        self.accept(cookies, |_, _| {}, cx);
+    }
+
+    // Signs in with a session that was made for this device. `then` hears whether YouTube takes it.
+    pub fn accept(&mut self, cookies: String, then: impl FnOnce(bool, &mut App) + 'static, cx: &mut Context<Self>) {
         let youtube = self.backend.youtube.clone();
         let was_signed_out = !youtube.account().is_signed_in();
         let accepted = self.backend.run(async move { youtube.sign_in(&cookies).await });
@@ -340,6 +345,7 @@ impl Accounts {
             let accepted = accepted.await;
             let _ = this.update(cx, |this, cx| {
                 this.step = None;
+                let is_accepted = matches!(accepted, Ok(true));
                 let notice = match accepted {
                     Ok(true) => {
                         this.load = None;
@@ -353,6 +359,7 @@ impl Accounts {
                     }
                 };
                 this.tell(notice, cx);
+                then(is_accepted, cx);
             });
         }));
         cx.notify();

@@ -12,11 +12,13 @@ use crate::command::Command;
 use crate::device::{Device, DeviceId};
 use crate::engine::{Engine, Local, Request};
 use crate::handover::{HandoverId, HandoverProblem};
+use crate::message::Abilities;
 use crate::nearby::Nearby;
 use crate::neighbourhood::Neighbourhood;
 use crate::network::Route;
 use crate::pairing::PairingProblem;
 use crate::playback::{LOUDEST, MAX_QUEUE, Playback, Queue, SPEEDS};
+use crate::sign_in::{Cookies, SignInId, SignInProblem};
 use crate::store::{Store, forget, load_devices};
 
 const MAX_WAITING: usize = 256;
@@ -24,6 +26,7 @@ const MAX_WAITING: usize = 256;
 pub struct Settings {
     // How the others see this device.
     pub name: String,
+    pub abilities: Abilities,
     // Addresses of the relays, the same on all devices. Without any, devices only meet on the same network.
     pub relays: Vec<String>,
     // The address of the one network to stay on. None is all of them.
@@ -64,6 +67,18 @@ pub enum Event {
     // After `Stop`, playing may only go on by itself if `may_resume` is true. Otherwise the other device may be
     // playing already.
     HandoverFailed { with: DeviceId, problem: HandoverProblem, may_resume: bool },
+    // Another device wants somebody to sign in for it here. `answer_sign_in` says whether that's right, which it only
+    // is if the other screen shows the same number. It has six digits, with zeros in front.
+    SignInAsked { id: SignInId, from: DeviceId, number: u32 },
+    // The same on the device that asked.
+    CompareSignIn { id: SignInId, with: DeviceId, number: u32 },
+    // Both said yes. The device that was asked has to call `give_sign_in` or `stop_sign_in` now, and the other one waits.
+    SignInAgreed { id: SignInId, with: DeviceId },
+    // `finish_sign_in` says whether YouTube takes them.
+    SignInArrived { id: SignInId, from: DeviceId, cookies: Cookies },
+    // The other device has it, and this one has nothing of it any more.
+    SignInDone { id: SignInId, with: DeviceId, is_accepted: bool },
+    SignInEnded { id: SignInId, with: DeviceId, problem: SignInProblem },
 }
 
 // The link to the user's other devices. It listens and sends only while a device is paired or being paired.
@@ -86,6 +101,7 @@ impl Link {
             store,
             saved,
             settings.name,
+            settings.abilities,
             route,
             settings.neighbourhood,
             local_receiver,
@@ -167,6 +183,28 @@ impl Link {
     // The answer to `Event::Stop`: where it stopped, or None if nothing was open any more.
     pub fn stopped(&self, handover: HandoverId, playback: Option<Playback>) {
         self.request(Request::Stopped(handover, playback));
+    }
+
+    // For a session of its own, which the other device makes. Whatever happens comes as an event.
+    pub fn ask_to_sign_in(&self, device: DeviceId) {
+        self.request(Request::AskToSignIn(device.0));
+    }
+
+    pub fn answer_sign_in(&self, id: SignInId, is_same_number: bool) {
+        self.request(Request::AnswerSignIn(id, is_same_number));
+    }
+
+    pub fn give_sign_in(&self, id: SignInId, cookies: Cookies) {
+        self.request(Request::GiveSignIn(id, cookies));
+    }
+
+    pub fn finish_sign_in(&self, id: SignInId, is_accepted: bool) {
+        self.request(Request::FinishSignIn(id, is_accepted));
+    }
+
+    // On either side, at any time. No event follows.
+    pub fn stop_sign_in(&self, id: SignInId, problem: SignInProblem) {
+        self.request(Request::StopSignIn(id, problem));
     }
 
     // To call after sleep or when the network changed, on systems where only the app hears of it.

@@ -8,8 +8,8 @@ const PULL: f32 = 18.0;
 const GIVES: f32 = 0.3;
 const MOST_GIVEN: f32 = 0.15;
 
-// Where the Shorts are, in heights of the page: 0 is the one that was opened first, and 1 the one below it. A finger moves
-// them, and once it lets go they glide on at its speed until one of them is in its place.
+// Where pages in a row are, in lengths of the screen: 0 is the first one, and 1 the one after it. A finger moves them, and
+// once it lets go they glide on at its speed until one of them is in its place.
 pub struct Strip {
     from: f32,
     to: f32,
@@ -61,7 +61,7 @@ impl Strip {
         self.from = self.to;
     }
 
-    // `speed` is the finger's own, in heights per second.
+    // `speed` is the finger's own, in lengths per second.
     pub fn let_go(&mut self, to: f32, speed: f32) {
         let from = self.value();
         // Faster, it would go past its place and come back.

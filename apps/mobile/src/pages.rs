@@ -5,7 +5,9 @@ use crate::channel::ChannelPage;
 use crate::computers::ComputersPage;
 use crate::destination::Destination;
 use crate::list_page::ListPage;
+use crate::notifications_page::NotificationsPage;
 use crate::playlist_page::PlaylistPage;
+use crate::post::PostPage;
 use crate::search::SearchPage;
 use crate::shorts::ShortsPage;
 use crate::sound_page::SoundPage;
@@ -26,6 +28,8 @@ pub enum Page {
     Topic(Entity<TopicPage>),
     Sound(Entity<SoundPage>),
     Shorts(Entity<ShortsPage>),
+    Post(Entity<PostPage>),
+    Notifications(Entity<NotificationsPage>),
     Computers(Entity<ComputersPage>),
 }
 
@@ -52,6 +56,8 @@ impl Page {
             Self::Topic(page) => page.clone().cached(style).into_any_element(),
             Self::Sound(page) => page.clone().cached(style).into_any_element(),
             Self::Shorts(page) => page.clone().cached(style).into_any_element(),
+            Self::Post(page) => page.clone().cached(style).into_any_element(),
+            Self::Notifications(page) => page.clone().cached(style).into_any_element(),
             Self::Computers(page) => page.clone().cached(style).into_any_element(),
         }
     }
@@ -64,7 +70,8 @@ impl Page {
             Self::Playlist(page) => page.update(cx, PlaylistPage::go_back),
             Self::Computers(page) => page.update(cx, ComputersPage::go_back),
             Self::Shorts(page) => page.update(cx, ShortsPage::go_back),
-            Self::List(_) | Self::Topic(_) | Self::Sound(_) => false,
+            Self::Post(page) => page.update(cx, PostPage::go_back),
+            Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) => false,
         }
     }
 
@@ -74,7 +81,13 @@ impl Page {
             Self::Channel(page) => page.update(cx, |page, cx| page.lean(share, cx)),
             Self::Playlist(page) => page.update(cx, |page, cx| page.lean(share, cx)),
             Self::Shorts(page) => page.update(cx, |page, cx| page.lean(share, cx)),
-            Self::List(_) | Self::Search(_) | Self::Topic(_) | Self::Sound(_) | Self::Computers(_) => {}
+            Self::List(_)
+            | Self::Search(_)
+            | Self::Topic(_)
+            | Self::Sound(_)
+            | Self::Computers(_)
+            | Self::Post(_)
+            | Self::Notifications(_) => {}
         }
     }
 

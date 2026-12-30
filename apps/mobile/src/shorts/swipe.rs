@@ -4,8 +4,8 @@ use gpui::prelude::*;
 use gpui::{Context, Pixels, Task, Window};
 
 use super::short::Short;
-use super::strip::SETTLE;
 use super::{ShortsPage, space};
+use crate::strip::SETTLE;
 use crate::touch::{Pull, pass_tap};
 
 const HOLD_TIME: Duration = Duration::from_millis(500);

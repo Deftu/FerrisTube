@@ -1,22 +1,26 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Backend, CommentPages, Translation};
-use ferristube_innertube::{CommentAnswer, CommentSource, EditFailure, LikeStatus, Target};
+use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, Target};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, EventEmitter, ImageSource, ListAlignment, ListScrollEvent, ListState, Role,
-    ScrollHandle, SharedString, Stateful, Task, Window, div, list, px,
+    AnyElement, AnyView, App, Context, Div, EventEmitter, ImageSource, ListAlignment, ListScrollEvent, ListState, Role,
+    ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, list, px,
 };
 
 use super::comment::{Comment, Press};
 use super::replies::{OpenThread, Place};
 use crate::account::Deed;
 use crate::chips::chips;
+use crate::drafts::Writing;
+use crate::rating::trouble;
+use crate::sheet::Menu;
 
 const OVERDRAW: f32 = 600.0;
 const EARLY: usize = 4;
-const SIDE: f32 = 16.0;
+// Below a page of its own. The small player mustn't cover the last one for good.
+const LAST_SPACE: f32 = 140.0;
 
 pub enum CommentsEvent {
     // What the page shows of them is different now.
@@ -24,17 +28,29 @@ pub enum CommentsEvent {
     Follow(Target),
     Say(SharedString),
     Needs(Deed),
+    Menu(Menu),
+    Write(Box<Writing>),
 }
 
 pub struct Comments {
     pub(super) backend: Backend,
-    pages: CommentPages,
+    pub(super) source: CommentSource,
+    // The video or post that they are about.
+    pub(super) about: SharedString,
+    // Above everything else, as the post itself.
+    header: Option<AnyView>,
+    pub(super) pages: CommentPages,
+    // Where the person can write one, once the first page is there.
+    pub(super) own_box: Option<CommentBox>,
+    // Written here, so that they don't come a second time with a later page.
+    pub(super) posted: Vec<SharedString>,
     pub(super) comments: Vec<Comment>,
     // Its first line has the orders and the box to write in, and its last one is what comes after the comments.
     pub(super) list: ListState,
     order_scroll: ScrollHandle,
     pub(super) thread: Option<OpenThread>,
     load: Option<Task<()>>,
+    _drafts: [Subscription; 2],
 }
 
 impl EventEmitter<CommentsEvent> for Comments {}
@@ -50,17 +66,37 @@ impl Comments {
         });
         Self {
             backend: cx.global::<Backend>().clone(),
+            source: CommentSource::Video,
+            about: SharedString::default(),
+            header: None,
             pages: CommentPages::default(),
+            own_box: None,
+            posted: Vec::new(),
             comments: Vec::new(),
             list,
             order_scroll: ScrollHandle::new(),
             thread: None,
             load: None,
+            _drafts: Self::follow_drafts(cx),
         }
     }
 
+    // The header scrolls along with them.
+    pub fn below(mut self, header: AnyView, source: CommentSource) -> Self {
+        self.header = Some(header);
+        self.source = source;
+        self
+    }
+
+    pub fn header_changed(&self) {
+        self.list.remeasure_items(0..1);
+    }
+
     // Without a token, there are none, and `reason` says why.
-    pub fn open(&mut self, token: Option<String>, reason: Option<String>, cx: &mut Context<Self>) {
+    pub fn open(&mut self, about: SharedString, token: Option<String>, reason: Option<String>, cx: &mut Context<Self>) {
+        self.about = about;
+        self.own_box = None;
+        self.posted.clear();
         self.pages = CommentPages::new(token);
         self.pages.explain(reason);
         self.start_over(cx);
@@ -90,13 +126,15 @@ impl Comments {
 
     fn load_next(&mut self, cx: &mut Context<Self>) {
         let Some(token) = self.pages.next_token() else { return };
-        let youtube = self.backend.youtube.clone();
-        let page = self.backend.run(async move { youtube.comments(CommentSource::Video, &token).await });
+        let (youtube, source) = (self.backend.youtube.clone(), self.source);
+        let page = self.backend.run(async move { youtube.comments(source, &token).await });
         self.load = Some(cx.spawn(async move |this, cx| {
             let page = page.await;
             let _ = this.update(cx, |this, cx| {
                 this.load = None;
-                if let Some((comments, _)) = this.pages.receive(page) {
+                if let Some((mut comments, own_box)) = this.pages.receive(page) {
+                    this.own_box = own_box.or(this.own_box.take());
+                    comments.retain(|comment| !this.posted.iter().any(|posted| *posted == comment.id));
                     let (old, added) = (this.comments.len(), comments.len());
                     this.comments.extend(comments.into_iter().map(|comment| Comment::new(comment, 0)));
                     this.list.splice(old + 1..old + 1, added);
@@ -122,6 +160,11 @@ impl Comments {
         self.pages.message(self.comments.is_empty())
     }
 
+    pub(super) fn find(&self, id: &str) -> Option<Place> {
+        let at = self.comments.iter().position(|comment| comment.id == id).map(Place::Comment);
+        at.or_else(|| self.thread.as_ref()?.find(id).map(Place::Reply))
+    }
+
     pub(super) fn comment_mut(&mut self, place: Place) -> Option<&mut Comment> {
         match place {
             Place::Comment(index) => self.comments.get_mut(index),
@@ -129,7 +172,7 @@ impl Comments {
         }
     }
 
-    fn remeasure(&self, place: Place) {
+    pub(super) fn remeasure(&self, place: Place) {
         match place {
             Place::Comment(index) => {
                 self.list.remeasure_items(index + 1..index + 2);
@@ -160,6 +203,8 @@ impl Comments {
             }
             Press::Translate => self.translate(place, cx),
             Press::Rate(wanted) => self.rate(place, wanted, cx),
+            Press::Reply => self.start_reply(place, cx),
+            Press::More => self.offer(place, cx),
             Press::Replies => {
                 if let Place::Comment(index) = place {
                     self.open_replies(index, cx);
@@ -170,8 +215,9 @@ impl Comments {
     }
 
     fn translate(&mut self, place: Place, cx: &mut Context<Self>) {
-        let translation = self.comment_mut(place).and_then(|comment| comment.translation.as_mut());
-        let offer = translation.and_then(Translation::toggle);
+        let Some(comment) = self.comment_mut(place) else { return };
+        let id = comment.id.clone();
+        let offer = comment.translation.as_mut().and_then(Translation::toggle);
         self.remeasure(place);
         let Some(offer) = offer else { return };
         let (youtube, asked) = (self.backend.youtube.clone(), offer.clone());
@@ -179,8 +225,8 @@ impl Comments {
         cx.spawn(async move |this, cx| {
             let text = text.await;
             let _ = this.update(cx, |this, cx| {
+                let Some(place) = this.find(&id) else { return };
                 let translation = this.comment_mut(place).and_then(|comment| comment.translation.as_mut());
-                // Other comments can be in its place by now.
                 let Some(translation) = translation.filter(|translation| translation.is_waiting()) else { return };
                 if !translation.receive(text) {
                     cx.emit(CommentsEvent::Say("The comment wasn't translated. Try again.".into()));
@@ -211,24 +257,17 @@ impl Comments {
         comment.rating = if before == wanted { LikeStatus::None } else { wanted };
         let vote = Rc::new(());
         comment.vote = Some(vote.clone());
+        let id = comment.id.clone();
         let youtube = self.backend.youtube.clone();
         let sent = self.backend.run(async move { Ok(youtube.act_on_comment(&who, &action).await) });
         cx.spawn(async move |this, cx| {
             let answer = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
-            let trouble = match answer {
-                Ok(CommentAnswer::Done(())) => None,
-                Ok(CommentAnswer::Refused(Some(reason))) => Some(reason.into()),
-                Ok(CommentAnswer::Refused(None)) | Err(EditFailure::Refused(_)) => {
-                    Some("Your vote wasn't saved. Try again.".into())
-                }
-                Err(EditFailure::Unclear(_)) => {
-                    Some("YouTube didn't answer, so it's unclear whether your vote was saved.".into())
-                }
-            };
+            let trouble = trouble(answer, "Couldn't save. Try again.");
             let _ = this.update(cx, |this, cx| {
-                // Another comment can be in its place by now.
+                // The same comment can have been loaded again.
                 let is_same = |comment: &&mut Comment| comment.vote.as_ref().is_some_and(|it| Rc::ptr_eq(it, &vote));
-                if let Some(comment) = this.comment_mut(place).filter(is_same) {
+                let place = this.find(&id);
+                if let Some(comment) = place.and_then(|place| this.comment_mut(place)).filter(is_same) {
                     comment.vote = None;
                     if trouble.is_some() {
                         comment.rating = before;
@@ -244,9 +283,10 @@ impl Comments {
     }
 
     pub(super) fn render_comment(&self, place: Place, cx: &Context<Self>) -> AnyElement {
+        // A comment stands above its replies, and each of them needs a name of its own.
         let (comment, index) = match place {
-            Place::Comment(index) => (self.comments.get(index), index),
-            Place::Reply(index) => (self.thread.as_ref().and_then(|thread| thread.reply(index)), index),
+            Place::Comment(index) => (self.comments.get(index), 2 * index),
+            Place::Reply(index) => (self.thread.as_ref().and_then(|thread| thread.reply(index)), 2 * index + 1),
         };
         let Some(comment) = comment else { return div().into_any_element() };
         let (opener, presser) = (cx.weak_entity(), cx.weak_entity());
@@ -256,7 +296,10 @@ impl Comments {
         let on_press = move |press: Press, _: &mut Window, cx: &mut App| {
             let _ = presser.update(cx, |this, cx| this.press(place, press, cx));
         };
-        comment.view(index, self.thread.is_some(), cx.global::<Theme>(), on_open, on_press).into_any_element()
+        let is_signed_in = self.backend.youtube.account().is_signed_in();
+        comment
+            .view(index, self.thread.is_some(), is_signed_in, cx.global::<Theme>(), on_open, on_press)
+            .into_any_element()
     }
 
     fn render_head(&self, cx: &Context<Self>) -> Div {
@@ -266,35 +309,26 @@ impl Comments {
         let names = self.pages.orders.iter().map(|order| order.name.clone());
         div()
             .w_full()
+            .children(self.header.clone())
             .when(!self.pages.orders.is_empty(), |head| {
                 head.child(chips(names, chosen, &self.order_scroll, theme, move |index, _, cx| {
                     let _ = chooser.update(cx, |this, cx| this.choose_order(index, cx));
                 }))
             })
-            .when(!self.pages.is_turned_off, |head| {
-                let write = div()
-                    .id("write-comment")
-                    .role(Role::Button)
-                    .aria_label("Add a comment")
-                    .mx(px(SIDE))
-                    .my_2()
-                    .h(px(40.0))
-                    .px_4()
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .bg(theme.chip)
-                    .text_size(px(14.0))
-                    .text_color(theme.text_secondary)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CommentsEvent::Needs(Deed::Comment))))
-                    .child("Add a comment...");
-                head.child(write)
-            })
+            .children(self.render_box(theme, cx))
     }
 
     fn render_end(&self, cx: &Context<Self>) -> Div {
         let theme = cx.global::<Theme>();
-        let end = div().w_full().min_h(px(96.0)).flex().flex_col().items_center().justify_center().gap_3();
+        let end = div()
+            .w_full()
+            .when(self.header.is_some(), |end| end.pb(px(LAST_SPACE)))
+            .min_h(px(96.0))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3();
         let end = end.text_size(px(14.0)).text_color(theme.text_secondary);
         if let Some(message) = self.message() {
             return end.child(message).when(self.pages.has_failed, |end| {

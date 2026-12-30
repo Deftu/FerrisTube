@@ -1,19 +1,23 @@
 mod account;
+mod bell;
 mod channel;
 mod channel_card;
 mod chips;
+mod composer;
 mod computers;
 mod destination;
+mod drafts;
 mod feed_view;
 mod field;
 mod home;
 mod list_page;
 mod notice;
+mod notifications_page;
 mod on_air;
 mod pages;
 mod player;
 mod playlist_page;
-mod post_card;
+mod post;
 mod rating;
 mod search;
 mod settings;
@@ -26,6 +30,7 @@ mod slide_up;
 mod small_row;
 mod soon;
 mod sound_page;
+mod strip;
 mod subscribe_button;
 mod tabs;
 mod top_bar;
@@ -54,6 +59,8 @@ use gpui::{App, Global, TaskExt, WindowOptions};
 use reqwest::Client;
 use tokio::runtime::Runtime;
 
+use crate::bell::Unseen;
+use crate::drafts::Drafts;
 use crate::settings::Settings;
 
 pub use computers::Setup as LinkSetup;
@@ -108,6 +115,8 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     cx.set_global(Phone { folders });
     cx.set_global(backend);
     cx.set_global(Settings::load(cx));
+    cx.set_global(Unseen::default());
+    Drafts::load(cx);
     Settings::tell_appearance(cx);
     Settings::show_appearance(cx.window_appearance(), cx);
 }

@@ -26,6 +26,8 @@ pub struct Video {
     pub progress: Option<f32>,
     // Set for a Short, which has a player of its own unless it plays as a part of a playlist.
     pub short: Option<Rc<ShortLink>>,
+    // For `YouTube::watch_page`, to have one of its comments on top.
+    pub comment: Option<Rc<str>>,
     // What it plays as a part of.
     pub playlist: Option<Rc<InPlaylist>>,
 }

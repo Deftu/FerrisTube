@@ -11,12 +11,15 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, EventEmitter, HitboxBehavior, ListAlignment,
-    ListOffset, ListScrollEvent, ListState, Pixels, Role, ScrollEvent, ScrollHandle, SharedString, Task, Window,
-    canvas, div, list, px,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, Entity, EventEmitter, HitboxBehavior,
+    ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Role, ScrollEvent, ScrollHandle, SharedString,
+    Subscription, Task, Window, canvas, div, list, px,
 };
 
+use crate::bell::Unseen;
 use crate::chips::{CHIPS, chips};
+use crate::destination::PageEvent;
+use crate::post::PostCard;
 use crate::shorts_shelf::Shelf;
 use crate::soon::{message, wide_button};
 use crate::tabs::TABS;
@@ -42,6 +45,9 @@ const TOPICS: [(&str, &str); 4] = [
 ];
 
 pub enum HomeEvent {
+    // What a post asks for.
+    Page(PageEvent),
+    Bell,
     Open(Rc<Video>),
     Menu(Rc<Video>),
     Search,
@@ -71,6 +77,7 @@ pub struct Home {
     has_more_failed: bool,
     // How much of the header has gone up.
     hidden: Pixels,
+    _unseen: Subscription,
 }
 
 enum State {
@@ -84,6 +91,10 @@ enum State {
 enum Item {
     Video(Rc<Video>),
     Shorts(Shelf),
+    Post(
+        Entity<PostCard>,
+        #[expect(dead_code, reason = "they listen for as long as the item is there")] [Subscription; 2],
+    ),
 }
 
 struct Chip {
@@ -135,6 +146,7 @@ impl Home {
             more: None,
             has_more_failed: false,
             hidden: px(0.0),
+            _unseen: cx.observe_global::<Unseen>(|_, cx| cx.notify()),
         };
         this.start(cx);
         this
@@ -201,7 +213,7 @@ impl Home {
             let _ = this.update(cx, |this, cx| {
                 match feed {
                     Ok(feed) => {
-                        this.show(feed, is_first);
+                        this.show(feed, is_first, cx);
                         cx.emit(HomeEvent::Loaded);
                     }
                     Err(error) => {
@@ -215,13 +227,13 @@ impl Home {
         cx.notify();
     }
 
-    fn show(&mut self, mut feed: Feed, is_first: bool) {
+    fn show(&mut self, mut feed: Feed, is_first: bool, cx: &mut Context<Self>) {
         if is_first {
             self.set_chips(take(&mut feed.chips));
         }
         let message = feed.message.take();
         self.next = feed.next.take();
-        self.add(feed.sections);
+        self.add(feed.sections, cx);
         self.state = match message {
             _ if !self.items.is_empty() => State::Shown,
             Some(message) => State::Empty { title: message.title.into(), text: message.text.map(Into::into) },
@@ -262,7 +274,7 @@ impl Home {
                 match feed {
                     Ok(feed) => {
                         this.next = feed.next;
-                        this.add(feed.sections);
+                        this.add(feed.sections, cx);
                     }
                     Err(error) => {
                         log::warn!("more of {:?} didn't load: {error:#}", this.kind);
@@ -274,7 +286,7 @@ impl Home {
         }));
     }
 
-    fn add(&mut self, sections: Vec<Section>) {
+    fn add(&mut self, sections: Vec<Section>, cx: &mut Context<Self>) {
         for section in sections {
             let mut shorts = Vec::new();
             for card in section.cards {
@@ -286,7 +298,16 @@ impl Home {
                     Card::Video(video) => Some(video.into()),
                     Card::Trailer(trailer) => Some(trailer.video.into()),
                     Card::Playlist(playlist) => first_of(playlist),
-                    Card::Channel(_) | Card::Game(_) | Card::Post(_) => None,
+                    Card::Post(post) => {
+                        let post = cx.new(|cx| PostCard::new(*post, false, cx));
+                        let subscriptions = [
+                            cx.subscribe(&post, |_, _, event: &PageEvent, cx| cx.emit(HomeEvent::Page(event.clone()))),
+                            cx.observe(&post, |this, post, cx| this.remeasure_post(&post, cx)),
+                        ];
+                        self.items.push(Item::Post(post, subscriptions));
+                        None
+                    }
+                    Card::Channel(_) | Card::Game(_) => None,
                 };
                 self.items.extend(video.map(|video| Item::Video(Rc::new(video))));
             }
@@ -311,6 +332,17 @@ impl Home {
             self.lines.push(line);
         }
         self.list.splice(kept + 1..old + 1, self.lines.len() - kept);
+    }
+
+    // A poll grows once somebody has voted.
+    fn remeasure_post(&self, post: &Entity<PostCard>, cx: &mut Context<Self>) {
+        let is_it = |item: &Item| matches!(item, Item::Post(known, _) if known == post);
+        let place = self.items.iter().position(is_it);
+        let line = place.and_then(|place| self.lines.iter().position(|line| line.contains(&place)));
+        if let Some(line) = line {
+            self.list.remeasure_items(line + 1..line + 2);
+        }
+        cx.notify();
     }
 
     fn follow_width(&mut self, width: f32) {
@@ -338,6 +370,9 @@ impl Home {
                 let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(short.clone())));
             };
             return shelf.view(line, self.columns, width, theme, open, ask).into_any_element();
+        }
+        if let [Item::Post(post, _)] = items {
+            return post.clone().into_any_element();
         }
         let width = width / self.columns as f32;
         let videos = items.iter().enumerate().filter_map(|(column, item)| {
@@ -428,7 +463,7 @@ impl Home {
     }
 
     fn render_header(&self, safe: Edges<Pixels>, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let (searcher, chooser) = (cx.weak_entity(), cx.weak_entity());
+        let (searcher, chooser, bell) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
         let names = self.chips.iter().map(|chip| chip.name.clone());
         div()
             .absolute()
@@ -440,9 +475,16 @@ impl Home {
             .pr(safe.right)
             .bg(theme.background)
             .occlude()
-            .child(top_bar(theme, move |_, cx| {
-                let _ = searcher.update(cx, |_, cx| cx.emit(HomeEvent::Search));
-            }))
+            .child(top_bar(
+                cx.global::<Unseen>().0.clone(),
+                theme,
+                move |_, cx| {
+                    let _ = bell.update(cx, |_, cx| cx.emit(HomeEvent::Bell));
+                },
+                move |_, cx| {
+                    let _ = searcher.update(cx, |_, cx| cx.emit(HomeEvent::Search));
+                },
+            ))
             .when(self.header() > TOP_BAR, |header| {
                 header.child(chips(names, self.chosen, &self.chip_scroll, theme, move |index, _, cx| {
                     let _ = chooser.update(cx, |this, cx| this.choose(index, cx));

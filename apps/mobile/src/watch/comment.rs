@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Translation, reply_label};
-use ferristube_innertube::{Comment as Found, CommentActions, LikeStatus, Replies, RichText};
+use ferristube_innertube::{Comment as Found, CommentActions, EditedComment, LikeStatus, Replies, RichText};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::theme::{BRAND, Theme};
@@ -21,13 +21,16 @@ const DOT: &str = " · ";
 
 // One comment, ready to be drawn.
 pub struct Comment {
-    author: SharedString,
+    pub id: SharedString,
+    pub author: SharedString,
     // The author and the age.
     line: SharedString,
     is_uploader: bool,
     pub avatar: Option<ImageSource>,
     pub channel: Option<String>,
     pinned: Option<SharedString>,
+    // Set on the one that a notification led to.
+    highlighted: Option<SharedString>,
     is_loved: bool,
     content: RichText,
     pub translation: Option<Translation>,
@@ -37,7 +40,10 @@ pub struct Comment {
     pub actions: CommentActions,
     // The vote that's on its way.
     pub vote: Option<Rc<()>>,
+    // It's on its way out.
+    pub is_leaving: bool,
     pub is_open: bool,
+    reply_count: u32,
     replies_label: Option<SharedString>,
     pub replies: Option<Replies>,
     // 0 for a comment, more for a reply.
@@ -51,6 +57,8 @@ pub enum Press {
     Translate,
     Rate(LikeStatus),
     Replies,
+    Reply,
+    More,
 }
 
 impl Comment {
@@ -58,12 +66,14 @@ impl Comment {
         let line = [Some(found.author.as_str()), found.published.as_deref()];
         let has_replies = level == 0 && (found.reply_count > 0 || found.replies.is_some());
         Self {
+            id: found.id.into(),
             line: line.into_iter().flatten().collect::<Vec<_>>().join(DOT).into(),
             author: found.author.into(),
             is_uploader: found.is_uploader,
             avatar: found.avatar.map(Into::into),
             channel: found.channel_id,
             pinned: found.pinned.map(Into::into),
+            highlighted: found.highlighted.map(Into::into),
             is_loved: found.heart.is_some(),
             content: found.content,
             translation: found.translate.map(Into::into),
@@ -72,7 +82,9 @@ impl Comment {
             rating: found.rating,
             actions: found.actions,
             vote: None,
+            is_leaving: false,
             is_open: false,
+            reply_count: found.reply_count,
             replies_label: has_replies.then(|| reply_label(found.reply_count)),
             replies: found.replies,
             level,
@@ -88,6 +100,45 @@ impl Comment {
         self.translation.as_ref().and_then(Translation::shown).unwrap_or(&self.content)
     }
 
+    // One that was just written or deleted counts at once.
+    pub fn count_reply(&mut self, is_there: bool) {
+        self.reply_count = if is_there { self.reply_count + 1 } else { self.reply_count.saturating_sub(1) };
+        self.replies_label = (self.reply_count > 0).then(|| reply_label(self.reply_count));
+    }
+
+    // Kept with the comment, for when its replies are opened again.
+    pub fn keep_reply(&mut self, reply: Found) {
+        self.replies.get_or_insert_with(Replies::default).threads.insert(0, reply);
+    }
+
+    pub fn forget_reply(&mut self, id: &str) {
+        if let Some(replies) = &mut self.replies {
+            replies.threads.retain(|reply| reply.id != id);
+        }
+    }
+
+    pub fn change_reply(&mut self, id: &str, edited: &EditedComment, text: &str) {
+        let replies = self.replies.iter_mut().flat_map(|replies| &mut replies.threads);
+        for reply in replies.filter(|reply| reply.id == id) {
+            reply.content = edited.content.clone();
+            if let Some(action) = &mut reply.actions.edit {
+                action.text = Some(text.to_owned());
+            }
+        }
+    }
+
+    pub fn change(&mut self, edited: EditedComment, text: String) {
+        self.content = edited.content;
+        self.translation = None;
+        if let Some(action) = &mut self.actions.edit {
+            action.text = Some(text);
+        }
+    }
+
+    pub fn is_yours(&self) -> bool {
+        self.actions.edit.is_some() || self.actions.delete.is_some()
+    }
+
     pub fn text(&self) -> SharedString {
         self.content.text.clone().into()
     }
@@ -97,6 +148,7 @@ impl Comment {
         index: usize,
         // Already open below, so there's no way to them.
         has_replies_below: bool,
+        is_signed_in: bool,
         theme: &Theme,
         on_open: OnOpen,
         on_press: impl Fn(Press, &mut Window, &mut App) + Clone + 'static,
@@ -134,8 +186,14 @@ impl Comment {
         };
         let is_reply = self.level > 0;
         let size = if is_reply { REPLY_AVATAR } else { AVATAR };
+        let more = self.is_yours().then(|| {
+            button(("more-comment", index), Icon::More, "More", theme).mr(px(-12.0)).on_click(press(Press::More))
+        });
+        // Whoever is signed out is asked to sign in.
+        let can_reply = !is_signed_in || self.actions.reply.is_some();
         div()
             .w_full()
+            .when(self.is_leaving, |row| row.opacity(0.4))
             .pl(px(SIDE + if is_reply { AVATAR + 12.0 } else { 0.0 }))
             .pr(px(SIDE))
             .pt_3()
@@ -155,6 +213,11 @@ impl Comment {
                     .flex()
                     .flex_col()
                     .items_start()
+                    .children(
+                        self.highlighted
+                            .clone()
+                            .map(|text| div().pb_1().text_size(px(12.0)).text_color(theme.text_secondary).child(text)),
+                    )
                     .children(self.pinned.clone().map(|text| {
                         div()
                             .flex()
@@ -201,6 +264,13 @@ impl Comment {
                                     .ml_2()
                                     .on_click(press(Press::Rate(LikeStatus::Disliked))),
                             )
+                            .when(can_reply, |row| {
+                                row.child(
+                                    button(("reply", index), Icon::Comment, "Reply", theme)
+                                        .ml_2()
+                                        .on_click(press(Press::Reply)),
+                                )
+                            })
                             .when(self.is_loved, |row| row.child(Icon::Heart.view(14.0, rgb(BRAND)))),
                     )
                     .children(self.replies_label.clone().filter(|_| !has_replies_below).map(|text| {
@@ -214,6 +284,7 @@ impl Comment {
                             .on_click(press(Press::Replies))
                     })),
             )
+            .children(more)
     }
 }
 

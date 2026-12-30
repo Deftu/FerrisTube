@@ -1,4 +1,4 @@
-use ferristube_innertube::{Comment as Found, CommentSource, Comments as Page, Replies};
+use ferristube_innertube::{Comment as Found, Comments as Page, Replies};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, FontWeight, ListAlignment, ListState, Role, Task, div, px};
@@ -49,6 +49,22 @@ impl OpenThread {
         }
     }
 
+    pub fn find(&self, id: &str) -> Option<usize> {
+        self.items.iter().position(|item| matches!(item, Item::Reply(reply) if reply.id == id))
+    }
+
+    // Right below what it answers, or on top. Its first line is the comment itself.
+    pub fn insert(&mut self, reply: Found, after: Option<usize>) {
+        let at = after.map_or(0, |after| after + 1);
+        self.items.insert(at, Item::Reply(Box::new(Comment::new(reply, 1))));
+        self.list.splice(at + 1..at + 1, 1);
+    }
+
+    pub fn remove(&mut self, index: usize) {
+        self.items.remove(index);
+        self.list.splice(index + 1..index + 2, 0);
+    }
+
     pub fn reply_mut(&mut self, index: usize) -> Option<&mut Comment> {
         match self.items.get_mut(index)? {
             Item::Reply(reply) => Some(reply),
@@ -69,11 +85,13 @@ impl Comments {
             flatten(replies, &mut items);
         }
         let list = ListState::new(items.len() + 1, ListAlignment::Top, px(OVERDRAW));
-        // Nobody has to ask for the first ones.
-        let is_first = matches!(items.first(), Some(Item::More { .. }));
+        // Nobody has to ask for the first ones. The person's own can be there before them.
+        let is_own = |item: &Item| matches!(item, Item::Reply(reply) if self.posted.contains(&reply.id));
+        let own = items.iter().take_while(|item| is_own(item)).count();
+        let is_first = matches!(items.get(own), Some(Item::More { .. }));
         self.thread = Some(OpenThread { comment: index, items, list });
         if is_first {
-            self.load_replies(0, cx);
+            self.load_replies(own, cx);
         }
         // The title of the panel is another one now.
         cx.emit(CommentsEvent::Changed);
@@ -95,8 +113,8 @@ impl Comments {
         if load.is_some() {
             return;
         }
-        let (youtube, asked) = (backend.youtube.clone(), token.clone());
-        let page = backend.run(async move { youtube.comments(CommentSource::Video, &asked).await });
+        let (youtube, source, asked) = (backend.youtube.clone(), self.source, token.clone());
+        let page = backend.run(async move { youtube.comments(source, &asked).await });
         let token = token.clone();
         // It goes with the thread that it belongs to.
         *load = Some(cx.spawn(async move |this, cx| {
@@ -128,7 +146,8 @@ impl Comments {
         let Some(thread) = &mut self.thread else { return };
         // A page without replies that still points to another one would load forever.
         let next = page.next.filter(|_| !page.threads.is_empty());
-        let threads: Vec<Found> = page.threads;
+        let mut threads: Vec<Found> = page.threads;
+        threads.retain(|reply| !self.posted.iter().any(|posted| *posted == reply.id));
         let mut items = Vec::new();
         flatten(Replies { threads, next }, &mut items);
         let count = items.len();

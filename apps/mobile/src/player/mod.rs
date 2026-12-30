@@ -48,6 +48,7 @@ use self::times::Times;
 use self::up_next::UpNext;
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::drafts::Writing;
 use crate::on_air::{OnAir, Source};
 use crate::settings::Settings;
 use crate::sheet::Menu;
@@ -68,6 +69,7 @@ pub enum PlayerEvent {
     Say(SharedString),
     Menu(Menu),
     Needs(Deed),
+    Write(Box<Writing>),
     // To another page.
     Go(Destination),
 }
@@ -231,6 +233,10 @@ impl Player {
         if is_same && !matches!(self.stage, Stage::Failed { .. }) {
             if start > 0.0 {
                 self.seek(start, cx);
+            }
+            // The video goes on, and only its page comes again.
+            if video.comment.is_some() {
+                self.watch.update(cx, |watch, cx| watch.open(&video, cx));
             }
             self.resume(cx);
         } else {
@@ -431,6 +437,7 @@ impl Player {
             WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
             WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
             WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
+            WatchEvent::Write(writing) => cx.emit(PlayerEvent::Write(writing.clone())),
             WatchEvent::Go(page) => cx.emit(PlayerEvent::Go(page.clone())),
             WatchEvent::PanelMoved => cx.emit(PlayerEvent::Moved),
         }

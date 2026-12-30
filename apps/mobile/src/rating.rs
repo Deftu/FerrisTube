@@ -1,7 +1,7 @@
 use ferristube_account::Identity;
 use ferristube_backend::{Backend, Clicks, DislikeCount};
 use ferristube_extension::{Extension, Options};
-use ferristube_innertube::{EditFailure, LikeStatus};
+use ferristube_innertube::{CommentAnswer, EditFailure, LikeStatus};
 use gpui::{App, SharedString, Task};
 
 use crate::Votes;
@@ -57,4 +57,19 @@ pub fn count_dislikes(id: SharedString, backend: &Backend, cx: &App) -> Option<T
             None
         }
     }))
+}
+
+// What to say about a change to a comment or a post, or nothing if it worked.
+pub fn trouble(answer: Result<CommentAnswer, EditFailure>, refused: &'static str) -> Option<SharedString> {
+    match answer {
+        Ok(CommentAnswer::Done(())) => None,
+        Ok(CommentAnswer::Refused(reason)) => Some(reason.map_or(refused.into(), SharedString::from)),
+        Err(failure) => {
+            log::warn!("a comment or post wasn't changed: {failure}");
+            Some(match failure {
+                EditFailure::Refused(_) => refused.into(),
+                EditFailure::Unclear(_) => "No answer from YouTube".into(),
+            })
+        }
+    }
 }

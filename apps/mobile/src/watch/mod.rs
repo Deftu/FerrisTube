@@ -8,6 +8,7 @@ mod description;
 mod details;
 mod panel;
 mod replies;
+mod writing;
 
 use std::mem::take;
 use std::rc::Rc;
@@ -28,6 +29,7 @@ use self::details::Details;
 use self::panel::{Panel, PanelKind};
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::drafts::Writing;
 use crate::rating::count_dislikes;
 use crate::sheet::Menu;
 use crate::video::{Video, first_of};
@@ -48,6 +50,7 @@ pub enum WatchEvent {
     Say(SharedString),
     Menu(Menu),
     Needs(Deed),
+    Write(Box<Writing>),
     // Something opened over the page or closed, which decides what the back button does.
     PanelMoved,
 }
@@ -96,6 +99,8 @@ impl Watch {
             CommentsEvent::Follow(target) => this.follow(target, cx),
             CommentsEvent::Say(text) => cx.emit(WatchEvent::Say(text.clone())),
             CommentsEvent::Needs(deed) => cx.emit(WatchEvent::Needs(*deed)),
+            CommentsEvent::Menu(menu) => cx.emit(WatchEvent::Menu(menu.clone())),
+            CommentsEvent::Write(writing) => cx.emit(WatchEvent::Write(writing.clone())),
         });
         Self {
             backend: cx.global::<Backend>().clone(),
@@ -131,22 +136,22 @@ impl Watch {
         self.has_more_failed = false;
         self.list.reset(2);
         self.panel = Panel::default();
-        self.comments.update(cx, |comments, cx| comments.open(None, None, cx));
+        self.comments.update(cx, |comments, cx| comments.open(video.id.clone(), None, None, cx));
         self.load(cx);
         self.load_votes(cx);
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let Some((id, playlist)) = self.video.as_ref().map(|video| (video.id.clone(), video.playlist.clone())) else {
-            return;
-        };
+        let Some(video) = self.video.clone() else { return };
+        let (id, playlist, comment) =
+            (video.id.clone(), video.playlist.clone(), video.comment.as_deref().map(str::to_owned));
         self.has_failed = false;
         let youtube = self.backend.youtube.clone();
         let page = self.backend.run({
             let playlist = playlist.map(|playlist| playlist.as_ref().clone());
             async move {
                 let list = playlist.as_ref().map(|playlist| playlist.id.as_str());
-                let params = playlist.as_ref().and_then(|playlist| playlist.params.as_deref());
+                let params = playlist.as_ref().and_then(|playlist| playlist.params.as_deref()).or(comment.as_deref());
                 youtube.watch_page(&id, list, params).await
             }
         });
@@ -168,8 +173,9 @@ impl Watch {
     }
 
     fn show(&mut self, mut page: Found, cx: &mut Context<Self>) {
+        let Some(video) = self.video.clone() else { return };
         self.comments.update(cx, |comments, cx| {
-            comments.open(page.comments.take(), page.comments_message.take(), cx);
+            comments.open(video.id.clone(), page.comments.take(), page.comments_message.take(), cx);
         });
         self.add(take(&mut page.related));
         self.up_next = match page.up_next.take() {
@@ -188,6 +194,9 @@ impl Watch {
         self.count_your_dislike();
         self.list.remeasure_items(0..1);
         cx.emit(WatchEvent::Loaded);
+        if video.comment.is_some() {
+            self.show_panel(PanelKind::Comments, cx);
+        }
     }
 
     // Whether the person sees the number is up to them.

@@ -7,7 +7,6 @@ mod panel;
 mod quality;
 mod seek_bar;
 mod short;
-mod strip;
 mod swipe;
 mod system;
 
@@ -29,10 +28,10 @@ use gpui::{
 
 use self::panel::PanelState;
 use self::short::{Manner, Short, ShortEvent};
-use self::strip::Strip;
 use crate::destination::PageEvent;
 use crate::on_air::{OnAir, Source};
 use crate::player::Player;
+use crate::strip::Strip;
 use crate::tabs::TABS;
 use crate::top_bar::TOP_BAR;
 use crate::touch::Finger;
@@ -117,6 +116,8 @@ impl ShortsPage {
                 CommentsEvent::Follow(target) => this.follow(target, cx),
                 CommentsEvent::Say(text) => cx.emit(PageEvent::Say(text.clone())),
                 CommentsEvent::Needs(deed) => cx.emit(PageEvent::Needs(*deed)),
+                CommentsEvent::Menu(menu) => cx.emit(PageEvent::Menu(menu.clone())),
+                CommentsEvent::Write(writing) => cx.emit(PageEvent::Write(writing.clone())),
             }),
             cx.subscribe(&air, Self::on_pressed),
             cx.observe_window_visibility(window, |this, visibility, _, cx| {

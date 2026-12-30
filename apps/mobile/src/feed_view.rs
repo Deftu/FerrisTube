@@ -15,7 +15,7 @@ use gpui::{
 use crate::channel_card::ChannelCard;
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
-use crate::post_card::{PostCard, PostPress};
+use crate::post::PostCard;
 use crate::sheet::{Entry, Menu};
 use crate::shorts_shelf::{Shelf, short_card};
 use crate::small_row::{small_card, small_row, waiting_small_row};
@@ -100,15 +100,25 @@ enum State {
 }
 
 enum Item {
-    Heading { title: SharedString, subtitle: Option<SharedString>, more: Option<(SharedString, Destination)> },
+    Heading {
+        title: SharedString,
+        subtitle: Option<SharedString>,
+        more: Option<(SharedString, Destination)>,
+    },
     Video(Rc<Video>),
     Playlist(Rc<Video>, PageEvent),
     // One of many.
     Short(Rc<Video>),
     Shorts(Shelf),
-    Shelf { cards: Vec<(Rc<Video>, PageEvent)>, scroll: ScrollHandle },
+    Shelf {
+        cards: Vec<(Rc<Video>, PageEvent)>,
+        scroll: ScrollHandle,
+    },
     Channel(ChannelCard),
-    Post(PostCard),
+    Post(
+        Entity<PostCard>,
+        #[expect(dead_code, reason = "they listen for as long as the item is there")] [Subscription; 2],
+    ),
     Trailer(Entity<Trailer>, #[expect(dead_code, reason = "it listens for as long as the item is there")] Subscription),
 }
 
@@ -279,7 +289,14 @@ impl FeedView {
                     Item::Playlist(video, open)
                 }
                 Card::Channel(channel) => Item::Channel(ChannelCard::new(channel, cx)),
-                Card::Post(post) => Item::Post(PostCard::new(*post)),
+                Card::Post(post) => {
+                    let post = cx.new(|cx| PostCard::new(*post, false, cx));
+                    let subscriptions = [
+                        cx.subscribe(&post, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
+                        cx.observe(&post, |this, post, cx| this.remeasure_post(&post, cx)),
+                    ];
+                    Item::Post(post, subscriptions)
+                }
                 Card::Trailer(trailer) => {
                     let trailer = cx.new(|cx| Trailer::new(*trailer, cx));
                     let events = cx.subscribe(&trailer, |_, _, event: &PageEvent, cx| cx.emit(event.clone()));
@@ -504,7 +521,7 @@ impl FeedView {
                 let go = PageEvent::Go(Destination::channel(channel.id.to_string()));
                 channel.view(line, theme).on_click(emits(go, cx)).into_any_element()
             }
-            [Item::Post(post)] => self.render_post(line, first, post, width, theme, cx),
+            [Item::Post(post, _)] => post.clone().into_any_element(),
             [Item::Trailer(trailer, _)] => trailer.clone().into_any_element(),
             [Item::Short(_), ..] => {
                 #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
@@ -548,31 +565,15 @@ impl FeedView {
         }
     }
 
-    fn render_post(
-        &self,
-        line: usize,
-        item: usize,
-        post: &PostCard,
-        width: f32,
-        theme: &Theme,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let this = cx.weak_entity();
-        let view = post.view(line, width, theme, move |press, _, cx| {
-            let _ = this.update(cx, |this, cx| match press {
-                PostPress::Text => {
-                    if let Some(Item::Post(post)) = this.items.get(item) {
-                        post.toggle();
-                        this.list.remeasure_items(ABOVE + line..ABOVE + line + 1);
-                        cx.notify();
-                    }
-                }
-                PostPress::Link(target) => cx.emit(PageEvent::Go(Destination::of(&target))),
-                PostPress::Video(video) => cx.emit(PageEvent::Open(video)),
-                PostPress::Playlist(id) => cx.emit(PageEvent::Go(Destination::Playlist(id.to_string()))),
-            });
-        });
-        view.into_any_element()
+    // A poll grows once somebody has voted.
+    fn remeasure_post(&self, post: &Entity<PostCard>, cx: &mut Context<Self>) {
+        let is_it = |item: &Item| matches!(item, Item::Post(known, _) if known == post);
+        let place = self.items.iter().position(is_it);
+        let line = place.and_then(|place| self.lines.iter().position(|line| line.contains(&place)));
+        if let Some(line) = line {
+            self.list.remeasure_items(ABOVE + line..ABOVE + line + 1);
+        }
+        cx.notify();
     }
 
     fn render_waiting(&self, count: usize, width: f32, theme: &Theme) -> impl Iterator<Item = AnyElement> + use<> {

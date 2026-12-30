@@ -1,5 +1,5 @@
 use ferristube_ui::icons::Icon;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{BRAND, Theme, white};
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, rgb};
 
@@ -7,18 +7,49 @@ use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, 
 pub const TOP_BAR: f32 = 48.0;
 const LOGO: f32 = 20.5;
 const SEARCH: f32 = 27.5;
+const BELL: f32 = 26.0;
+// Guessed.
+const BADGE: f32 = 16.0;
 const ORANGE: u32 = 0xf4511e;
 
-pub fn top_bar(theme: &Theme, on_search: impl Fn(&mut Window, &mut App) + 'static) -> Div {
+pub fn top_bar(
+    unseen: Option<SharedString>,
+    theme: &Theme,
+    on_bell: impl Fn(&mut Window, &mut App) + 'static,
+    on_search: impl Fn(&mut Window, &mut App) + 'static,
+) -> Div {
+    let badge = unseen.map(|count| {
+        div()
+            .absolute()
+            .top(px(6.0))
+            .left(px(TOP_BAR / 2.0))
+            .min_w(px(BADGE))
+            .h(px(BADGE))
+            .px(px(4.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(rgb(BRAND))
+            .text_color(white(1.0))
+            .text_size(px(10.0))
+            .font_weight(FontWeight::MEDIUM)
+            .child(count)
+    });
     div()
         .w_full()
         .h(px(TOP_BAR))
         .pl(px(12.0))
         .flex()
         .items_center()
-        .gap_2()
         .child(Icon::Logo.view(LOGO, rgb(ORANGE)))
-        .child(div().flex_1().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("FerrisTube"))
+        .child(div().flex_1().pl_2().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("FerrisTube"))
+        .child(
+            icon_button("bell", Icon::Notifications, "Notifications", BELL, theme)
+                .relative()
+                .on_click(move |_, window, cx| on_bell(window, cx))
+                .children(badge),
+        )
         .child(
             icon_button("search", Icon::Search, "Search", SEARCH, theme)
                 .on_click(move |_, window, cx| on_search(window, cx)),

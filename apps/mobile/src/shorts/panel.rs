@@ -67,8 +67,8 @@ impl ShortsPage {
             return;
         };
         let (id, token) = (short.id.clone(), about.texts.comments.clone());
-        self.panel.filled_for = Some(id);
-        self.comments.update(cx, |comments, cx| comments.open(token, None, cx));
+        self.panel.filled_for = Some(id.clone());
+        self.comments.update(cx, |comments, cx| comments.open(id, token, None, cx));
     }
 
     // One step: from the replies to the comments, and then out. Returns whether there was one.

@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
-use ferristube_innertube::{ExplorePage, FeedKind, PageLink, ShortLink, Target, page_link};
+use ferristube_innertube::{ExplorePage, FeedKind, PageLink, PostLink, ShortLink, Target, page_link};
 use gpui::{App, Context, EventEmitter, SharedString, Window};
 
 use crate::account::Deed;
+use crate::drafts::Writing;
 use crate::sheet::Menu;
 use crate::tabs::Tab;
 use crate::video::{InPlaylist, Video};
@@ -11,13 +12,23 @@ use crate::video::{InPlaylist, Video};
 // Where a link leads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Destination {
-    Video { id: String, start: f64, playlist: Option<String> },
+    Video {
+        id: String,
+        start: f64,
+        playlist: Option<String>,
+        // Puts one of its comments on top, and opens them.
+        comment: Option<String>,
+    },
     Short(ShortLink),
     // Other Shorts with the same sound.
     Sound(Rc<SoundLink>),
     // An ID or a handle.
-    Channel { id: String, tab: Option<String> },
+    Channel {
+        id: String,
+        tab: Option<String>,
+    },
     Playlist(String),
+    Post(PostLink),
     Search(String),
     Explore(ExplorePage),
     Tab(Tab),
@@ -47,6 +58,10 @@ pub enum PageEvent {
     // Asks which playlist to save this video to.
     Save(SharedString),
     Menu(Menu),
+    // Opens the field for a comment.
+    Write(Box<Writing>),
+    // Across the whole screen, with this one first.
+    Pictures(Rc<[SharedString]>, usize),
     Say(SharedString),
     Needs(Deed),
     Leave,
@@ -75,10 +90,12 @@ impl Destination {
     pub fn of(target: &Target) -> Self {
         match target {
             Target::Web(address) => Self::at(address).unwrap_or_else(|| Self::Outside(address.clone())),
-            Target::Video { video_id, start } => Self::Video { id: video_id.clone(), start: *start, playlist: None },
+            Target::Video { video_id, start } => {
+                Self::Video { id: video_id.clone(), start: *start, playlist: None, comment: None }
+            }
             Target::Short(short) => Self::Short(short.clone()),
             Target::Channel(id) => Self::channel(id),
-            Target::Post(_) => Self::Missing("Posts aren't here yet"),
+            Target::Post(link) => Self::Post(link.clone()),
             Target::Search(query) => Self::Search(query.clone()),
         }
     }
@@ -91,9 +108,10 @@ impl Destination {
     // The video, for a destination that is one.
     pub fn video(self) -> Result<(Rc<Video>, f64), Self> {
         match self {
-            Self::Video { id, start, playlist } => {
+            Self::Video { id, start, playlist, comment } => {
                 let playlist = playlist.map(|id| Rc::new(InPlaylist::new(id)));
-                Ok((Rc::new(Video { playlist, ..Video::with_id(id) }), start))
+                let comment = comment.map(Into::into);
+                Ok((Rc::new(Video { playlist, comment, ..Video::with_id(id) }), start))
             }
             other => Err(other),
         }
@@ -103,7 +121,7 @@ impl Destination {
 impl From<PageLink> for Destination {
     fn from(link: PageLink) -> Self {
         match link {
-            PageLink::Video { id, start, playlist, .. } => Self::Video { id, start, playlist },
+            PageLink::Video { id, start, playlist, .. } => Self::Video { id, start, playlist, comment: None },
             PageLink::Short(id) => Self::Short(ShortLink::from_id(id)),
             PageLink::Playlist(id) => Self::Playlist(id),
             PageLink::Channel(id) => Self::channel(id),
@@ -114,7 +132,7 @@ impl From<PageLink> for Destination {
             PageLink::Feed(FeedKind::Subscriptions) | PageLink::AllSubscriptions => Self::Tab(Tab::Subscriptions),
             PageLink::Feed(_) => Self::Tab(Tab::You),
             PageLink::Clip(_) => Self::Missing("Clips aren't here yet"),
-            PageLink::Post(_) => Self::Missing("Posts aren't here yet"),
+            PageLink::Post(link) => Self::Post(link),
         }
     }
 }

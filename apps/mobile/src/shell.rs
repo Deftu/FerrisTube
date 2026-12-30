@@ -20,16 +20,21 @@ use gpui::{
 use url::Url;
 
 use crate::account::Deed;
+use crate::bell::Bell;
 use crate::channel::ChannelPage;
+use crate::composer::Composer;
 use crate::computers::{Computers, ComputersPage};
 use crate::destination::{Destination, PageEvent};
+use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::notice::Notice;
+use crate::notifications_page::NotificationsPage;
 use crate::on_air::OnAir;
 use crate::pages::{Page, Pages};
 use crate::player::{Player, PlayerEvent};
 use crate::playlist_page::PlaylistPage;
+use crate::post::{PostPage, Viewer};
 use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
 use crate::sheet::{Entry, Menu, Sheet};
@@ -69,18 +74,24 @@ pub struct Shell {
     air: Entity<OnAir>,
     // The bars over and under a Short are dark in every theme.
     dark: Theme,
+    has_dark_bars: bool,
+    viewer: Entity<Viewer>,
+    composer: Entity<Composer>,
+    bell: Entity<Bell>,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
     images: Entity<RecentImages>,
     back: Option<Back>,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 10],
+    _subscriptions: [Subscription; 13],
 }
 
 // What the back gesture leaves, decided as it begins.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Back {
     Sheet,
+    Composer,
+    Viewer,
     Panel,
     FullScreen,
     Player,
@@ -107,6 +118,8 @@ impl Shell {
         let shorts = cx.new(|cx| ShortsPage::new(None, air.clone(), window, cx));
         cx.set_global(MainPlayer(player.downgrade()));
         let sheet = cx.new(|_| Sheet::new());
+        let composer = cx.new(|_| Composer::new());
+        let viewer = cx.new(|_| Viewer::new());
         let listeners = [
             cx.subscribe_in(&home, window, |this, _, event, window, cx| this.on_home(event, window, cx)),
             cx.subscribe_in(&subscriptions, window, |this, _, event, window, cx| {
@@ -125,6 +138,13 @@ impl Shell {
                 YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
             }),
             cx.subscribe_in(&shorts, window, Self::on_page),
+            cx.subscribe_in(&composer, window, Self::on_page),
+            cx.observe(&viewer, |_, _, cx| cx.notify()),
+            cx.subscribe(&Drafts::of(cx), |this, _, event, cx| {
+                if let DraftEvent::Say(text) = event {
+                    this.say(text.clone(), cx);
+                }
+            }),
             cx.observe(&accounts, |this, _, cx| this.show_picture(cx)),
             cx.subscribe(&accounts, |this, _, event, cx| match event {
                 AccountEvent::Notice(text) => this.say(text.clone(), cx),
@@ -134,6 +154,8 @@ impl Shell {
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
                 if visibility.is_visible() {
                     this.wake(cx);
+                } else {
+                    Drafts::of(cx).update(cx, |drafts, _| drafts.flush());
                 }
             }),
             cx.subscribe_in(&player, window, |this, _, event: &PlayerEvent, window, cx| match event {
@@ -141,12 +163,15 @@ impl Shell {
                 PlayerEvent::Say(text) => this.say(text.clone(), cx),
                 PlayerEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
                 PlayerEvent::Needs(deed) => this.ask_to_sign_in(*deed, cx),
+                PlayerEvent::Write(writing) => {
+                    this.composer.update(cx, |composer, cx| composer.open(writing.as_ref().clone(), window, cx));
+                }
                 PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
             cx.observe_window_appearance(window, |this, window, cx| {
                 // Over a Short, it only says what the app itself has asked for.
-                if this.showing.is_none() {
+                if !this.has_dark_bars {
                     Settings::show_appearance(window.appearance(), cx);
                 }
             }),
@@ -176,6 +201,10 @@ impl Shell {
             player,
             air,
             dark: Theme::new(WindowAppearance::Dark, cx),
+            has_dark_bars: false,
+            viewer,
+            composer,
+            bell: cx.new(Bell::new),
             sheet,
             notice: cx.new(|_| Notice::new()),
             images: cx.new(|_| RecentImages::default()),
@@ -190,6 +219,8 @@ impl Shell {
     fn on_home(&mut self, event: &HomeEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             HomeEvent::Open(video) => self.open_video(video, window, cx),
+            HomeEvent::Page(event) => self.on_page_event(event, window, cx),
+            HomeEvent::Bell => self.open_notifications(window, cx),
             HomeEvent::Menu(video) => self.offer(video, cx),
             HomeEvent::Search => self.open_search(None, window, cx),
             HomeEvent::Channel(id) => self.go(Destination::channel(id.to_string()), window, cx),
@@ -210,6 +241,7 @@ impl Shell {
         self.subscriptions.update(cx, Home::start);
         self.player.update(cx, Player::follow_account);
         self.shorts.update(cx, ShortsPage::start_over);
+        self.bell.update(cx, Bell::start_over);
         self.you.update(cx, |you, cx| {
             you.forget(cx);
             if self.tab == Tab::You {
@@ -228,6 +260,7 @@ impl Shell {
     fn wake(&mut self, cx: &mut Context<Self>) {
         self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
         self.computers.read(cx).wake();
+        self.bell.update(cx, Bell::ask);
         let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
         if is_old && self.tab != Tab::Subscriptions && self.accounts.read(cx).is_signed_in() {
             self.looked = SystemTime::now();
@@ -306,6 +339,11 @@ impl Shell {
                 let events = cx.subscribe_in(&page, window, Self::on_page);
                 (Page::Playlist(page), events)
             }
+            Destination::Post(link) => {
+                let page = cx.new(|cx| PostPage::new(link, cx));
+                let events = cx.subscribe_in(&page, window, Self::on_page);
+                (Page::Post(page), events)
+            }
             Destination::Explore(topic) => {
                 let page = cx.new(|cx| TopicPage::new(topic, cx));
                 let events = cx.subscribe_in(&page, window, Self::on_page);
@@ -330,7 +368,23 @@ impl Shell {
         self.pages.open(self.tab, page, from, events, cx);
     }
 
+    // Seeing the list is what makes them seen.
+    fn open_notifications(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.accounts.read(cx).is_signed_in() {
+            return self.ask_to_sign_in(Deed::Notifications, cx);
+        }
+        let page = cx.new(NotificationsPage::new);
+        let events = cx.subscribe_in(&page, window, Self::on_page);
+        self.pages.open(self.tab, Page::Notifications(page), None, events, cx);
+        self.bell.update(cx, Bell::see);
+        cx.notify();
+    }
+
     fn on_page<T: 'static>(&mut self, _: &Entity<T>, event: &PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.on_page_event(event, window, cx);
+    }
+
+    fn on_page_event(&mut self, event: &PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             PageEvent::Open(video) => {
                 // Its field can have the keyboard.
@@ -345,6 +399,12 @@ impl Shell {
                 watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
             }
             PageEvent::Menu(menu) => self.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+            PageEvent::Write(writing) => {
+                self.composer.update(cx, |composer, cx| composer.open(writing.as_ref().clone(), window, cx));
+            }
+            PageEvent::Pictures(pictures, at) => {
+                self.viewer.update(cx, |viewer, cx| viewer.open(pictures.clone(), *at, cx));
+            }
             PageEvent::Say(text) => self.say(text.clone(), cx),
             PageEvent::Needs(deed) => self.ask_to_sign_in(*deed, cx),
             PageEvent::Leave => self.close_page(window, cx),
@@ -538,12 +598,6 @@ impl Shell {
             return;
         }
         let before = replace(&mut self.showing, now.clone());
-        if before.is_some() != now.is_some() {
-            match now {
-                Some(_) => cx.set_window_appearance(Some(WindowAppearance::Dark)),
-                None => Settings::tell_appearance(cx),
-            }
-        }
         if let Some(before) = before {
             let _ = before.update(cx, ShortsPage::rest);
             // It keeps its picture. One that rested longer has to load its own again.
@@ -556,6 +610,16 @@ impl Shell {
             let _ = now.update(cx, ShortsPage::show);
         }
         cx.notify();
+    }
+
+    // Over a Short or a picture, the clock and the battery are white in every theme.
+    fn follow_bars(&mut self, are_dark: bool, cx: &mut Context<Self>) {
+        self.has_dark_bars = are_dark;
+        if are_dark {
+            cx.set_window_appearance(Some(WindowAppearance::Dark));
+        } else {
+            Settings::tell_appearance(cx);
+        }
     }
 
     // A Short goes on to the next ones, unless it's a part of a playlist.
@@ -576,10 +640,7 @@ impl Shell {
 
     // Signing in begins here, wherever in the app someone needs it.
     fn ask_to_sign_in(&mut self, deed: Deed, cx: &mut Context<Self>) {
-        if self.accounts.read(cx).is_signed_in() {
-            // All the others are done where they were asked for.
-            self.say("You can't write comments here yet.", cx);
-        } else {
+        if !self.accounts.read(cx).is_signed_in() {
             self.sign_in(Some(deed.question()), cx);
         }
     }
@@ -676,6 +737,10 @@ impl Shell {
     fn way_back(&self, cx: &App) -> Option<Back> {
         if self.sheet.read(cx).is_open() {
             Some(Back::Sheet)
+        } else if self.composer.read(cx).is_open() {
+            Some(Back::Composer)
+        } else if self.viewer.read(cx).is_open() {
+            Some(Back::Viewer)
         } else if self.player.read(cx).is_full() {
             Some(Back::FullScreen)
         } else if self.player.read(cx).is_whole() {
@@ -706,6 +771,9 @@ impl Shell {
         match back {
             Back::Sheet if leaves => self.sheet.update(cx, Sheet::close),
             Back::Sheet => self.sheet.update(cx, |sheet, cx| sheet.lean(share, cx)),
+            Back::Composer if leaves => self.composer.update(cx, |composer, cx| composer.close(window, cx)),
+            Back::Viewer if leaves => self.viewer.update(cx, Viewer::close),
+            Back::Composer | Back::Viewer => {}
             Back::Panel => {
                 let watch = self.player.read(cx).watch().clone();
                 watch.update(cx, |watch, cx| if leaves { watch.go_back(cx) } else { watch.lean_panel(share, cx) });
@@ -788,6 +856,10 @@ impl Render for Shell {
         if shorts != self.showing {
             cx.defer_in(window, |this, _, cx| this.follow_shorts(cx));
         }
+        let are_dark = shorts.is_some() || self.viewer.read(cx).is_open();
+        if are_dark != self.has_dark_bars {
+            cx.defer_in(window, move |this, _, cx| this.follow_bars(are_dark, cx));
+        }
         let theme = cx.global::<Theme>().clone();
         // A black theme stays black.
         let is_light = theme.text != self.dark.text;
@@ -816,6 +888,8 @@ impl Render for Shell {
                 },
             )))
             .child(self.player.clone())
+            .child(self.viewer.clone())
+            .child(self.composer.clone())
             .child(self.notice.clone())
             .child(self.sheet.clone())
             // Above everything, since the page under the finger has to stay in place during the whole gesture.

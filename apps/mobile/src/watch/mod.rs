@@ -2,6 +2,7 @@ mod actions;
 mod chapters;
 mod comment;
 mod comments;
+mod deeds;
 mod description;
 mod details;
 mod panel;
@@ -68,6 +69,8 @@ pub struct Watch {
     load: Option<Task<()>>,
     more: Option<Task<()>>,
     votes: Option<Task<()>>,
+    // Asks for the playlists.
+    saving: Option<Task<()>>,
     _comments: Subscription,
 }
 
@@ -108,6 +111,7 @@ impl Watch {
             load: None,
             more: None,
             votes: None,
+            saving: None,
             _comments: subscription,
         }
     }
@@ -193,8 +197,9 @@ impl Watch {
     }
 
     fn count_your_dislike(&mut self) {
-        if self.details.as_ref().is_some_and(|details| details.like_status == LikeStatus::Disliked) {
-            self.dislikes = self.dislikes.take().map(|count| count.with_yours(true));
+        if let Some(details) = &self.details {
+            let is_yours = details.like_status == LikeStatus::Disliked;
+            self.dislikes = self.dislikes.take().map(|count| count.with_yours(is_yours));
         }
     }
 

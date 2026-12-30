@@ -249,6 +249,15 @@ impl Player {
         self.load(cx);
     }
 
+    // What the video's page says and offers is somebody else's now, and they may see what the last one couldn't.
+    pub fn follow_account(&mut self, cx: &mut Context<Self>) {
+        let Some(video) = self.video.clone().filter(|_| !self.place.is_gone()) else { return };
+        self.watch.update(cx, |watch, cx| watch.open(&video, cx));
+        if matches!(self.stage, Stage::Failed { .. }) {
+            self.load(cx);
+        }
+    }
+
     fn go_back(&mut self, cx: &mut Context<Self>) {
         if let Some(video) = self.before.pop() {
             self.show_video(video, 0.0, cx);

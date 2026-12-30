@@ -1,12 +1,14 @@
 mod account;
 mod chips;
 mod home;
+mod list_page;
 mod notice;
 mod player;
 mod settings;
 mod sheet;
 mod shell;
 mod shorts_shelf;
+mod small_row;
 mod soon;
 mod tabs;
 mod top_bar;
@@ -14,6 +16,7 @@ mod touch;
 mod video;
 mod video_row;
 mod watch;
+mod you;
 
 use std::sync::Arc;
 
@@ -26,7 +29,6 @@ use ferristube_phone_sys::{Folders, phone_app};
 use ferristube_return_dislike::ReturnDislike;
 use ferristube_ui::fonts;
 use ferristube_ui::icons::Assets;
-use ferristube_ui::theme::{Appearance, Theme};
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::prelude::*;
 use gpui::{App, Global, TaskExt, WindowOptions};
@@ -81,10 +83,11 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
         let youtube = backend.youtube.clone();
         async move { youtube.prepare().await }
     });
-    cx.set_global(Theme::chosen(Appearance::Device, cx.window_appearance(), cx));
     cx.set_global(Phone { folders });
     cx.set_global(backend);
     cx.set_global(Settings::load(cx));
+    Settings::tell_appearance(cx);
+    Settings::show_appearance(cx.window_appearance(), cx);
 }
 
 pub type SharedLinks = UnboundedReceiver<String>;

@@ -7,6 +7,7 @@ use ferristube_backend::Backend;
 use ferristube_innertube::{
     Card, Chip as FoundChip, ExplorePage, Feed, FeedKind, PageLink, Section, YouTube, page_link,
 };
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -17,13 +18,12 @@ use gpui::{
 
 use crate::chips::{CHIPS, chips};
 use crate::shorts_shelf::Shelf;
-use crate::soon::message;
+use crate::soon::{message, wide_button};
 use crate::tabs::TABS;
 use crate::top_bar::{TOP_BAR, top_bar};
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
 
-const HEADER: f32 = TOP_BAR + CHIPS;
 // Drawn past the edges of the screen, so that a thrown list has its pictures in time.
 const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
@@ -45,10 +45,15 @@ pub enum HomeEvent {
     Open(Rc<Video>),
     Menu(Rc<Video>),
     Search,
+    // The start of the list is there.
+    Loaded,
+    SignIn,
 }
 
+// Home, or the newest videos of the subscriptions, which look the same.
 pub struct Home {
     backend: Backend,
+    kind: FeedKind,
     state: State,
     chips: Vec<Chip>,
     chosen: usize,
@@ -70,6 +75,7 @@ pub struct Home {
 enum State {
     Loading,
     Shown,
+    SignedOut,
     Empty { title: SharedString, text: Option<SharedString> },
     Failed,
 }
@@ -86,7 +92,7 @@ struct Chip {
 
 #[derive(Clone)]
 enum Source {
-    Home,
+    Feed(FeedKind),
     Token(String),
     Topic(ExplorePage),
 }
@@ -94,7 +100,7 @@ enum Source {
 impl Source {
     async fn load(self, youtube: &YouTube) -> Result<Feed> {
         match self {
-            Self::Home => youtube.feed(FeedKind::Home).await,
+            Self::Feed(kind) => youtube.feed(kind).await,
             Self::Token(token) => youtube.more_feed(&token).await,
             Self::Topic(page) => Ok(youtube.explore(&page).await?.feed),
         }
@@ -104,7 +110,7 @@ impl Source {
 impl EventEmitter<HomeEvent> for Home {}
 
 impl Home {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(kind: FeedKind, cx: &mut Context<Self>) -> Self {
         let list = ListState::new(2, ListAlignment::Top, px(OVERDRAW));
         let this = cx.weak_entity();
         list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
@@ -114,6 +120,7 @@ impl Home {
         });
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
+            kind,
             state: State::Loading,
             chips: Vec::new(),
             chosen: 0,
@@ -128,8 +135,24 @@ impl Home {
             has_more_failed: false,
             hidden: px(0.0),
         };
-        this.load(Source::Home, cx);
+        this.start(cx);
         this
+    }
+
+    // Everything anew, also for somebody else.
+    pub fn start(&mut self, cx: &mut Context<Self>) {
+        self.chips.clear();
+        self.chosen = 0;
+        self.load(Source::Feed(self.kind), cx);
+    }
+
+    pub fn newest(&self) -> Option<SharedString> {
+        self.items.iter().find_map(|item| if let Item::Video(video) = item { Some(video.id.clone()) } else { None })
+    }
+
+    fn header(&self) -> f32 {
+        // Home's chips come a moment after the page, and nothing should jump then.
+        TOP_BAR + if self.kind == FeedKind::Home || !self.chips.is_empty() { CHIPS } else { 0.0 }
     }
 
     // For a press on the tab that is open already.
@@ -144,7 +167,7 @@ impl Home {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let source = self.chips.get(self.chosen).map_or(Source::Home, |chip| chip.source.clone());
+        let source = self.chips.get(self.chosen).map_or(Source::Feed(self.kind), |chip| chip.source.clone());
         self.load(source, cx);
     }
 
@@ -164,16 +187,24 @@ impl Home {
         self.next = None;
         self.more = None;
         self.has_more_failed = false;
+        if self.kind != FeedKind::Home && !self.backend.youtube.account().is_signed_in() {
+            self.state = State::SignedOut;
+            self.load = None;
+            return cx.notify();
+        }
         let youtube = self.backend.youtube.clone();
-        let is_home = matches!(source, Source::Home);
+        let is_first = matches!(source, Source::Feed(_));
         let feed = self.backend.run(async move { source.load(&youtube).await });
         self.load = Some(cx.spawn(async move |this, cx| {
             let feed = feed.await;
             let _ = this.update(cx, |this, cx| {
                 match feed {
-                    Ok(feed) => this.show(feed, is_home),
+                    Ok(feed) => {
+                        this.show(feed, is_first);
+                        cx.emit(HomeEvent::Loaded);
+                    }
                     Err(error) => {
-                        log::error!("Home didn't load: {error:#}");
+                        log::error!("{:?} didn't load: {error:#}", this.kind);
                         this.state = State::Failed;
                     }
                 }
@@ -183,8 +214,8 @@ impl Home {
         cx.notify();
     }
 
-    fn show(&mut self, mut feed: Feed, is_home: bool) {
-        if is_home {
+    fn show(&mut self, mut feed: Feed, is_first: bool) {
+        if is_first {
             self.set_chips(take(&mut feed.chips));
         }
         let message = feed.message.take();
@@ -201,14 +232,17 @@ impl Home {
         self.chosen = sent.iter().position(|chip| chip.is_selected).unwrap_or(0);
         self.chips = sent
             .into_iter()
-            .map(|chip| Chip { name: chip.name.into(), source: chip.token.map_or(Source::Home, Source::Token) })
+            .map(|chip| Chip {
+                name: chip.name.into(),
+                source: chip.token.map_or(Source::Feed(self.kind), Source::Token),
+            })
             .collect();
-        if self.chips.is_empty() {
+        if self.chips.is_empty() && self.kind == FeedKind::Home {
             let topics = TOPICS.into_iter().filter_map(|(name, address)| match page_link(address)? {
                 PageLink::Explore(page) => Some(Chip { name: name.into(), source: Source::Topic(page) }),
                 _ => None,
             });
-            self.chips.push(Chip { name: "All".into(), source: Source::Home });
+            self.chips.push(Chip { name: "All".into(), source: Source::Feed(self.kind) });
             self.chips.extend(topics);
         }
     }
@@ -230,7 +264,7 @@ impl Home {
                         this.add(feed.sections);
                     }
                     Err(error) => {
-                        log::warn!("more of Home didn't load: {error:#}");
+                        log::warn!("more of {:?} didn't load: {error:#}", this.kind);
                         this.has_more_failed = true;
                     }
                 }
@@ -401,9 +435,11 @@ impl Home {
             .child(top_bar(theme, move |_, cx| {
                 let _ = searcher.update(cx, |_, cx| cx.emit(HomeEvent::Search));
             }))
-            .child(chips(names, self.chosen, &self.chip_scroll, theme, move |index, _, cx| {
-                let _ = chooser.update(cx, |this, cx| this.choose(index, cx));
-            }))
+            .when(self.header() > TOP_BAR, |header| {
+                header.child(chips(names, self.chosen, &self.chip_scroll, theme, move |index, _, cx| {
+                    let _ = chooser.update(cx, |this, cx| this.choose(index, cx));
+                }))
+            })
     }
 
     // The header goes up with the videos, and comes back as soon as they go down again.
@@ -419,7 +455,7 @@ impl Home {
                     let way = event.delta.pixel_delta(px(20.0)).y;
                     if way != px(0.0) {
                         let _ = this.update(cx, |this, _| {
-                            this.hidden = (this.hidden - way).clamp(px(0.0), px(HEADER));
+                            this.hidden = (this.hidden - way).clamp(px(0.0), px(this.header()));
                         });
                     }
                 });
@@ -441,8 +477,16 @@ impl Render for Home {
         }
         let theme = cx.global::<Theme>().clone();
         let above = safe.top;
+        let header = px(self.header());
         let middle = match &self.state {
             State::Empty { title, text } => Some(message(None, title.clone(), text.clone(), &theme).into_any_element()),
+            State::SignedOut => {
+                let button = wide_button("sign-in", "Sign in", &theme)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::SignIn)));
+                let title = "Don't miss new videos".into();
+                let text = Some("Sign in to see the newest ones from your subscriptions.".into());
+                Some(message(Some(Icon::Subscriptions), title, text, &theme).child(button).into_any_element())
+            }
             State::Failed => Some(
                 div()
                     .size_full()
@@ -463,11 +507,11 @@ impl Render for Home {
             .overflow_hidden()
             .bg(theme.background)
             .child(match middle {
-                Some(middle) => div().size_full().pt(px(HEADER)).pb(px(TABS)).child(middle).into_any_element(),
+                Some(middle) => div().size_full().pt(header).pb(px(TABS)).child(middle).into_any_element(),
                 None => list(
                     self.list.clone(),
                     cx.processor(move |this, index: usize, _, cx| match index.checked_sub(1) {
-                        None => div().w_full().h(above + px(HEADER)).into_any_element(),
+                        None => div().w_full().h(above + header).into_any_element(),
                         Some(line) if line == this.lines.len() => this.render_end(width, cx),
                         Some(line) => this.render_line(line, width, cx),
                     }),

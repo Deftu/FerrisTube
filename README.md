@@ -171,6 +171,8 @@ Signing in is optional, and there are two ways. Both show Google's own sign-in p
 - **In a window of FerrisTube.** The "Sign in" button opens it. On Windows, passkeys and security keys may work there. On macOS and Linux they don't. Apple only lets browsers use the passkeys of any website, and Linux's web view has none.
 - **With your browser.** Passkeys, your phone and security keys work as they always do there. Choose "Use Firefox" (or whichever browser you have) next to the sign-in window, or "Sign in with your browser" in the menu with the three dots. FerrisTube starts your browser with an empty profile and closes it once you're signed in.
 
+On an Android phone, "Sign in" on the "You" page opens Google's page inside FerrisTube. Passkeys don't work there, so choose "Try another way" and use your password. The phone keeps the cookies in encrypted files that aren't part of its backups. The key to them is in Android's Keystore.
+
 On Linux, FerrisTube's window needs WebKitGTK 4.1. The package is called `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, and `webkit2gtk-4.1` on Arch. Without it, FerrisTube uses your browser instead. Nothing else in FerrisTube needs it, and the Flatpak brings it along.
 
 Your everyday profile isn't touched, so your extensions and saved passwords aren't there. If your passkey is in an extension like Bitwarden, use another way that Google offers.
@@ -308,7 +310,7 @@ The installer doesn't need an administrator. It installs FerrisTube for the curr
 
 ### For Android
 
-This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, the player and a video's page are there, and signing in is still missing. It works on Windows, and should on Linux and macOS.
+This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, the player and a video's page, signing in, your subscriptions and your lists are there. Search and Shorts are still missing. It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android

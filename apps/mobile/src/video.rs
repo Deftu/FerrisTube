@@ -83,18 +83,24 @@ impl From<FoundShort> for Video {
 
 // Leads to its first video. Nothing if YouTube doesn't name one.
 pub fn first_of(playlist: FoundPlaylist) -> Option<Video> {
-    Some(Video {
-        id: playlist.first_video?.into(),
-        title: playlist.title.into(),
-        line: line(playlist.channel.as_deref(), playlist.details.as_deref()),
-        channel: playlist.channel.map(Into::into),
-        thumbnail: playlist.thumbnail.map(Into::into),
-        badge: playlist.count.map(Into::into),
-        badge_icon: Some(match playlist.kind {
-            PlaylistKind::Videos => Icon::Playlist,
-            PlaylistKind::Songs => Icon::Music,
-            PlaylistKind::Podcast => Icon::Podcasts,
-        }),
-        ..Video::default()
-    })
+    playlist.first_video.is_some().then(|| playlist.into())
+}
+
+impl From<FoundPlaylist> for Video {
+    fn from(playlist: FoundPlaylist) -> Self {
+        Self {
+            id: playlist.first_video.unwrap_or_default().into(),
+            title: playlist.title.into(),
+            line: line(playlist.channel.as_deref(), playlist.details.as_deref()),
+            channel: playlist.channel.map(Into::into),
+            thumbnail: playlist.thumbnail.map(Into::into),
+            badge: playlist.count.map(Into::into),
+            badge_icon: Some(match playlist.kind {
+                PlaylistKind::Videos => Icon::Playlist,
+                PlaylistKind::Songs => Icon::Music,
+                PlaylistKind::Podcast => Icon::Podcasts,
+            }),
+            ..Self::default()
+        }
+    }
 }

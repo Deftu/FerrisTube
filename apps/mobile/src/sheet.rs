@@ -5,9 +5,10 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
-use gpui::{App, Context, FontWeight, Pixels, Role, ScrollHandle, SharedString, Window, div, px};
+use gpui::{App, Context, FontWeight, ImageSource, Pixels, Role, ScrollHandle, SharedString, Window, div, px};
 
 use crate::touch::{Finger, Pull};
+use crate::video_row::avatar;
 
 const OPEN: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(200);
@@ -29,6 +30,8 @@ pub type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Entry {
     pub icon: Option<Icon>,
     pub name: SharedString,
+    // In place of an icon. Whoever has no picture gets an empty circle.
+    pub photo: Option<Option<ImageSource>>,
     // What it's set to.
     pub value: Option<SharedString>,
     pub act: Act,
@@ -44,7 +47,11 @@ pub struct Menu {
 
 impl Entry {
     pub fn new(icon: Icon, name: impl Into<SharedString>, act: Act) -> Self {
-        Self { icon: Some(icon), name: name.into(), value: None, act }
+        Self { icon: Some(icon), name: name.into(), photo: None, value: None, act }
+    }
+
+    pub fn person(name: impl Into<SharedString>, photo: Option<ImageSource>, act: Act) -> Self {
+        Self { icon: None, name: name.into(), photo: Some(photo), value: None, act }
     }
 
     pub fn set_to(self, value: impl Into<SharedString>) -> Self {
@@ -53,7 +60,7 @@ impl Entry {
 
     // One of several, with a mark if it's the one.
     pub fn choice(name: impl Into<SharedString>, is_chosen: bool, act: Act) -> Self {
-        Self { icon: is_chosen.then_some(Icon::Check), name: name.into(), value: None, act }
+        Self { icon: is_chosen.then_some(Icon::Check), name: name.into(), photo: None, value: None, act }
     }
 }
 
@@ -128,9 +135,10 @@ impl Sheet {
                 this.close(cx);
                 act(window, cx);
             }))
-            .child(match entry.icon {
-                Some(icon) => icon.view(24.0, theme.text).into_any_element(),
-                None => div().flex_none().size(px(24.0)).into_any_element(),
+            .child(match (entry.icon, &entry.photo) {
+                (None, Some(photo)) => avatar(photo.clone(), 24.0, theme).into_any_element(),
+                (Some(icon), _) => icon.view(24.0, theme.text).into_any_element(),
+                (None, None) => div().flex_none().size(px(24.0)).into_any_element(),
             })
             .child(div().flex_1().min_w_0().truncate().text_size(px(16.0)).child(entry.name.clone()))
             .children(entry.value.clone().map(|value| {

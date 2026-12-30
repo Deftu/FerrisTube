@@ -62,7 +62,11 @@ impl Watch {
                         .child(details.exact_line.clone()),
                 )
                 .child(
-                    div().flex().gap_2().children(fact(&details.likes, "Likes")).children(fact(&dislikes, "Dislikes")),
+                    div()
+                        .flex()
+                        .gap_2()
+                        .children(fact(&details.likes(), "Likes"))
+                        .children(fact(&dislikes, "Dislikes")),
                 )
                 .when(!details.hashtags.text.is_empty(), |page| {
                     let tags = rich_text("hashtags".into(), &details.hashtags, on_open.clone());

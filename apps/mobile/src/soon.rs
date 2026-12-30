@@ -1,15 +1,10 @@
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{FontWeight, SharedString, div, px};
+use gpui::{Div, FontWeight, Role, SharedString, Stateful, div, px};
 
 // In the middle of a page that has nothing to list.
-pub fn message(
-    icon: Option<Icon>,
-    title: SharedString,
-    text: Option<SharedString>,
-    theme: &Theme,
-) -> impl IntoElement + use<> {
+pub fn message(icon: Option<Icon>, title: SharedString, text: Option<SharedString>, theme: &Theme) -> Div {
     div()
         .size_full()
         .px_8()
@@ -24,4 +19,22 @@ pub fn message(
         .children(text.map(|text| {
             div().w_full().text_size(px(14.0)).line_height(px(20.0)).text_color(theme.text_secondary).child(text)
         }))
+}
+
+pub fn wide_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .h(px(40.0))
+        .px(px(24.0))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(theme.inverse)
+        .text_color(theme.inverse_text)
+        .text_size(px(14.0))
+        .font_weight(FontWeight::MEDIUM)
+        .active(|button| button.opacity(0.8))
+        .child(label)
 }

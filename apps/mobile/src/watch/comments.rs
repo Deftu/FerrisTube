@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Backend, CommentPages, Translation};
-use ferristube_innertube::{CommentSource, Target};
+use ferristube_innertube::{CommentAnswer, CommentSource, EditFailure, LikeStatus, Target};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -154,7 +154,7 @@ impl Comments {
                 self.remeasure(place);
             }
             Press::Translate => self.translate(place, cx),
-            Press::Rate => cx.emit(CommentsEvent::Needs(Deed::RateComment)),
+            Press::Rate(wanted) => self.rate(place, wanted, cx),
             Press::Replies => {
                 if let Place::Comment(index) = place {
                     self.open_replies(index, cx);
@@ -181,6 +181,57 @@ impl Comments {
                     cx.emit(CommentsEvent::Say("The comment wasn't translated. Try again.".into()));
                 }
                 this.remeasure(place);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn rate(&mut self, place: Place, wanted: LikeStatus, cx: &mut Context<Self>) {
+        let Some(who) = self.backend.youtube.account().identity() else {
+            return cx.emit(CommentsEvent::Needs(Deed::RateComment));
+        };
+        let Some(comment) = self.comment_mut(place).filter(|comment| comment.vote.is_none()) else { return };
+        let before = comment.rating;
+        let actions = &comment.actions;
+        let action = match (wanted, before == wanted) {
+            (LikeStatus::Liked, false) => &actions.like,
+            (LikeStatus::Liked, true) => &actions.unlike,
+            (_, false) => &actions.dislike,
+            (_, true) => &actions.undislike,
+        };
+        let Some(action) = action.clone() else {
+            return cx.emit(CommentsEvent::Say("This comment can't be rated.".into()));
+        };
+        comment.rating = if before == wanted { LikeStatus::None } else { wanted };
+        let vote = Rc::new(());
+        comment.vote = Some(vote.clone());
+        let youtube = self.backend.youtube.clone();
+        let sent = self.backend.run(async move { Ok(youtube.act_on_comment(&who, &action).await) });
+        cx.spawn(async move |this, cx| {
+            let answer = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
+            let trouble = match answer {
+                Ok(CommentAnswer::Done(())) => None,
+                Ok(CommentAnswer::Refused(Some(reason))) => Some(reason.into()),
+                Ok(CommentAnswer::Refused(None)) | Err(EditFailure::Refused(_)) => {
+                    Some("Your vote wasn't saved. Try again.".into())
+                }
+                Err(EditFailure::Unclear(_)) => {
+                    Some("YouTube didn't answer, so it's unclear whether your vote was saved.".into())
+                }
+            };
+            let _ = this.update(cx, |this, cx| {
+                // Another comment can be in its place by now.
+                let is_same = |comment: &&mut Comment| comment.vote.as_ref().is_some_and(|it| Rc::ptr_eq(it, &vote));
+                if let Some(comment) = this.comment_mut(place).filter(is_same) {
+                    comment.vote = None;
+                    if trouble.is_some() {
+                        comment.rating = before;
+                    }
+                }
+                if let Some(trouble) = trouble {
+                    cx.emit(CommentsEvent::Say(trouble));
+                }
                 cx.notify();
             });
         })

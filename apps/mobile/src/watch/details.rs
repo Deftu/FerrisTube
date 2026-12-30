@@ -1,11 +1,13 @@
+use std::mem::take;
+
+use ferristube_backend::Clicks;
 use ferristube_innertube::{Chapter, LikeStatus, RichText, Watch as Found};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, FontWeight, ImageSource, Role, ScrollHandle, SharedString, div, px};
 
-use super::{PanelKind, Watch, WatchEvent};
-use crate::account::Deed;
+use super::{PanelKind, Watch};
 use crate::video_row::avatar;
 
 const SIDE: f32 = 12.0;
@@ -19,8 +21,10 @@ pub struct Details {
     // The views and the age.
     line: SharedString,
     pub exact_line: SharedString,
-    pub likes: Option<SharedString>,
+    likes: Option<SharedString>,
+    likes_with_yours: Option<SharedString>,
     pub like_status: LikeStatus,
+    pub ratings: Clicks<LikeStatus>,
     pub hashtags: RichText,
     pub description: RichText,
     pub description_scroll: ScrollHandle,
@@ -29,22 +33,51 @@ pub struct Details {
     subscribers: Option<SharedString>,
     avatar: Option<ImageSource>,
     is_verified: bool,
-    is_subscribed: bool,
+    // More than one for a video that several made together.
+    pub creators: Vec<Creator>,
+}
+
+pub struct Creator {
+    pub id: String,
+    pub name: SharedString,
+    pub avatar: Option<ImageSource>,
+    pub is_subscribed: bool,
+    // A change is on its way.
+    pub is_busy: bool,
 }
 
 impl Details {
     pub fn new(found: Found) -> Self {
         let line = [found.views.as_deref(), found.date.as_deref()];
         let exact = [found.exact_views.as_deref(), found.exact_date.as_deref()];
-        let is_liked = found.like_status == LikeStatus::Liked;
-        let likes = if is_liked { found.likes_when_liked.or(found.likes) } else { found.likes };
-        let channel = found.channel;
+        let mut channel = found.channel;
+        let several = take(&mut channel.collaborators).into_iter().filter(|creator| !creator.id.is_empty());
+        let mut creators: Vec<_> = several
+            .map(|creator| Creator {
+                is_subscribed: creator.is_subscribed.unwrap_or(false),
+                id: creator.id,
+                name: creator.name.into(),
+                avatar: creator.avatar.map(Into::into),
+                is_busy: false,
+            })
+            .collect();
+        if creators.is_empty() && !channel.id.is_empty() {
+            creators.push(Creator {
+                id: channel.id,
+                name: channel.name.clone().into(),
+                avatar: channel.avatar.clone().map(Into::into),
+                is_subscribed: channel.is_subscribed,
+                is_busy: false,
+            });
+        }
         Self {
             title: found.title.into(),
             line: line.into_iter().flatten().collect::<Vec<_>>().join("  ").into(),
             exact_line: exact.into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
-            likes: likes.map(Into::into),
+            likes: found.likes.map(Into::into),
+            likes_with_yours: found.likes_when_liked.map(Into::into),
             like_status: found.like_status,
+            ratings: Clicks::new(found.like_status),
             hashtags: found.hashtags,
             description: found.description,
             description_scroll: ScrollHandle::new(),
@@ -53,8 +86,13 @@ impl Details {
             subscribers: channel.subscribers.map(Into::into),
             avatar: channel.avatar.map(Into::into),
             is_verified: channel.is_verified,
-            is_subscribed: channel.is_subscribed,
+            creators,
         }
+    }
+
+    pub fn likes(&self) -> Option<SharedString> {
+        let with_yours = self.likes_with_yours.clone().filter(|_| self.like_status == LikeStatus::Liked);
+        with_yours.or_else(|| self.likes.clone())
     }
 }
 
@@ -161,7 +199,7 @@ impl Watch {
 }
 
 fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl IntoElement + use<> {
-    let is_subscribed = details.is_subscribed;
+    let is_subscribed = !details.creators.is_empty() && details.creators.iter().all(|creator| creator.is_subscribed);
     let (background, text) = if is_subscribed { (theme.chip, theme.text) } else { (theme.inverse, theme.inverse_text) };
     let label = if is_subscribed { "Subscribed" } else { "Subscribe" };
     div()
@@ -207,7 +245,7 @@ fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl
                 .text_size(px(14.0))
                 .font_weight(FontWeight::MEDIUM)
                 .active(|button| button.opacity(0.8))
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(WatchEvent::Needs(Deed::Subscribe))))
+                .on_click(cx.listener(|this, _, _, cx| this.subscribe(cx)))
                 .child(label),
         )
 }

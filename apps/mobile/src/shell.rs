@@ -1,7 +1,10 @@
 use std::rc::Rc;
+use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
-use ferristube_innertube::{PageLink, page_link};
+use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
+use ferristube_backend::{Backend, LeftOff, owner_key};
+use ferristube_innertube::{FeedKind, PageLink, page_link};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
@@ -15,31 +18,42 @@ use gpui::{
 };
 use url::Url;
 
-use crate::SharedLinks;
 use crate::account::Deed;
 use crate::home::{Home, HomeEvent};
+use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::notice::Notice;
 use crate::player::{Player, PlayerEvent};
+use crate::settings::{Seen, Settings};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::soon::message;
 use crate::tabs::{Marks, TABS, Tab, tab_bar};
 use crate::video::Video;
+use crate::you::{You, YouEvent};
+use crate::{Phone, SharedLinks};
 
 // How far a page follows the back gesture before the finger lets go.
 const LEANS: f32 = 0.35;
+// How old the newest videos of the subscriptions may be when the app comes back.
+const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
 // The tabs and their pages, with the video over them.
 pub struct Shell {
     tab: Tab,
     marks: Marks,
     home: Entity<Home>,
+    subscriptions: Entity<Home>,
+    looked: SystemTime,
+    you: Entity<You>,
+    // Opened over You, the newest last.
+    pages: Vec<(Entity<ListPage>, Subscription)>,
+    accounts: Entity<Accounts>,
     player: Entity<Player>,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
     images: Entity<RecentImages>,
     back: Option<Back>,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 9],
 }
 
 // What the back gesture leaves, decided as it begins.
@@ -49,19 +63,49 @@ enum Back {
     Panel,
     FullScreen,
     Player,
+    Page,
     Tab,
 }
 
 impl Shell {
     pub fn new(links: Option<SharedLinks>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let home = cx.new(Home::new);
+        let setup = Setup {
+            profile: cx.global::<Phone>().folders.cache.join("sign-in"),
+            device: "phone",
+            on_arrange: |_, _| {},
+        };
+        let accounts = cx.new(|cx| Accounts::new(setup, cx));
+        let home = cx.new(|cx| Home::new(FeedKind::Home, cx));
+        let subscriptions = cx.new(|cx| Home::new(FeedKind::Subscriptions, cx));
+        let you = cx.new(|cx| You::new(accounts.clone(), cx));
         let player = cx.new(|cx| Player::new(window, cx));
         let sheet = cx.new(|_| Sheet::new());
-        let subscriptions = [
-            cx.subscribe_in(&home, window, |this, _, event: &HomeEvent, _, cx| match event {
-                HomeEvent::Open(video) => this.play(video.clone(), 0.0, cx),
-                HomeEvent::Menu(video) => this.offer(video, cx),
-                HomeEvent::Search => this.say("Search isn't here yet. Share a video to FerrisTube to play it.", cx),
+        let listeners = [
+            cx.subscribe(&home, |this, _, event, cx| this.on_home(event, cx)),
+            cx.subscribe(&subscriptions, |this, _, event, cx| {
+                this.on_home(event, cx);
+                if matches!(event, HomeEvent::Loaded) {
+                    this.compare_news(cx);
+                }
+            }),
+            cx.subscribe(&you, |this, _, event: &YouEvent, cx| match event {
+                YouEvent::Open(video) => this.play(video.clone(), 0.0, cx),
+                YouEvent::Go(listing) => this.open_list(listing.clone(), cx),
+                YouEvent::SignIn => this.sign_in(None, cx),
+                YouEvent::Settings => this.offer_settings(cx),
+                YouEvent::Switch => this.offer_accounts(None, cx),
+                YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
+            }),
+            cx.observe(&accounts, |this, _, cx| this.show_picture(cx)),
+            cx.subscribe(&accounts, |this, _, event, cx| match event {
+                AccountEvent::Notice(text) => this.say(text.clone(), cx),
+                AccountEvent::SignIn => {}
+                AccountEvent::Changed { .. } => this.follow_account(cx),
+            }),
+            cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                if visibility.is_visible() {
+                    this.wake(cx);
+                }
             }),
             cx.subscribe(&player, |this, _, event: &PlayerEvent, cx| match event {
                 PlayerEvent::Moved => cx.notify(),
@@ -71,8 +115,7 @@ impl Shell {
             }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
             cx.observe_window_appearance(window, |_, window, cx| {
-                cx.set_global(Theme::chosen(Appearance::Device, window.appearance(), cx));
-                cx.refresh_windows();
+                Settings::show_appearance(window.appearance(), cx);
             }),
         ];
         let links = links.map(|mut links| {
@@ -84,18 +127,182 @@ impl Shell {
                 }
             })
         });
-        Self {
+        let mut this = Self {
             tab: Tab::default(),
             marks: Marks::default(),
             home,
+            subscriptions,
+            looked: SystemTime::now(),
+            you,
+            pages: Vec::new(),
+            accounts,
             player,
             sheet,
             notice: cx.new(|_| Notice::new()),
             images: cx.new(|_| RecentImages::default()),
             back: None,
             _links: links,
-            _subscriptions: subscriptions,
+            _subscriptions: listeners,
+        };
+        this.show_picture(cx);
+        this
+    }
+
+    fn on_home(&mut self, event: &HomeEvent, cx: &mut Context<Self>) {
+        match event {
+            HomeEvent::Open(video) => self.play(video.clone(), 0.0, cx),
+            HomeEvent::Menu(video) => self.offer(video, cx),
+            HomeEvent::Search => self.say("Search isn't here yet. Share a video to FerrisTube to play it.", cx),
+            HomeEvent::Loaded => {}
+            HomeEvent::SignIn => self.sign_in(None, cx),
         }
+    }
+
+    // Everything here belongs to whoever is signed in.
+    fn follow_account(&mut self, cx: &mut Context<Self>) {
+        let backend = cx.global::<Backend>().clone();
+        LeftOff::beside(&Settings::file(cx), cx).follow_account(&backend);
+        self.pages.clear();
+        self.marks.has_news = false;
+        self.looked = SystemTime::now();
+        self.home.update(cx, Home::start);
+        self.subscriptions.update(cx, Home::start);
+        self.player.update(cx, Player::follow_account);
+        self.you.update(cx, |you, cx| {
+            you.forget(cx);
+            if self.tab == Tab::You {
+                you.load(cx);
+            }
+        });
+        cx.notify();
+    }
+
+    fn show_picture(&mut self, cx: &mut Context<Self>) {
+        self.marks.picture = self.accounts.read(cx).current().and_then(|entry| entry.photo.clone());
+        cx.notify();
+    }
+
+    // The app was put aside, and the phone may have slept.
+    fn wake(&mut self, cx: &mut Context<Self>) {
+        self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
+        let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
+        if is_old && self.tab != Tab::Subscriptions && self.accounts.read(cx).is_signed_in() {
+            self.looked = SystemTime::now();
+            self.subscriptions.update(cx, Home::start);
+        }
+    }
+
+    // Whether there is a video that the person hasn't had a chance to see.
+    fn compare_news(&mut self, cx: &mut Context<Self>) {
+        let Some(who) = cx.global::<Backend>().youtube.account().identity() else { return };
+        let Some(newest) = self.subscriptions.read(cx).newest() else { return };
+        let now = Seen { owner: owner_key(&who), video: newest.into() };
+        let seen = cx.global::<Settings>().seen.as_ref().filter(|seen| seen.owner == now.owner);
+        let is_known = seen.is_none_or(|seen| *seen == now);
+        self.marks.has_news = !is_known && self.tab != Tab::Subscriptions;
+        if !self.marks.has_news && cx.global::<Settings>().seen.as_ref() != Some(&now) {
+            Settings::change(|settings| settings.seen = Some(now), cx);
+        }
+        cx.notify();
+    }
+
+    fn open_list(&mut self, listing: Listing, cx: &mut Context<Self>) {
+        let page = cx.new(|cx| ListPage::new(listing, cx));
+        let listener = cx.subscribe(&page, |this, _, event: &ListPageEvent, cx| match event {
+            ListPageEvent::Open(video) => this.play(video.clone(), 0.0, cx),
+            ListPageEvent::Menu(video) => this.offer(video, cx),
+            ListPageEvent::Go(listing) => this.open_list(listing.clone(), cx),
+            ListPageEvent::Back => {
+                this.pages.pop();
+                cx.notify();
+            }
+        });
+        self.pages.push((page, listener));
+        cx.notify();
+    }
+
+    fn offer_settings(&mut self, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let choose = move |_: &mut Window, cx: &mut App| {
+            let this = this.clone();
+            // The sheet that was pressed is still busy, and the next one takes its place.
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| this.offer_appearance(cx));
+            });
+        };
+        let chosen = cx.global::<Settings>().appearance.short_name();
+        let entries = vec![Entry::new(Icon::DarkMode, "Appearance", Rc::new(choose)).set_to(chosen)];
+        let menu = Menu { title: Some("Settings".into()), entries, ..Menu::default() };
+        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
+    }
+
+    fn offer_appearance(&mut self, cx: &mut Context<Self>) {
+        let chosen = cx.global::<Settings>().appearance;
+        let entries = Appearance::ALL.map(|appearance| {
+            let choose = move |_: &mut Window, cx: &mut App| {
+                Settings::change(|settings| settings.appearance = appearance, cx);
+                Settings::tell_appearance(cx);
+                Settings::show_appearance(cx.window_appearance(), cx);
+            };
+            Entry::choice(appearance.name(), appearance == chosen, Rc::new(choose))
+        });
+        let menu = Menu { title: Some("Appearance".into()), entries: entries.into(), ..Menu::default() };
+        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
+    }
+
+    // The saved accounts come first.
+    fn sign_in(&mut self, title: Option<&'static str>, cx: &mut Context<Self>) {
+        let accounts = self.accounts.read(cx);
+        if accounts.is_signing_in() {
+            return;
+        }
+        if title.is_some() || !accounts.groups.is_empty() {
+            self.offer_accounts(title, cx);
+        } else {
+            self.accounts.update(cx, |accounts, cx| accounts.sign_in(cx));
+        }
+    }
+
+    fn offer_accounts(&mut self, title: Option<&'static str>, cx: &mut Context<Self>) {
+        let accounts = self.accounts.read(cx);
+        let mut entries = Vec::new();
+        for group in &accounts.groups {
+            for entry in &group.entries {
+                let (accounts, session, key) = (self.accounts.clone(), group.session, entry.key.clone());
+                let (is_ended, is_current) = (group.is_ended, entry.is_current);
+                let act = move |_: &mut Window, cx: &mut App| {
+                    accounts.update(cx, |accounts, cx| {
+                        if is_ended {
+                            accounts.sign_in(cx);
+                        } else if !is_current {
+                            accounts.switch(session, key.clone(), cx);
+                        }
+                    });
+                };
+                let person = Entry::person(entry.name.clone(), entry.photo.clone(), Rc::new(act));
+                let detail = entry.handle.clone().or_else(|| group.email.clone());
+                entries.push(match detail {
+                    _ if is_ended => person.set_to("Signed out"),
+                    _ if is_current => person.set_to("Signed in"),
+                    Some(detail) => person.set_to(detail),
+                    None => person,
+                });
+            }
+        }
+        // One that Google ended is still remembered.
+        let has_others = accounts.groups.len() > 1 || !accounts.is_signed_in() && !entries.is_empty();
+        let act = |act: fn(&mut Accounts, &mut Context<Accounts>)| {
+            let accounts = self.accounts.clone();
+            Rc::new(move |_: &mut Window, cx: &mut App| accounts.update(cx, act))
+        };
+        let add = if entries.is_empty() { "Sign in" } else { "Add account" };
+        entries.push(Entry::new(Icon::AddAccount, add, act(Accounts::sign_in)));
+        if has_others {
+            let sign_out = act(|accounts, cx| accounts.sign_out(true, cx));
+            entries.push(Entry::new(Icon::SignOut, "Sign out of all accounts", sign_out));
+        }
+        let menu = Menu { title: Some(title.unwrap_or("Accounts").into()), entries, ..Menu::default() };
+        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
     fn play(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
@@ -103,8 +310,13 @@ impl Shell {
     }
 
     // Signing in begins here, wherever in the app someone needs it.
-    fn ask_to_sign_in(&self, deed: Deed, cx: &mut Context<Self>) {
-        self.say(deed.answer(), cx);
+    fn ask_to_sign_in(&mut self, deed: Deed, cx: &mut Context<Self>) {
+        if self.accounts.read(cx).is_signed_in() {
+            // All the others are done where they were asked for.
+            self.say("You can't write comments here yet.", cx);
+        } else {
+            self.sign_in(Some(deed.question()), cx);
+        }
     }
 
     fn say(&self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
@@ -122,10 +334,20 @@ impl Shell {
     }
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if tab == self.tab && tab == Tab::Home {
-            self.home.update(cx, Home::go_up);
+        if tab == self.tab {
+            match tab {
+                Tab::Home => self.home.update(cx, Home::go_up),
+                Tab::Subscriptions => self.subscriptions.update(cx, Home::go_up),
+                Tab::You => self.pages.clear(),
+                Tab::Shorts => {}
+            }
         }
         self.tab = tab;
+        match tab {
+            Tab::Subscriptions => self.compare_news(cx),
+            Tab::You => self.you.update(cx, You::load),
+            Tab::Home | Tab::Shorts => {}
+        }
         cx.notify();
     }
 
@@ -141,10 +363,13 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = Vec::with_capacity(3);
+        let mut entries = Vec::with_capacity(4);
         if CAN_SHARE {
             entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
         }
+        let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
+        let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
+        entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
         entries.push(entry(Icon::Copy, "Copy link", copy_link, "The link couldn't be copied."));
         entries.push(entry(Icon::External, "Open in browser", open_outside, "There's no browser to open it in."));
         self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
@@ -177,7 +402,11 @@ impl Shell {
             let has_panel = self.player.read(cx).watch().read(cx).has_panel();
             Some(if has_panel { Back::Panel } else { Back::Player })
         } else {
-            (self.tab != Tab::Home).then_some(Back::Tab)
+            match self.tab {
+                Tab::Home => None,
+                Tab::You if !self.pages.is_empty() => Some(Back::Page),
+                _ => Some(Back::Tab),
+            }
         }
     }
 
@@ -205,6 +434,10 @@ impl Shell {
             Back::Player if leaves => self.player.update(cx, Player::shrink),
             Back::Player if is_over => self.player.update(cx, Player::grow),
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),
+            Back::Page if leaves => {
+                self.pages.pop();
+            }
+            Back::Page => {}
             Back::Tab if leaves => self.open_tab(Tab::Home, cx),
             Back::Tab => {}
         }
@@ -220,8 +453,15 @@ impl Shell {
             // It stays as it was drawn while something else moves.
             Tab::Home => return self.home.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             Tab::Shorts => "Shorts isn't here yet",
-            Tab::Subscriptions => "Your subscriptions aren't here yet",
-            Tab::You => "Signing in isn't here yet",
+            Tab::Subscriptions => {
+                return self.subscriptions.clone().cached(StyleRefinement::default().size_full()).into_any_element();
+            }
+            Tab::You => {
+                return match self.pages.last() {
+                    Some((page, _)) => page.clone().into_any_element(),
+                    None => self.you.clone().into_any_element(),
+                };
+            }
         };
         message(Some(self.tab.icon(false)), text.into(), None, theme).into_any_element()
     }

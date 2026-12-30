@@ -1,5 +1,7 @@
+use std::rc::Rc;
+
 use ferristube_backend::{Translation, reply_label};
-use ferristube_innertube::{Comment as Found, Replies, RichText};
+use ferristube_innertube::{Comment as Found, CommentActions, LikeStatus, Replies, RichText};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::theme::{BRAND, Theme};
@@ -29,6 +31,11 @@ pub struct Comment {
     content: RichText,
     pub translation: Option<Translation>,
     likes: Option<SharedString>,
+    likes_with_yours: Option<SharedString>,
+    pub rating: LikeStatus,
+    pub actions: CommentActions,
+    // The vote that's on its way.
+    pub vote: Option<Rc<()>>,
     pub is_open: bool,
     replies_label: Option<SharedString>,
     pub replies: Option<Replies>,
@@ -40,7 +47,7 @@ pub struct Comment {
 pub enum Press {
     Text,
     Translate,
-    Rate,
+    Rate(LikeStatus),
     Replies,
 }
 
@@ -58,11 +65,20 @@ impl Comment {
             content: found.content,
             translation: found.translate.map(Into::into),
             likes: found.likes.map(Into::into),
+            likes_with_yours: found.likes_with_yours.map(Into::into),
+            rating: found.rating,
+            actions: found.actions,
+            vote: None,
             is_open: false,
             replies_label: has_replies.then(|| reply_label(found.reply_count)),
             replies: found.replies,
             level,
         }
+    }
+
+    fn likes(&self) -> Option<SharedString> {
+        let with_yours = self.likes_with_yours.clone().filter(|_| self.rating == LikeStatus::Liked);
+        with_yours.or_else(|| self.likes.clone())
     }
 
     fn shown(&self) -> &RichText {
@@ -86,6 +102,8 @@ impl Comment {
             let on_press = on_press.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| on_press(what, window, cx)
         };
+        let like = if self.rating == LikeStatus::Liked { Icon::Liked } else { Icon::Like };
+        let dislike = if self.rating == LikeStatus::Disliked { Icon::Disliked } else { Icon::Dislike };
         let end = div()
             .bg(theme.background)
             .pl_1()
@@ -165,13 +183,14 @@ impl Comment {
                             .text_size(px(12.0))
                             .text_color(theme.text_secondary)
                             .child(
-                                button(("like-comment", index), Icon::Like, "Like", theme).on_click(press(Press::Rate)),
+                                button(("like-comment", index), like, "Like", theme)
+                                    .on_click(press(Press::Rate(LikeStatus::Liked))),
                             )
-                            .children(self.likes.clone())
+                            .children(self.likes())
                             .child(
-                                button(("dislike-comment", index), Icon::Dislike, "Dislike", theme)
+                                button(("dislike-comment", index), dislike, "Dislike", theme)
                                     .ml_2()
-                                    .on_click(press(Press::Rate)),
+                                    .on_click(press(Press::Rate(LikeStatus::Disliked))),
                             )
                             .when(self.is_loved, |row| row.child(Icon::Heart.view(14.0, rgb(BRAND)))),
                     )

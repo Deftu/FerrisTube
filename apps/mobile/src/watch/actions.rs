@@ -9,7 +9,6 @@ use gpui::{App, ClickEvent, ClipboardItem, Context, Div, FontWeight, Role, Share
 
 use super::details::Details;
 use super::{Watch, WatchEvent};
-use crate::account::Deed;
 use crate::sheet::{Entry, Menu};
 use crate::video::Video;
 
@@ -25,18 +24,18 @@ impl Watch {
     ) -> impl IntoElement + use<> {
         let (is_liked, is_disliked) =
             (details.like_status == LikeStatus::Liked, details.like_status == LikeStatus::Disliked);
-        let needs = |deed| cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(WatchEvent::Needs(deed)));
-        let like = part("like", if is_liked { Icon::Liked } else { Icon::Like }, "Like", details.likes.clone(), theme)
+        let rate = |wanted| cx.listener(move |this, _: &ClickEvent, _, cx| this.rate(wanted, cx));
+        let like = part("like", if is_liked { Icon::Liked } else { Icon::Like }, "Like", details.likes(), theme)
             .aria_selected(is_liked)
             .rounded_l(px(BUTTON / 2.0))
-            .on_click(needs(Deed::Like));
+            .on_click(rate(LikeStatus::Liked));
         let count = self.dislikes.as_ref();
         let dislike_icon = if is_disliked { Icon::Disliked } else { Icon::Dislike };
         let dislike = part("dislike", dislike_icon, "Dislike", count.map(|count| count.short.clone()), theme)
             .aria_label(count.map_or("Dislike".into(), |count| count.exact.clone()))
             .aria_selected(is_disliked)
             .rounded_r(px(BUTTON / 2.0))
-            .on_click(needs(Deed::Dislike));
+            .on_click(rate(LikeStatus::Disliked));
         let rating = div()
             .flex_none()
             .flex()
@@ -50,10 +49,13 @@ impl Watch {
             .rounded_full()
             .bg(theme.chip)
             .on_click(cx.listener(|this, _, _, cx| this.share_this(cx)));
-        let save = part("save", Icon::Save, "Save", Some("Save".into()), theme)
-            .rounded_full()
-            .bg(theme.chip)
-            .on_click(needs(Deed::Save));
+        let save = part("save", Icon::Save, "Save", Some("Save".into()), theme).rounded_full().bg(theme.chip).on_click(
+            cx.listener(|this, _, _, cx| {
+                if let Some(video) = &this.video {
+                    this.save(video.id.clone(), cx);
+                }
+            }),
+        );
         div()
             .id("actions")
             .w_full()
@@ -107,11 +109,11 @@ impl Watch {
                 }),
             ));
         }
-        let this = cx.weak_entity();
+        let (this, id) = (cx.weak_entity(), video.id.clone());
         let save = move |_: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Needs(Deed::Save)));
+            let _ = this.update(cx, |this, cx| this.save(id.clone(), cx));
         };
-        entries.push(Entry::new(Icon::Save, "Save", Rc::new(save)));
+        entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
         entries.push(Entry::new(Icon::Copy, "Copy link", copy));
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }

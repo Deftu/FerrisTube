@@ -1,3 +1,4 @@
+mod ballot;
 pub mod captions;
 mod channel;
 mod clock;
@@ -14,6 +15,7 @@ pub mod text_input;
 mod text_lines;
 pub mod theme;
 
+pub use ballot::{Ballot, Choice, Share};
 pub use channel::{ChannelAddress, ChannelDetails, bell_icon, is_shorts_tab};
 pub use clock::clock;
 pub use create::{CreateLink, create_links};

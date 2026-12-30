@@ -1,7 +1,7 @@
-use std::cell::Cell;
 use std::rc::Rc;
 
-use ferristube_innertube::{Poll, PollChoice, PollShare};
+use ferristube_innertube::Poll;
+use ferristube_ui::Ballot;
 use gpui::prelude::*;
 use gpui::{
     App, Context, Div, EventEmitter, FontWeight, Hsla, ObjectFit, SharedString, Stateful, div, img, px, relative, rgb,
@@ -22,80 +22,17 @@ const PICTURE: f32 = 72.0;
 const RIGHT: u32 = 0x2ba640;
 const WRONG: u32 = 0xff4e45;
 
-// The answers of a poll or a quiz, and which one this person has picked.
 pub struct PollView {
-    choices: Vec<Choice>,
-    votes: Option<SharedString>,
-    is_quiz: bool,
+    pub ballot: Ballot,
     // For a post that only shows its start, with and without the number of votes.
     summaries: [SharedString; 2],
-    pub chosen: Cell<Option<usize>>,
-}
-
-struct Choice {
-    text: SharedString,
-    picture: Option<SharedString>,
-    is_right: bool,
-    explanation: Option<SharedString>,
-    share: Share,
-    share_with_yours: Share,
-    choose: Option<String>,
-    take_back: Option<String>,
-}
-
-struct Share {
-    ratio: f32,
-    label: Option<SharedString>,
-}
-
-impl From<PollShare> for Share {
-    fn from(share: PollShare) -> Self {
-        Self { ratio: share.ratio, label: share.label.map(Into::into) }
-    }
-}
-
-impl From<PollChoice> for Choice {
-    fn from(choice: PollChoice) -> Self {
-        Self {
-            text: choice.text.into(),
-            picture: choice.picture.map(Into::into),
-            is_right: choice.is_right,
-            explanation: choice.explanation.map(Into::into),
-            share: choice.share.into(),
-            share_with_yours: choice.share_with_yours.into(),
-            choose: choice.choose,
-            take_back: choice.take_back,
-        }
-    }
 }
 
 impl PollView {
     pub fn new(poll: Poll) -> Self {
-        let chosen = poll.choices.iter().position(|choice| choice.is_chosen);
         let kind = if poll.is_quiz { "Quiz" } else { "Poll" };
         let counted = poll.votes.as_ref().map_or(kind.into(), |votes| format!("{kind} • {votes}").into());
-        Self {
-            choices: poll.choices.into_iter().map(Into::into).collect(),
-            votes: poll.votes.map(Into::into),
-            is_quiz: poll.is_quiz,
-            summaries: [counted, kind.into()],
-            chosen: Cell::new(chosen),
-        }
-    }
-
-    // An answer to a quiz stays.
-    pub fn is_settled(&self) -> bool {
-        self.is_quiz && self.chosen.get().is_some()
-    }
-
-    // What to tell YouTube, and what is picked then.
-    pub fn vote(&self, index: usize) -> Option<(String, Option<usize>)> {
-        let choice = self.choices.get(index)?;
-        if self.chosen.get() == Some(index) {
-            Some((choice.take_back.clone()?, None))
-        } else {
-            Some((choice.choose.clone()?, Some(index)))
-        }
+        Self { ballot: poll.into(), summaries: [counted, kind.into()] }
     }
 
     pub fn summary(&self, cx: &App) -> SharedString {
@@ -103,12 +40,9 @@ impl PollView {
     }
 
     pub fn view<T: EventEmitter<PageEvent>>(&self, post: &Rc<PostCard>, theme: &Theme, cx: &Context<T>) -> Div {
-        let choices = (0..self.choices.len()).map(|index| self.render_choice(index, post, theme, cx));
-        let explanation = self.chosen.get().filter(|_| self.is_quiz).and_then(|chosen| {
-            let explained = self.choices.get(chosen)?.explanation.clone();
-            explained.or_else(|| self.choices.iter().find(|choice| choice.is_right)?.explanation.clone())
-        });
-        let votes = self.votes.clone().filter(|_| !hides_counts(cx));
+        let choices = (0..self.ballot.choices.len()).map(|index| self.render_choice(index, post, theme, cx));
+        let explanation = self.ballot.explanation();
+        let votes = self.ballot.votes.clone().filter(|_| !hides_counts(cx));
         div()
             .flex()
             .flex_col()
@@ -129,13 +63,10 @@ impl PollView {
         theme: &Theme,
         cx: &Context<T>,
     ) -> Stateful<Div> {
-        let choice = &self.choices[index];
-        let chosen = self.chosen.get();
-        let is_chosen = chosen == Some(index);
-        let share = if is_chosen { &choice.share_with_yours } else { &choice.share };
-        // Nobody sees how the others voted before they have.
-        let share = chosen.map(|_| share);
-        let verdict = (self.is_quiz && chosen.is_some()).then_some(choice.is_right);
+        let choice = &self.ballot.choices[index];
+        let is_chosen = self.ballot.chosen.get() == Some(index);
+        let share = self.ballot.share(index);
+        let verdict = self.ballot.verdict(index);
         let mark: Option<Hsla> = match (verdict, is_chosen) {
             (Some(true), _) => Some(rgb(RIGHT).into()),
             (Some(false), true) => Some(rgb(WRONG).into()),
@@ -188,7 +119,7 @@ impl PollView {
                     .child(div().flex_1().min_w_0().child(choice.text.clone()))
                     .children(percent.map(|percent| div().flex_none().font_weight(FontWeight::MEDIUM).child(percent))),
             );
-        if self.is_settled() {
+        if self.ballot.is_settled() {
             return row.cursor_default();
         }
         row.hover(move |style| style.bg(hover)).on_click(cx.listener(move |_, _, _, cx| {

@@ -70,7 +70,7 @@ impl Root {
     }
 
     fn vote(&mut self, post: &Rc<PostCard>, who: Identity, index: usize, cx: &mut Context<Self>) {
-        let Some(poll) = post.poll.as_ref().filter(|poll| !poll.is_settled()) else { return };
+        let Some(poll) = post.poll.as_ref().map(|poll| &poll.ballot).filter(|poll| !poll.is_settled()) else { return };
         let before = poll.chosen.get();
         let Some((action, chosen)) = poll.vote(index) else {
             return self.show_notice("YouTube doesn't take votes here.".into(), cx);
@@ -78,7 +78,7 @@ impl Root {
         poll.chosen.set(chosen);
         self.send_deed(post, who, action, "Your vote wasn't saved. Try again.", cx, move |post| {
             if let Some(poll) = &post.poll {
-                poll.chosen.set(before);
+                poll.ballot.chosen.set(before);
             }
         });
     }

@@ -9,6 +9,13 @@ pub struct CommentOrder {
     pub is_current: bool,
 }
 
+impl CommentOrder {
+    // For `YouTube::comments`.
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+}
+
 // The comments below something, as they come in page by page.
 pub struct CommentPages {
     pub title: SharedString,

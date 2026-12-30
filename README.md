@@ -168,6 +168,8 @@ Signing in is optional. The "Sign in" button opens Google's own sign-in page in 
 
 FerrisTube keeps the cookies in Windows Credential Manager, in entries whose names contain `ferristube`. The names, email addresses and channels in the account menu are there too. So are the cookies that YouTube gives you while you're signed out, and your Google key for fact-checks. None of this is in the settings file.
 
+On a Mac, all of this is in an encrypted file, and only its key is in the Keychain. After an update, macOS may ask once whether FerrisTube may use that key. That's because the Mac version isn't signed by a registered developer yet.
+
 FerrisTube sends the cookies only to `youtube.com` and its subdomains, over HTTPS. While it runs, it renews them every 10 minutes for the account you're using, and for the others when you switch to them. You can add several Google accounts and switch between them and their channels in the menu under your picture.
 
 Google can tie a session to the browser it was made in. The sign-in window turns that off, because a tied session would stop working in FerrisTube after a few hours. Treat the saved cookies like a password. Anyone who can read them can use your YouTube session.

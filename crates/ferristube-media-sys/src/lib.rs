@@ -7,6 +7,8 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod media;
+#[cfg(not(target_os = "android"))]
+mod no_phone;
 #[cfg(target_os = "android")]
 mod phone;
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -21,6 +23,8 @@ pub use absent::Controls;
 #[cfg(target_os = "macos")]
 pub use macos::Controls;
 pub use media::{Buttons, Media, Picture, Press};
+#[cfg(not(target_os = "android"))]
+pub use no_phone::Phone;
 #[cfg(target_os = "android")]
 pub use phone::Phone;
 #[cfg(any(windows, target_os = "linux", target_os = "android"))]

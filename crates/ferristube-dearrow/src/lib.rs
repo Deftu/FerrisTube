@@ -37,7 +37,7 @@ const NO_EMOJIS: &str = "no-emojis";
 const THUMBNAILS: &str = "thumbnails";
 const FRAMES: &str = "frames";
 
-static INFO: Info = Info {
+pub static INFO: Info = Info {
     id: "dearrow",
     name: "DeArrow",
     description: "Replaces clickbait titles and thumbnails with ones from other viewers.",

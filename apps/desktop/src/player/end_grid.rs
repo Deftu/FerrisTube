@@ -6,8 +6,8 @@ use gpui::{Context, Div, MouseButton, Pixels, Stateful, div, px};
 use super::layout::Layout;
 use super::progress::HEIGHT;
 use super::view::{PlayerView, Shape};
-use crate::card_list::{Sieve, Spot};
-use crate::extensions::hides;
+use crate::card_list::{Sieve, Spot, is_sifted_out};
+use crate::extensions::{Extensions, hides};
 use crate::streamer::covers;
 use crate::theme::black;
 use crate::video_tile::{TILE_TEXT, video_tile};
@@ -54,8 +54,8 @@ impl PlayerView {
         let bottom = layout.bar + HEIGHT;
         let grid = Grid::fit(layout.width, f32::from(self.area.height) - bottom);
         let mut sieve = Sieve::new(Spot::Related);
-        sieve.renew(cx);
-        let videos = self.facts.end_videos.iter().filter(|card| !sieve.hides(card, false));
+        sieve.renew(cx.global::<Extensions>().tidy());
+        let videos = self.facts.end_videos.iter().filter(|card| !is_sifted_out(&sieve, card, false));
         let tiles = videos.take(grid.columns * grid.rows).enumerate();
         let tiles: Vec<_> =
             tiles.filter_map(|(index, card)| video_tile(index, card, grid.tile, &self.dark, cx)).collect();

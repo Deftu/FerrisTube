@@ -7,6 +7,7 @@ use ferristube_innertube::{
     PlaylistKind, RichText, ShortLink, UpNext, is_mix,
 };
 use ferristube_tidy::{Frame, Listed, ListedKind, Part};
+use ferristube_ui::seconds;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, BorderStyle, ClickEvent, Context, Div, ElementId, EventEmitter,
@@ -322,11 +323,6 @@ pub enum Subject {
     Channel(SharedString, Option<Rc<CardState>>),
     Game(Rc<ExplorePage>, Rc<CardState>),
     Post(Rc<PostCard>),
-}
-
-// Of "1:02:03". Nothing for "LIVE", and for digits that aren't these.
-fn seconds(length: &str) -> Option<u32> {
-    length.split(':').try_fold(0_u32, |sum, part| sum.checked_mul(60)?.checked_add(part.parse().ok()?))
 }
 
 impl Subject {
@@ -1047,7 +1043,7 @@ impl Thumbnail {
     pub fn look(&self, video_id: &str, title: &SharedString, cx: &App) -> (SharedString, Option<ImageSource>) {
         let branded = cx.global::<Extensions>().branding(video_id, title, cx);
         let new_title = branded.as_ref().and_then(|new| new.title.clone());
-        let image = branded.and_then(|new| new.picture(self.is_live, cx));
+        let image = branded.and_then(|new| new.picture(self.is_live, cx.global::<Extensions>().tidy()));
         self.is_replaced.set(image.is_some());
         let image = image.or_else(|| self.picture(video_id, Frame::address, cx));
         (without_handles(new_title.as_ref().unwrap_or(title), cx), image)

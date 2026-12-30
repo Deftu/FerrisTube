@@ -675,7 +675,7 @@ impl Search {
 
     // Goes through the cards again if the user hides something else now, and returns whether that's so.
     fn sift(&mut self, cx: &mut App) -> bool {
-        if !self.sieve.renew(cx) {
+        if !self.sieve.renew(cx.global::<Extensions>().tidy()) {
             return false;
         }
         let top = self.list.logical_scroll_top();

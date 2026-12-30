@@ -45,7 +45,7 @@ use super::progress::Progress;
 use super::remote::Wishes;
 use super::screenshot_card::Shots;
 use super::section_loop::SectionLoop;
-use super::segments::{Prompt, Segments};
+use super::segments::{Prompt, SegmentMarks};
 use super::sleep::SleepTimer;
 use super::still::{ShownOn, Watched};
 use super::theater::is_theater;
@@ -211,7 +211,7 @@ pub struct PlayerView {
     pub(super) feedback: Feedback,
     pub(super) hold: Option<Hold>,
     pub(super) around: LookAround,
-    pub(super) segments: Segments,
+    pub(super) segments: SegmentMarks,
     pub(super) captions: CaptionState,
     // The id of the audio track that was picked by hand for this video.
     pub(super) picked_audio: Option<Arc<str>>,
@@ -319,7 +319,7 @@ impl PlayerView {
             feedback: Feedback::default(),
             hold: None,
             around: LookAround::default(),
-            segments: Segments::default(),
+            segments: SegmentMarks::default(),
             captions: CaptionState::new(cx.global::<Settings>().captions.look.clone()),
             picked_audio: None,
             offline: None,
@@ -452,7 +452,7 @@ impl PlayerView {
         self.progress = Progress::default();
         self.breaks = Breaks::default();
         self.end_screen = EndScreen::default();
-        self.segments = Segments::default();
+        self.segments = SegmentMarks::default();
         self.captions.clear();
         self.is_looping = false;
         self.chapter_loop = None;

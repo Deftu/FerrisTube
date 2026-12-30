@@ -1,32 +1,31 @@
 use std::sync::Arc;
 
+use ferristube_backend::tools::Tools;
 use ferristube_downloads::{Community, CommunityNotes, SavedSegment, VideoId};
 use ferristube_extension::Segment;
 use futures::FutureExt;
 use futures::future::{BoxFuture, join};
 use parking_lot::RwLock;
 
-use crate::extensions::Active;
-
 // Asks the extensions that are switched on about a video that downloads.
-pub struct Viewers(RwLock<Arc<Active>>);
+pub struct Viewers(RwLock<Arc<Tools>>);
 
 impl Viewers {
-    pub fn new(active: Arc<Active>) -> Arc<Self> {
-        Arc::new(Self(RwLock::new(active)))
+    pub fn new(tools: Arc<Tools>) -> Arc<Self> {
+        Arc::new(Self(RwLock::new(tools)))
     }
 
-    pub fn set(&self, active: Arc<Active>) {
-        *self.0.write() = active;
+    pub fn set(&self, tools: Arc<Tools>) {
+        *self.0.write() = tools;
     }
 }
 
 impl Community for Viewers {
     fn notes<'a>(&'a self, id: VideoId, title: &'a str, length: f64) -> BoxFuture<'a, CommunityNotes> {
-        let active = self.0.read().clone();
+        let tools = self.0.read().clone();
         async move {
             let length = Some(length).filter(|length| *length > 0.0);
-            let (extras, branding) = join(active.video(id.as_str(), length), active.branding(id.as_str())).await;
+            let (extras, branding) = join(tools.video(id.as_str(), length), tools.branding(id.as_str())).await;
             let branding = branding.inspect_err(|error| log::warn!("no better title for {id}: {error:#}"));
             let better_title = branding.ok().flatten().and_then(|branding| branding.title);
             let segment = |segment: Segment| SavedSegment {
@@ -38,7 +37,7 @@ impl Community for Viewers {
             CommunityNotes {
                 segments: extras.segments.into_iter().map(segment).collect(),
                 dislikes: extras.dislikes.map(|votes| votes.dislikes),
-                better_title: better_title.or_else(|| active.title(title)),
+                better_title: better_title.or_else(|| tools.title(title)),
             }
         }
         .boxed()

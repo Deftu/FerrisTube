@@ -26,7 +26,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 const REMEMBERED_VIDEOS: u64 = 64;
 const REMEMBERED_FOR: Duration = Duration::from_secs(15 * 60);
 
-static INFO: Info = Info {
+pub static INFO: Info = Info {
     id: "sponsorblock",
     name: "SponsorBlock",
     description: "Skips sponsors and other segments that viewers have marked.",

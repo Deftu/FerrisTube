@@ -1,8 +1,7 @@
-use std::time::{Duration, Instant};
-
-use ferristube_extension::{Segment, SegmentAction};
+pub use ferristube_backend::Prompt;
+use ferristube_backend::{Mark, Segments};
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, MouseButton, SharedString, Stateful, Task, div, px, relative, rgb};
+use gpui::{Context, Div, FontWeight, MouseButton, Stateful, Task, div, px, relative, rgb};
 
 use super::layout::Layout;
 use super::view::{PlayerView, Stage};
@@ -10,50 +9,20 @@ use crate::extensions::Extensions;
 use crate::icons::Icon;
 use crate::theme::{black, white};
 
-const NOTICE_TIME: Duration = Duration::from_secs(3);
-
-// The parts of the video that an extension knows about.
+// The marks, and the task that asks for them.
 #[derive(Default)]
-pub struct Segments {
-    marks: Vec<Mark>,
-    // Ids of the ones that the user went back to.
-    kept: Vec<String>,
-    skipped: Option<(usize, Instant)>,
+pub struct SegmentMarks {
+    known: Segments,
     load: Option<Task<()>>,
 }
 
-struct Mark {
-    segment: Segment,
-    skip_label: SharedString,
-    skipped_label: SharedString,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Prompt {
-    Skip(usize),
-    Undo(usize),
-}
-
-impl From<Segment> for Mark {
-    fn from(segment: Segment) -> Self {
-        let name = segment.name;
-        Self { segment, skip_label: format!("Skip {name}").into(), skipped_label: format!("{name} skipped").into() }
-    }
-}
-
-impl Segments {
-    fn at(&self, position: f64, action: SegmentAction) -> Option<usize> {
-        self.marks.iter().position(|Mark { segment, .. }| {
-            segment.action == action && segment.range.contains(&position) && !self.kept.contains(&segment.id)
-        })
-    }
-
+impl SegmentMarks {
     pub fn name_at(&self, position: f64) -> Option<&'static str> {
-        self.marks.iter().find(|mark| mark.segment.range.contains(&position)).map(|mark| mark.segment.name)
+        self.known.name_at(position)
     }
 
     pub fn bars(&self, duration: f64) -> impl Iterator<Item = Div> {
-        self.marks.iter().map(move |Mark { segment, .. }| {
+        self.known.marks().iter().map(move |Mark { segment, .. }| {
             let at = |position: f64| (position / duration).clamp(0.0, 1.0) as f32;
             let (start, end) = (at(segment.range.start), at(segment.range.end));
             let bar = div().absolute().top_0().h_full().min_w(px(2.0)).left(relative(start)).w(relative(end - start));
@@ -72,8 +41,7 @@ impl PlayerView {
         if let Some(offline) = self.offline() {
             let saved = offline.video.as_ref().map(|saved| &*saved.info.segments).unwrap_or_default();
             let segments = cx.global::<Extensions>().saved_segments(saved);
-            self.segments.marks = segments.into_iter().map(Into::into).collect();
-            self.segments.skipped = None;
+            self.segments.known.set(segments);
             cx.notify();
             return;
         }
@@ -83,8 +51,7 @@ impl PlayerView {
         self.segments.load = Some(cx.spawn(async move |this, cx| {
             let extras = extras.await;
             let _ = this.update(cx, |this, cx| {
-                this.segments.marks = extras.segments.into_iter().map(Into::into).collect();
-                this.segments.skipped = None;
+                this.segments.known.set(extras.segments);
                 cx.notify();
             });
         }));
@@ -92,13 +59,13 @@ impl PlayerView {
 
     // Runs for every frame.
     pub(super) fn pass_segments(&mut self, cx: &mut Context<Self>) {
-        if self.segments.marks.is_empty() || !matches!(self.stage, Stage::Video) || self.progress.is_dragged() {
+        if self.segments.known.is_empty() || !matches!(self.stage, Stage::Video) || self.progress.is_dragged() {
             return;
         }
         let Some(content) = &self.content else { return };
         let position = content.screen.playback.position();
         // A section that repeats was chosen on purpose, and may lie inside a segment.
-        if let Some(index) = self.segments.at(position, SegmentAction::Skip)
+        if let Some(index) = self.segments.known.due(position)
             && self.is_playing()
             && !self.repeats_section()
         {
@@ -107,19 +74,14 @@ impl PlayerView {
     }
 
     fn skip_segment(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(mark) = self.segments.marks.get(index) else { return };
-        let end = mark.segment.range.end;
-        self.segments.skipped = Some((index, Instant::now()));
+        let Some(end) = self.segments.known.skip(index) else { return };
         let start = self.content.as_ref().map_or(end, |content| content.screen.playback.position());
         self.seek(end, cx);
         self.breaks.on_skip(start, end);
     }
 
     fn undo_skip(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.segments.skipped = None;
-        let Some(mark) = self.segments.marks.get(index) else { return };
-        let start = mark.segment.range.start;
-        self.segments.kept.push(mark.segment.id.clone());
+        let Some(start) = self.segments.known.undo(index) else { return };
         self.seek(start, cx);
         self.set_playing(true, cx);
     }
@@ -134,22 +96,16 @@ impl PlayerView {
     }
 
     pub(super) fn prompt(&self) -> Option<Prompt> {
-        if self.segments.marks.is_empty() || !matches!(self.stage, Stage::Video) {
+        if self.segments.known.is_empty() || !matches!(self.stage, Stage::Video) {
             return None;
         }
-        match self.segments.skipped {
-            Some((index, at)) if at.elapsed() < NOTICE_TIME => Some(Prompt::Undo(index)),
-            _ => {
-                let position = self.content.as_ref()?.screen.playback.position();
-                self.segments.at(position, SegmentAction::Ask).map(Prompt::Skip)
-            }
-        }
+        self.segments.known.prompt(self.content.as_ref()?.screen.playback.position())
     }
 
     pub(super) fn render_prompt(&self, layout: &Layout, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let prompt = self.prompt()?;
         let (Prompt::Skip(index) | Prompt::Undo(index)) = prompt;
-        let mark = self.segments.marks.get(index)?;
+        let mark = self.segments.known.marks().get(index)?;
         let row = div()
             .id("segment")
             .absolute()

@@ -459,7 +459,7 @@ impl FeedView {
 
     // Goes through the cards again if the user hides something else now, and returns whether that's so.
     fn sift(&mut self, cx: &App) -> bool {
-        if !self.sieve.as_mut().is_some_and(|sieve| sieve.renew(cx)) {
+        if !self.sieve.as_mut().is_some_and(|sieve| sieve.renew(cx.global::<Extensions>().tidy())) {
             return false;
         }
         let place = self.top_place();

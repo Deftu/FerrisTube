@@ -151,7 +151,9 @@ impl Render for UpNextView {
         let branded = cx.global::<Extensions>().branding(&video.video_id, &video.title, cx);
         let new_title = branded.as_ref().and_then(|new| new.title.clone());
         let title = without_handles(new_title.as_ref().unwrap_or(&video.title), cx);
-        let picture = branded.and_then(|new| new.picture(false, cx)).or_else(|| video.thumbnail.clone());
+        let picture = branded
+            .and_then(|new| new.picture(false, cx.global::<Extensions>().tidy()))
+            .or_else(|| video.thumbnail.clone());
         let is_small = self.player_height < SMALL_BELOW;
         let (width, picture_width) = if is_small {
             let room = self.player_height * ASPECT - SMALL_SIDES;

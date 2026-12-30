@@ -17,6 +17,6 @@ pub mod theme;
 
 pub use ballot::{Ballot, Choice, Share};
 pub use channel::{ChannelAddress, ChannelDetails, bell_icon, is_shorts_tab};
-pub use clock::clock;
+pub use clock::{clock, seconds};
 pub use create::{CreateLink, create_links};
 pub use sleep::{SLEEP_MINUTES, SleepPlan, time_until};

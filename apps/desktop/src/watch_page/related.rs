@@ -122,7 +122,7 @@ impl RelatedView {
     }
 
     fn add(&mut self, related: Related, cx: &mut Context<Self>) {
-        self.sieve.renew(cx);
+        self.sieve.renew(cx.global::<Extensions>().tidy());
         let (end, count) = (self.rows.len(), self.rows.count());
         let cards = related.cards.into_iter().map(CardView::public).filter(|card| !card.is_short());
         self.rows.extend(cards, Some(&self.sieve), false);
@@ -140,7 +140,7 @@ impl RelatedView {
     }
 
     fn sift(&mut self, cx: &mut Context<Self>) {
-        if !self.sieve.renew(cx) {
+        if !self.sieve.renew(cx.global::<Extensions>().tidy()) {
             return;
         }
         self.rows.sift(Some(&self.sieve), false);

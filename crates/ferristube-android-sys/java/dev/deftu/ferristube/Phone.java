@@ -5,10 +5,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.Html;
 import android.text.format.DateFormat;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.GregorianCalendar;
 import java.util.Locale;
@@ -20,6 +26,12 @@ final class Phone {
     static boolean isOnBattery(Context context) {
         Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0;
+    }
+
+    /** Also true for a hotspot that the person marked as metered. */
+    static boolean isOnMobileData(Context context) {
+        ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
+        return network != null && network.isActiveNetworkMetered();
     }
 
     static boolean areAnimationsOn(Context context) {
@@ -37,6 +49,24 @@ final class Phone {
     static String deviceName(Context context) {
         String name = Settings.Global.getString(context.getContentResolver(), Settings.Global.DEVICE_NAME);
         return name == null || name.trim().isEmpty() ? Build.MODEL : name;
+    }
+
+    /** The names of the licences in the package, one on each line. */
+    static String licences(Context context) throws IOException {
+        return String.join("\n", context.getAssets().list("licenses"));
+    }
+
+    /** One of them as plain text. */
+    static String licence(Context context, String name) throws IOException {
+        try (InputStream file = context.getAssets().open("licenses/" + name)) {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            byte[] part = new byte[1 << 16];
+            for (int count = file.read(part); count >= 0; count = file.read(part)) {
+                text.write(part, 0, count);
+            }
+            String whole = new String(text.toByteArray(), StandardCharsets.UTF_8);
+            return name.endsWith(".html") ? Html.fromHtml(whole, Html.FROM_HTML_MODE_LEGACY).toString() : whole;
+        }
     }
 
     static String filesFolder(Context context) {

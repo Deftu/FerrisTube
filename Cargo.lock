@@ -2565,10 +2565,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-account",
+ "ferristube-enhancer",
+ "ferristube-extension",
  "ferristube-gpui-sys",
  "ferristube-innertube",
  "ferristube-links-sys",
  "ferristube-player",
+ "ferristube-tidy",
  "futures",
  "gpui",
  "log",

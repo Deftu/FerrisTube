@@ -28,7 +28,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(60 * 60);
 
 const SHARES: &str = "shares-ratings";
 
-static INFO: Info = Info {
+pub static INFO: Info = Info {
     id: "return-dislike",
     name: "Return YouTube Dislike",
     description: "Shows about how many dislikes a video has. returnyoutubedislike.com is told which videos you open.",

@@ -59,9 +59,9 @@ impl DownloadList {
         let folder = Self::chosen_folder(cx);
         let list = cx.new(|cx| {
             let backend = cx.global::<Backend>().clone();
-            let viewers = Viewers::new(cx.global::<Extensions>().active());
+            let viewers = Viewers::new(cx.global::<Extensions>().active().tools.clone());
             cx.observe_global::<Extensions>(|this: &mut Self, cx| {
-                this.viewers.set(cx.global::<Extensions>().active());
+                this.viewers.set(cx.global::<Extensions>().active().tools.clone());
             })
             .detach();
             let downloads = open(&backend, folder.clone(), disk.clone(), viewers.clone());

@@ -1,6 +1,8 @@
 mod hiding;
 mod options;
 mod part;
+mod sieve;
+mod sifted;
 mod types;
 mod words;
 
@@ -9,6 +11,8 @@ use ferristube_extension::{Choice, Entries, Extension, Info, Kind, OptionInfo, O
 pub use hiding::{Hiding, Listed, ListedKind};
 pub use options::{Frame, Tidy};
 pub use part::{Part, Parts};
+pub use sieve::{Sieve, Spot};
+pub use sifted::Sifted;
 pub use types::Types;
 
 pub const CHANNELS: &str = "channels";

@@ -103,7 +103,7 @@ impl EndCard {
         let EndTarget::Video(id) = &self.element.target else { return own() };
         let Some(branded) = cx.global::<Extensions>().branding(id, &self.title, cx) else { return own() };
         let title = without_handles(branded.title.as_ref().unwrap_or(&self.title), cx);
-        (title, branded.picture(false, cx).or_else(|| self.image.clone()))
+        (title, branded.picture(false, cx.global::<Extensions>().tidy()).or_else(|| self.image.clone()))
     }
 }
 

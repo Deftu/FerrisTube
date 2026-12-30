@@ -1,50 +1,31 @@
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
-use anyhow::{Context as _, Result};
 use ferristube_ambient::{Ambient, AmbientLight, INFO as AMBIENT};
+use ferristube_backend::tools::Tools;
+pub use ferristube_backend::tools::{Choices, SavedExtensions, is_on};
+use ferristube_backend::{Branded, Brandings};
 use ferristube_context::{Choices as ContextChoices, INFO as CONTEXT, VideoContext};
 use ferristube_dearrow::DeArrow;
 use ferristube_discord::{Choices as DiscordChoices, DiscordStatus, INFO as DISCORD};
 use ferristube_downloads::SavedSegment;
-use ferristube_extension::{Added, Branding, Entry, Extension, Info, Kind, Options, Rating, Segment, VideoExtras};
+use ferristube_extension::{Added, Entry, Extension, Info, Kind, Options, Rating, Segment, VideoExtras};
 use ferristube_gpui_sys::SYSTEM;
 use ferristube_overlay::{Choices as OverlayChoices, INFO as OVERLAY, Overlay as ObsOverlay};
 use ferristube_return_dislike::ReturnDislike;
 use ferristube_sponsorblock::SponsorBlock;
 use ferristube_streamer::{Choices as StreamerChoices, INFO as STREAMER, Streamer as StreamerMode};
 use ferristube_tidy::{CHANNELS, INFO as TIDY, Part, Tidy, TidyUp};
-use futures::future::join_all;
 use gpui::{App, AppContext, Context, Global, Subscription, Task};
 use reqwest::Client;
-use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tokio::time::timeout;
 
-use crate::backend::{Backend, is_leaving};
-use crate::brandings::{Branded, Brandings};
+use crate::backend::Backend;
 use crate::overlay::Overlay;
 use crate::secrets::Secrets;
 use crate::settings::{Folders, Settings};
 use crate::streamer::Streamer;
 use crate::user_extensions::UserExtensions;
-
-const PATIENCE: Duration = Duration::from_secs(10);
-const RATING_PATIENCE: Duration = Duration::from_secs(60);
-
-// What the settings file holds for one extension.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Choices {
-    // Nothing until the user has chosen, so that the extension's own default applies.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_on: Option<bool>,
-    pub options: Options,
-}
-
-pub type SavedExtensions = BTreeMap<String, Choices>;
 
 // Runs the built-in extensions. Observe it as a global to hear when the user changes one.
 pub struct Extensions {
@@ -56,7 +37,7 @@ pub struct Extensions {
 }
 
 struct Rated {
-    active: Arc<Active>,
+    tools: Arc<Tools>,
     video_id: String,
     rating: Rating,
 }
@@ -65,19 +46,13 @@ impl Global for Extensions {}
 
 // What is switched on. Never edited, only replaced.
 pub struct Active {
-    video: Vec<Running>,
-    branding: Vec<Running>,
+    pub tools: Arc<Tools>,
     ambient: Option<Ambient>,
     context: Option<ContextChoices>,
     tidy: Tidy,
     discord: Option<DiscordChoices>,
     streamer: Option<StreamerChoices>,
     overlay: Option<OverlayChoices>,
-}
-
-struct Running {
-    extension: Arc<dyn Extension>,
-    options: Options,
 }
 
 impl Extensions {
@@ -107,8 +82,8 @@ impl Extensions {
         // One after the other, so that the last click counts.
         let (ratings, mut rated) = unbounded_channel::<Rated>();
         cx.global::<Backend>().runtime.spawn(async move {
-            while let Some(Rated { active, video_id, rating }) = rated.recv().await {
-                active.rate(&video_id, rating).await;
+            while let Some(Rated { tools, video_id, rating }) = rated.recv().await {
+                tools.rate(&video_id, rating).await;
             }
         });
         cx.set_global(Self { all, active, context, brandings, ratings });
@@ -130,7 +105,7 @@ impl Extensions {
         if this.active.tidy.hiding == active.tidy.hiding {
             active.tidy.hiding.clone_from(&this.active.tidy.hiding);
         }
-        let is_new_branding = this.active.branding != active.branding;
+        let is_new_branding = this.active.tools.branding != active.tools.branding;
         this.active = Arc::new(active);
         if is_new_branding {
             this.brandings.clear();
@@ -196,11 +171,11 @@ impl Extensions {
     // Everything the extensions know about a video that is about to play. Ask again once its length in
     // seconds is known: marks made for another cut of the video are left out then.
     pub fn video(&self, video_id: &str, length: Option<f64>, cx: &App) -> Task<VideoExtras> {
-        if self.active.video.is_empty() {
+        if self.active.tools.video.is_empty() {
             return Task::ready(VideoExtras::default());
         }
-        let (active, video_id) = (self.active.clone(), video_id.to_owned());
-        let extras = cx.global::<Backend>().run(async move { Ok(active.video(&video_id, length).await) });
+        let (tools, video_id) = (self.active.tools.clone(), video_id.to_owned());
+        let extras = cx.global::<Backend>().run(async move { Ok(tools.video(&video_id, length).await) });
         cx.background_spawn(async move {
             extras.await.unwrap_or_else(|error| {
                 log::warn!("the extensions stopped: {error:#}");
@@ -216,7 +191,7 @@ impl Extensions {
     // What was saved with a download, as far as it's still wanted.
     pub fn saved_segments(&self, saved: &[SavedSegment]) -> Vec<Segment> {
         let restore = |saved: &SavedSegment| {
-            let mut running = self.active.video.iter();
+            let mut running = self.active.tools.video.iter();
             running.find_map(|running| {
                 let range = saved.start..saved.end;
                 running.extension.saved_segment(&saved.id, &saved.name, range, &running.options)
@@ -226,25 +201,25 @@ impl Extensions {
     }
 
     pub fn has_better_titles(&self) -> bool {
-        !self.active.branding.is_empty()
+        !self.active.tools.branding.is_empty()
     }
 
     pub fn has_dislikes(&self) -> bool {
-        self.active.video.iter().any(|running| running.extension.has_dislikes())
+        self.active.tools.video.iter().any(|running| running.extension.has_dislikes())
     }
 
     pub fn rated(&self, video_id: &str, rating: Rating) {
-        let rated = Rated { active: self.active.clone(), video_id: video_id.to_owned(), rating };
+        let rated = Rated { tools: self.active.tools.clone(), video_id: video_id.to_owned(), rating };
         let _ = self.ratings.send(rated);
     }
 
     // Cheap enough to call while drawing. What isn't known yet is asked for, and `redraw_with_brandings`
     // draws the view again when it arrives.
     pub fn branding(&self, video_id: &str, title: &str, cx: &App) -> Option<Rc<Branded>> {
-        if self.active.branding.is_empty() {
+        if self.active.tools.branding.is_empty() {
             return None;
         }
-        self.brandings.get(video_id, title, &self.active, cx)
+        self.brandings.get(video_id, title, &self.active.tools, cx)
     }
 
     pub fn redraw_with_brandings<T: 'static>(cx: &mut Context<T>) -> Subscription {
@@ -256,8 +231,7 @@ impl Extensions {
 impl Active {
     fn read(all: &[Arc<dyn Extension>], saved: &SavedExtensions) -> Self {
         let mut active = Self {
-            video: Vec::new(),
-            branding: Vec::new(),
+            tools: Arc::new(Tools::read(all, saved)),
             ambient: None,
             context: None,
             tidy: Tidy::default(),
@@ -289,90 +263,11 @@ impl Active {
             if info.id == OVERLAY.id {
                 active.overlay = Some(OverlayChoices::read(&options));
             }
-            if extension.has_video() {
-                active.video.push(Running { extension: extension.clone(), options: options.clone() });
-            }
-            if extension.has_branding() {
-                active.branding.push(Running { extension: extension.clone(), options });
-            }
         }
         active
-    }
-
-    pub async fn video(&self, video_id: &str, length: Option<f64>) -> VideoExtras {
-        let answers = join_all(self.video.iter().map(|running| async move {
-            let answer = timeout(PATIENCE, running.extension.video(video_id, length, &running.options)).await;
-            answer.context("no answer in time").flatten().inspect_err(|error| running.warn(error)).unwrap_or_default()
-        }));
-        let mut merged = VideoExtras::default();
-        for extras in answers.await {
-            merged.segments.extend(extras.segments);
-            merged.dislikes = merged.dislikes.or(extras.dislikes);
-        }
-        merged.segments.sort_by(|a, b| a.range.start.total_cmp(&b.range.start));
-        merged
-    }
-
-    async fn rate(&self, video_id: &str, rating: Rating) {
-        join_all(self.video.iter().map(|running| async move {
-            let sent = timeout(RATING_PATIENCE, running.extension.rate(video_id, rating, &running.options)).await;
-            let _ = sent.context("no answer in time").flatten().inspect_err(|error| running.warn(error));
-        }))
-        .await;
-    }
-
-    pub fn title(&self, original: &str) -> Option<String> {
-        self.branding.iter().find_map(|running| running.extension.title(original, &running.options))
-    }
-
-    // Fails only if an extension failed and no other one had an answer, so that it's worth asking again.
-    pub async fn branding(&self, video_id: &str) -> Result<Option<Branding>> {
-        let answers = join_all(self.branding.iter().map(|running| async move {
-            let answer = timeout(PATIENCE, running.extension.branding(video_id, &running.options)).await;
-            answer.context("no answer in time").flatten().inspect_err(|error| {
-                // A whole list can fail at once.
-                log::debug!("{}: {error:#}", running.extension.info().name);
-            })
-        }));
-        let mut merged = Branding::default();
-        let mut failure = None;
-        for answer in answers.await {
-            match answer {
-                Ok(Some(branding)) => {
-                    merged.title = merged.title.or(branding.title);
-                    merged.thumbnail = merged.thumbnail.or(branding.thumbnail);
-                    merged.frame = merged.frame.or(branding.frame);
-                }
-                Ok(None) => {}
-                Err(error) => failure = Some(error),
-            }
-        }
-        match failure {
-            _ if merged != Branding::default() => Ok(Some(merged)),
-            Some(error) => Err(error),
-            None => Ok(None),
-        }
-    }
-}
-
-impl Running {
-    fn warn(&self, error: &anyhow::Error) {
-        if !is_leaving() {
-            log::warn!("{}: {error:#}", self.extension.info().name);
-        }
-    }
-}
-
-impl PartialEq for Running {
-    fn eq(&self, other: &Self) -> bool {
-        self.extension.info().id == other.extension.info().id && self.options == other.options
     }
 }
 
 pub fn hides(part: Part, cx: &App) -> bool {
     cx.global::<Extensions>().tidy().hides(part)
-}
-
-pub fn is_on(info: &Info, saved: &SavedExtensions) -> bool {
-    saved.get(info.id).and_then(|choices| choices.is_on).unwrap_or(info.is_on_by_default)
 }

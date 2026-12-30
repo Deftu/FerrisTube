@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use ferristube_android_sys::Argument::Int;
-use ferristube_android_sys::{call_static, call_static_text, prepare};
+use ferristube_android_sys::Argument::{Int, Text};
+use ferristube_android_sys::{call_static, call_static_bool, call_static_text, prepare};
 use gpui::{App, Application, ApplicationHandle, AssetSource};
 use gpui_platform_android::current_platform;
 
@@ -30,6 +30,26 @@ pub fn turn(turn: Turn) {
     if let Err(error) = call_static("Turning", "turn", &[Int(way)]) {
         log::warn!("the phone wasn't turned: {error:#}");
     }
+}
+
+// Whether each byte may cost the person something.
+pub fn is_on_mobile_data() -> bool {
+    call_static_bool("Phone", "isOnMobileData", &[]).unwrap_or_else(|error| {
+        log::warn!("the phone's network: {error:#}");
+        false
+    })
+}
+
+pub fn licences() -> Vec<String> {
+    let names = call_static_text("Phone", "licences", &[]).unwrap_or_else(|error| {
+        log::warn!("the licences: {error:#}");
+        None
+    });
+    names.unwrap_or_default().lines().map(str::to_owned).collect()
+}
+
+pub fn licence(name: &str) -> Result<String> {
+    call_static_text("Phone", "licence", &[Text(name)])?.context("the licence is empty")
 }
 
 // What the person calls it.

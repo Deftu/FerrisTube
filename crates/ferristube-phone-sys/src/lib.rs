@@ -4,7 +4,7 @@ mod android;
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
-pub use android::{device_name, launch, turn};
+pub use android::{device_name, is_on_mobile_data, launch, licence, licences, turn};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use gpui_platform_android::android_main;
@@ -31,6 +31,26 @@ pub enum Turn {
 #[cfg(not(target_os = "android"))]
 pub fn device_name() -> String {
     "Phone".into()
+}
+
+// Whether each byte may cost the person something.
+#[cfg(not(target_os = "android"))]
+pub fn is_on_mobile_data() -> bool {
+    false
+}
+
+// What the app's package has about other people's work. Slow enough for a thread of its own, as `licence` is.
+#[cfg(not(target_os = "android"))]
+pub fn licences() -> Vec<String> {
+    vec!["LICENSE".into(), "THIRD-PARTY.md".into()]
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn licence(name: &str) -> anyhow::Result<String> {
+    Ok(match name {
+        "LICENSE" => include_str!("../../../LICENSE").into(),
+        _ => include_str!("../../../THIRD-PARTY.md").into(),
+    })
 }
 
 // There's nothing to turn on a computer.

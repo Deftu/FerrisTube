@@ -9,8 +9,10 @@ description = "Starts the app on a phone, where the system runs it as a library"
 [lints]
 workspace = true
 
-[target.'cfg(target_os = "android")'.dependencies]
+[dependencies]
 anyhow.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
 ferristube-android-sys.workspace = true
 gpui.workspace = true
 gpui_platform_android = { path = "../../vendor/gpui_platform_android" }

@@ -9,9 +9,9 @@ use gpui::{
 };
 
 use crate::browser::open_in_browser;
-use crate::card_list::{Sieve, Spot};
+use crate::card_list::{Sieve, Spot, is_sifted_out};
 use crate::cards::{CardView, SMALL_RADIUS, card_frame, channel_name, hides_counts};
-use crate::extensions::hides;
+use crate::extensions::{Extensions, hides};
 use crate::form::focusable;
 use crate::icons::Icon;
 use crate::navigation::{PageEvent, Place};
@@ -117,8 +117,8 @@ impl InfoCards {
     // The user can hide some of them, like other videos.
     fn hidden(&self, cx: &App) -> u32 {
         let mut sieve = self.sieve.borrow_mut();
-        if sieve.renew(cx) {
-            let is_hidden = |entry: &Entry| matches!(entry, Entry::Card(card) if sieve.hides(card, false));
+        if sieve.renew(cx.global::<Extensions>().tidy()) {
+            let is_hidden = |entry: &Entry| matches!(entry, Entry::Card(card) if is_sifted_out(&sieve, card, false));
             let entries = self.entries.iter().enumerate().filter(|(_, entry)| is_hidden(entry));
             self.hidden.set(entries.fold(0, |hidden, (index, _)| hidden | 1 << index));
         }

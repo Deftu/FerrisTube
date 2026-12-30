@@ -1,0 +1,81 @@
+use ferristube_backend::{Quality, Settled, video_track};
+use gpui::{Context, SharedString};
+
+use super::{Player, PlayerEvent};
+
+impl Player {
+    pub(super) fn quality_label(&self) -> SharedString {
+        let Some(content) = &self.content else { return SharedString::default() };
+        match &content.qualities.wanted().choice {
+            Some(label) => label.clone().into(),
+            None => format!("Auto ({})", content.qualities.shown.format.label).into(),
+        }
+    }
+
+    // Nothing is Auto.
+    pub(super) fn set_quality(&mut self, choice: Option<String>, cx: &mut Context<Self>) {
+        self.settle_quality(cx);
+        let Some(content) = &mut self.content else { return };
+        let format = content.qualities.format_of(choice.as_deref(), &content.found, self.hdr, self.rows);
+        let Some(format) = format else { return };
+        if let Some(quality) = content.qualities.choose(format, choice) {
+            self.load_quality(quality, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn tick_quality(&mut self, cx: &mut Context<Self>) {
+        self.settle_quality(cx);
+        if let Some(content) = &self.content
+            && let Some(format) = content.qualities.upgrade(&content.found, self.hdr, self.rows)
+        {
+            self.load_quality(Quality { format, choice: None }, cx);
+        }
+    }
+
+    fn load_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {
+        let Some(content) = &mut self.content else { return };
+        let (youtube, found, format) = (self.backend.youtube.clone(), content.found.clone(), quality.format.clone());
+        let live = content.live.clone();
+        let load = self.backend.run(async move { video_track(&youtube, live.as_ref(), &found, &format).await });
+        let task = cx.spawn(async move |this, cx| {
+            let track = load.await;
+            let _ = this.update(cx, |this, cx| {
+                this.settle_quality(cx);
+                let Some(content) = &mut this.content else { return };
+                let Some((quality, _)) = content.qualities.requested.take() else { return };
+                match track.and_then(|track| content.screen.set_video(track)) {
+                    Ok(()) => content.qualities.opened = Some(quality),
+                    Err(error) => {
+                        log::warn!("the quality didn't change: {error:#}");
+                        this.on_failed_quality(quality, cx);
+                    }
+                }
+                this.wake(cx);
+            });
+        });
+        content.qualities.requested = Some((quality, task));
+    }
+
+    fn settle_quality(&mut self, cx: &mut Context<Self>) {
+        let Some(content) = &mut self.content else { return };
+        match content.qualities.settle(&content.screen.playback) {
+            Settled::No { has_new_picture: false } => {}
+            Settled::No { has_new_picture: true } | Settled::Yes => cx.notify(),
+            Settled::Failed(quality) => {
+                self.on_failed_quality(quality, cx);
+                cx.notify();
+            }
+        }
+    }
+
+    fn on_failed_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {
+        let Some(content) = &mut self.content else { return };
+        let failed = quality.format.label;
+        if quality.choice.is_some() && content.qualities.requested.is_none() {
+            let kept = &content.qualities.wanted().format.label;
+            cx.emit(PlayerEvent::Say(format!("{failed} didn't load, so the video stays at {kept}.").into()));
+        }
+        content.qualities.failed.push(failed);
+    }
+}

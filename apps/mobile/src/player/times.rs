@@ -8,6 +8,7 @@ use super::Player;
 pub struct Times {
     pub place: SharedString,
     pub length: SharedString,
+    pub chapter: Option<SharedString>,
     pub ad: SharedString,
     pub skip: SharedString,
     pub visit: SharedString,
@@ -32,6 +33,8 @@ impl Player {
         if self.times.length != length {
             self.times.length = length.into();
         }
-        self.times.place = clock(self.sought.unwrap_or(status.position)).into();
+        let position = self.sought.unwrap_or(status.position);
+        self.times.place = clock(position).into();
+        self.times.chapter = self.chapters.title_at(position);
     }
 }

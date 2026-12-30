@@ -4,7 +4,6 @@ use gpui::prelude::*;
 use gpui::{Context, Pixels, Point, Window, px};
 
 use super::controls::PLAY;
-use super::place::Place;
 use super::{Player, PlayerEvent, Stage};
 use crate::touch::Pull;
 
@@ -23,14 +22,39 @@ impl Player {
     fn on_page_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
         let screen = Self::space(window);
         match pull {
-            Pull::Start(_) => self.controls_until = None,
-            Pull::Move(way) => self.place.pull(way.y, screen),
+            Pull::Down => return self.start_hold(cx),
+            // Until it's lifted, a finger that made the video faster does nothing else.
+            Pull::Start(_) | Pull::Move(_) if self.is_fast() => return,
+            Pull::Start(_) => {
+                self.end_hold(cx);
+                self.controls_until = None;
+            }
+            Pull::Move(way) if self.is_full() => self.place.stretch(way.y, screen),
+            Pull::Move(way) => {
+                self.place.pull(way.y, screen);
+                self.place.stretch(-way.y, screen);
+            }
+            Pull::End { .. } | Pull::Tap(_) | Pull::Lost if self.end_hold(cx) => {}
+            Pull::Lost => {}
+            Pull::End { speed, .. } if self.is_full() => {
+                if self.place.let_go_of_stretch(speed.y) {
+                    self.set_full(false, cx);
+                }
+            }
+            Pull::End { way, speed } if way.y < px(0.0) => {
+                self.place.show(true, cx);
+                if self.place.let_go_of_stretch(-speed.y) {
+                    self.set_full(true, cx);
+                }
+            }
             Pull::End { way, speed } => {
+                self.place.stretch(px(0.0), screen);
                 self.place.let_go(way.y, speed.y, screen, cx);
                 cx.emit(PlayerEvent::Moved);
             }
             // The button in the middle lies where most people pull from, so it doesn't take the finger for itself.
             Pull::Tap(at) if self.are_controls_up() && self.is_on_play(at, window) => self.toggle(cx),
+            Pull::Tap(at) if self.tap_side(at, window, cx) => {}
             Pull::Tap(_) if self.are_controls_up() && self.is_playing() => self.controls_until = None,
             Pull::Tap(_) => self.show_controls(cx),
         }
@@ -39,7 +63,7 @@ impl Player {
 
     fn is_on_play(&self, at: Point<Pixels>, window: &Window) -> bool {
         let is_shown = matches!(self.stage, Stage::Video) && !self.is_waiting(self.status().as_ref());
-        let way = at - Place::whole(Self::space(window)).center();
+        let way = at - self.place.whole(Self::space(window)).center();
         is_shown && way.magnitude() <= f64::from(PLAY / 2.0)
     }
 
@@ -52,6 +76,7 @@ impl Player {
 
     fn on_small_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
         match pull {
+            Pull::Down | Pull::Lost => return,
             Pull::Start(_) => self.press = None,
             Pull::Move(_) if self.place.is_aside() => {}
             Pull::Move(way) => self.place.carry(way),
@@ -97,6 +122,7 @@ impl Player {
         }
         let width = width.max(px(1.0));
         match pull {
+            Pull::Down | Pull::Lost => return,
             Pull::Start(at) => {
                 self.sought = Some(self.status().map_or(0.0, |status| status.position));
                 self.bar_start = f64::from((at.x - left) / width) * duration;

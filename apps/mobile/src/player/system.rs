@@ -23,6 +23,8 @@ struct Told {
     id: SharedString,
     is_playing: bool,
     is_ad: bool,
+    has_next: bool,
+    has_previous: bool,
 }
 
 impl System {
@@ -76,13 +78,13 @@ impl Player {
             });
         }
         let is_ad = matches!(self.stage, Stage::Ad);
+        let (has_next, has_previous) = (self.has_next(cx), !self.before.is_empty());
         let (Some(video), Some(status)) = (&self.video, self.status()) else { return };
-        let is_same = |told: &Told| told.id == video.id && told.is_playing == is_playing && told.is_ad == is_ad;
+        let now = Told { id: video.id.clone(), is_playing, is_ad, has_next, has_previous };
         // Until something has played, the buttons belong to other apps.
-        if self.system.told.as_ref().is_some_and(is_same) || (self.system.controls.is_none() && !is_playing) {
+        if self.system.told.as_ref() == Some(&now) || (self.system.controls.is_none() && !is_playing) {
             return;
         }
-        let told = Told { id: video.id.clone(), is_playing, is_ad };
         let is_live = self.is_live();
         let length = Some(self.duration()).filter(|length| *length > 0.0 && !is_live);
         let title = self.content.as_ref().map(|content| content.found.title.clone()).filter(|title| !title.is_empty());
@@ -93,14 +95,14 @@ impl Player {
             is_playing,
             position: Duration::from_secs_f64(status.position.max(0.0)),
             length: length.map(Duration::from_secs_f64),
-            speed: 1.0,
-            buttons: Buttons { has_next: false, has_previous: false, can_seek: !is_ad && !is_live },
+            speed: if is_ad { 1.0 } else { self.rate() },
+            buttons: Buttons { has_next, has_previous, can_seek: !is_ad && !is_live },
         };
         self.system.start(cx);
         if let Some(controls) = &self.system.controls {
             controls.show(media);
         }
-        self.system.told = Some(told);
+        self.system.told = Some(now);
     }
 
     fn on_press(&mut self, press: Press, cx: &mut Context<Self>) {
@@ -118,7 +120,8 @@ impl Player {
             }
             Press::SeekTo(position) => self.seek(position, cx),
             Press::Stop => self.close(cx),
-            Press::Next | Press::Previous => {}
+            Press::Next => self.play_next(cx),
+            Press::Previous => self.go_back(cx),
         }
     }
 }

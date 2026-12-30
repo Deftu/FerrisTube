@@ -1,0 +1,148 @@
+use std::rc::Rc;
+use std::time::Duration;
+
+use ferristube_ui::theme::{black, white};
+use gpui::prelude::*;
+use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
+
+use super::Player;
+use crate::settings::Settings;
+use crate::video::Video;
+use crate::video_row::{ASPECT, thumbnail};
+
+// What YouTube sends beside the videos that have no time of their own.
+const DEFAULT_SECONDS: u32 = 5;
+const PICTURE: f32 = 128.0;
+const BUTTON: f32 = 36.0;
+
+// The countdown after a video.
+#[derive(Default)]
+pub struct UpNext {
+    video: Option<Rc<Video>>,
+    seconds: u32,
+    text: SharedString,
+    _countdown: Option<Task<()>>,
+}
+
+impl Player {
+    pub(super) fn is_counting_down(&self) -> bool {
+        self.up_next.video.is_some()
+    }
+
+    pub(super) fn announce_next(&mut self, cx: &mut Context<Self>) {
+        if !cx.global::<Settings>().autoplay || !self.is_visible {
+            return;
+        }
+        let Some((video, seconds)) = self.watch.read(cx).up_next() else { return };
+        let countdown = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                if !this.update(cx, Self::count_down).unwrap_or(false) {
+                    break;
+                }
+            }
+        });
+        self.up_next = UpNext {
+            video: Some(video),
+            seconds: seconds.unwrap_or(DEFAULT_SECONDS).max(1),
+            text: SharedString::default(),
+            _countdown: Some(countdown),
+        };
+        self.tell_countdown();
+        cx.notify();
+    }
+
+    fn tell_countdown(&mut self) {
+        self.up_next.text = format!("Up next in {}", self.up_next.seconds).into();
+    }
+
+    fn count_down(&mut self, cx: &mut Context<Self>) -> bool {
+        self.up_next.seconds = self.up_next.seconds.saturating_sub(1);
+        self.tell_countdown();
+        cx.notify();
+        if self.up_next.seconds == 0 {
+            // It runs in the task that this would drop.
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, Self::play_next);
+            });
+        }
+        self.up_next.seconds > 0
+    }
+
+    // In the place where the video is, which can be the small player.
+    pub(super) fn play_next(&mut self, cx: &mut Context<Self>) {
+        let next = self.up_next.video.take().or_else(|| Some(self.watch.read(cx).up_next()?.0));
+        let Some(next) = next else { return };
+        self.before.extend(self.video.take());
+        self.show_video(next, 0.0, cx);
+        cx.notify();
+    }
+
+    pub(super) fn has_next(&self, cx: &Context<Self>) -> bool {
+        self.watch.read(cx).up_next().is_some()
+    }
+
+    pub(super) fn render_up_next(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let video = self.up_next.video.as_ref()?;
+        let picture = thumbnail(video, PICTURE, PICTURE / ASPECT, 8.0, &self.dark);
+        let about = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .line_height(px(18.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .child(video.title.clone()),
+            )
+            .children(
+                video
+                    .channel
+                    .clone()
+                    .map(|channel| div().truncate().text_size(px(12.0)).text_color(white(0.7)).child(channel)),
+            );
+        let cancel = button("cancel-up-next", "Cancel", 0.15).on_click(cx.listener(|this, _, _, cx| {
+            this.up_next = UpNext::default();
+            this.show_controls(cx);
+        }));
+        let play = button("play-up-next", "Play now", 0.3).on_click(cx.listener(|this, _, _, cx| this.play_next(cx)));
+        Some(
+            div().absolute().inset_0().occlude().bg(black(0.85)).flex().items_center().justify_center().child(
+                div()
+                    .w_full()
+                    .max_w(px(400.0))
+                    .px_4()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(div().text_size(px(14.0)).text_color(white(0.7)).child(self.up_next.text.clone()))
+                    .child(div().flex().gap_3().child(picture).child(about))
+                    .child(div().flex().gap_2().child(cancel).child(play)),
+            ),
+        )
+    }
+}
+
+fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .flex_1()
+        .h(px(BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(white(strength))
+        .active(move |button| button.bg(white(strength + 0.15)))
+        .text_size(px(14.0))
+        .font_weight(FontWeight::MEDIUM)
+        .child(label)
+}

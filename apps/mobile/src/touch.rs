@@ -12,12 +12,16 @@ const RECENT: Duration = Duration::from_millis(60);
 
 #[derive(Clone, Copy, Debug)]
 pub enum Pull {
+    // It's down, and nobody knows yet what it wants.
+    Down,
     Start(Point<Pixels>),
     // How far it is from where it began.
     Move(Point<Pixels>),
     // Also when the system takes the finger away. The speed is in pixels per second.
     End { way: Point<Pixels>, speed: Point<f32> },
     Tap(Point<Pixels>),
+    // The system took it away before it moved.
+    Lost,
 }
 
 // Lives as long as the view, since the area is built anew for each frame.
@@ -51,6 +55,7 @@ impl Finger {
                             window.prevent_default();
                             cx.stop_propagation();
                             held.set(Some(Held { start: event.position, is_moving: false, before: now, last: now }));
+                            listener(Pull::Down, window, cx);
                         }
                         return;
                     }
@@ -78,6 +83,8 @@ impl Finger {
                         listener(Pull::End { way, speed: finger.speed(now) }, window, cx);
                     } else if event.phase == TouchPhase::Ended {
                         listener(Pull::Tap(event.position), window, cx);
+                    } else {
+                        listener(Pull::Lost, window, cx);
                     }
                 });
             },

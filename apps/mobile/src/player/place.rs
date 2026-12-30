@@ -1,3 +1,4 @@
+use std::mem::replace;
 use std::time::Duration;
 
 use ferristube_ui::motion::{APPEAR, SLIDE, Transition, VANISH};
@@ -11,6 +12,7 @@ const OPEN: Duration = Duration::from_millis(300);
 const SHRINK: Duration = Duration::from_millis(250);
 const SETTLE: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(150);
+const FILL: Duration = Duration::from_millis(250);
 // Around the small player.
 const MARGIN: f32 = 12.0;
 // Of the screen's shorter side.
@@ -22,6 +24,12 @@ pub const HANDLE: f32 = 32.0;
 const THROW: f32 = 600.0;
 // Of the way, for a slower one.
 const FAR: f32 = 0.3;
+// Of the screen's height, for a finger that fills the screen with the video or leaves that again. It decides after a share
+// of that way.
+const FULL_WAY: f32 = 0.35;
+const FULL_FAR: f32 = 0.7;
+// How much larger or smaller the picture gets under that finger.
+const GIVES: f32 = 0.12;
 
 // Where the video is: across the page, in a corner, or on its way between them.
 pub struct Place {
@@ -29,6 +37,10 @@ pub struct Place {
     shown: Transition,
     // 0 is below the screen, 1 in its place.
     risen: Transition,
+    // 0 leaves room for the page below, 1 fills the screen.
+    filled: Transition,
+    // What a finger that pulls the video up or, in full screen, down has done of its way.
+    stretched: f32,
     // Which part of the free room is on the left of the small player, and which above it.
     left: Transition,
     top: Transition,
@@ -69,6 +81,8 @@ impl Place {
         Self {
             shown: Transition::at(1.0),
             risen: Transition::at(0.0),
+            filled: Transition::at(0.0),
+            stretched: 0.0,
             left: Transition::at(1.0),
             top: Transition::at(1.0),
             width: Transition::at(0.0),
@@ -115,7 +129,8 @@ impl Place {
     }
 
     pub fn is_moving(&self) -> bool {
-        let all = [&self.shown, &self.risen, &self.left, &self.top, &self.width, &self.away, &self.fading];
+        let all =
+            [&self.shown, &self.risen, &self.filled, &self.left, &self.top, &self.width, &self.away, &self.fading];
         all.into_iter().any(Transition::is_running)
     }
 
@@ -142,27 +157,58 @@ impl Place {
         Bounds { origin: corner + self.held + point(away * self.away.value(), px(0.0)), size: shape }
     }
 
-    pub fn whole(screen: Screen) -> Bounds<Pixels> {
+    pub fn whole(&self, screen: Screen) -> Bounds<Pixels> {
         let Screen { size: whole, safe } = screen;
         let height = (whole.width / ASPECT).min(whole.height - safe.top);
-        Bounds { origin: point(px(0.0), safe.top), size: size(whole.width, height) }
+        let filled = self.filled.value();
+        let top = safe.top * (1.0 - filled);
+        let height = height + (whole.height - height) * filled;
+        Bounds { origin: point(px(0.0), top), size: size(whole.width, height) }
+    }
+
+    // Follows the phone at once when it has turned, as the system moves the whole screen then.
+    pub fn fill(&mut self, is_full: bool, is_turned: bool, cx: &App) {
+        self.stretched = 0.0;
+        let to = f32::from(u8::from(is_full));
+        if is_turned {
+            self.filled = Transition::at(to);
+        } else {
+            go(&mut self.filled, to, FILL, cx);
+        }
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.filled.target() == 1.0
+    }
+
+    // `way` is how far the finger is in the direction that changes something.
+    pub fn stretch(&mut self, way: Pixels, screen: Screen) {
+        self.stretched = (way / (screen.size.height * FULL_WAY)).clamp(0.0, 1.0);
+    }
+
+    // Returns whether that was far or fast enough.
+    pub fn let_go_of_stretch(&mut self, speed: f32) -> bool {
+        let stretched = replace(&mut self.stretched, 0.0);
+        if speed.abs() > THROW { speed > 0.0 } else { stretched > FULL_FAR }
     }
 
     pub fn spot(&self, screen: Screen) -> Spot {
         let shown = self.shown.value();
         let below = screen.size.height * (1.0 - self.risen.value());
-        let (small, whole) = (self.small(screen), Self::whole(screen));
+        let (small, whole) = (self.small(screen), self.whole(screen));
         let mix = |from: Pixels, to: Pixels| from + (to - from) * shown;
         let picture = Bounds {
             origin: point(mix(small.origin.x, whole.origin.x), mix(small.origin.y, whole.origin.y) + below),
             size: size(mix(small.size.width, whole.size.width), mix(small.size.height, whole.size.height)),
         };
+        let gives = GIVES * self.stretched * if self.is_full() { -1.0 } else { 1.0 };
+        let picture = Bounds::centered_at(picture.center(), picture.size.map(|side| side * (1.0 + gives)));
         Spot { picture, radius: px(RADIUS * (1.0 - shown)), shown, below, opacity: self.fading.value() }
     }
 
     // How far the small one is below the whole one, which is how far a finger pulls it down.
     fn way(&self, screen: Screen) -> Pixels {
-        (self.small(screen).origin.y - Self::whole(screen).origin.y).max(px(120.0))
+        (self.small(screen).origin.y - self.whole(screen).origin.y).max(px(120.0))
     }
 
     pub fn pull(&mut self, down: Pixels, screen: Screen) {

@@ -4,7 +4,7 @@ mod android;
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
-pub use android::launch;
+pub use android::{launch, turn};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use gpui_platform_android::android_main;
@@ -16,6 +16,20 @@ pub struct Folders {
     // The system empties this one when it needs room.
     pub cache: PathBuf,
 }
+
+// Which way round the app shows, whatever way the phone is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    // As the phone and its settings say.
+    Free,
+    // Both last until the person holds the phone that way.
+    Sideways,
+    Upright,
+}
+
+// There's nothing to turn on a computer.
+#[cfg(not(target_os = "android"))]
+pub fn turn(_: Turn) {}
 
 // Makes a library an app that a phone can start: its assets, and the function that opens its window. On a computer, it
 // stays a library.

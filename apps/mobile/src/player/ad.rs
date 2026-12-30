@@ -1,8 +1,9 @@
 use anyhow::{Result, anyhow};
 use ferristube_backend::{AudioWish, Hdr, Loaded, Rows, normalization};
-use ferristube_innertube::{AdEvent, Av1, Refused};
+use ferristube_innertube::{AdEvent, Av1, BreakPlace, Refused};
 use ferristube_links_sys::Registry;
 use ferristube_player::{Options, Status};
+use ferristube_ui::captions::Captioned;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
@@ -15,8 +16,13 @@ impl Player {
     pub(super) fn next_ad(&mut self, cx: &mut Context<Self>) {
         let Some(ad) = self.ads.start_next() else {
             self.stage = Stage::Video;
-            if let Some(content) = self.content.as_ref().filter(|_| !self.is_held_back) {
+            let place = self.breaks.running.take();
+            let goes_on = !self.is_held_back && place != Some(BreakPlace::AfterVideo);
+            if let Some(content) = self.content.as_ref().filter(|_| goes_on) {
                 content.screen.playback.play();
+            }
+            if place.is_none() {
+                self.start_captions(cx);
             }
             self.wake(cx);
             return;

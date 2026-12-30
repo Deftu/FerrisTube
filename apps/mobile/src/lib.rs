@@ -1,7 +1,9 @@
+mod account;
 mod chips;
 mod home;
 mod notice;
 mod player;
+mod settings;
 mod sheet;
 mod shell;
 mod shorts_shelf;
@@ -11,6 +13,7 @@ mod top_bar;
 mod touch;
 mod video;
 mod video_row;
+mod watch;
 
 use std::sync::Arc;
 
@@ -20,6 +23,7 @@ use ferristube_backend::{Backend, Images};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
 use ferristube_phone_sys::{Folders, phone_app};
+use ferristube_return_dislike::ReturnDislike;
 use ferristube_ui::fonts;
 use ferristube_ui::icons::Assets;
 use ferristube_ui::theme::{Appearance, Theme};
@@ -28,6 +32,8 @@ use gpui::prelude::*;
 use gpui::{App, Global, TaskExt, WindowOptions};
 use reqwest::Client;
 use tokio::runtime::Runtime;
+
+use crate::settings::Settings;
 
 pub use shell::Shell;
 
@@ -38,6 +44,11 @@ pub struct Phone {
 }
 
 impl Global for Phone {}
+
+// Who knows how many people dislike a video.
+pub struct Votes(pub Arc<ReturnDislike>);
+
+impl Global for Votes {}
 
 fn start(folders: Folders, cx: &mut App) -> Result<()> {
     // Ends with the process, like the app.
@@ -61,6 +72,8 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
 
 // What the pages need before the first of them opens.
 pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App) {
+    let votes = ReturnDislike::new(client.clone(), folders.files.join("return-dislike-id"));
+    cx.set_global(Votes(Arc::new(votes)));
     let images = Images { runtime: backend.runtime.clone(), client };
     cx.set_http_client(Arc::new(images));
     fonts::load(cx);
@@ -71,6 +84,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     cx.set_global(Theme::chosen(Appearance::Device, cx.window_appearance(), cx));
     cx.set_global(Phone { folders });
     cx.set_global(backend);
+    cx.set_global(Settings::load(cx));
 }
 
 pub type SharedLinks = UnboundedReceiver<String>;

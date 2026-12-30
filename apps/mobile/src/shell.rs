@@ -6,6 +6,7 @@ use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
 use ferristube_ui::theme::{Appearance, Theme};
+use ferristube_ui::{CreateLink, create_links};
 use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
@@ -15,12 +16,13 @@ use gpui::{
 use url::Url;
 
 use crate::SharedLinks;
+use crate::account::Deed;
 use crate::home::{Home, HomeEvent};
 use crate::notice::Notice;
 use crate::player::{Player, PlayerEvent};
-use crate::sheet::{Entry, Sheet};
+use crate::sheet::{Entry, Menu, Sheet};
 use crate::soon::message;
-use crate::tabs::{TABS, Tab, tab_bar};
+use crate::tabs::{Marks, TABS, Tab, tab_bar};
 use crate::video::Video;
 
 // How far a page follows the back gesture before the finger lets go.
@@ -29,6 +31,7 @@ const LEANS: f32 = 0.35;
 // The tabs and their pages, with the video over them.
 pub struct Shell {
     tab: Tab,
+    marks: Marks,
     home: Entity<Home>,
     player: Entity<Player>,
     sheet: Entity<Sheet>,
@@ -43,6 +46,8 @@ pub struct Shell {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Back {
     Sheet,
+    Panel,
+    FullScreen,
     Player,
     Tab,
 }
@@ -53,12 +58,17 @@ impl Shell {
         let player = cx.new(|cx| Player::new(window, cx));
         let sheet = cx.new(|_| Sheet::new());
         let subscriptions = [
-            cx.subscribe_in(&home, window, |this, _, event: &HomeEvent, window, cx| match event {
-                HomeEvent::Open(video) => this.play(video.clone(), 0.0, window, cx),
+            cx.subscribe_in(&home, window, |this, _, event: &HomeEvent, _, cx| match event {
+                HomeEvent::Open(video) => this.play(video.clone(), 0.0, cx),
                 HomeEvent::Menu(video) => this.offer(video, cx),
                 HomeEvent::Search => this.say("Search isn't here yet. Share a video to FerrisTube to play it.", cx),
             }),
-            cx.subscribe(&player, |_, _, _: &PlayerEvent, cx| cx.notify()),
+            cx.subscribe(&player, |this, _, event: &PlayerEvent, cx| match event {
+                PlayerEvent::Moved => cx.notify(),
+                PlayerEvent::Say(text) => this.say(text.clone(), cx),
+                PlayerEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+                PlayerEvent::Needs(deed) => this.ask_to_sign_in(*deed, cx),
+            }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
             cx.observe_window_appearance(window, |_, window, cx| {
                 cx.set_global(Theme::chosen(Appearance::Device, window.appearance(), cx));
@@ -68,7 +78,7 @@ impl Shell {
         let links = links.map(|mut links| {
             cx.spawn_in(window, async move |this, cx| {
                 while let Some(link) = links.next().await {
-                    if this.update_in(cx, |this, window, cx| this.open_link(&link, window, cx)).is_err() {
+                    if this.update(cx, |this, cx| this.open_link(&link, cx)).is_err() {
                         return;
                     }
                 }
@@ -76,6 +86,7 @@ impl Shell {
         });
         Self {
             tab: Tab::default(),
+            marks: Marks::default(),
             home,
             player,
             sheet,
@@ -87,8 +98,13 @@ impl Shell {
         }
     }
 
-    fn play(&mut self, video: Rc<Video>, start: f64, window: &Window, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, cx| player.open(video, start, window, cx));
+    fn play(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, cx| player.open(video, start, cx));
+    }
+
+    // Signing in begins here, wherever in the app someone needs it.
+    fn ask_to_sign_in(&self, deed: Deed, cx: &mut Context<Self>) {
+        self.say(deed.answer(), cx);
     }
 
     fn say(&self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
@@ -96,13 +112,13 @@ impl Shell {
     }
 
     // From another app, which often has words around the link.
-    pub fn open_link(&mut self, text: &str, window: &Window, cx: &mut Context<Self>) {
+    pub fn open_link(&mut self, text: &str, cx: &mut Context<Self>) {
         let (id, start) = match text.split_whitespace().find_map(page_link) {
             Some(PageLink::Video { id, start, .. }) => (id, start),
             Some(PageLink::Short(id)) => (id, 0.0),
             _ => return self.say("FerrisTube can't open this on a phone yet.", cx),
         };
-        self.play(Rc::new(Video::with_id(id)), start, window, cx);
+        self.play(Rc::new(Video::with_id(id)), start, cx);
     }
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -123,7 +139,7 @@ impl Shell {
                     let _ = this.update(cx, |this, cx| this.say(trouble, cx));
                 }
             };
-            Entry { icon, name: name.into(), act: Rc::new(act) }
+            Entry::new(icon, name, Rc::new(act))
         };
         let mut entries = Vec::with_capacity(3);
         if CAN_SHARE {
@@ -131,14 +147,35 @@ impl Shell {
         }
         entries.push(entry(Icon::Copy, "Copy link", copy_link, "The link couldn't be copied."));
         entries.push(entry(Icon::External, "Open in browser", open_outside, "There's no browser to open it in."));
-        self.sheet.update(cx, |sheet, cx| sheet.open(entries, cx));
+        self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
+    }
+
+    // YouTube only lets people do these on its website.
+    fn offer_to_create(&mut self, cx: &mut Context<Self>) {
+        // A post needs the person's channel.
+        let entries = create_links(None).map(|CreateLink { icon, label, url }| {
+            let this = cx.weak_entity();
+            let open = move |_: &mut Window, cx: &mut App| {
+                let opened = Url::parse(&url).map_err(Into::into).and_then(|url| Registry::SYSTEM.open(&url, None));
+                if let Err(error) = opened {
+                    log::warn!("{label}: {error:#}");
+                    let _ = this.update(cx, |this, cx| this.say("There's no browser to open it in.", cx));
+                }
+            };
+            Entry::new(icon, label, Rc::new(open)).set_to("On the website")
+        });
+        let menu = Menu { title: Some("Create".into()), entries: entries.collect(), ..Menu::default() };
+        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
     fn way_back(&self, cx: &App) -> Option<Back> {
         if self.sheet.read(cx).is_open() {
             Some(Back::Sheet)
+        } else if self.player.read(cx).is_full() {
+            Some(Back::FullScreen)
         } else if self.player.read(cx).is_whole() {
-            Some(Back::Player)
+            let has_panel = self.player.read(cx).watch().read(cx).has_panel();
+            Some(if has_panel { Back::Panel } else { Back::Player })
         } else {
             (self.tab != Tab::Home).then_some(Back::Tab)
         }
@@ -159,6 +196,12 @@ impl Shell {
         match back {
             Back::Sheet if leaves => self.sheet.update(cx, Sheet::close),
             Back::Sheet => self.sheet.update(cx, |sheet, cx| sheet.lean(share, cx)),
+            Back::Panel => {
+                let watch = self.player.read(cx).watch().clone();
+                watch.update(cx, |watch, cx| if leaves { watch.go_back(cx) } else { watch.lean_panel(share, cx) });
+            }
+            Back::FullScreen if leaves => self.player.update(cx, |player, cx| player.set_full(false, cx)),
+            Back::FullScreen => {}
             Back::Player if leaves => self.player.update(cx, Player::shrink),
             Back::Player if is_over => self.player.update(cx, Player::grow),
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),
@@ -203,7 +246,7 @@ impl Render for Shell {
         window.set_back_enabled(self.way_back(cx).is_some());
         let theme = cx.global::<Theme>().clone();
         let safe = window.insets().safe_area;
-        let tabs = cx.weak_entity();
+        let (tabs, creator) = (cx.weak_entity(), cx.weak_entity());
         div()
             .relative()
             .size_full()
@@ -217,10 +260,14 @@ impl Render for Shell {
             )
             .child(div().absolute().bottom_0().left_0().w_full().child(tab_bar(
                 self.tab,
+                &self.marks,
                 safe.bottom,
                 &theme,
                 move |tab, _, cx| {
                     let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
+                },
+                move |_, cx| {
+                    let _ = creator.update(cx, |this, cx| this.offer_to_create(cx));
                 },
             )))
             .child(self.player.clone())

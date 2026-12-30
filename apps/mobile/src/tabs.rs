@@ -1,12 +1,22 @@
 use std::rc::Rc;
 
 use ferristube_ui::icons::Icon;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Div, FontWeight, Pixels, Role, Window, div, px};
+use gpui::{App, Div, ImageSource, ObjectFit, Pixels, Role, Window, div, img, px, rgb};
 
 // Without what the system has below them.
 pub const TABS: f32 = 48.0;
+// Measured on YouTube's app for Android, from the upper edge of the bar.
+const ICON_MIDDLE: f32 = 17.0;
+const NAME_MIDDLE: f32 = 37.0;
+const CREATE: f32 = 36.5;
+const PICTURE: f32 = 24.0;
+const DOT: f32 = 8.0;
+// So that what is drawn of the icons is about 22 high, and of the plus 18.5.
+const ICON: f32 = 26.0;
+const PLUS: f32 = 32.0;
+const NAME_LINE: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -18,8 +28,6 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Self; 4] = [Self::Home, Self::Shorts, Self::Subscriptions, Self::You];
-
     pub fn name(self) -> &'static str {
         match self {
             Self::Home => "Home",
@@ -42,12 +50,39 @@ impl Tab {
     }
 }
 
-pub fn tab_bar(open: Tab, below: Pixels, theme: &Theme, on_open: impl Fn(Tab, &mut Window, &mut App) + 'static) -> Div {
+// What an account adds to them.
+#[derive(Clone, Default)]
+pub struct Marks {
+    // Something came out in the subscriptions.
+    pub has_news: bool,
+    // The account's own, in place of an icon.
+    pub picture: Option<ImageSource>,
+}
+
+pub fn tab_bar(
+    open: Tab,
+    marks: &Marks,
+    below: Pixels,
+    theme: &Theme,
+    on_open: impl Fn(Tab, &mut Window, &mut App) + 'static,
+    on_create: impl Fn(&mut Window, &mut App) + 'static,
+) -> Div {
     let on_open = Rc::new(on_open);
-    let tabs = Tab::ALL.map(|tab| {
+    let tab = |tab: Tab| {
         let on_open = on_open.clone();
         let is_open = tab == open;
-        let pressed = theme.chip;
+        let icon = match marks.picture.clone().filter(|_| tab == Tab::You) {
+            Some(picture) => div()
+                .flex_none()
+                .size(px(PICTURE))
+                .rounded_full()
+                .bg(theme.chip)
+                .my(px((ICON - PICTURE) / 2.0))
+                .child(img(picture).size_full().rounded_full().object_fit(ObjectFit::Cover)),
+            None => div().child(tab.icon(is_open).view(ICON, theme.text)),
+        };
+        let dot = (marks.has_news && tab == Tab::Subscriptions)
+            .then(|| div().absolute().top_0().right_0().size(px(DOT)).rounded_full().bg(rgb(BRAND)));
         div()
             .id(tab.name())
             .role(Role::Tab)
@@ -55,30 +90,55 @@ pub fn tab_bar(open: Tab, below: Pixels, theme: &Theme, on_open: impl Fn(Tab, &m
             .aria_selected(is_open)
             .flex_1()
             .h_full()
+            .pt(px(ICON_MIDDLE - ICON / 2.0))
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
-            .gap(px(2.0))
-            .active(move |tab| tab.bg(pressed))
+            .active(|tab| tab.opacity(0.7))
             .on_click(move |_, window, cx| on_open(tab, window, cx))
-            .child(tab.icon(is_open).view(24.0, theme.text))
+            .child(div().relative().child(icon).children(dot))
             .child(
                 div()
+                    .mt(px(NAME_MIDDLE - NAME_LINE / 2.0 - ICON_MIDDLE - ICON / 2.0))
                     .text_size(px(10.0))
-                    .line_height(px(12.0))
-                    .when(is_open, |name| name.font_weight(FontWeight::MEDIUM))
+                    .line_height(px(NAME_LINE))
                     .child(tab.name()),
             )
-    });
+    };
+    let [before, after] = [[Tab::Home, Tab::Shorts], [Tab::Subscriptions, Tab::You]].map(|tabs| tabs.map(&tab));
+    let pressed = theme.chip_hover;
+    // Not a tab: it has no page, and stays as it is.
+    let create = div()
+        .id("create")
+        .role(Role::Button)
+        .aria_label("Create")
+        .flex_1()
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(move |_, window, cx| on_create(window, cx))
+        .child(
+            div()
+                .id("circle")
+                .size(px(CREATE))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(theme.chip)
+                .active(move |circle| circle.bg(pressed))
+                .child(Icon::Add.view(PLUS, theme.text)),
+        );
     div()
         .flex_none()
         .w_full()
         .h(px(TABS) + below)
         .pb(below)
+        .occlude()
         .flex()
         .bg(theme.background)
-        .border_t_1()
-        .border_color(theme.chip)
-        .children(tabs)
+        .children(before)
+        .child(create)
+        .children(after)
 }

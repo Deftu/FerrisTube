@@ -1,0 +1,141 @@
+use std::rc::Rc;
+
+use ferristube_innertube::LikeStatus;
+use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_ui::icons::Icon;
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{App, ClickEvent, ClipboardItem, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px};
+
+use super::details::Details;
+use super::{Watch, WatchEvent};
+use crate::account::Deed;
+use crate::sheet::{Entry, Menu};
+use crate::video::Video;
+
+const SIDE: f32 = 12.0;
+const BUTTON: f32 = 36.0;
+
+impl Watch {
+    pub(super) fn render_actions(
+        &self,
+        details: &Details,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let (is_liked, is_disliked) =
+            (details.like_status == LikeStatus::Liked, details.like_status == LikeStatus::Disliked);
+        let needs = |deed| cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(WatchEvent::Needs(deed)));
+        let like = part("like", if is_liked { Icon::Liked } else { Icon::Like }, "Like", details.likes.clone(), theme)
+            .aria_selected(is_liked)
+            .rounded_l(px(BUTTON / 2.0))
+            .on_click(needs(Deed::Like));
+        let count = self.dislikes.as_ref();
+        let dislike_icon = if is_disliked { Icon::Disliked } else { Icon::Dislike };
+        let dislike = part("dislike", dislike_icon, "Dislike", count.map(|count| count.short.clone()), theme)
+            .aria_label(count.map_or("Dislike".into(), |count| count.exact.clone()))
+            .aria_selected(is_disliked)
+            .rounded_r(px(BUTTON / 2.0))
+            .on_click(needs(Deed::Dislike));
+        let rating = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(theme.chip)
+            .child(like)
+            .child(div().w(px(1.0)).h(px(20.0)).bg(theme.outline))
+            .child(dislike);
+        let share = part("share", Icon::Share, "Share", Some("Share".into()), theme)
+            .rounded_full()
+            .bg(theme.chip)
+            .on_click(cx.listener(|this, _, _, cx| this.share_this(cx)));
+        let save = part("save", Icon::Save, "Save", Some("Save".into()), theme)
+            .rounded_full()
+            .bg(theme.chip)
+            .on_click(needs(Deed::Save));
+        div()
+            .id("actions")
+            .w_full()
+            .px(px(SIDE))
+            .pt_1()
+            .pb_4()
+            .flex()
+            .gap_2()
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .child(rating)
+            .child(share)
+            .child(save)
+    }
+
+    fn share_this(&mut self, cx: &mut Context<Self>) {
+        if let Some(video) = &self.video {
+            let (title, address) = (self.title().unwrap_or_else(|| video.title.clone()), short_address(video));
+            if CAN_SHARE {
+                if let Err(error) = share(Some(&title), &address) {
+                    log::warn!("sharing: {error:#}");
+                    cx.emit(WatchEvent::Say("The video couldn't be shared.".into()));
+                }
+            } else {
+                cx.write_to_clipboard(ClipboardItem::new_string(address));
+                cx.emit(WatchEvent::Say("Link copied".into()));
+            }
+        }
+    }
+
+    // For a related video.
+    pub(super) fn offer(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let copied = video.clone();
+        let copy = Rc::new(move |_: &mut Window, cx: &mut App| {
+            cx.write_to_clipboard(ClipboardItem::new_string(short_address(&copied)));
+            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
+        });
+        let mut entries = Vec::with_capacity(3);
+        if CAN_SHARE {
+            let (this, shared) = (cx.weak_entity(), video.clone());
+            entries.push(Entry::new(
+                Icon::Share,
+                "Share",
+                Rc::new(move |_, cx| {
+                    if let Err(error) = share(Some(&shared.title), &short_address(&shared)) {
+                        log::warn!("sharing: {error:#}");
+                        let trouble = WatchEvent::Say("The video couldn't be shared.".into());
+                        let _ = this.update(cx, |_, cx| cx.emit(trouble));
+                    }
+                }),
+            ));
+        }
+        let this = cx.weak_entity();
+        let save = move |_: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Needs(Deed::Save)));
+        };
+        entries.push(Entry::new(Icon::Save, "Save", Rc::new(save)));
+        entries.push(Entry::new(Icon::Copy, "Copy link", copy));
+        cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
+    }
+}
+
+fn short_address(video: &Video) -> String {
+    format!("https://youtu.be/{}", video.id)
+}
+
+fn part(id: &'static str, icon: Icon, label: &'static str, text: Option<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let pressed = theme.chip_hover;
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .flex_none()
+        .h(px(BUTTON))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .text_size(px(13.0))
+        .font_weight(FontWeight::MEDIUM)
+        .active(move |part| part.bg(pressed))
+        .child(icon.view(20.0, theme.text))
+        .children(text)
+}

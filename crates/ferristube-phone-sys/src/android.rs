@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use ferristube_android_sys::{call_static_text, prepare};
+use ferristube_android_sys::Argument::Int;
+use ferristube_android_sys::{call_static, call_static_text, prepare};
 use gpui::{App, Application, ApplicationHandle, AssetSource};
 use gpui_platform_android::current_platform;
 
-use crate::Folders;
+use crate::{Folders, Turn};
 
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
     // Java passes on the link that the app was opened with right after this function.
@@ -18,6 +19,17 @@ pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<(
             log::error!("starting: {error:#}");
         }
     })
+}
+
+pub fn turn(turn: Turn) {
+    let way = match turn {
+        Turn::Free => 0,
+        Turn::Sideways => 1,
+        Turn::Upright => 2,
+    };
+    if let Err(error) = call_static("Turning", "turn", &[Int(way)]) {
+        log::warn!("the phone wasn't turned: {error:#}");
+    }
 }
 
 impl Folders {

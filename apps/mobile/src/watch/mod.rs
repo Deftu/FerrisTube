@@ -1,0 +1,369 @@
+mod actions;
+mod chapters;
+mod comment;
+mod comments;
+mod description;
+mod details;
+mod panel;
+mod replies;
+
+use std::mem::take;
+use std::rc::Rc;
+
+use anyhow::Result;
+use ferristube_backend::{Backend, DislikeCount};
+use ferristube_extension::{Extension, Options};
+use ferristube_innertube::{Card, Chapter, LikeStatus, PageLink, Related, Target, Watch as Found, page_link};
+use ferristube_links_sys::Registry;
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState, Role,
+    SharedString, Subscription, Task, Window, div, list, px,
+};
+use url::Url;
+
+use self::comments::{Comments, CommentsEvent};
+use self::details::Details;
+use self::panel::{Panel, PanelKind};
+use crate::Votes;
+use crate::account::Deed;
+use crate::settings::Settings;
+use crate::sheet::Menu;
+use crate::video::{Video, first_of};
+use crate::video_row::{video_row, waiting_row};
+
+// Drawn past the edges, so that a thrown list has its pictures in time.
+const OVERDRAW: f32 = 800.0;
+// This many videos before the end, more are asked for.
+const EARLY: usize = 4;
+const LAST_SPACE: f32 = 24.0;
+
+pub enum WatchEvent {
+    Loaded,
+    Open { video: Rc<Video>, start: f64 },
+    Seek(f64),
+    Say(SharedString),
+    Menu(Menu),
+    Needs(Deed),
+    // Something opened over the page or closed, which decides what the back button does.
+    PanelMoved,
+}
+
+// What is below the video.
+pub struct Watch {
+    backend: Backend,
+    video: Option<Rc<Video>>,
+    details: Option<Details>,
+    has_failed: bool,
+    dislikes: Option<DislikeCount>,
+    up_next: Option<(Rc<Video>, Option<u32>)>,
+    related: Vec<Rc<Video>>,
+    next: Option<String>,
+    has_more_failed: bool,
+    // Its first line is everything about the video, and its last one is what comes after the related videos.
+    list: ListState,
+    comments: Entity<Comments>,
+    panel: Panel,
+    load: Option<Task<()>>,
+    more: Option<Task<()>>,
+    votes: Option<Task<()>>,
+    _comments: Subscription,
+}
+
+impl EventEmitter<WatchEvent> for Watch {}
+
+impl Watch {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let list = ListState::new(2, ListAlignment::Top, px(OVERDRAW));
+        let this = cx.weak_entity();
+        list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
+            if event.visible_range.end + EARLY >= event.count {
+                let _ = this.update(cx, Self::load_more);
+            }
+        });
+        let comments = cx.new(Comments::new);
+        let subscription = cx.subscribe(&comments, |this, _, event, cx| match event {
+            CommentsEvent::Changed => {
+                this.list.remeasure_items(0..1);
+                cx.notify();
+            }
+            CommentsEvent::Follow(target) => this.follow(target, cx),
+            CommentsEvent::Say(text) => cx.emit(WatchEvent::Say(text.clone())),
+            CommentsEvent::Needs(deed) => cx.emit(WatchEvent::Needs(*deed)),
+        });
+        Self {
+            backend: cx.global::<Backend>().clone(),
+            video: None,
+            details: None,
+            has_failed: false,
+            dislikes: None,
+            up_next: None,
+            related: Vec::new(),
+            next: None,
+            has_more_failed: false,
+            list,
+            comments,
+            panel: Panel::default(),
+            load: None,
+            more: None,
+            votes: None,
+            _comments: subscription,
+        }
+    }
+
+    pub fn open(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
+        self.video = Some(video.clone());
+        self.details = None;
+        self.dislikes = None;
+        self.up_next = None;
+        self.related.clear();
+        self.next = None;
+        self.more = None;
+        self.has_more_failed = false;
+        self.list.reset(2);
+        self.panel = Panel::default();
+        self.comments.update(cx, |comments, cx| comments.open(None, None, cx));
+        self.load(cx);
+        self.load_votes(cx);
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
+        self.has_failed = false;
+        let youtube = self.backend.youtube.clone();
+        let page = self.backend.run(async move { youtube.watch_page(&id, None, None).await });
+        self.load = Some(cx.spawn(async move |this, cx| {
+            let page = page.await;
+            let _ = this.update(cx, |this, cx| {
+                this.load = None;
+                match page {
+                    Ok(page) => this.show(page, cx),
+                    Err(error) => {
+                        log::error!("the page didn't load: {error:#}");
+                        this.has_failed = true;
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn show(&mut self, mut page: Found, cx: &mut Context<Self>) {
+        self.comments.update(cx, |comments, cx| {
+            comments.open(page.comments.take(), page.comments_message.take(), cx);
+        });
+        self.add(take(&mut page.related));
+        self.up_next = match page.up_next.take() {
+            Some(next) => {
+                let seconds = next.seconds;
+                Some((Rc::new(next.into()), seconds))
+            }
+            None => self.related.first().cloned().map(|video| (video, None)),
+        };
+        self.details = Some(Details::new(page));
+        self.count_your_dislike();
+        self.list.remeasure_items(0..1);
+        cx.emit(WatchEvent::Loaded);
+    }
+
+    // Whether the person sees the number is up to them.
+    pub fn load_votes(&mut self, cx: &mut Context<Self>) {
+        self.dislikes = None;
+        self.votes = None;
+        cx.notify();
+        let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
+        if !cx.global::<Settings>().shows_dislikes {
+            return;
+        }
+        let service = cx.global::<Votes>().0.clone();
+        let votes = self.backend.run(async move { service.video(&id, None, &Options::default()).await });
+        self.votes = Some(cx.spawn(async move |this, cx| {
+            let votes = votes.await;
+            let _ = this.update(cx, |this, cx| {
+                match votes {
+                    Ok(votes) => this.dislikes = votes.dislikes.map(|votes| DislikeCount::new(votes.dislikes, false)),
+                    Err(error) => log::warn!("no number of dislikes: {error:#}"),
+                }
+                this.count_your_dislike();
+                cx.notify();
+            });
+        }));
+    }
+
+    fn count_your_dislike(&mut self) {
+        if self.details.as_ref().is_some_and(|details| details.like_status == LikeStatus::Disliked) {
+            self.dislikes = self.dislikes.take().map(|count| count.with_yours(true));
+        }
+    }
+
+    fn add(&mut self, related: Related) {
+        let old = self.related.len();
+        self.related.extend(related.cards.into_iter().filter_map(|card| {
+            let video = match card {
+                Card::Video(video) => video.into(),
+                Card::Trailer(trailer) => trailer.video.into(),
+                Card::Playlist(playlist) => first_of(playlist)?,
+                Card::Short(_) | Card::Channel(_) | Card::Game(_) | Card::Post(_) => return None,
+            };
+            Some(Rc::new(video))
+        }));
+        let added = self.related.len() - old;
+        self.list.splice(old + 1..old + 1, added);
+        // A page without videos that still points to another one would load forever.
+        self.next = related.next.filter(|_| added > 0);
+    }
+
+    fn load_more(&mut self, cx: &mut Context<Self>) {
+        if self.more.is_some() || self.has_more_failed {
+            return;
+        }
+        let Some(token) = self.next.clone() else { return };
+        let youtube = self.backend.youtube.clone();
+        let page = self.backend.run(async move { youtube.more_related(&token).await });
+        self.more = Some(cx.spawn(async move |this, cx| {
+            let page: Result<Related> = page.await;
+            let _ = this.update(cx, |this, cx| {
+                this.more = None;
+                match page {
+                    Ok(page) => this.add(page),
+                    Err(error) => {
+                        log::warn!("more related videos didn't load: {error:#}");
+                        this.has_more_failed = true;
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn title(&self) -> Option<SharedString> {
+        self.details.as_ref().map(|details| details.title.clone()).filter(|title| !title.is_empty())
+    }
+
+    pub fn chapters(&self) -> &[Chapter] {
+        self.details.as_ref().map_or(&[], |details| &details.chapters)
+    }
+
+    // With the seconds that YouTube wants to wait before it.
+    pub fn up_next(&self) -> Option<(Rc<Video>, Option<u32>)> {
+        self.up_next.clone()
+    }
+
+    fn follow(&mut self, target: &Target, cx: &mut Context<Self>) {
+        let (id, start) = match target {
+            Target::Video { video_id, start } => (video_id.clone(), *start),
+            Target::Short(short) => (short.video_id.clone(), 0.0),
+            Target::Web(address) => match page_link(address) {
+                Some(PageLink::Video { id, start, .. }) => (id, start),
+                Some(PageLink::Short(id)) => (id, 0.0),
+                _ => return self.open_outside(address, cx),
+            },
+            Target::Channel(_) => return cx.emit(WatchEvent::Say("Channels aren't here yet.".into())),
+            Target::Post(_) => return cx.emit(WatchEvent::Say("Posts aren't here yet.".into())),
+            Target::Search(_) => return cx.emit(WatchEvent::Say("Search isn't here yet.".into())),
+        };
+        self.close_panel(cx);
+        if self.video.as_ref().is_some_and(|video| video.id == id) {
+            cx.emit(WatchEvent::Seek(start));
+        } else {
+            cx.emit(WatchEvent::Open { video: Rc::new(Video::with_id(id)), start });
+        }
+    }
+
+    fn open_outside(&self, address: &str, cx: &mut Context<Self>) {
+        let url = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
+        let opened = url.map(|url| Registry::SYSTEM.open(&url, None));
+        if !matches!(opened, Some(Ok(()))) {
+            log::warn!("a link wasn't opened: {opened:?}");
+            cx.emit(WatchEvent::Say("The link couldn't be opened.".into()));
+        }
+    }
+
+    fn render_line(&self, index: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
+        let Some(place) = index.checked_sub(1) else { return self.render_details(cx).into_any_element() };
+        let theme = cx.global::<Theme>();
+        let Some(video) = self.related.get(place) else { return self.render_end(width, cx) };
+        let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
+        let row = video_row(
+            place,
+            video,
+            width,
+            theme,
+            move |video, _, cx| {
+                let _ = opener.update(cx, |_, cx| cx.emit(WatchEvent::Open { video: video.clone(), start: 0.0 }));
+            },
+            move |video, _, cx| {
+                let video = video.clone();
+                let _ = asker.update(cx, |this, cx| this.offer(&video, cx));
+            },
+        );
+        row.into_any_element()
+    }
+
+    fn render_end(&self, width: f32, cx: &Context<Self>) -> AnyElement {
+        let theme = cx.global::<Theme>();
+        let end = div().w_full().pb(px(LAST_SPACE));
+        let trouble = |text: &'static str| {
+            let pressed = theme.chip_hover;
+            div().w_full().p_6().flex().flex_col().items_center().gap_4().text_size(px(14.0)).child(text).child(
+                div()
+                    .id("try-again")
+                    .role(Role::Button)
+                    .aria_label("Try again")
+                    .h(px(36.0))
+                    .px_4()
+                    .flex()
+                    .items_center()
+                    .rounded_full()
+                    .bg(theme.chip)
+                    .font_weight(FontWeight::MEDIUM)
+                    .active(move |button| button.bg(pressed))
+                    .on_click(cx.listener(|this, _, _, cx| this.try_again(cx)))
+                    .child("Try again"),
+            )
+        };
+        if self.has_failed {
+            end.child(trouble("The details for this video didn't load.")).into_any_element()
+        } else if self.has_more_failed {
+            end.child(trouble("Couldn't load more videos.")).into_any_element()
+        } else if self.details.is_none() || self.next.is_some() {
+            end.child(waiting_row(width, theme)).into_any_element()
+        } else {
+            end.into_any_element()
+        }
+    }
+
+    fn try_again(&mut self, cx: &mut Context<Self>) {
+        if self.has_failed {
+            self.load(cx);
+        } else {
+            self.has_more_failed = false;
+            self.load_more(cx);
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Watch {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let safe = window.insets().safe_area;
+        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        let background = cx.global::<Theme>().background;
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .bg(background)
+            .child(
+                list(
+                    self.list.clone(),
+                    cx.processor(move |this, index: usize, _, cx| this.render_line(index, width, cx)),
+                )
+                .size_full()
+                .pb(safe.bottom),
+            )
+            .children(self.render_panel(window, cx))
+    }
+}

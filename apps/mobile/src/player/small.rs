@@ -16,7 +16,7 @@ impl Player {
             .absolute()
             .inset_0()
             .child(self.small_area(cx))
-            .when(!matches!(self.stage, Stage::Failed(_)), |small| {
+            .when(!matches!(self.stage, Stage::Failed { .. }), |small| {
                 small.child(
                     button("small-play", icon, label, 24.0)
                         .size(px(40.0))

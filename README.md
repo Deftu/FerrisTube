@@ -308,7 +308,7 @@ The installer doesn't need an administrator. It installs FerrisTube for the curr
 
 ### For Android
 
-This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, the player and the small player are there. It works on Windows, and should on Linux and macOS.
+This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, the player and a video's page are there, and signing in is still missing. It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android

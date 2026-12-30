@@ -1,11 +1,21 @@
 mod ad;
+mod breaks;
+mod captions;
+mod chapters;
 mod controls;
+mod full_screen;
 mod gestures;
+mod jump;
+mod menu;
 mod page;
 mod place;
+mod quality;
+mod sleep;
 mod small;
+mod sound;
 mod system;
 mod times;
+mod up_next;
 
 use std::mem::take;
 use std::rc::Rc;
@@ -13,40 +23,62 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use ferristube_backend::{AdBreak, AudioWish, Backend, Hdr, Loaded, Rows, Screen as Picture, explain, normalization};
+use ferristube_backend::{
+    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Rows, Screen as Picture, explain,
+    normalization,
+};
 use ferristube_gpui_sys::{request_present, shows_hdr};
-use ferristube_innertube::{AudioTaste, Av1, PlayState, Player as Found, Reports};
+use ferristube_innertube::{AudioFormat, Av1, PlayState, Player as Found, Reports};
 use ferristube_player::{Options, Phase, Status};
+use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_ui::motion::Transition;
-use gpui::{Context, EventEmitter, SharedString, Subscription, Task, Window};
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance};
 
+use self::chapters::Chapters;
+use self::full_screen::FullScreen;
+use self::jump::Jumps;
 use self::place::{Place, Screen};
+use self::sleep::SleepTimer;
 use self::system::System;
 use self::times::Times;
+use self::up_next::UpNext;
+use crate::account::Deed;
+use crate::settings::Settings;
+use crate::sheet::Menu;
 use crate::touch::Finger;
 use crate::video::Video;
-use crate::video_row::ASPECT;
+use crate::watch::{Watch, WatchEvent};
 
 const TICK: Duration = Duration::from_millis(250);
+const KEEP_PLACE_EVERY: Duration = Duration::from_secs(30);
 const CONTROLS_STAY: Duration = Duration::from_secs(3);
 // A paused video still has to show the frame it was moved to.
 const SETTLE: Duration = Duration::from_secs(3);
+const MAX_BEFORE: usize = 50;
 
 pub enum PlayerEvent {
     // It grew, shrank or went away, which decides what the back button does.
     Moved,
+    Say(SharedString),
+    Menu(Menu),
+    Needs(Deed),
 }
 
 enum Stage {
     Loading,
     Ad,
     Video,
-    Failed(SharedString),
+    Failed { message: SharedString, needs_sign_in: bool },
 }
 
 struct Content {
-    found: Found,
+    found: Arc<Found>,
     screen: Arc<Picture>,
+    qualities: Qualities,
+    audio: AudioFormat,
+    live: Option<Arc<LiveSource>>,
     reports: Reports,
 }
 
@@ -63,18 +95,41 @@ struct Shown {
 pub struct Player {
     backend: Backend,
     video: Option<Rc<Video>>,
+    // The ones that played before it, the newest last.
+    before: Vec<Rc<Video>>,
+    watch: Entity<Watch>,
     start: f64,
     stage: Stage,
     content: Option<Content>,
     ads: AdBreak,
+    breaks: Breaks,
+    left_off: LeftOff,
+    // Whoever opened the video.
+    place_owner: Arc<str>,
+    kept_at: Instant,
     // Paused before there was anything to pause.
     is_held_back: bool,
     // Playing when it was put aside or when the app went to the background.
     goes_on: bool,
     is_visible: bool,
+    has_ended: bool,
+    is_looping: bool,
+    speed: f64,
+    // In percent, from 100 on.
+    boost: u32,
+    sleep: SleepTimer,
+    up_next: UpNext,
+    captions: CaptionState,
+    // The id of the audio track that was picked by hand.
+    picked_audio: Option<Arc<str>>,
+    chapters: Chapters,
     hdr: Hdr,
     rows: u32,
+    // The player is dark in both themes.
+    dark: Theme,
     place: Place,
+    full: FullScreen,
+    jumps: Jumps,
     page: Finger,
     small: Finger,
     bar: Finger,
@@ -91,31 +146,56 @@ pub struct Player {
     settle_until: Instant,
     is_frame_scheduled: bool,
     load: Option<Task<()>>,
+    audio_load: Option<Task<()>>,
     ticker: Option<Task<()>>,
-    _visibility: Subscription,
-    _release: Subscription,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<PlayerEvent> for Player {}
 
 impl Player {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let visibility = cx.observe_window_visibility(window, |this, visibility, _, cx| {
-            this.on_visible(visibility.is_visible(), cx);
-        });
+        let watch = cx.new(Watch::new);
+        let subscriptions = [
+            cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                this.on_visible(visibility.is_visible(), cx);
+            }),
+            cx.subscribe(&watch, Self::on_page),
+            cx.on_release(|this, _| this.stop()),
+        ];
+        let now = Instant::now();
+        let is_hdr = shows_hdr(window);
         Self {
             backend: cx.global::<Backend>().clone(),
             video: None,
+            before: Vec::new(),
+            watch,
             start: 0.0,
             stage: Stage::Loading,
             content: None,
             ads: AdBreak::default(),
+            breaks: Breaks::default(),
+            left_off: LeftOff::beside(&Settings::file(cx), cx),
+            place_owner: Arc::default(),
+            kept_at: now,
             is_held_back: false,
             goes_on: false,
             is_visible: true,
-            hdr: Hdr::default(),
+            has_ended: false,
+            is_looping: false,
+            speed: 1.0,
+            boost: 100,
+            sleep: SleepTimer::default(),
+            up_next: UpNext::default(),
+            captions: captions::new_state(cx),
+            picked_audio: None,
+            chapters: Chapters::default(),
+            hdr: Hdr::new(is_hdr, is_hdr),
             rows: 720,
+            dark: Theme::new(WindowAppearance::Dark, cx),
             place: Place::new(),
+            full: FullScreen::default(),
+            jumps: Jumps::default(),
             page: Finger::default(),
             small: Finger::default(),
             bar: Finger::default(),
@@ -127,34 +207,56 @@ impl Player {
             times: Times::default(),
             system: System::default(),
             shown: None,
-            settle_until: Instant::now(),
+            settle_until: now,
             is_frame_scheduled: false,
             load: None,
+            audio_load: None,
             ticker: None,
-            _visibility: visibility,
-            _release: cx.on_release(|this, _| this.stop()),
+            _subscriptions: subscriptions,
         }
     }
 
-    pub fn open(&mut self, video: Rc<Video>, start: f64, window: &Window, cx: &mut Context<Self>) {
+    pub fn open(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
         let is_there = self.video.is_some() && !self.place.is_gone();
         let is_same = is_there && self.video.as_ref().is_some_and(|open| open.id == video.id);
         self.place.open(is_there, cx);
-        if is_same && !matches!(self.stage, Stage::Failed(_)) {
+        if is_same && !matches!(self.stage, Stage::Failed { .. }) {
+            if start > 0.0 {
+                self.seek(start, cx);
+            }
             self.resume(cx);
         } else {
-            let is_shown = shows_hdr(window);
-            self.hdr = Hdr::new(is_shown, is_shown);
-            let width = window.viewport_size().width.min(window.viewport_size().height);
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen isn't that wide")]
-            let rows = (f32::from(width) / ASPECT * window.scale_factor()).round() as u32;
-            self.rows = rows;
-            self.video = Some(video);
-            self.start = start;
-            self.load(cx);
+            if let Some(last) = self.video.take().filter(|_| is_there && !is_same) {
+                self.before.push(last);
+                let extra = self.before.len().saturating_sub(MAX_BEFORE);
+                self.before.drain(..extra);
+            } else if !is_there {
+                self.before.clear();
+            }
+            self.show_video(video, start, cx);
         }
         cx.emit(PlayerEvent::Moved);
         cx.notify();
+    }
+
+    fn show_video(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
+        self.picked_audio = None;
+        self.is_looping = false;
+        self.boost = 100;
+        self.watch.update(cx, |watch, cx| watch.open(&video, cx));
+        self.video = Some(video);
+        self.start = start;
+        self.load(cx);
+    }
+
+    fn go_back(&mut self, cx: &mut Context<Self>) {
+        if let Some(video) = self.before.pop() {
+            self.show_video(video, 0.0, cx);
+        }
+    }
+
+    fn audio_wish(&self, cx: &Context<Self>) -> AudioWish {
+        AudioWish { taste: cx.global::<Settings>().taste(), prefers_original: false, track: self.picked_audio.clone() }
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -164,7 +266,7 @@ impl Player {
         self.controls = Transition::at(0.0);
         self.controls_until = None;
         let (youtube, id, rows, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.rows, self.hdr);
-        let audio = AudioWish { taste: AudioTaste { stable_volume: true, voice_boost: false }, ..AudioWish::default() };
+        let audio = self.audio_wish(cx);
         let load = self
             .backend
             .run(async move { Loaded::load(&youtube, &id, Rows::Shown(rows), hdr, Av1::Auto, &audio).await });
@@ -172,8 +274,8 @@ impl Player {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx)) {
-                    let (message, _) = explain(&error, this.backend.youtube.account().is_signed_in());
-                    this.stage = Stage::Failed(message);
+                    let (message, needs_sign_in) = explain(&error, this.backend.youtube.account().is_signed_in());
+                    this.stage = Stage::Failed { message, needs_sign_in };
                 }
                 this.wake(cx);
             });
@@ -182,26 +284,46 @@ impl Player {
     }
 
     fn begin(&mut self, loaded: Loaded, cx: &mut Context<Self>) -> Result<()> {
-        let start = if self.start > 0.0 { self.start } else { loaded.player.left_at.unwrap_or(0.0) };
+        let found = &loaded.player;
+        self.place_owner = self.left_off.owner();
+        // A link with a time knows better.
+        if self.start <= 0.0 && found.live.is_none() {
+            self.start = self.left_off.start(&found.video_id, found.duration, found.left_at);
+        }
+        if found.is_live() {
+            self.speed = 1.0;
+        }
         let options = Options {
-            start,
-            playing: loaded.player.ads.is_empty() && !self.is_held_back,
+            start: self.start,
+            playing: found.ads.is_empty() && !self.is_held_back,
             gain: normalization(loaded.audio.loudness_db),
-            speed: 1.0,
+            speed: self.speed,
         };
         let screen = loaded.open(&self.backend, &options, None)?;
-        self.ads = AdBreak::new(loaded.player.ads.clone());
+        let found = Arc::new(loaded.player);
+        self.ads = AdBreak::new(found.ads.clone());
+        self.breaks = Breaks::new(&found, self.start);
+        self.kept_at = Instant::now();
         // A link from another app comes without a title.
         if let Some(video) = self.video.as_mut().filter(|video| video.title.is_empty()) {
-            Rc::make_mut(video).title = loaded.player.title.clone().into();
+            Rc::make_mut(video).title = found.title.clone().into();
         }
-        self.content = Some(Content { reports: Reports::new(&loaded.player), found: loaded.player, screen });
+        self.content = Some(Content {
+            reports: Reports::new(&found),
+            qualities: Qualities::new(loaded.video, self.hdr.offered(&found)),
+            found,
+            screen,
+            audio: loaded.audio,
+            live: loaded.live,
+        });
+        self.mark_bar();
         self.next_ad(cx);
         Ok(())
     }
 
     // Ends what plays, and keeps where the player is.
     fn stop(&mut self) {
+        self.keep_place();
         if let Some(mut content) = self.content.take() {
             // The window's last picture can keep the playback alive.
             content.screen.playback.stop();
@@ -212,9 +334,15 @@ impl Player {
         }
         self.ads.stop();
         self.ads = AdBreak::default();
+        self.breaks = Breaks::default();
+        self.captions.clear();
+        self.up_next = UpNext::default();
+        self.jumps = Jumps::default();
         self.load = None;
+        self.audio_load = None;
         self.is_held_back = false;
         self.goes_on = false;
+        self.has_ended = false;
         self.sought = None;
         self.shown = None;
         self.times = Times::default();
@@ -222,14 +350,26 @@ impl Player {
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.stop();
+        self.before.clear();
         self.system.clear();
         self.place.close(cx);
         cx.emit(PlayerEvent::Moved);
         cx.notify();
     }
 
+    fn keep_place(&mut self) {
+        self.kept_at = Instant::now();
+        let Some(content) = self.content.as_ref().filter(|content| content.live.is_none()) else { return };
+        let (found, position) = (&content.found, content.screen.playback.position());
+        self.left_off.keep(&self.place_owner, &found.video_id, position, found.duration, &self.backend);
+    }
+
     pub fn is_whole(&self) -> bool {
         self.video.is_some() && !self.place.is_gone() && self.place.is_whole()
+    }
+
+    pub fn watch(&self) -> &Entity<Watch> {
+        &self.watch
     }
 
     // For the back gesture, from 0 to 1.
@@ -253,11 +393,35 @@ impl Player {
         cx.notify();
     }
 
+    fn on_page(&mut self, _: Entity<Watch>, event: &WatchEvent, cx: &mut Context<Self>) {
+        match event {
+            WatchEvent::Loaded => self.learn(cx),
+            WatchEvent::Open { video, start } => self.open(video.clone(), *start, cx),
+            WatchEvent::Seek(position) => self.seek(*position, cx),
+            WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
+            WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
+            WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
+            WatchEvent::PanelMoved => cx.emit(PlayerEvent::Moved),
+        }
+    }
+
+    // What only the video's page knows.
+    fn learn(&mut self, cx: &mut Context<Self>) {
+        let watch = self.watch.read(cx);
+        self.chapters = Chapters::new(watch.chapters());
+        if let (Some(title), Some(video)) = (watch.title(), self.video.as_mut()) {
+            Rc::make_mut(video).title = title;
+        }
+        self.mark_bar();
+        self.tell_time();
+        cx.notify();
+    }
+
     fn screen(&self) -> Option<&Arc<Picture>> {
         match self.stage {
             Stage::Ad => self.ads.current.as_ref()?.screen.as_ref(),
             Stage::Video => self.content.as_ref().map(|content| &content.screen),
-            Stage::Loading | Stage::Failed(_) => None,
+            Stage::Loading | Stage::Failed { .. } => None,
         }
     }
 
@@ -275,7 +439,7 @@ impl Player {
     }
 
     fn is_live(&self) -> bool {
-        self.content.as_ref().is_some_and(|content| content.found.live.is_some())
+        self.content.as_ref().is_some_and(|content| content.live.is_some())
     }
 
     fn duration(&self) -> f64 {
@@ -292,6 +456,7 @@ impl Player {
         };
         match (is_playing, phase) {
             (true, Phase::Ended) if !matches!(self.stage, Stage::Ad) => {
+                self.leave_end();
                 screen.playback.seek(0.0);
                 screen.playback.play();
             }
@@ -308,11 +473,22 @@ impl Player {
     }
 
     fn seek(&mut self, position: f64, cx: &mut Context<Self>) {
+        let duration = self.duration();
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
-            content.screen.playback.seek(position.clamp(0.0, self.duration().max(0.0)));
+            let position = position.clamp(0.0, duration.max(0.0));
+            content.screen.playback.seek(position);
+            self.breaks.on_seek(position);
+            if position < duration {
+                self.leave_end();
+            }
             self.system.forget();
             self.wake(cx);
         }
+    }
+
+    fn leave_end(&mut self) {
+        self.has_ended = false;
+        self.up_next = UpNext::default();
     }
 
     // Until the person comes back.
@@ -339,6 +515,9 @@ impl Player {
             self.goes_on = false;
             cx.notify();
         } else {
+            // The system can end the app at any time from here on.
+            self.keep_place();
+            self.up_next = UpNext::default();
             self.rest(cx);
         }
     }
@@ -363,6 +542,9 @@ impl Player {
         if Instant::now() <= self.settle_until || matches!(self.stage, Stage::Ad) {
             return false;
         }
+        if self.content.as_ref().is_some_and(|content| content.qualities.opened.is_some()) {
+            return false;
+        }
         match (self.screen(), self.status()) {
             (Some(screen), Some(status)) => {
                 let is_loading = status.error.is_none() && screen.playback.is_picture_pending();
@@ -377,7 +559,7 @@ impl Player {
         if matches!(self.stage, Stage::Ad) {
             self.tick_ad(status.as_ref(), cx);
         } else if let Some(status) = &status {
-            self.report(status);
+            self.tick_video(status, cx);
         }
         self.tell_system(cx);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
@@ -399,14 +581,47 @@ impl Player {
         !is_idle
     }
 
+    fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {
+        self.report(status);
+        if status.phase == Phase::Ended && self.sought.is_none() {
+            if !self.pass_last_break(status.position, cx) {
+                self.on_end(cx);
+            }
+            if matches!(self.stage, Stage::Ad) {
+                return;
+            }
+        }
+        if status.phase == Phase::Playing && self.kept_at.elapsed() >= KEEP_PLACE_EVERY {
+            self.keep_place();
+        }
+        self.pass_breaks(cx);
+        self.tick_quality(cx);
+    }
+
+    fn on_end(&mut self, cx: &mut Context<Self>) {
+        if self.has_ended {
+            return;
+        }
+        if self.is_looping && !self.is_live() && !self.sleeps_at_end() {
+            self.set_playing(true, cx);
+            return;
+        }
+        self.has_ended = true;
+        self.show_controls(cx);
+        if !self.falls_asleep_at_end(cx) {
+            self.announce_next(cx);
+        }
+    }
+
     fn report(&mut self, status: &Status) {
         let state = match status.phase {
             Phase::Playing => PlayState::Playing,
             Phase::Ended => PlayState::Ended,
             Phase::Paused | Phase::Buffering => PlayState::Paused,
         };
+        let rate = self.rate();
         let Some(content) = &mut self.content else { return };
-        for report in content.reports.update(status.position, 1.0, state) {
+        for report in content.reports.update(status.position, rate, state) {
             let youtube = self.backend.youtube.clone();
             self.backend.forget(async move { youtube.report(report).await });
         }
@@ -426,6 +641,10 @@ impl Player {
                 if this.screen().is_some_and(|screen| screen.playback.poll()) {
                     request_present(window);
                 }
+                if let Some(content) = &this.content {
+                    this.pass_captions(content.screen.playback.position(), cx);
+                }
+                this.pass_breaks(cx);
                 this.schedule_frame(window, cx);
             });
         });

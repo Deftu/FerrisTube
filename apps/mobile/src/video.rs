@@ -1,4 +1,4 @@
-use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind};
+use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, UpNext};
 use ferristube_ui::icons::Icon;
 use gpui::{ImageSource, SharedString};
 
@@ -55,6 +55,19 @@ impl From<FoundVideo> for Video {
     }
 }
 
+impl From<UpNext> for Video {
+    fn from(video: UpNext) -> Self {
+        Self {
+            line: line(video.channel.as_deref(), video.details.as_deref()),
+            id: video.video_id.into(),
+            title: video.title.into(),
+            channel: video.channel.map(Into::into),
+            thumbnail: video.thumbnail.map(Into::into),
+            ..Self::default()
+        }
+    }
+}
+
 impl From<FoundShort> for Video {
     fn from(short: FoundShort) -> Self {
         Self {
@@ -62,6 +75,7 @@ impl From<FoundShort> for Video {
             title: short.title.into(),
             line: short.details.unwrap_or_default().into(),
             thumbnail: short.thumbnail.map(Into::into),
+            badge: short.badge.map(Into::into),
             ..Self::default()
         }
     }

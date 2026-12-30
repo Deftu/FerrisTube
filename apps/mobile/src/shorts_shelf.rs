@@ -1,104 +1,150 @@
 use std::rc::Rc;
 
 use ferristube_ui::icons::Icon;
-use ferristube_ui::theme::{BRAND, Theme, white};
+use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
-    App, Div, FontWeight, Role, ScrollHandle, SharedString, Stateful, Window, div, linear_color_stop, linear_gradient,
-    px, rgb,
+    App, Div, FontWeight, ObjectFit, Role, SharedString, Stateful, Window, div, img, linear_color_stop,
+    linear_gradient, px, rgb,
 };
 
 use crate::video::Video;
-use crate::video_row::thumbnail;
 
-const HEADING: f32 = 48.0;
+// Measured on YouTube's app for Android, as everything here that has no other note.
 const SIDE: f32 = 12.0;
 const GAP: f32 = 8.0;
-const WIDTH: f32 = 160.0;
-const HEIGHT: f32 = WIDTH * 16.0 / 9.0;
-const SHADE: f32 = 80.0;
-pub const SHELF: f32 = HEADING + HEIGHT + 24.0;
+const TALLER: f32 = 264.0 / 176.0;
+const RADIUS: f32 = 8.0;
+const COUNT: usize = 4;
+const TEXT_SIDE: f32 = 8.0;
+const LINE: f32 = 16.0;
+const BADGE: (f32, f32) = (32.0, 20.0);
+const BADGE_RADIUS: f32 = 4.0;
+// The middle of the dots, from the right edge and from the top.
+const DOTS: (f32, f32) = (13.0, 17.0);
+const BELOW: f32 = 31.0;
+// Guessed: the heading, the height of the shade, its strength, the size of the letters, and what a finger can hit around the dots.
+const HEADING: f32 = 48.0;
+const SHADE: f32 = 96.0;
+const SHADE_STRENGTH: f32 = 0.7;
+const LETTERS: f32 = 14.0;
+const REACH: f32 = 40.0;
+const DOTS_ICON: f32 = 20.0;
 
 pub struct Shelf {
     pub title: SharedString,
     pub shorts: Vec<Rc<Video>>,
-    pub scroll: ScrollHandle,
 }
 
 impl Shelf {
+    // Two beside each other for every column of videos.
     pub fn view(
         &self,
         index: usize,
+        columns: usize,
+        width: f32,
         theme: &Theme,
         on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+        on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     ) -> Stateful<Div> {
-        let on_open = Rc::new(on_open);
-        let shorts = self.shorts.iter().enumerate().map(|(place, short)| {
-            let (on_open, opened) = (on_open.clone(), short.clone());
-            let words = div()
+        let (on_open, on_more) = (Rc::new(on_open), Rc::new(on_more));
+        let beside = 2 * columns.max(1);
+        #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
+        let card = (width - 2.0 * SIDE - GAP * (beside - 1) as f32) / beside as f32;
+        let shorts = self.shorts.iter().take(COUNT.max(beside)).enumerate().map(|(place, short)| {
+            let (on_open, on_more) = (on_open.clone(), on_more.clone());
+            let (opened, asked) = (short.clone(), short.clone());
+            let title = div()
                 .absolute()
                 .left_0()
                 .bottom_0()
                 .w_full()
                 .h(px(SHADE))
-                .p_2()
+                .p(px(TEXT_SIDE))
                 .flex()
                 .flex_col()
                 .justify_end()
-                .rounded_b(px(SIDE))
+                .rounded_b(px(RADIUS))
                 .bg(linear_gradient(
                     180.0,
-                    linear_color_stop(gpui::black().opacity(0.0), 0.0),
-                    linear_color_stop(gpui::black().opacity(0.7), 1.0),
+                    linear_color_stop(black(0.0), 0.0),
+                    linear_color_stop(black(SHADE_STRENGTH), 1.0),
                 ))
-                .text_color(white(1.0))
                 .child(
                     div()
-                        .text_size(px(14.0))
-                        .line_height(px(18.0))
+                        .text_size(px(LETTERS))
+                        .line_height(px(LINE))
                         .font_weight(FontWeight::MEDIUM)
                         .line_clamp(2)
                         .text_ellipsis()
                         .child(short.title.clone()),
-                )
-                .child(div().text_size(px(12.0)).line_height(px(16.0)).truncate().child(short.line.clone()));
+                );
+            let badge = short.badge.clone().map(|badge| {
+                div()
+                    .absolute()
+                    .left(px(TEXT_SIDE))
+                    .top(px(TEXT_SIDE))
+                    .min_w(px(BADGE.0))
+                    .h(px(BADGE.1))
+                    .px_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(BADGE_RADIUS))
+                    .bg(white(1.0))
+                    .text_color(rgb(0x0f0f0f))
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(badge)
+            });
+            let more = div()
+                .id("more")
+                .role(Role::Button)
+                .aria_label("More")
+                .absolute()
+                .right(px(DOTS.0 - REACH / 2.0))
+                .top(px(DOTS.1 - REACH / 2.0))
+                .size(px(REACH))
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    on_more(&asked, window, cx);
+                })
+                .child(Icon::More.view(DOTS_ICON, white(1.0)));
             div()
                 .id(place)
                 .role(Role::Button)
                 .aria_label(short.title.clone())
+                .relative()
                 .flex_none()
+                .w(px(card))
+                .h(px(card * TALLER))
+                .overflow_hidden()
+                .rounded(px(RADIUS))
+                .bg(theme.chip)
+                .text_color(white(1.0))
                 .active(|card| card.opacity(0.8))
                 .on_click(move |_, window, cx| on_open(&opened, window, cx))
-                .child(thumbnail(short, WIDTH, HEIGHT, SIDE, theme).child(words))
+                .children(short.thumbnail.clone().map(|picture| {
+                    img(picture).size_full().aspect_ratio(1.0 / TALLER).rounded(px(RADIUS)).object_fit(ObjectFit::Cover)
+                }))
+                .child(title)
+                .children(badge)
+                .child(more)
         });
-        div()
-            .id(("shelf", index))
-            .w_full()
-            .h(px(SHELF))
-            .child(
-                div()
-                    .h(px(HEADING))
-                    .px(px(SIDE))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(px(18.0))
-                    .font_weight(FontWeight::BOLD)
-                    .child(Icon::ShortsFilled.view(24.0, rgb(BRAND)))
-                    .child(self.title.clone()),
-            )
-            .child(
-                div()
-                    .id("shorts")
-                    .w_full()
-                    .h(px(HEIGHT))
-                    .flex()
-                    .gap(px(GAP))
-                    .px(px(SIDE))
-                    .overflow_x_scroll()
-                    .restrict_scroll_to_axis()
-                    .track_scroll(&self.scroll)
-                    .children(shorts.collect::<Vec<_>>()),
-            )
+        let heading = div()
+            .h(px(HEADING))
+            .px(px(SIDE))
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(18.0))
+            .font_weight(FontWeight::BOLD)
+            .child(Icon::ShortsFilled.view(24.0, rgb(BRAND)))
+            .child(self.title.clone());
+        let cards = div().px(px(SIDE)).flex().flex_wrap().gap(px(GAP)).children(shorts.collect::<Vec<_>>());
+        div().id(("shorts", index)).w_full().pb(px(BELOW)).child(heading).child(cards)
     }
 }

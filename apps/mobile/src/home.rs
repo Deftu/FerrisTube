@@ -257,7 +257,7 @@ impl Home {
             }
             if !shorts.is_empty() {
                 let title = section.title.map_or_else(|| "Shorts".into(), Into::into);
-                self.items.push(Item::Shorts(Shelf { title, shorts, scroll: ScrollHandle::new() }));
+                self.items.push(Item::Shorts(Shelf { title, shorts }));
             }
         }
         self.arrange();
@@ -295,11 +295,14 @@ impl Home {
             return div().into_any_element();
         };
         if let [Item::Shorts(shelf)] = items {
-            let this = cx.weak_entity();
+            let (this, asker) = (cx.weak_entity(), cx.weak_entity());
             let open = move |short: &Rc<Video>, _: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::Open(short.clone())));
             };
-            return shelf.view(line, theme, open).into_any_element();
+            let ask = move |short: &Rc<Video>, _: &mut Window, cx: &mut App| {
+                let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(short.clone())));
+            };
+            return shelf.view(line, self.columns, width, theme, open, ask).into_any_element();
         }
         let width = width / self.columns as f32;
         let videos = items.iter().enumerate().filter_map(|(column, item)| {

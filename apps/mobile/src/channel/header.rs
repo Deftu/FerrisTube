@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::destination::{Destination, PageEvent, emits};
-use crate::subscribe_button::SubscribeButton;
+use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::video_row::avatar;
 
 // The website's own shape. The rest is guessed.
@@ -87,7 +87,7 @@ impl ChannelHeader {
         let (id, name) = (SharedString::from(&page.id), SharedString::from(&page.name));
         let button = cx.new({
             let name = name.clone();
-            |cx| SubscribeButton::new(id, name, page.is_subscribed, page.bell.clone(), true, cx)
+            |cx| SubscribeButton::new(id, name, page.is_subscribed, page.bell.clone(), Shape::Wide, cx)
         });
         let events = cx.subscribe(&button, |_, _, event: &PageEvent, cx| cx.emit(event.clone()));
         let numbers = page.details.as_ref().map(|details| details.replace(SENT_DOT, " · ").into());

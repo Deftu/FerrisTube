@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, UpNext};
+use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, ShortLink, UpNext};
 use ferristube_ui::icons::Icon;
 use gpui::{ImageSource, SharedString};
 
@@ -24,6 +24,8 @@ pub struct Video {
     pub is_live: bool,
     // How much of it was watched, from 0 to 1.
     pub progress: Option<f32>,
+    // Set for a Short, which has a player of its own unless it plays as a part of a playlist.
+    pub short: Option<Rc<ShortLink>>,
     // What it plays as a part of.
     pub playlist: Option<Rc<InPlaylist>>,
 }
@@ -48,7 +50,8 @@ impl Video {
     }
 
     pub fn address(&self) -> String {
-        format!("https://www.youtube.com/watch?v={}", self.id)
+        let page = if self.short.is_some() { "shorts/" } else { "watch?v=" };
+        format!("https://www.youtube.com/{page}{}", self.id)
     }
 }
 
@@ -71,6 +74,7 @@ impl From<FoundVideo> for Video {
             badge_icon: video.is_song.then_some(Icon::Music),
             is_live: video.is_live,
             progress: video.progress,
+            short: video.short.map(Rc::new),
             ..Self::default()
         }
     }
@@ -90,13 +94,18 @@ impl From<UpNext> for Video {
 }
 
 impl From<FoundShort> for Video {
-    fn from(short: FoundShort) -> Self {
+    fn from(mut short: FoundShort) -> Self {
+        // The one on the card is loaded already, so the Short opens with it.
+        if short.thumbnail.is_some() {
+            short.link.thumbnail.clone_from(&short.thumbnail);
+        }
         Self {
             id: short.video_id.into(),
             title: short.title.into(),
             line: short.details.unwrap_or_default().into(),
             thumbnail: short.thumbnail.map(Into::into),
             badge: short.badge.map(Into::into),
+            short: Some(Rc::new(short.link)),
             ..Self::default()
         }
     }

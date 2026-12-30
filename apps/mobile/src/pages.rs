@@ -7,6 +7,8 @@ use crate::destination::Destination;
 use crate::list_page::ListPage;
 use crate::playlist_page::PlaylistPage;
 use crate::search::SearchPage;
+use crate::shorts::ShortsPage;
+use crate::sound_page::SoundPage;
 use crate::tabs::Tab;
 use crate::topic_page::TopicPage;
 
@@ -22,6 +24,8 @@ pub enum Page {
     Channel(Entity<ChannelPage>),
     Playlist(Entity<PlaylistPage>),
     Topic(Entity<TopicPage>),
+    Sound(Entity<SoundPage>),
+    Shorts(Entity<ShortsPage>),
     Computers(Entity<ComputersPage>),
 }
 
@@ -46,6 +50,8 @@ impl Page {
             Self::Channel(page) => page.clone().cached(style).into_any_element(),
             Self::Playlist(page) => page.clone().cached(style).into_any_element(),
             Self::Topic(page) => page.clone().cached(style).into_any_element(),
+            Self::Sound(page) => page.clone().cached(style).into_any_element(),
+            Self::Shorts(page) => page.clone().cached(style).into_any_element(),
             Self::Computers(page) => page.clone().cached(style).into_any_element(),
         }
     }
@@ -57,7 +63,8 @@ impl Page {
             Self::Channel(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
             Self::Playlist(page) => page.update(cx, PlaylistPage::go_back),
             Self::Computers(page) => page.update(cx, ComputersPage::go_back),
-            Self::List(_) | Self::Topic(_) => false,
+            Self::Shorts(page) => page.update(cx, ShortsPage::go_back),
+            Self::List(_) | Self::Topic(_) | Self::Sound(_) => false,
         }
     }
 
@@ -66,7 +73,8 @@ impl Page {
         match self {
             Self::Channel(page) => page.update(cx, |page, cx| page.lean(share, cx)),
             Self::Playlist(page) => page.update(cx, |page, cx| page.lean(share, cx)),
-            Self::List(_) | Self::Search(_) | Self::Topic(_) | Self::Computers(_) => {}
+            Self::Shorts(page) => page.update(cx, |page, cx| page.lean(share, cx)),
+            Self::List(_) | Self::Search(_) | Self::Topic(_) | Self::Sound(_) | Self::Computers(_) => {}
         }
     }
 

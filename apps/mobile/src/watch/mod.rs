@@ -14,7 +14,6 @@ use std::rc::Rc;
 
 use anyhow::Result;
 use ferristube_backend::{Backend, DislikeCount};
-use ferristube_extension::{Extension, Options};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -23,14 +22,13 @@ use gpui::{
     Role, SharedString, Subscription, Task, Window, div, list, px,
 };
 
-use self::comments::{Comments, CommentsEvent};
+pub use self::comments::{Comments, CommentsEvent};
 use self::course::Course;
 use self::details::Details;
 use self::panel::{Panel, PanelKind};
-use crate::Votes;
 use crate::account::Deed;
 use crate::destination::Destination;
-use crate::settings::Settings;
+use crate::rating::count_dislikes;
 use crate::sheet::Menu;
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
@@ -198,18 +196,11 @@ impl Watch {
         self.votes = None;
         cx.notify();
         let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
-        if !cx.global::<Settings>().shows_dislikes {
-            return;
-        }
-        let service = cx.global::<Votes>().0.clone();
-        let votes = self.backend.run(async move { service.video(&id, None, &Options::default()).await });
+        let Some(votes) = count_dislikes(id, &self.backend, cx) else { return };
         self.votes = Some(cx.spawn(async move |this, cx| {
-            let votes = votes.await;
+            let dislikes = votes.await;
             let _ = this.update(cx, |this, cx| {
-                match votes {
-                    Ok(votes) => this.dislikes = votes.dislikes.map(|votes| DislikeCount::new(votes.dislikes, false)),
-                    Err(error) => log::warn!("no number of dislikes: {error:#}"),
-                }
+                this.dislikes = dislikes;
                 this.count_your_dislike();
                 cx.notify();
             });

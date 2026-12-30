@@ -1,10 +1,11 @@
+use std::mem::replace;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
 use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
 use ferristube_backend::{Backend, LeftOff, PastSearches, owner_key};
-use ferristube_innertube::FeedKind;
+use ferristube_innertube::{FeedKind, ShortLink};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
@@ -14,7 +15,7 @@ use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Entity, SharedString,
-    StyleRefinement, Subscription, Task, Window, canvas, div, px,
+    StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, px,
 };
 use url::Url;
 
@@ -25,13 +26,15 @@ use crate::destination::{Destination, PageEvent};
 use crate::home::{Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::notice::Notice;
+use crate::on_air::OnAir;
 use crate::pages::{Page, Pages};
 use crate::player::{Player, PlayerEvent};
 use crate::playlist_page::PlaylistPage;
 use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
 use crate::sheet::{Entry, Menu, Sheet};
-use crate::soon::message;
+use crate::shorts::ShortsPage;
+use crate::sound_page::SoundPage;
 use crate::tabs::{Marks, TABS, Tab, tab_bar};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
@@ -54,16 +57,24 @@ pub struct Shell {
     subscriptions: Entity<Home>,
     looked: SystemTime,
     you: Entity<You>,
+    // Of the tab. It only begins to load once somebody opens it.
+    shorts: Entity<ShortsPage>,
+    // The Shorts that show, and the ones that did before something came over them.
+    showing: Option<WeakEntity<ShortsPage>>,
+    resting: Option<WeakEntity<ShortsPage>>,
     pages: Pages,
     accounts: Entity<Accounts>,
     computers: Entity<Computers>,
     player: Entity<Player>,
+    air: Entity<OnAir>,
+    // The bars over and under a Short are dark in every theme.
+    dark: Theme,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
     images: Entity<RecentImages>,
     back: Option<Back>,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 10],
 }
 
 // What the back gesture leaves, decided as it begins.
@@ -74,6 +85,8 @@ enum Back {
     FullScreen,
     Player,
     Page,
+    // A sheet over the ones of the tab.
+    Shorts,
     Tab,
 }
 
@@ -89,7 +102,9 @@ impl Shell {
         let home = cx.new(|cx| Home::new(FeedKind::Home, cx));
         let subscriptions = cx.new(|cx| Home::new(FeedKind::Subscriptions, cx));
         let you = cx.new(|cx| You::new(accounts.clone(), cx));
-        let player = cx.new(|cx| Player::new(window, cx));
+        let air = cx.new(|_| OnAir::default());
+        let player = cx.new(|cx| Player::new(air.clone(), window, cx));
+        let shorts = cx.new(|cx| ShortsPage::new(None, air.clone(), window, cx));
         cx.set_global(MainPlayer(player.downgrade()));
         let sheet = cx.new(|_| Sheet::new());
         let listeners = [
@@ -101,7 +116,7 @@ impl Shell {
                 }
             }),
             cx.subscribe_in(&you, window, |this, _, event: &YouEvent, window, cx| match event {
-                YouEvent::Open(video) => this.play(video.clone(), 0.0, cx),
+                YouEvent::Open(video) => this.open_video(video, window, cx),
                 YouEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
                 YouEvent::SignIn => this.sign_in(None, cx),
                 YouEvent::SignInThere => this.open_computers(window, cx),
@@ -109,6 +124,7 @@ impl Shell {
                 YouEvent::Switch => this.offer_accounts(None, cx),
                 YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
             }),
+            cx.subscribe_in(&shorts, window, Self::on_page),
             cx.observe(&accounts, |this, _, cx| this.show_picture(cx)),
             cx.subscribe(&accounts, |this, _, event, cx| match event {
                 AccountEvent::Notice(text) => this.say(text.clone(), cx),
@@ -128,8 +144,11 @@ impl Shell {
                 PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
-            cx.observe_window_appearance(window, |_, window, cx| {
-                Settings::show_appearance(window.appearance(), cx);
+            cx.observe_window_appearance(window, |this, window, cx| {
+                // Over a Short, it only says what the app itself has asked for.
+                if this.showing.is_none() {
+                    Settings::show_appearance(window.appearance(), cx);
+                }
             }),
         ];
         let links = links.map(|mut links| {
@@ -148,10 +167,15 @@ impl Shell {
             subscriptions,
             looked: SystemTime::now(),
             you,
+            shorts,
+            showing: None,
+            resting: None,
             pages: Pages::default(),
             accounts,
             computers,
             player,
+            air,
+            dark: Theme::new(WindowAppearance::Dark, cx),
             sheet,
             notice: cx.new(|_| Notice::new()),
             images: cx.new(|_| RecentImages::default()),
@@ -165,7 +189,7 @@ impl Shell {
 
     fn on_home(&mut self, event: &HomeEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            HomeEvent::Open(video) => self.play(video.clone(), 0.0, cx),
+            HomeEvent::Open(video) => self.open_video(video, window, cx),
             HomeEvent::Menu(video) => self.offer(video, cx),
             HomeEvent::Search => self.open_search(None, window, cx),
             HomeEvent::Channel(id) => self.go(Destination::channel(id.to_string()), window, cx),
@@ -185,6 +209,7 @@ impl Shell {
         self.home.update(cx, Home::start);
         self.subscriptions.update(cx, Home::start);
         self.player.update(cx, Player::follow_account);
+        self.shorts.update(cx, ShortsPage::start_over);
         self.you.update(cx, |you, cx| {
             you.forget(cx);
             if self.tab == Tab::You {
@@ -230,7 +255,7 @@ impl Shell {
         }
         let page = cx.new(|cx| ListPage::new(listing, cx));
         let events = cx.subscribe_in(&page, window, |this, _, event: &ListPageEvent, window, cx| match event {
-            ListPageEvent::Open(video) => this.play(video.clone(), 0.0, cx),
+            ListPageEvent::Open(video) => this.open_video(video, window, cx),
             ListPageEvent::Menu(video) => this.offer(video, cx),
             ListPageEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
             ListPageEvent::Back => this.close_page(window, cx),
@@ -252,6 +277,7 @@ impl Shell {
         let to = match to.video() {
             Ok((video, start)) => return self.play(video, start, cx),
             Err(Destination::Outside(address)) => return self.open_outside(&address, cx),
+            Err(Destination::Short(link)) => return self.open_short(link, window, cx),
             Err(Destination::Missing(text)) => return self.say(text, cx),
             Err(to) => to,
         };
@@ -285,6 +311,11 @@ impl Shell {
                 let events = cx.subscribe_in(&page, window, Self::on_page);
                 (Page::Topic(page), events)
             }
+            Destination::Sound(sound) => {
+                let page = cx.new(|cx| SoundPage::new(sound, cx));
+                let events = cx.subscribe_in(&page, window, Self::on_page);
+                (Page::Sound(page), events)
+            }
             Destination::Search(query) => return self.open_search(Some(query), window, cx),
             Destination::Tab(tab) => {
                 self.pages.rest(self.tab, cx);
@@ -292,7 +323,9 @@ impl Shell {
                 self.tab = tab;
                 return self.show_tab(cx);
             }
-            Destination::Video { .. } | Destination::Outside(_) | Destination::Missing(_) => return,
+            Destination::Video { .. } | Destination::Short(_) | Destination::Outside(_) | Destination::Missing(_) => {
+                return;
+            }
         };
         self.pages.open(self.tab, page, from, events, cx);
     }
@@ -302,10 +335,15 @@ impl Shell {
             PageEvent::Open(video) => {
                 // Its field can have the keyboard.
                 window.blur(cx);
-                self.play(video.clone(), 0.0, cx);
+                self.open_video(video, window, cx);
             }
             PageEvent::Offer(video) => self.offer(video, cx),
             PageEvent::Go(to) => self.go(to.clone(), window, cx),
+            PageEvent::Search => self.open_search(None, window, cx),
+            PageEvent::Save(id) => {
+                let watch = self.player.read(cx).watch().clone();
+                watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
+            }
             PageEvent::Menu(menu) => self.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
             PageEvent::Say(text) => self.say(text.clone(), cx),
             PageEvent::Needs(deed) => self.ask_to_sign_in(*deed, cx),
@@ -458,7 +496,81 @@ impl Shell {
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
+    fn open_short(&mut self, link: ShortLink, window: &mut Window, cx: &mut Context<Self>) {
+        window.blur(cx);
+        let from = Destination::Short(link.clone());
+        self.close_player(cx);
+        if !self.pages.is_at(self.tab, &from) {
+            let page = cx.new(|cx| ShortsPage::new(Some(link), self.air.clone(), window, cx));
+            let events = cx.subscribe_in(&page, window, Self::on_page);
+            self.pages.open(self.tab, Page::Shorts(page), Some(from), events, cx);
+        }
+        cx.notify();
+    }
+
+    fn close_player(&mut self, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, cx| {
+            if player.is_full() {
+                player.set_full(false, cx);
+            }
+            if player.is_there() {
+                player.close(cx);
+            }
+        });
+    }
+
+    // The Shorts that the person looks at, if nothing lies over them.
+    fn visible_shorts(&self, cx: &App) -> Option<&Entity<ShortsPage>> {
+        if self.player.read(cx).is_whole() {
+            return None;
+        }
+        match self.pages.top(self.tab) {
+            Some(Page::Shorts(page)) => Some(page),
+            None if self.tab == Tab::Shorts => Some(&self.shorts),
+            _ => None,
+        }
+    }
+
+    // Only one of them plays, and only until something else comes over it. A video ends where they begin.
+    fn follow_shorts(&mut self, cx: &mut Context<Self>) {
+        let now = self.visible_shorts(cx).map(Entity::downgrade);
+        if now == self.showing {
+            return;
+        }
+        let before = replace(&mut self.showing, now.clone());
+        if before.is_some() != now.is_some() {
+            match now {
+                Some(_) => cx.set_window_appearance(Some(WindowAppearance::Dark)),
+                None => Settings::tell_appearance(cx),
+            }
+        }
+        if let Some(before) = before {
+            let _ = before.update(cx, ShortsPage::rest);
+            // It keeps its picture. One that rested longer has to load its own again.
+            if let Some(old) = self.resting.replace(before.clone()).filter(|old| *old != before) {
+                let _ = old.update(cx, ShortsPage::close_video);
+            }
+        }
+        if let Some(now) = now {
+            self.close_player(cx);
+            let _ = now.update(cx, ShortsPage::show);
+        }
+        cx.notify();
+    }
+
+    // A Short goes on to the next ones, unless it's a part of a playlist.
+    fn open_video(&mut self, video: &Rc<Video>, window: &mut Window, cx: &mut Context<Self>) {
+        match video.short.as_ref().filter(|_| video.playlist.is_none()) {
+            Some(link) => self.open_short(link.as_ref().clone(), window, cx),
+            None => self.play(video.clone(), 0.0, cx),
+        }
+    }
+
     fn play(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
+        // Some phones can't decode more videos at once than the player needs.
+        if let Some(resting) = self.resting.take() {
+            let _ = resting.update(cx, ShortsPage::close_video);
+        }
         self.player.update(cx, |player, cx| player.open(video, start, cx));
     }
 
@@ -495,7 +607,8 @@ impl Shell {
             match tab {
                 Tab::Home => self.home.update(cx, Home::go_up),
                 Tab::Subscriptions => self.subscriptions.update(cx, Home::go_up),
-                Tab::You | Tab::Shorts => {}
+                Tab::Shorts => self.shorts.update(cx, ShortsPage::start_over),
+                Tab::You => {}
             }
         }
         self.tab = tab;
@@ -571,6 +684,7 @@ impl Shell {
         } else {
             match self.tab {
                 tab if self.pages.top(tab).is_some() => Some(Back::Page),
+                Tab::Shorts if self.shorts.read(cx).has_panel() => Some(Back::Shorts),
                 Tab::Home => None,
                 _ => Some(Back::Tab),
             }
@@ -609,6 +723,10 @@ impl Shell {
                     self.close_page(window, cx);
                 }
             }
+            Back::Shorts if leaves => {
+                self.shorts.update(cx, ShortsPage::go_back);
+            }
+            Back::Shorts => self.shorts.update(cx, |shorts, cx| shorts.lean(share, cx)),
             Back::Tab if leaves => self.open_tab(Tab::Home, cx),
             Back::Tab => {}
         }
@@ -618,21 +736,18 @@ impl Shell {
         cx.notify();
     }
 
-    fn render_page(&self, cx: &Context<Self>) -> AnyElement {
+    fn render_page(&self) -> AnyElement {
         if let Some(page) = self.pages.top(self.tab) {
             return page.view();
         }
-        let theme = cx.global::<Theme>();
-        let text = match self.tab {
+        let style = StyleRefinement::default().size_full();
+        match self.tab {
             // It stays as it was drawn while something else moves.
-            Tab::Home => return self.home.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
-            Tab::Shorts => "Shorts isn't here yet",
-            Tab::Subscriptions => {
-                return self.subscriptions.clone().cached(StyleRefinement::default().size_full()).into_any_element();
-            }
-            Tab::You => return self.you.clone().into_any_element(),
-        };
-        message(Some(self.tab.icon(false)), text.into(), None, theme).into_any_element()
+            Tab::Home => self.home.clone().cached(style).into_any_element(),
+            Tab::Shorts => self.shorts.clone().cached(style).into_any_element(),
+            Tab::Subscriptions => self.subscriptions.clone().cached(style).into_any_element(),
+            Tab::You => self.you.clone().into_any_element(),
+        }
     }
 }
 
@@ -669,7 +784,14 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Otherwise the system leaves the app.
         window.set_back_enabled(self.way_back(cx).is_some());
+        let shorts = self.visible_shorts(cx).map(Entity::downgrade);
+        if shorts != self.showing {
+            cx.defer_in(window, |this, _, cx| this.follow_shorts(cx));
+        }
         let theme = cx.global::<Theme>().clone();
+        // A black theme stays black.
+        let is_light = theme.text != self.dark.text;
+        let bars = if shorts.is_some() && is_light { &self.dark } else { &theme };
         let safe = window.insets().safe_area;
         let (tabs, creator) = (cx.weak_entity(), cx.weak_entity());
         div()
@@ -680,14 +802,12 @@ impl Render for Shell {
             .text_size(px(14.0))
             .bg(theme.background)
             .text_color(theme.text)
-            .child(
-                div().absolute().top_0().left_0().right_0().bottom(safe.bottom + px(TABS)).child(self.render_page(cx)),
-            )
+            .child(div().absolute().top_0().left_0().right_0().bottom(safe.bottom + px(TABS)).child(self.render_page()))
             .child(div().absolute().bottom_0().left_0().w_full().child(tab_bar(
                 self.tab,
                 &self.marks,
                 safe.bottom,
-                &theme,
+                bars,
                 move |tab, _, cx| {
                     let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
                 },

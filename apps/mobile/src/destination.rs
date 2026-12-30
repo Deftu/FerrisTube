@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_innertube::{ExplorePage, FeedKind, PageLink, Target, page_link};
+use ferristube_innertube::{ExplorePage, FeedKind, PageLink, ShortLink, Target, page_link};
 use gpui::{App, Context, EventEmitter, SharedString, Window};
 
 use crate::account::Deed;
@@ -12,6 +12,9 @@ use crate::video::{InPlaylist, Video};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Destination {
     Video { id: String, start: f64, playlist: Option<String> },
+    Short(ShortLink),
+    // Other Shorts with the same sound.
+    Sound(Rc<SoundLink>),
     // An ID or a handle.
     Channel { id: String, tab: Option<String> },
     Playlist(String),
@@ -24,6 +27,14 @@ pub enum Destination {
     Missing(&'static str),
 }
 
+#[derive(Debug, PartialEq)]
+pub struct SoundLink {
+    pub name: SharedString,
+    pub owner: Option<SharedString>,
+    // For `YouTube::more_feed`.
+    pub token: String,
+}
+
 // What a page over the tabs asks for.
 #[derive(Clone)]
 pub enum PageEvent {
@@ -31,6 +42,10 @@ pub enum PageEvent {
     // The menu of a video.
     Offer(Rc<Video>),
     Go(Destination),
+    // To the empty search page.
+    Search,
+    // Asks which playlist to save this video to.
+    Save(SharedString),
     Menu(Menu),
     Say(SharedString),
     Needs(Deed),
@@ -61,7 +76,7 @@ impl Destination {
         match target {
             Target::Web(address) => Self::at(address).unwrap_or_else(|| Self::Outside(address.clone())),
             Target::Video { video_id, start } => Self::Video { id: video_id.clone(), start: *start, playlist: None },
-            Target::Short(short) => Self::Video { id: short.video_id.clone(), start: 0.0, playlist: None },
+            Target::Short(short) => Self::Short(short.clone()),
             Target::Channel(id) => Self::channel(id),
             Target::Post(_) => Self::Missing("Posts aren't here yet"),
             Target::Search(query) => Self::Search(query.clone()),
@@ -89,7 +104,7 @@ impl From<PageLink> for Destination {
     fn from(link: PageLink) -> Self {
         match link {
             PageLink::Video { id, start, playlist, .. } => Self::Video { id, start, playlist },
-            PageLink::Short(id) => Self::Video { id, start: 0.0, playlist: None },
+            PageLink::Short(id) => Self::Short(ShortLink::from_id(id)),
             PageLink::Playlist(id) => Self::Playlist(id),
             PageLink::Channel(id) => Self::channel(id),
             PageLink::ChannelTab { id, params } => Self::Channel { id, tab: Some(params) },

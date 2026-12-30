@@ -3,7 +3,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
-use gpui::{App, DispatchPhase, HitboxBehavior, Pixels, Point, TouchDragEvent, TouchPhase, Window, canvas, point, px};
+use gpui::{
+    App, DispatchPhase, HitboxBehavior, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point,
+    TouchDragEvent, TouchPhase, Window, canvas, point, px,
+};
 
 // A finger that moved less than this only tapped.
 const SLOP: Pixels = px(10.0);
@@ -103,4 +106,15 @@ impl Held {
         let way = now.1 - self.before.1;
         point(f32::from(way.x) / time, f32::from(way.y) / time)
     }
+}
+
+// For buttons that lie on an area which takes every finger, so that a pull can begin on them too: a tap still presses them.
+pub fn pass_tap(position: Point<Pixels>, window: &Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        let button = MouseButton::Left;
+        let down = MouseDownEvent { button, position, click_count: 1, ..MouseDownEvent::default() };
+        let up = MouseUpEvent { button, position, click_count: 1, ..MouseUpEvent::default() };
+        window.dispatch_event(PlatformInput::MouseDown(down), cx);
+        window.dispatch_event(PlatformInput::MouseUp(up), cx);
+    });
 }

@@ -15,7 +15,7 @@ use crate::settings::Settings;
 const ABOVE_CONTROLS: f32 = 64.0;
 const ABOVE_BAR: f32 = 6.0;
 
-pub fn new_state(cx: &App) -> CaptionState {
+pub fn caption_state(cx: &App) -> CaptionState {
     let look = cx.global::<Settings>().captions().look.clone();
     let mut state = CaptionState::new(look.clone());
     // In proportion to a video as wide as a phone, nobody could read them.

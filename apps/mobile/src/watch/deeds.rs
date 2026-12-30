@@ -6,6 +6,7 @@ use gpui::{App, Context, SharedString, Window};
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
+use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
 
 // What changes something in the person's account. The page shows it at once, and takes it back if YouTube refuses.
@@ -19,30 +20,17 @@ impl Watch {
         let after = if details.like_status == wanted { LikeStatus::None } else { wanted };
         details.like_status = after;
         let clicks = details.ratings.clone();
-        let (backend, id) = (self.backend.clone(), video.id.clone());
+        let sent = rate(&clicks, &self.backend, who, video.id.clone(), after, cx);
         self.count_your_dislike();
-        let mut turn = clicks.take_turn();
         cx.spawn(async move |this, cx| {
-            turn.start().await;
-            let youtube = backend.youtube.clone();
-            let sent = backend.run(async move { Ok(youtube.rate(&who, &id, after).await) }).await;
-            let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
+            let Some(rated) = sent.await else { return };
             let _ = this.update(cx, |this, cx| {
-                // A later tap says itself how it went.
-                let Some(settled) = clicks.settle(result.is_ok().then_some(after)) else { return };
                 if let Some(details) = this.details.as_mut().filter(|details| details.ratings.is(&clicks)) {
-                    details.like_status = settled.value;
+                    details.like_status = rated.value;
                     this.count_your_dislike();
                 }
-                if let Err(failure) = result {
-                    log::warn!("the rating wasn't saved: {failure}");
-                    let text = match failure {
-                        EditFailure::Refused(_) => "Your rating wasn't saved. Try again.",
-                        EditFailure::Unclear(_) => {
-                            "YouTube didn't answer, so it's unclear whether your rating was saved."
-                        }
-                    };
-                    cx.emit(WatchEvent::Say(text.into()));
+                if let Some(trouble) = rated.trouble {
+                    cx.emit(WatchEvent::Say(trouble));
                 }
                 cx.notify();
             });

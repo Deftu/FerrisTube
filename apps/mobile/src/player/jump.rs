@@ -67,7 +67,7 @@ impl Player {
         content.screen.playback.set_speed(HOLD_SPEED);
         content.screen.playback.play();
         self.controls_until = None;
-        self.system.forget();
+        self.tell_again(cx);
         self.wake(cx);
     }
 
@@ -80,7 +80,7 @@ impl Player {
                 content.screen.playback.pause();
             }
         }
-        self.system.forget();
+        self.tell_again(cx);
         self.wake(cx);
         true
     }
@@ -146,7 +146,7 @@ impl Player {
         )
     }
 
-    pub(super) fn render_hold() -> impl IntoElement {
+    pub fn render_hold() -> impl IntoElement {
         div().absolute().top(px(12.0)).left_0().right_0().flex().justify_center().child(
             div()
                 .h(px(32.0))

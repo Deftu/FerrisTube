@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::destination::PageEvent;
-use crate::subscribe_button::SubscribeButton;
+use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::video_row::avatar;
 
 // Guessed.
@@ -34,7 +34,8 @@ impl ChannelCard {
         let (id, name) = (SharedString::from(found.id), SharedString::from(found.name));
         let button = found.subscription.map(|subscription| {
             let (id, name) = (id.clone(), name.clone());
-            let button = cx.new(|cx| SubscribeButton::new(id, name, subscription.is_on, subscription.bell, false, cx));
+            let button =
+                cx.new(|cx| SubscribeButton::new(id, name, subscription.is_on, subscription.bell, Shape::Small, cx));
             let events = cx.subscribe(&button, |_, _, event: &PageEvent, cx| cx.emit(event.clone()));
             (button, events)
         });

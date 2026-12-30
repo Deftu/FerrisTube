@@ -138,6 +138,7 @@ pub fn tab_bar(
         .occlude()
         .flex()
         .bg(theme.background)
+        .text_color(theme.text)
         .children(before)
         .child(create)
         .children(after)

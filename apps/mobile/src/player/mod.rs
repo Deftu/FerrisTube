@@ -36,17 +36,19 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance};
 
+pub use self::captions::caption_state;
 use self::chapters::Chapters;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
+pub use self::menu::{SPEEDS, speed_label};
 pub use self::page::picture_in;
 use self::place::{Place, Screen};
 use self::sleep::SleepTimer;
-use self::system::System;
 use self::times::Times;
 use self::up_next::UpNext;
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::on_air::{OnAir, Source};
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::touch::Finger;
@@ -145,26 +147,27 @@ pub struct Player {
     controls: Transition,
     controls_until: Option<Instant>,
     times: Times,
-    system: System,
+    air: Entity<OnAir>,
     shown: Option<Shown>,
     settle_until: Instant,
     is_frame_scheduled: bool,
     load: Option<Task<()>>,
     audio_load: Option<Task<()>>,
     ticker: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<PlayerEvent> for Player {}
 
 impl Player {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(air: Entity<OnAir>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let watch = cx.new(Watch::new);
         let subscriptions = [
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
                 this.on_visible(visibility.is_visible(), cx);
             }),
             cx.subscribe(&watch, Self::on_page),
+            cx.subscribe(&air, Self::on_pressed),
             cx.on_release(|this, _| this.stop()),
         ];
         let now = Instant::now();
@@ -191,7 +194,7 @@ impl Player {
             boost: 100,
             sleep: SleepTimer::default(),
             up_next: UpNext::default(),
-            captions: captions::new_state(cx),
+            captions: caption_state(cx),
             picked_audio: None,
             chapters: Chapters::default(),
             hdr: Hdr::new(is_hdr, is_hdr),
@@ -209,7 +212,7 @@ impl Player {
             controls: Transition::at(0.0),
             controls_until: None,
             times: Times::default(),
-            system: System::default(),
+            air,
             shown: None,
             settle_until: now,
             is_frame_scheduled: false,
@@ -374,7 +377,7 @@ impl Player {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.stop();
         self.before.clear();
-        self.system.clear();
+        self.air.update(cx, |air, _| air.clear(Source::Video));
         self.place.close(cx);
         cx.emit(PlayerEvent::Moved);
         cx.notify();
@@ -385,6 +388,10 @@ impl Player {
         let Some(content) = self.content.as_ref().filter(|content| content.live.is_none()) else { return };
         let (found, position) = (&content.found, content.screen.playback.position());
         self.left_off.keep(&self.place_owner, &found.video_id, position, found.duration, &self.backend);
+    }
+
+    pub fn is_there(&self) -> bool {
+        self.video.is_some() && !self.place.is_gone()
     }
 
     pub fn is_whole(&self) -> bool {
@@ -505,7 +512,7 @@ impl Player {
             if position < duration {
                 self.leave_end();
             }
-            self.system.forget();
+            self.tell_again(cx);
             self.wake(cx);
         }
     }

@@ -283,7 +283,7 @@ impl Player {
             })
     }
 
-    pub(super) fn render_spinner(size: f32) -> impl IntoElement + use<> {
+    pub fn render_spinner(size: f32) -> impl IntoElement + use<> {
         let turn = Animation::new(Duration::from_millis(1100)).repeat();
         div().absolute().inset_0().flex().items_center().justify_center().child(
             Icon::Spinner.view(size.min(SPINNER), white(1.0)).with_animation("spinner", turn, |icon, time| {

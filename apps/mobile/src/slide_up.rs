@@ -4,7 +4,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, FontWeight, Pixels, SharedString, Window, div, px, relative};
+use gpui::{AnyElement, App, Context, FontWeight, Pixels, SharedString, Window, div, px, relative};
 
 use crate::top_bar::icon_button;
 use crate::touch::{Finger, Pull};
@@ -62,10 +62,29 @@ impl SlideUp {
         }
     }
 
+    // How much of its height shows, from 0 to 1.
+    pub fn shown(&self, height: Pixels, cx: &App) -> f32 {
+        let shown = self.presence.look(cx).map_or(0.0, |look| look.value);
+        (shown - self.pulled / height.max(px(1.0))).max(0.0)
+    }
+
     // `of` finds it in the page.
     pub fn view<T: 'static>(
         &self,
         title: SharedString,
+        body: AnyElement,
+        of: fn(&mut T) -> &mut Self,
+        window: &Window,
+        cx: &Context<T>,
+    ) -> Option<AnyElement> {
+        self.view_with(title, None, body, of, window, cx)
+    }
+
+    // `on_back` is for a second page in it.
+    pub fn view_with<T: 'static>(
+        &self,
+        title: SharedString,
+        on_back: Option<fn(&mut T, &mut Context<T>)>,
         body: AnyElement,
         of: fn(&mut T) -> &mut Self,
         window: &Window,
@@ -87,6 +106,10 @@ impl SlideUp {
                     of(page).on_pull(pull);
                     cx.notify();
                 });
+            }))
+            .children(on_back.map(|on_back| {
+                let button = icon_button("panel-back", Icon::Back, "Back", 24.0, theme).occlude().ml(px(-12.0));
+                button.on_click(cx.listener(move |page, _, _, cx| on_back(page, cx)))
             }))
             .child(div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(title))
             .child(icon_button("panel-close", Icon::Close, "Close", 24.0, theme).occlude().on_click(cx.listener(

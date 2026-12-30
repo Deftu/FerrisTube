@@ -10,7 +10,7 @@ use super::{Player, PlayerEvent, Stage};
 use crate::settings::Settings;
 use crate::sheet::{Act, Entry, Menu};
 
-const SPEEDS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+pub const SPEEDS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl Player {
     fn act(cx: &Context<Self>, act: impl Fn(&mut Self, &mut Context<Self>) + 'static) -> Act {
@@ -100,7 +100,7 @@ impl Player {
         if let Some(content) = &self.content {
             content.screen.playback.set_speed(self.rate());
         }
-        self.system.forget();
+        self.tell_again(cx);
         self.wake(cx);
     }
 
@@ -186,7 +186,7 @@ impl Player {
     }
 }
 
-fn speed_label(speed: f64) -> SharedString {
+pub fn speed_label(speed: f64) -> SharedString {
     if speed == 1.0 { "Normal".into() } else { format!("{speed}x").into() }
 }
 

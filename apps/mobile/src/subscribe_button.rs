@@ -4,9 +4,9 @@ use ferristube_backend::{Backend, Subscribed, SubscriptionChange, Turns};
 use ferristube_innertube::{ChannelBell, EditFailure};
 use ferristube_ui::bell_icon;
 use ferristube_ui::icons::Icon;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
-use gpui::{App, Context, EventEmitter, FontWeight, Role, SharedString, Window, div, px};
+use gpui::{App, Context, EventEmitter, FontWeight, Hsla, Role, SharedString, Window, div, px};
 
 use crate::account::Deed;
 use crate::destination::PageEvent;
@@ -14,7 +14,17 @@ use crate::sheet::{Entry, Menu};
 
 // Guessed.
 const HEIGHT: f32 = 36.0;
+const LOW: f32 = 32.0;
 const ICON: f32 = 20.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Small,
+    // Across the page, as below a channel's name.
+    Wide,
+    // White, whatever the theme is.
+    OnVideo,
+}
 
 // Subscribes to a channel. Once that's done, it opens the sheet with the bell.
 pub struct SubscribeButton {
@@ -27,8 +37,7 @@ pub struct SubscribeButton {
     known: Subscribed,
     pending: usize,
     turns: Turns,
-    // Across the page, as below a channel's name.
-    is_wide: bool,
+    shape: Shape,
 }
 
 impl EventEmitter<PageEvent> for SubscribeButton {}
@@ -39,7 +48,7 @@ impl SubscribeButton {
         name: SharedString,
         is_subscribed: bool,
         bell: ChannelBell,
-        is_wide: bool,
+        shape: Shape,
         cx: &Context<Self>,
     ) -> Self {
         let known = Subscribed { is_subscribed, level: bell.level() };
@@ -52,7 +61,7 @@ impl SubscribeButton {
             known,
             pending: 0,
             turns: Turns::default(),
-            is_wide,
+            shape,
         }
     }
 
@@ -132,7 +141,13 @@ impl Render for SubscribeButton {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>();
         let is_on = self.shown.is_subscribed;
-        let (background, text) = if is_on { (theme.chip, theme.text) } else { (theme.inverse, theme.inverse_text) };
+        let is_on_video = self.shape == Shape::OnVideo;
+        let (background, text): (Hsla, Hsla) = match (is_on_video, is_on) {
+            (true, true) => (white(0.2), white(1.0)),
+            (true, false) => (white(1.0), black(0.9)),
+            (false, true) => (theme.chip.into(), theme.text.into()),
+            (false, false) => (theme.inverse.into(), theme.inverse_text.into()),
+        };
         let label = if is_on { "Subscribed" } else { "Subscribe" };
         let has_bell = is_on && !self.bell.choices.is_empty();
         div()
@@ -140,9 +155,9 @@ impl Render for SubscribeButton {
             .role(Role::Button)
             .aria_label(label)
             .flex_none()
-            .h(px(HEIGHT))
-            .px_4()
-            .when(self.is_wide, Styled::w_full)
+            .h(px(if is_on_video { LOW } else { HEIGHT }))
+            .px(px(if is_on_video { 12.0 } else { 16.0 }))
+            .when(self.shape == Shape::Wide, Styled::w_full)
             .flex()
             .items_center()
             .justify_center()

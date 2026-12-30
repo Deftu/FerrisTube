@@ -7,6 +7,8 @@ pub enum Deed {
     Subscribe,
     Comment,
     RateComment,
+    // Saying that something is of no interest.
+    Dismiss,
     // YouTube wants to know who watches this video.
     Watch,
 }
@@ -21,6 +23,7 @@ impl Deed {
             Self::Subscribe => "Sign in to subscribe",
             Self::Comment => "Sign in to comment",
             Self::RateComment => "Sign in to rate comments",
+            Self::Dismiss => "Sign in to hide Shorts",
             Self::Watch => "Sign in to watch this video",
         }
     }

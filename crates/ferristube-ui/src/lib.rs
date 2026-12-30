@@ -7,6 +7,7 @@ pub mod icons;
 pub mod images;
 pub mod motion;
 pub mod rich_text;
+pub mod short;
 mod sleep;
 mod text_cells;
 pub mod text_input;

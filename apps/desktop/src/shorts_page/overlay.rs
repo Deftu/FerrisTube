@@ -2,6 +2,7 @@ use ferristube_gpui_sys::paint_video;
 use ferristube_innertube::Target;
 use ferristube_player::Phase;
 use ferristube_tidy::Part;
+use ferristube_ui::short::{About, Label};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Background, ClickEvent, Context, Corners, Direction, Div, FontWeight, HoverListenerMode,
@@ -9,7 +10,6 @@ use gpui::{
     linear_gradient, px, rgb, size,
 };
 
-use super::about::{About, Label};
 use super::layout::{COLUMN, GAP};
 use super::panel::Panel;
 use super::short_view::{ShortEvent, ShortView, Stage};

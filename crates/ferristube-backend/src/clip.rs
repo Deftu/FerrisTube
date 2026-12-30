@@ -1,12 +1,13 @@
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use anyhow::Result;
-use ferristube_backend::{Loaded, Screen, normalization};
 use ferristube_gpui_sys::{Picture, PictureSource};
 use ferristube_innertube::{AudioFormat, PlayState, Player, Report, Reports};
 use ferristube_player::{Location, Options, Phase, Playback};
 
 use crate::backend::Backend;
+use crate::live_source::Track;
+use crate::screen::{Loaded, Screen, normalization};
 
 // One Short that is loaded. It counts as watched only between `enter` and `leave`.
 pub struct Clip {
@@ -34,13 +35,19 @@ impl PictureSource for ClipPicture {
 }
 
 impl Clip {
-    pub fn open(loaded: Loaded, volume: f32, speed: f64, backend: &Backend) -> Result<Self> {
+    pub fn open(loaded: &Loaded, volume: f32, speed: f64, backend: &Backend) -> Result<Self> {
         let loudness_db = loaded.audio.loudness_db;
         let is_hdr = loaded.video.is_hdr;
         let options = Options { start: 0.0, playing: false, gain: volume * normalization(loudness_db), speed };
         let screen = loaded.open(backend, &options, None)?;
         let picture = Arc::new(ClipPicture { screen, next: Mutex::default() });
-        Ok(Self { picture, player: Arc::new(loaded.player), audio: loaded.audio, is_hdr, reports: None })
+        Ok(Self {
+            picture,
+            player: Arc::new(loaded.player.clone()),
+            audio: loaded.audio.clone(),
+            is_hdr,
+            reports: None,
+        })
     }
 
     pub fn playback(&self) -> &Playback {
@@ -67,6 +74,10 @@ impl Clip {
         self.playback().set_audio(stream);
         self.audio = audio;
         self.set_volume(volume);
+    }
+
+    pub fn set_video(&self, track: Track) -> Result<()> {
+        self.picture.screen.set_video(track)
     }
 
     pub fn set_next(&self, next: &Self) {

@@ -4,17 +4,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use ferristube_backend::{Hdr, Loaded, explain};
+use ferristube_backend::{Clip, Hdr, Loaded, explain};
 use ferristube_gpui_sys::request_present;
 use ferristube_innertube::{Refused, Short, ShortLink};
 use ferristube_player::Phase;
+use ferristube_ui::short::About;
 use gpui::{
     AnyWindowHandle, App, Context, Entity, EventEmitter, KeyDownEvent, Pixels, Point, SharedString, Subscription, Task,
     Window,
 };
 
-use super::about::About;
-use super::clip::Clip;
 use super::layout::Frame;
 use super::menu::Menu;
 use super::panel::Panel;
@@ -250,7 +249,7 @@ impl ShortView {
 
     fn receive(&mut self, loaded: Result<Loaded>, cx: &mut Context<Self>) {
         let speed = self.speed(cx);
-        let clip = loaded.and_then(|loaded| Clip::open(loaded, PlayerView::volume(cx), speed, &self.backend));
+        let clip = loaded.and_then(|loaded| Clip::open(&loaded, PlayerView::volume(cx), speed, &self.backend));
         match clip {
             Ok(clip) => {
                 self.clip = Some(clip);

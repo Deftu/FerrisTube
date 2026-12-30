@@ -1,10 +1,8 @@
-mod about;
 mod actions;
 mod audio;
 mod beside;
 mod buttons;
 mod captions;
-mod clip;
 mod dismiss;
 mod layout;
 mod menu;

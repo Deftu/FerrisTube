@@ -13,11 +13,9 @@ workspace = true
 name = "ferristube-sign-in"
 path = "src/main.rs"
 
-[dependencies]
+[target.'cfg(not(target_os = "android"))'.dependencies]
 anyhow.workspace = true
 ferristube-sign-in-page.workspace = true
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
 tao = "0.37"
 url.workspace = true
 wry = "0.57"

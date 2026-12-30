@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
+use ferristube_backend::Clicks;
 use ferristube_innertube::{Dismissal, LikeStatus, RichText, Short, ShortFact, ShortLabel, Target};
 use gpui::{ImageSource, SharedString};
 
-use crate::card_state::Clicks;
 use crate::motion::Pop;
 
 // A Short's details in the types that GPUI draws.

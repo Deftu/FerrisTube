@@ -1,9 +1,9 @@
 use ferristube_innertube::Target;
+use ferristube_ui::short::Texts;
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, Point, ScrollHandle, Window, div, point, px};
 use std::rc::Rc;
 
-use super::about::Texts;
 use super::layout::PanelStyle;
 use super::{Layout, ShortsPage};
 use crate::autoscroll::Scroller;

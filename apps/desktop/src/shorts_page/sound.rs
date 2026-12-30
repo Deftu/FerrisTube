@@ -1,9 +1,9 @@
 use anyhow::Result;
 use ferristube_innertube::Feed;
+use ferristube_ui::short::Texts;
 use gpui::prelude::*;
 use gpui::{Context, Div, EventEmitter, FontWeight, SharedString, Task, Window, canvas, div, px};
 
-use super::about::Texts;
 use crate::backend::Backend;
 use crate::cards::{CardView, failure, grid_card, spinner};
 use crate::navigation::PageEvent;

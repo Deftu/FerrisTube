@@ -244,6 +244,10 @@ impl Clock {
 
     pub fn set_speed(&self, speed: f64) {
         let mut state = self.state.lock();
+        // The picture waits for the sound, which starts anew.
+        if state.speed == speed && state.wanted_speed == speed {
+            return;
+        }
         state.target = self.position_of(&state);
         state.speed = speed;
         state.wanted_speed = speed;

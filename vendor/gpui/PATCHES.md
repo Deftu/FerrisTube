@@ -98,6 +98,8 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   the list can take it.
 - `src/gestures.rs`, `src/window.rs`, `src/elements/div.rs`, `src/elements/list.rs`: a throw ends once nothing below the
   finger goes any further, so the next tap counts. Elements that scroll say so with `Window::note_scrolled`.
+- `src/gestures.rs`, `src/window.rs`: a second finger beside one that an element has claimed as a drag makes a
+  `PinchEvent` of the two. The drag is cancelled then. Lists still scroll with one finger and ignore the others.
 - `src/window.rs`: `Window::set_back_enabled` passes on whether the app would take the back gesture, which upstream
   only has on `PlatformWindow`.
 

@@ -1,9 +1,11 @@
 use std::time::Duration;
 
+use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_ui::motion::{APPEAR, Transition};
 use gpui::prelude::*;
 use gpui::{Context, Pixels, Point, Window, px};
 
-use super::controls::PLAY;
+use super::controls::{GRIP, PLAY};
 use super::{Player, PlayerEvent, Stage};
 use crate::touch::Pull;
 
@@ -22,13 +24,17 @@ impl Player {
     fn on_page_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
         let screen = Self::space(window);
         match pull {
-            Pull::Down => return self.start_hold(cx),
+            Pull::Down => {
+                self.zoom.from = self.zoom.away;
+                return self.start_hold(cx);
+            }
             // Until it's lifted, a finger that made the video faster does nothing else.
             Pull::Start(_) | Pull::Move(_) if self.is_fast() => return,
             Pull::Start(_) => {
                 self.end_hold(cx);
                 self.controls_until = None;
             }
+            Pull::Move(way) if self.zoom.is_on() => self.move_zoomed(way, window),
             Pull::Move(way) if self.is_full() => self.place.stretch(way.y, screen),
             Pull::Move(way) => {
                 self.place.pull(way.y, screen);
@@ -36,6 +42,7 @@ impl Player {
             }
             Pull::End { .. } | Pull::Tap(_) | Pull::Lost if self.end_hold(cx) => {}
             Pull::Lost => {}
+            Pull::End { .. } if self.zoom.is_on() => {}
             Pull::End { speed, .. } if self.is_full() => {
                 if self.place.let_go_of_stretch(speed.y) {
                     self.set_full(false, cx);
@@ -55,7 +62,7 @@ impl Player {
             // The button in the middle lies where most people pull from, so it doesn't take the finger for itself.
             Pull::Tap(at) if self.are_controls_up() && self.is_on_play(at, window) => self.toggle(cx),
             Pull::Tap(at) if self.tap_side(at, window, cx) => {}
-            Pull::Tap(_) if self.are_controls_up() && self.is_playing() => self.controls_until = None,
+            Pull::Tap(_) if self.are_controls_up() => self.controls_until = None,
             Pull::Tap(_) => self.show_controls(cx),
         }
         cx.notify();
@@ -115,6 +122,15 @@ impl Player {
         })
     }
 
+    fn hold_bar(&mut self, is_held: bool, cx: &Context<Self>) {
+        let to = f32::from(u8::from(is_held));
+        if cx.reduce_motion() {
+            self.grip = Transition::at(to);
+        } else {
+            self.grip.go(to, GRIP, APPEAR);
+        }
+    }
+
     fn on_bar_pull(&mut self, pull: Pull, left: Pixels, width: Pixels, cx: &mut Context<Self>) {
         let duration = self.duration();
         if !matches!(self.stage, Stage::Video) || self.is_live() || duration <= 0.0 {
@@ -122,7 +138,13 @@ impl Player {
         }
         let width = width.max(px(1.0));
         match pull {
-            Pull::Down | Pull::Lost => return,
+            Pull::Down => {
+                self.hold_bar(true, cx);
+                if self.are_controls_up() {
+                    self.show_controls(cx);
+                }
+            }
+            Pull::Lost => self.hold_bar(false, cx),
             Pull::Start(at) => {
                 self.sought = Some(self.status().map_or(0.0, |status| status.position));
                 self.bar_start = f64::from((at.x - left) / width) * duration;
@@ -132,17 +154,27 @@ impl Player {
                 self.sought = Some(time.clamp(0.0, duration));
             }
             Pull::End { .. } => {
+                self.hold_bar(false, cx);
+                // The system took the finger for itself, so nobody chose this place.
+                if self.bar.was_taken() {
+                    self.sought = None;
+                }
                 if let Some(time) = self.sought.take() {
                     self.seek(time, cx);
                 }
                 self.show_controls(cx);
             }
             Pull::Tap(at) => {
+                self.hold_bar(false, cx);
                 self.seek(f64::from((at.x - left) / width) * duration, cx);
                 self.show_controls(cx);
             }
         }
+        let last = self.times.chapter.take();
         self.tell_time();
+        if self.sought.is_some() && last.is_some() && self.times.chapter != last {
+            haptic(Haptic::Tick);
+        }
         cx.notify();
     }
 }

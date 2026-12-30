@@ -10,8 +10,10 @@ use gpui::{App, Context, SharedString, Window};
 use super::panel::Panel;
 use super::short::{Short, ShortEvent};
 use crate::destination::PageEvent;
+use crate::downloads::download_entry;
 use crate::player::{SPEEDS, speed_label};
 use crate::sheet::{Act, Entry, Menu};
+use crate::video::Video;
 
 impl Short {
     fn act(cx: &Context<Self>, act: impl Fn(&mut Self, &mut Context<Self>) + 'static) -> Act {
@@ -27,7 +29,7 @@ impl Short {
     }
 
     pub(super) fn open_menu(&mut self, cx: &mut Context<Self>) {
-        let mut entries = Vec::with_capacity(8);
+        let mut entries = Vec::with_capacity(9);
         if self.about.is_some() {
             let open = Self::act(cx, |_, cx| cx.emit(ShortEvent::Open(Panel::Description)));
             entries.push(Entry::new(Icon::Info, "Description", open));
@@ -48,11 +50,21 @@ impl Short {
         }
         let speeds = Entry::new(Icon::Speed, "Playback speed", Self::act(cx, Self::open_speeds));
         entries.push(speeds.set_to(speed_label(self.manner.get().speed)));
+        entries.extend(self.download_entry(cx));
         entries.extend(self.dismissal_entries(cx));
         if self.about.as_ref().is_some_and(|about| about.report.is_some()) {
             entries.push(Entry::new(Icon::ReportHistory, "Report", Self::act(cx, Self::report)));
         }
         Self::show_menu(None, entries, cx);
+    }
+
+    fn download_entry(&self, cx: &App) -> Option<Entry> {
+        let mut video = Video { short: Some(Rc::new(self.link.clone())), ..Video::with_id(self.id.to_string()) };
+        if let Some(about) = &self.about {
+            video.title = about.texts.plain_title.clone();
+            video.channel = Some(about.channel_name.clone());
+        }
+        download_entry(&Rc::new(video), cx)
     }
 
     // Nobody who is signed out gets them from YouTube, so for them they lead to signing in.

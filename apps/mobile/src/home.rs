@@ -20,6 +20,7 @@ use gpui::{
 use crate::bell::Unseen;
 use crate::chips::{CHIPS, chips};
 use crate::destination::PageEvent;
+use crate::downloads::DownloadList;
 use crate::post::PostCard;
 use crate::shorts_shelf::Shelf;
 use crate::soon::{message, wide_button};
@@ -59,6 +60,8 @@ pub enum HomeEvent {
     // The start of the list is there.
     Loaded,
     SignIn,
+    // YouTube can't be reached, but the downloads can.
+    Downloads,
 }
 
 // Home, or the newest videos of the subscriptions, which look the same.
@@ -521,6 +524,12 @@ impl Home {
             )
     }
 
+    fn render_way_to_downloads(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let has_any = !DownloadList::of(cx).read(cx).known().snapshot().items.is_empty();
+        let button = wide_button("to-downloads", "Downloads", cx.global::<Theme>());
+        has_any.then(|| button.on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::Downloads))))
+    }
+
     fn render_header(&self, safe: Edges<Pixels>, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (searcher, chooser, bell) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
         let names = self.chips.iter().map(|chip| chip.name.clone());
@@ -606,6 +615,9 @@ impl Render for Home {
                         cx.listener(|this, _, _, cx| this.reload(cx)),
                         cx,
                     ))
+                    .flex_col()
+                    .justify_center()
+                    .children(self.render_way_to_downloads(cx))
                     .into_any_element(),
             ),
             State::Loading | State::Shown => None,

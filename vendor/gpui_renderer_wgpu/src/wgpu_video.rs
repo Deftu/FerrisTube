@@ -10,7 +10,7 @@ use std::{any::Any, sync::Arc};
 use crate::wgpu_dma_buf::DmaBufs;
 use crate::wgpu_glow::{GlowPipeline, GlowSource, GlowTools, VideoGlow, no_bars, video_group};
 #[cfg(target_os = "android")]
-use crate::wgpu_hardware_buffer::HardwareBuffers;
+use crate::{wgpu_hardware_buffer::{HardwareBuffers, scale}, wgpu_read_back::read_back};
 use crate::wgpu_sphere::{SpherePipeline, WrappedVideo};
 
 /// The textures of the videos on screen, and what their draws need.
@@ -160,6 +160,14 @@ impl Videos {
         frame.ten_bit &= has_wide_formats;
         let at = self.textures(device, queue, &frame, was_ten_bit)?;
         let textures = &self.textures[at];
+        #[cfg(target_os = "android")]
+        if let VideoPicture::HardwareBuffer(buffer) = &frame.picture
+            && let Some(on_samples) = buffer.wanted_samples()
+        {
+            let scale = scale(was_ten_bit, frame.ten_bit);
+            let planes = [&textures.luma, &textures.chroma];
+            read_back(device, queue, planes, was_ten_bit, scale, on_samples)?;
+        }
         let no_bars = self.no_bars.get_or_insert_with(|| no_bars(device));
 
         if let Some(glow) = glow {

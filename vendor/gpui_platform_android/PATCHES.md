@@ -25,6 +25,7 @@ GPUI has no crate for Android yet. This one began as the draft
 - How many times as bright as white the display gets, and a wish for as much as HDR videos need: `HeadroomReporter.java`,
   `headroom.rs`. From Android 15 on, because an older `SurfaceView` can't ask for it. The window's color mode stays as it
   is: it's only about what the window draws itself, and all of ours is in the `SurfaceView`.
+- Areas at the edges that the back gesture leaves to the app: `keep_gestures`, `GpuiView.keepGestures`.
 - `host.rs` calls the view, `app_file.rs` opens files in the APK, and `frame_times.rs` measures frames.
 
 The Java files have to be compiled into the app. Its manifest needs `dev.deftu.gpui.GpuiActivity` with the meta-data

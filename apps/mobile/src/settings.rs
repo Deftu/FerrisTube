@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ferristube_backend::downloads::SavedDownloads;
 use ferristube_backend::saved_playback::SavedPlayback;
 use ferristube_backend::tools::{Choices, SavedExtensions};
 use ferristube_backend::{Backend, replace_file};
@@ -38,6 +39,9 @@ pub struct Settings {
     shows_dislikes: Option<bool>,
     pub captions: SavedCaptions,
     pub appearance: Appearance,
+    pub downloads: SavedDownloads,
+    // Mobile data costs money.
+    pub downloads_wifi_only: bool,
     // The newest video of the subscriptions when the person looked last.
     pub seen: Option<Seen>,
     // The newest text that has to be on the disk. Nothing if the file can't be read, so that it isn't lost.
@@ -79,6 +83,8 @@ impl Default for Settings {
             shows_dislikes: None,
             captions: SavedCaptions::default(),
             appearance: Appearance::default(),
+            downloads: SavedDownloads::default(),
+            downloads_wifi_only: true,
             seen: None,
             wanted: None,
         }

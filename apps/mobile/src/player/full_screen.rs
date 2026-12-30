@@ -59,6 +59,7 @@ impl Player {
         let is_on = is_whole && (self.full.is_wanted || (is_sideways && !self.full.was_left));
         if self.full.is_on != is_on {
             self.full.is_on = is_on;
+            self.stop_zoom();
             self.place.fill(is_on, is_turned, cx);
             cx.emit(PlayerEvent::Moved);
         }

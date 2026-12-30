@@ -248,6 +248,14 @@ impl PlatformState {
     }
 }
 
+/// A swipe from the screen's edge that begins in this area belongs to the app, and not to the system's back gesture. The
+/// sides are left, top, right and bottom, in pixels. Android only allows a part of each edge. For the main thread.
+pub fn keep_gestures(area: Option<[i32; 4]>) {
+    if let Some(host) = with_current(|state| state.host()).flatten() {
+        host.keep_gestures(area.unwrap_or_default());
+    }
+}
+
 struct AndroidGestures;
 
 impl PlatformGestures for AndroidGestures {

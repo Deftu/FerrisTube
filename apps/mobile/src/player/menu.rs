@@ -13,14 +13,14 @@ use crate::sheet::{Act, Entry, Menu};
 pub const SPEEDS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 impl Player {
-    fn act(cx: &Context<Self>, act: impl Fn(&mut Self, &mut Context<Self>) + 'static) -> Act {
+    pub(super) fn act(cx: &Context<Self>, act: impl Fn(&mut Self, &mut Context<Self>) + 'static) -> Act {
         let this = cx.weak_entity();
         Rc::new(move |_: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |this, cx| act(this, cx));
         })
     }
 
-    fn show_menu(title: &'static str, entries: Vec<Entry>, cx: &mut Context<Self>) {
+    pub(super) fn show_menu(title: &'static str, entries: Vec<Entry>, cx: &mut Context<Self>) {
         cx.emit(PlayerEvent::Menu(Menu { title: Some(title.into()), entries, ..Menu::default() }));
     }
 
@@ -31,9 +31,12 @@ impl Player {
         let settings = cx.global::<Settings>();
         let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
         let is_stable = settings.stable_volume;
-        let mut entries = vec![
-            Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities)).set_to(self.quality_label()),
-        ];
+        let mut entries = Vec::with_capacity(9);
+        // A download only has the one it was saved with.
+        if !self.is_saved() {
+            let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));
+            entries.push(quality.set_to(self.quality_label()));
+        }
         if !self.is_live() {
             let speeds = Entry::new(Icon::Speed, "Playback speed", Self::act(cx, Self::open_speeds));
             entries.push(speeds.set_to(speed_label(self.speed)));
@@ -50,11 +53,7 @@ impl Player {
                 .push(Entry::new(Icon::AudioTrack, "Audio track", Self::act(cx, Self::open_audio_tracks)).set_to(name));
         }
         if !self.is_live() {
-            let toggle = |this: &mut Self, cx: &mut Context<Self>| {
-                this.is_looping = !this.is_looping;
-                cx.notify();
-            };
-            entries.push(Entry::new(Icon::Loop, "Loop video", Self::act(cx, toggle)).set_to(on_off(self.is_looping)));
+            entries.push(self.repeat_entry(cx));
         }
         let sleep = Entry::new(Icon::SleepTimer, "Sleep timer", Self::act(cx, Self::open_sleep));
         entries.push(sleep.set_to(SleepPlan::label(self.sleep.plan)));
@@ -64,6 +63,8 @@ impl Player {
         }
         let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));
+        entries.extend(self.picture_entry(cx));
+        entries.push(self.ambient_entry(cx));
         cx.emit(PlayerEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 
@@ -90,10 +91,12 @@ impl Player {
                 }),
             )
         });
-        Self::show_menu("Playback speed", entries.into(), cx);
+        let mut entries = Vec::from(entries);
+        entries.extend(self.channel_speed_entry(cx));
+        Self::show_menu("Playback speed", entries, cx);
     }
 
-    fn set_speed(&mut self, speed: f64, cx: &mut Context<Self>) {
+    pub(super) fn play_at(&mut self, speed: f64, cx: &mut Context<Self>) {
         self.speed = speed;
         if let Some(content) = &self.content {
             content.screen.playback.set_speed(self.rate());
@@ -116,6 +119,7 @@ impl Player {
         if !self.captions.translations(tracks).is_empty() {
             entries.push(Entry::new(Icon::Translate, "Auto-translate", Self::act(cx, Self::open_translations)));
         }
+        entries.push(Entry::new(Icon::Title, "Style", Self::act(cx, Self::open_caption_looks)));
         Self::show_menu("Captions", entries, cx);
     }
 
@@ -132,7 +136,11 @@ impl Player {
             let pick = Self::act(cx, move |this, cx| this.pick_audio_track(id.clone(), cx));
             Entry::choice(track.name.clone(), Some(&*track.id) == current, pick)
         });
-        Self::show_menu("Audio track", entries.collect(), cx);
+        let mut entries: Vec<_> = entries.collect();
+        let is_on = cx.global::<Settings>().playback.prefers_original_audio;
+        let always = Entry::new(Icon::AudioTrack, "Always original", Self::act(cx, Self::toggle_original_audio));
+        entries.push(always.set_to(if is_on { "On" } else { "Off" }));
+        Self::show_menu("Audio track", entries, cx);
     }
 
     fn open_sleep(&mut self, cx: &mut Context<Self>) {

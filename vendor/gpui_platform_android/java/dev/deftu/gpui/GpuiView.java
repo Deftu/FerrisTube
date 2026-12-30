@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Build;
@@ -28,6 +29,7 @@ import android.view.accessibility.AccessibilityManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import java.util.Collections;
 
 /**
  * The surface that GPUI draws into. Passes the surface's life, frames, touches, keys and insets on, and does what the
@@ -418,6 +420,13 @@ public final class GpuiView extends SurfaceView
                 newest.setKeepScreenOn(isAwake);
             }
         });
+    }
+
+    /** A swipe that begins in this area is never the back gesture. In pixels. An empty one gives everything back. */
+    void keepGestures(int left, int top, int right, int bottom) {
+        Rect area = new Rect(left, top, right, bottom);
+        handler.post(() -> setSystemGestureExclusionRects(
+            area.isEmpty() ? Collections.emptyList() : Collections.singletonList(area)));
     }
 
     void leave() {

@@ -10,7 +10,8 @@ mod android;
 
 #[cfg(target_os = "android")]
 pub use android::{
-    AppFile, FrameSummary, current_platform, frame_summary, is_showing_hdr, on_load, open_app_file, refresh_rate,
+    AppFile, FrameSummary, current_platform, frame_summary, is_showing_hdr, keep_gestures, on_load, open_app_file,
+    refresh_rate,
 };
 
 /// Defines `JNI_OnLoad` for an app library. `$main` runs on the main thread when the first activity starts,

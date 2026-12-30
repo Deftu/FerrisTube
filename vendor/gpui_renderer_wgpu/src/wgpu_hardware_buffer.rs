@@ -70,14 +70,18 @@ impl HardwareBuffers {
             self.pool.len() - 1
         });
         let pooled = &self.pool[at];
-        // The shader for videos expects P010, whose 10 bits are the upper ones of 16, or 8 bits.
-        let scale = match (was_ten_bit, format.ten_bit) {
-            (true, true) => 1023.0 * 64.0 / 65535.0,
-            (true, false) => 1023.0 / 1020.0,
-            _ => 1.0,
-        };
+        let scale = scale(was_ten_bit, format.ten_bit);
         pass.copy(queue, source, &pooled.textures, scale)?;
         Ok((pooled.textures.clone(), pooled.in_use.clone()))
+    }
+}
+
+/// The shader for videos expects P010, whose 10 bits are the upper ones of 16, or 8 bits.
+pub(crate) fn scale(was_ten_bit: bool, is_ten_bit: bool) -> f32 {
+    match (was_ten_bit, is_ten_bit) {
+        (true, true) => 1023.0 * 64.0 / 65535.0,
+        (true, false) => 1023.0 / 1020.0,
+        _ => 1.0,
     }
 }
 
@@ -95,7 +99,9 @@ impl Pooled {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: target,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
             })

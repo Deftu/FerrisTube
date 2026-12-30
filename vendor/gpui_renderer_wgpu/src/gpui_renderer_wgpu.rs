@@ -13,6 +13,8 @@ mod wgpu_glow;
 mod wgpu_hdr;
 #[cfg(target_os = "android")]
 mod wgpu_hardware_buffer;
+#[cfg(target_os = "android")]
+mod wgpu_read_back;
 mod wgpu_renderer;
 mod wgpu_sphere;
 mod wgpu_video;

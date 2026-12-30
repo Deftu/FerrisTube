@@ -7,8 +7,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{AD_PROGRESS, BRAND, black, white};
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, Context, Div, Edges, Pixels, Role, Stateful, Toggled, Transformation,
-    Window, div, percentage, px, relative, rgb,
+    Animation, AnimationExt, App, ClickEvent, Context, Div, Edges, FontWeight, Pixels, Role, Stateful, Toggled,
+    Transformation, Window, div, linear_color_stop, linear_gradient, percentage, px, relative, rgb,
 };
 
 use super::{Player, Stage};
@@ -18,22 +18,71 @@ use crate::watch::Watch;
 
 pub const SHOW: Duration = Duration::from_millis(200);
 pub const HIDE: Duration = Duration::from_millis(150);
+pub const GRIP: Duration = Duration::from_millis(120);
 pub const PLAY: f32 = 56.0;
 const BUTTON: f32 = 48.0;
 const SPINNER: f32 = 48.0;
-const BAR: f32 = 3.0;
-const HELD_BAR: f32 = 6.0;
+// Previous and next, and how far their middles are from that of play.
+const STEP: f32 = 40.0;
+const TO_STEP: f32 = 112.0;
+const FULL_BUTTON: f32 = 36.0;
+// Behind a button or a word on the picture.
+const GLASS: f32 = 0.35;
+// Icons are larger than what they show, as each one has some room around it.
+const PLAY_ICON: f32 = 58.0;
+const PAUSE_ICON: f32 = 50.0;
+const STEP_ICON: f32 = 32.0;
+const TOP_ICON: f32 = 26.0;
+const CAPTIONS_ICON: f32 = 28.0;
+const FULL_ICON: f32 = 26.0;
+// From the upper edge to the row there.
+const TOP_ROW: f32 = 2.0;
+// The dark that lies behind that row, and where it ends, as a share of the height.
+const SHADE: f32 = 0.65;
+const SHADE_END: f32 = 0.55;
+const TITLE: f32 = 16.0;
+const TIME: f32 = 20.0;
+const TIME_TEXT: f32 = 12.0;
+// The bar, on the page and in full screen, and how much thicker a finger makes it.
+const BAR: f32 = 2.0;
+const FULL_BAR: f32 = 4.0;
+const GRIPPED_BAR: f32 = 2.0;
 const KNOB: f32 = 12.0;
-// Around the bar, for the finger.
-const REACH: f32 = 32.0;
-// The row above the bar begins this far from the lower edge.
-const LOW_ROW: f32 = 20.0;
-const BESIDE_PLAY: f32 = 36.0;
+const GRIPPED_KNOB: f32 = 6.0;
+// Above and below the bar, for the finger.
+pub const REACH: f32 = 20.0;
+pub const REACH_BELOW: f32 = 12.0;
+// Beyond both ends in full screen, where the bar stops before the edges.
+const REACH_ENDS: f32 = 20.0;
 // Of something that is there but does nothing now.
 const OFF: f32 = 0.4;
 const SWITCH_WIDTH: f32 = 36.0;
-const SWITCH: f32 = 20.0;
-const SWITCH_KNOB: f32 = 16.0;
+const SWITCH: f32 = 14.0;
+const SWITCH_KNOB: f32 = 20.0;
+
+// Where things are, from the edges of the room they have.
+pub struct Layout {
+    // The bar's lower edge.
+    pub bar: f32,
+    pub bar_height: f32,
+    // From the bar's edge to the time, and to the button for full screen.
+    time: f32,
+    time_side: f32,
+    full: f32,
+    full_side: f32,
+    // The buttons on top begin that much further out, as their icons have room around them.
+    top_side: f32,
+}
+
+const ON_PAGE: Layout =
+    Layout { bar: 0.0, bar_height: BAR, time: 18.0, time_side: 6.0, full: 12.0, full_side: 8.0, top_side: 0.0 };
+// The system takes swipes at the lower edge for itself, so the bar is well above it.
+const IN_FULL: Layout =
+    Layout { bar: 71.0, bar_height: FULL_BAR, time: 19.0, time_side: 0.0, full: 13.0, full_side: 0.0, top_side: -12.0 };
+
+pub fn layout(is_full: bool) -> &'static Layout {
+    if is_full { &IN_FULL } else { &ON_PAGE }
+}
 
 impl Player {
     pub(super) fn play_icon(&self, status: Option<&Status>) -> (Icon, &'static str) {
@@ -62,132 +111,157 @@ impl Player {
         room: Edges<Pixels>,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let (icon, label) = self.play_icon(status);
         let is_full = self.is_full();
-        let has_video = status.is_some() && matches!(self.stage, Stage::Video);
-        let shrink =
-            button("shrink", Icon::ExpandMore, if is_full { "Leave full screen" } else { "Make it small" }, 28.0)
-                .on_click(cx.listener(
-                    |this, _, _, cx| if this.is_full() { this.set_full(false, cx) } else { this.shrink(cx) },
-                ));
-        let play = (!self.is_waiting(status)).then(|| {
-            round("play", icon, label, 32.0)
-                .size(px(PLAY))
-                .bg(black(0.3))
-                // For screen readers. A finger goes to the area around it.
-                .on_click(cx.listener(|this, _, _, cx| this.toggle(cx)))
-        });
-        let middle = div()
+        let place = layout(is_full);
+        let side = px(place.top_side);
+        let shade = linear_gradient(180.0, linear_color_stop(black(SHADE), 0.0), linear_color_stop(black(0.0), 1.0));
+        let full =
+            if is_full { (Icon::FullscreenExit, "Leave full screen") } else { (Icon::Fullscreen, "Full screen") };
+        let full = glass("full-screen", full.0, full.1, FULL_BUTTON, FULL_ICON)
+            .occlude()
             .absolute()
-            .inset_0()
+            .right(room.right + px(place.full_side))
+            .bottom(room.bottom + px(place.bar + place.full))
+            .on_click(cx.listener(move |this, _, _, cx| this.set_full(!is_full, cx)));
+        let row = div()
+            .absolute()
+            .left(room.left + px(place.time_side))
+            .right(room.right + px(place.full_side + FULL_BUTTON) + px(8.0))
+            .bottom(room.bottom + px(place.bar + place.time))
+            .h(px(TIME))
             .flex()
             .items_center()
-            .justify_center()
-            .gap(px(BESIDE_PLAY))
-            .child(step(
-                "previous",
-                Icon::Previous,
-                "Previous video",
-                self.has_previous(cx),
-                cx.listener(|this, _, _, cx| {
-                    this.go_back(cx);
-                }),
-            ))
-            .child(div().size(px(PLAY)).children(play))
-            .child(step(
-                "next",
-                Icon::Next,
-                "Next video",
-                self.has_next(cx),
-                cx.listener(|this, _, _, cx| {
-                    this.play_next(cx);
-                }),
-            ));
+            .gap(px(6.0))
+            .text_size(px(TIME_TEXT));
+        let has_video = status.is_some() && matches!(self.stage, Stage::Video);
         div()
             .absolute()
             .inset_0()
-            .opacity(opacity)
-            .bg(black(0.45))
-            .child(middle)
+            // While a finger seeks, there's only the bar and the picture of where it is.
+            .opacity(opacity * (1.0 - self.grip.value()))
+            .child(div().absolute().top_0().left_0().w_full().h(relative(SHADE_END)).bg(shade))
+            .child(self.render_middle(status, cx))
             .child(
-                div()
-                    .absolute()
-                    .top(room.top)
-                    .left(room.left)
-                    .right(room.right)
-                    .flex()
-                    .items_center()
-                    .child(shrink)
-                    .child(div().flex_1())
-                    .when(has_video, |top| {
-                        top.when(!hides(Part::AutoplaySwitch, cx), |top| top.child(self.render_autoplay(cx)))
-                            .when(self.has_captions(), |top| {
-                                let is_on = self.captions.is_on;
-                                let captions =
-                                    button("captions", Icon::Captions, "Captions", 24.0).aria_selected(is_on);
-                                top.child(captions.when(!is_on, |button| button.opacity(OFF)).on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.toggle_captions(cx);
-                                        this.show_controls(cx);
-                                    },
-                                )))
-                            })
-                            .child(
-                                button("settings", Icon::SettingsOutline, "Settings", 24.0)
-                                    .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
-                            )
-                    }),
+                self.render_top(has_video, cx)
+                    .top(room.top + px(TOP_ROW))
+                    .left(room.left + side)
+                    .right(room.right + side),
             )
+            .child(row.when(has_video, |row| self.fill_low_row(row, cx)))
+            .child(full)
+    }
+
+    fn render_middle(&self, status: Option<&Status>, cx: &Context<Self>) -> Div {
+        let (icon, label) = self.play_icon(status);
+        let size = if icon == Icon::Pause { PAUSE_ICON } else { PLAY_ICON };
+        let play = (!self.is_waiting(status)).then(|| {
+            // For screen readers. A finger goes to the area around it.
+            glass("play", icon, label, PLAY, size).on_click(cx.listener(|this, _, _, cx| this.toggle(cx)))
+        });
+        let (has_previous, has_next) = (self.has_previous(cx), self.has_next(cx));
+        let previous = step(
+            "previous",
+            Icon::Previous,
+            "Previous video",
+            has_previous,
+            cx.listener(|this, _, _, cx| {
+                this.go_back(cx);
+            }),
+        );
+        let next = step("next", Icon::Next, "Next video", has_next, cx.listener(|this, _, _, cx| this.play_next(cx)));
+        let middle = div().absolute().inset_0().flex().items_center().justify_center();
+        let middle = middle.gap(px(TO_STEP - (PLAY + STEP) / 2.0));
+        middle.child(previous).child(div().flex_none().size(px(PLAY)).children(play)).child(next)
+    }
+
+    fn render_top(&self, has_video: bool, cx: &Context<Self>) -> Div {
+        let is_full = self.is_full();
+        let label = if is_full { "Leave full screen" } else { "Make it small" };
+        let shrink = button("shrink", Icon::ExpandMore, label, CAPTIONS_ICON).on_click(
+            cx.listener(|this, _, _, cx| if this.is_full() { this.set_full(false, cx) } else { this.shrink(cx) }),
+        );
+        let row = div().absolute().flex().items_start().child(shrink);
+        let row = match is_full {
+            true => row.child(self.render_title(cx)),
+            false => row.child(div().flex_1()),
+        };
+        if !has_video {
+            return row;
+        }
+        row.when(!hides(Part::AutoplaySwitch, cx), |row| row.child(self.render_autoplay(cx)))
+            .when(!hides(Part::ScreenshotButton, cx), |row| {
+                let take = cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.take_screenshot(cx);
+                    this.show_controls(cx);
+                });
+                row.child(button("screenshot", Icon::Screenshot, "Screenshot", TOP_ICON).on_click(take))
+            })
+            .when(self.has_captions(), |row| {
+                let is_on = self.captions.is_on;
+                let captions = button("captions", Icon::Captions, "Captions", CAPTIONS_ICON).aria_selected(is_on);
+                row.child(captions.when(!is_on, |button| button.opacity(OFF)).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.toggle_captions(cx);
+                        this.show_controls(cx);
+                    },
+                )))
+            })
             .child(
-                div()
-                    .absolute()
-                    .left(room.left)
-                    .right(room.right)
-                    .bottom(room.bottom + px(LOW_ROW))
-                    .h(px(BUTTON))
-                    .pl(px(12.0))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .text_size(px(12.0))
-                    .when(has_video, |low| self.fill_low_row(low, cx))
-                    .child(div().flex_1())
-                    .child(if is_full {
-                        button("full-screen", Icon::FullscreenExit, "Leave full screen", 24.0)
-                            .on_click(cx.listener(|this, _, _, cx| this.set_full(false, cx)))
-                    } else {
-                        button("full-screen", Icon::Fullscreen, "Full screen", 24.0)
-                            .on_click(cx.listener(|this, _, _, cx| this.set_full(true, cx)))
-                    }),
+                button("settings", Icon::SettingsOutline, "Settings", TOP_ICON)
+                    .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
             )
     }
 
-    fn fill_low_row(&self, low: Div, cx: &Context<Self>) -> Div {
-        if self.is_live() {
-            return low.child(div().size(px(6.0)).rounded_full().bg(rgb(BRAND))).child("Live");
-        }
-        low.child(self.times.place.clone())
-            .child(div().text_color(white(0.7)).child("/"))
-            .child(div().text_color(white(0.7)).child(self.times.length.clone()))
-            .children(self.times.chapter.clone().filter(|_| !self.has_prompt()).map(|title| {
+    // Only in full screen, as the page says it below the video.
+    fn render_title(&self, cx: &Context<Self>) -> Div {
+        let video = self.video.as_ref();
+        let title = video.map(|video| video.look(cx).0).unwrap_or_default();
+        let channel = self.watch.read(cx).channel().map(|(_, name)| name.clone());
+        let channel = channel.or_else(|| video.and_then(|video| video.channel.clone()));
+        div()
+            .flex_1()
+            .min_w_0()
+            .pl(px(9.0))
+            .pr_4()
+            .pt(px(11.0))
+            .child(
+                div().truncate().text_size(px(TITLE)).line_height(px(20.0)).font_weight(FontWeight::BOLD).child(title),
+            )
+            .children(channel.map(|channel| {
                 div()
-                    .id("chapter")
-                    .role(Role::Button)
-                    .aria_label("Chapters")
-                    .occlude()
-                    .min_w_0()
-                    .h_full()
-                    .px_1()
-                    .flex()
-                    .items_center()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.set_full_off(cx);
-                        this.watch.update(cx, Watch::show_chapters);
-                    }))
-                    .child(div().flex_none().pr_1().child("·"))
-                    .child(div().min_w_0().truncate().child(title))
-                    .child(Icon::Forward.view(16.0, white(1.0)))
+                    .truncate()
+                    .pt(px(4.0))
+                    .text_size(px(12.0))
+                    .line_height(px(18.0))
+                    .text_color(white(0.7))
+                    .child(channel)
             }))
+    }
+
+    fn fill_low_row(&self, low: Div, cx: &Context<Self>) -> Div {
+        let pill =
+            || div().flex_none().h_full().px(px(8.0)).flex().items_center().gap_1().rounded_full().bg(black(GLASS));
+        if self.is_live() {
+            return low.child(pill().child(div().size(px(6.0)).rounded_full().bg(rgb(BRAND))).child("Live"));
+        }
+        let length = div().text_color(white(0.7)).child(self.times.length.clone());
+        let time = pill().child(self.times.place.clone()).child(div().text_color(white(0.7)).child("/")).child(length);
+        low.child(time).children(self.times.chapter.clone().filter(|_| !self.has_prompt()).map(|title| {
+            pill()
+                .id("chapter")
+                .role(Role::Button)
+                .aria_label("Chapters")
+                .occlude()
+                .flex_shrink_1()
+                .min_w_0()
+                .pr(px(4.0))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.set_full_off(cx);
+                    this.watch.update(cx, Watch::show_chapters);
+                }))
+                .child(div().min_w_0().truncate().child(title))
+                .child(Icon::Forward.view(14.0, white(1.0)))
+        }))
     }
 
     // The chapters are on the page, which has no room in full screen.
@@ -200,6 +274,9 @@ impl Player {
 
     fn render_autoplay(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let is_on = cx.global::<Settings>().autoplay;
+        // On, it's white and at the right. Off, it's dark.
+        let (icon, ink, ground) =
+            if is_on { (Icon::Play, black(1.0), white(1.0)) } else { (Icon::Pause, white(1.0), rgb(0x606060).into()) };
         let knob = div()
             .absolute()
             .top(px((SWITCH - SWITCH_KNOB) / 2.0))
@@ -208,9 +285,9 @@ impl Player {
             .flex()
             .items_center()
             .justify_center()
-            .bg(white(1.0))
-            .child(if is_on { Icon::Play } else { Icon::Pause }.view(12.0, black(1.0)));
-        let knob = if is_on { knob.right(px(2.0)) } else { knob.left(px(2.0)) };
+            .bg(ground)
+            .child(icon.view(16.0, ink));
+        let knob = if is_on { knob.right_0() } else { knob.left_0() };
         div()
             .id("autoplay")
             .role(Role::Switch)
@@ -222,67 +299,57 @@ impl Player {
             .flex()
             .items_center()
             .on_click(cx.listener(|this, _, _, cx| this.toggle_autoplay(cx)))
-            .child(
-                div()
-                    .relative()
-                    .w(px(SWITCH_WIDTH))
-                    .h(px(SWITCH))
-                    .rounded_full()
-                    .bg(white(if is_on { 0.5 } else { 0.25 }))
-                    .child(knob),
-            )
+            .child(div().relative().w(px(SWITCH_WIDTH)).h(px(SWITCH)).rounded_full().bg(white(0.35)).child(knob))
     }
 
-    // At the lower edge of the video, thicker while a finger holds it.
-    pub(super) fn render_bar(
-        &self,
-        status: &Status,
-        is_up: bool,
-        left: Pixels,
-        width: Pixels,
-        cx: &Context<Self>,
-    ) -> Div {
+    // Below its place is some room for the finger. `up` is how much of the controls shows, and with them the knob.
+    pub(super) fn render_bar(&self, status: &Status, up: f32, left: Pixels, width: Pixels, cx: &Context<Self>) -> Div {
         let is_ad = matches!(self.stage, Stage::Ad);
         let duration = if is_ad { status.duration } else { self.duration() }.max(0.001);
         #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
         let share = |time: f64| (time / duration).clamp(0.0, 1.0) as f32;
         let played = if self.is_live() { 1.0 } else { share(self.sought.unwrap_or(status.position)) };
         let buffered = share(status.buffered).max(played);
-        let is_held = self.sought.is_some();
-        let height = if is_held { HELD_BAR } else { BAR };
-        let part = |share: f32| div().absolute().left_0().top_0().h_full().w(relative(share));
+        let grip = self.grip.value();
+        let is_full = self.is_full();
+        let height = layout(is_full).bar_height + GRIPPED_BAR * grip;
+        let has_reach = !is_ad && self.place.is_whole();
+        let below = if has_reach { REACH_BELOW } else { 0.0 };
+        let round = px(if is_full { height / 2.0 } else { 0.0 });
+        let part = |share: f32| div().absolute().left_0().top_0().h_full().w(relative(share)).rounded(round);
         let color = rgb(if is_ad { AD_PROGRESS } else { BRAND });
+        let line = div()
+            .absolute()
+            .left_0()
+            .bottom(px(below))
+            .w_full()
+            .h(px(height))
+            .rounded(round)
+            .bg(white(0.25))
+            .child(part(buffered).bg(white(0.35)))
+            .child(part(played).bg(color))
+            .when(!is_ad, |bar| bar.children(self.render_marks()));
+        let knob = KNOB * up.max(grip) + GRIPPED_KNOB * grip;
+        let knob = (knob > 0.0 && !is_ad && !self.is_live()).then(|| {
+            // All of it stays on the bar at both ends.
+            let place = (width * played - px(knob / 2.0)).min(width - px(knob)).max(px(0.0));
+            let knob = div().absolute().left(place).bottom(px(below + (height - knob) / 2.0)).size(px(knob));
+            knob.rounded_full().bg(color)
+        });
         div()
             .absolute()
             .left_0()
             .bottom_0()
+            .mb(px(-below))
             .w_full()
-            .h(px(if is_ad || !self.place.is_whole() { height } else { REACH }))
-            .when(!is_ad && self.place.is_whole(), |bar| bar.occlude().child(self.bar_area(left, width, cx)))
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .bottom_0()
-                    .w_full()
-                    .h(px(height))
-                    .bg(white(0.25))
-                    .child(part(buffered).bg(white(0.35)))
-                    .child(part(played).bg(color))
-                    .when(!is_ad, |bar| bar.children(self.render_marks())),
-            )
-            .when((is_up || is_held) && !is_ad && !self.is_live(), |bar| {
-                bar.child(
-                    div()
-                        .absolute()
-                        .left(relative(played))
-                        .ml(px(-KNOB * played))
-                        .bottom(px((height - KNOB) / 2.0).max(px(0.0)))
-                        .size(px(KNOB))
-                        .rounded_full()
-                        .bg(color),
-                )
+            .h(px(if has_reach { REACH + below } else { height }))
+            .when(has_reach, |bar| {
+                let ends = px(if is_full { -REACH_ENDS } else { 0.0 });
+                let reach = div().absolute().top_0().h_full().left(ends).right(ends).occlude();
+                bar.child(reach.child(self.bar_area(left, width, cx)))
             })
+            .child(line)
+            .children(knob)
     }
 
     pub fn render_spinner(size: f32) -> impl IntoElement + use<> {
@@ -303,7 +370,16 @@ fn step(
     is_there: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    if is_there { button(id, icon, label, 32.0).on_click(on_click) } else { round(id, icon, label, 32.0).opacity(OFF) }
+    if is_there {
+        return glass(id, icon, label, STEP, STEP_ICON).occlude().on_click(on_click);
+    }
+    let place = div().id(id).flex_none().size(px(STEP)).rounded_full().bg(black(GLASS));
+    place.flex().items_center().justify_center().child(icon.view(STEP_ICON, white(OFF)))
+}
+
+// A button on the picture, in a dark circle.
+fn glass(id: &'static str, icon: Icon, label: &'static str, size: f32, icon_size: f32) -> Stateful<Div> {
+    round(id, icon, label, icon_size).size(px(size)).bg(black(GLASS))
 }
 
 pub fn button(id: &'static str, icon: Icon, label: &'static str, size: f32) -> Stateful<Div> {

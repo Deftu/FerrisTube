@@ -1,0 +1,267 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::mem::take;
+use std::sync::Arc;
+
+use ferristube_backend::LeftOff;
+use ferristube_downloads::{Item, ProblemKind, State};
+use ferristube_ui::downloads::{Kind, finished_at, megabytes};
+use ferristube_ui::icons::Icon;
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, Role, SharedString, Stateful, Subscription, Task,
+    UniformListScrollHandle, Window, div, px, uniform_list,
+};
+
+use super::DownloadList;
+use super::row::Row;
+use crate::destination::PageEvent;
+use crate::settings::Settings;
+use crate::soon::message;
+use crate::tools::Tools;
+use crate::top_bar::{icon_button, title_bar};
+use crate::video_row::{ASPECT, thumbnail};
+
+const PICTURE: f32 = 160.0;
+const SIDE: f32 = 12.0;
+const ABOVE: f32 = 6.0;
+const BUTTON: f32 = 40.0;
+const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
+const FACTS: f32 = 32.0;
+// The small player mustn't cover the last video for good.
+const LAST_SPACE: f32 = 140.0;
+
+// Everything that is downloaded, or on its way.
+pub struct DownloadsPage {
+    list: Entity<DownloadList>,
+    rows: Vec<Row>,
+    left_off: LeftOff,
+    // How much all of it takes up, and what is still free.
+    size: u64,
+    free: Option<u64>,
+    sizes: SharedString,
+    measured: usize,
+    measure: Option<Task<()>>,
+    scroll: UniformListScrollHandle,
+    _list: Subscription,
+    _tools: Subscription,
+}
+
+impl EventEmitter<PageEvent> for DownloadsPage {}
+
+impl DownloadsPage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let list = DownloadList::of(cx);
+        let left_off = LeftOff::beside(&Settings::file(cx), cx);
+        let mut this = Self {
+            _list: cx.observe(&list, |this, _, cx| this.follow(cx)),
+            _tools: cx.observe_global::<Tools>(Self::look_again),
+            list,
+            rows: Vec::new(),
+            left_off,
+            size: 0,
+            free: None,
+            sizes: SharedString::default(),
+            measured: usize::MAX,
+            measure: None,
+            scroll: UniformListScrollHandle::new(),
+        };
+        this.follow(cx);
+        this
+    }
+
+    // Something was watched meanwhile.
+    pub fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.rows.clear();
+        self.follow(cx);
+    }
+
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let list = self.list.read(cx);
+        let snapshot = list.known().snapshot().clone();
+        let mut old: HashMap<_, _> = take(&mut self.rows).into_iter().map(|row| (row.id, row)).collect();
+        let is_better = cx.global::<Tools>().has_better_titles();
+        let mut waiting = 0;
+        let mut row = |item: &Arc<Item>| {
+            let place = waiting;
+            if item.state == State::Waiting {
+                waiting += 1;
+            }
+            let known = old.remove(&item.id).filter(|row| row.is_same(item, place));
+            known.unwrap_or_else(|| Row::new(item.clone(), place, is_better, &self.left_off))
+        };
+        let mut rows: Vec<_> = snapshot.items.iter().map(&mut row).collect();
+        let kind = |row: &Row| row.text.as_ref().map_or(Kind::Failed, |text| text.kind);
+        rows.extend(snapshot.damaged.iter().map(Row::damaged));
+        // Those that go on keep their order, and the newest of the others comes first.
+        rows.sort_by_key(|row| (kind(row), Reverse(row.text.as_ref().and_then(|text| finished_at(&text.item)))));
+        self.rows = rows;
+        self.size = snapshot.items.iter().map(|item| item.saved).sum();
+        self.write_sizes();
+        let finished = snapshot.items.iter().filter(|item| matches!(item.state, State::Finished(_))).count();
+        if self.measured != finished {
+            self.measured = finished;
+            let free = self.list.read(cx).free_space(cx);
+            self.measure = Some(cx.spawn(async move |this, cx| {
+                let free = free.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.free = free;
+                    this.write_sizes();
+                    cx.notify();
+                });
+            }));
+        }
+        cx.notify();
+    }
+
+    fn write_sizes(&mut self) {
+        let free = self.free.map(|free| format!(" · {} free", megabytes(free))).unwrap_or_default();
+        self.sizes = format!("{}{free}", megabytes(self.size)).into();
+    }
+
+    fn open(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(index) else { return };
+        let (id, video) = (row.id, row.video.clone());
+        match row.text.as_ref().map(|text| text.kind) {
+            Some(Kind::Finished) => cx.emit(PageEvent::Open(video)),
+            Some(_) => self.list.update(cx, |list, cx| list.open_options(&video, false, cx)),
+            None => self.list.update(cx, |list, cx| list.open_damaged(id, cx)),
+        }
+    }
+
+    fn render_row(&self, index: usize, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let row = self.rows.get(index)?;
+        let kind = row.text.as_ref().map(|text| text.kind);
+        let list = self.list.read(cx);
+        let facts = match (&row.text, list.export_of(row.id)) {
+            (_, Some(export)) => export.text.clone(),
+            (Some(text), None) if text.kind == Kind::Waiting => {
+                list.waits_for().map_or_else(|| text.facts.clone(), Into::into)
+            }
+            // The rest of the sentence wouldn't fit.
+            (Some(text), None) if is_full(&text.item) => "Not enough space".into(),
+            (Some(text), None) => text.facts.clone(),
+            (None, None) => SharedString::default(),
+        };
+        let (icon, label) = match kind {
+            Some(Kind::Running | Kind::Waiting) => (Icon::Pause, "Pause"),
+            Some(Kind::Paused) => (Icon::Play, "Resume"),
+            Some(Kind::Failed) => (Icon::Replay, "Try again"),
+            _ => (Icon::More, "More"),
+        };
+        let pressed = theme.chip;
+        let id = row.id;
+        let act = cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            let Some(video) = this.rows.get(index).filter(|row| row.id == id).map(|row| row.video.clone()) else {
+                return;
+            };
+            this.list.update(cx, |list, cx| match kind {
+                Some(Kind::Running | Kind::Waiting) => list.pause(id, cx),
+                Some(Kind::Paused | Kind::Failed) => list.resume(id, cx),
+                Some(_) => list.open_options(&video, false, cx),
+                None => list.open_damaged(id, cx),
+            });
+        });
+        let button = div()
+            .id("act")
+            .role(Role::Button)
+            .aria_label(label)
+            .flex_none()
+            .size(px(BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .active(move |button| button.bg(pressed))
+            .on_click(act)
+            .child(icon.view(if kind == Some(Kind::Finished) { 20.0 } else { 24.0 }, theme.text));
+        let title = div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM);
+        let line = div().mt(px(2.0)).h(px(FACTS)).text_size(px(12.0)).line_height(px(16.0));
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .child(title.line_clamp(2).text_ellipsis().child(row.video.title.clone()))
+            .child(line.text_color(theme.text_secondary).line_clamp(2).text_ellipsis().child(facts));
+        Some(
+            div()
+                .id(("download", index))
+                .role(Role::Button)
+                .aria_label(row.video.title.clone())
+                .w_full()
+                .h(px(ROW))
+                .pl(px(SIDE))
+                .py(px(ABOVE))
+                .flex()
+                .gap(px(SIDE))
+                .active(move |row| row.bg(pressed))
+                .on_click(cx.listener(move |this, _, _, cx| this.open(index, cx)))
+                .child(thumbnail(&row.video, row.video.thumbnail.clone(), PICTURE, PICTURE / ASPECT, 8.0, theme))
+                .child(words)
+                .child(button),
+        )
+    }
+
+    fn render_list(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        if self.rows.is_empty() {
+            return match self.list.read(cx).known().snapshot().is_loaded {
+                true => message(Some(Icon::Download), "No downloads yet".into(), None, theme).into_any_element(),
+                false => div().into_any_element(),
+            };
+        }
+        let rows = cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+            let theme = cx.global::<Theme>().clone();
+            range.filter_map(|index| this.render_row(index, &theme, cx)).collect::<Vec<_>>()
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex_none()
+                    .px(px(SIDE))
+                    .pb_2()
+                    .text_size(px(13.0))
+                    .text_color(theme.text_secondary)
+                    .child(self.sizes.clone()),
+            )
+            .child(
+                uniform_list("downloads", self.rows.len(), rows)
+                    .track_scroll(&self.scroll)
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .pb(px(LAST_SPACE)),
+            )
+            .into_any_element()
+    }
+}
+
+fn is_full(item: &Item) -> bool {
+    matches!(&item.state, State::Paused(Some(problem)) if problem.kind == ProblemKind::DiskFull)
+}
+
+impl Render for DownloadsPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let safe = window.insets().safe_area;
+        let theme = cx.global::<Theme>().clone();
+        let (leaver, list) = (cx.weak_entity(), self.list.clone());
+        let bar = title_bar("Downloads".into(), &theme, move |_, cx| {
+            let _ = leaver.update(cx, |_, cx| cx.emit(PageEvent::Leave));
+        });
+        let gear = icon_button("download-settings", Icon::SettingsOutline, "Settings", 24.0, &theme)
+            .on_click(move |_, _, cx| list.update(cx, |list, cx| list.open_settings(cx)));
+        div()
+            .size_full()
+            .pt(safe.top)
+            .pl(safe.left)
+            .pr(safe.right)
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .child(bar.pr_0().child(gear))
+            .child(div().flex_1().min_h_0().w_full().child(self.render_list(&theme, cx)))
+    }
+}

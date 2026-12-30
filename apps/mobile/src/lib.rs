@@ -6,6 +6,7 @@ mod chips;
 mod composer;
 mod computers;
 mod destination;
+mod downloads;
 mod drafts;
 mod feed_view;
 mod field;
@@ -61,6 +62,7 @@ use reqwest::Client;
 use tokio::runtime::Runtime;
 
 use crate::bell::Unseen;
+use crate::downloads::DownloadList;
 use crate::drafts::Drafts;
 use crate::settings::Settings;
 use crate::tools::Tools;
@@ -113,6 +115,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     Tools::start(&client, cx);
     cx.set_global(Unseen::default());
     Drafts::load(cx);
+    DownloadList::start(cx);
     Settings::tell_appearance(cx);
     Settings::show_appearance(cx.window_appearance(), cx);
 }

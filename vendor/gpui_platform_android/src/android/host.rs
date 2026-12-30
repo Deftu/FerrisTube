@@ -79,6 +79,11 @@ impl Host {
         self.call("setAwake", "(Z)V", &[is_awake.into()]);
     }
 
+    pub(crate) fn keep_gestures(&self, [left, top, right, bottom]: [i32; 4]) {
+        let sides = [left.into(), top.into(), right.into(), bottom.into()];
+        self.call("keepGestures", "(IIII)V", &sides);
+    }
+
     /// The adapter puts itself into the view.
     pub(crate) fn screen_reader_adapter(
         &self,

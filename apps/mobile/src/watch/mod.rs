@@ -8,15 +8,19 @@ mod description;
 mod details;
 mod panel;
 mod replies;
+mod saved;
+mod transcript;
 mod writing;
 
 use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
+use ferristube_backend::downloads::is_unreachable;
 use ferristube_backend::{Backend, DislikeCount};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -28,8 +32,10 @@ pub use self::comments::{Comments, CommentsEvent};
 use self::course::Course;
 use self::details::Details;
 use self::panel::{Panel, PanelKind};
+use self::transcript::Transcript;
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::downloads::DownloadList;
 use crate::drafts::Writing;
 use crate::rating::count_dislikes;
 use crate::sheet::Menu;
@@ -50,6 +56,8 @@ pub enum WatchEvent {
     // To another page.
     Go(Destination),
     Seek(f64),
+    // The chapter that begins there, or no longer.
+    Repeat(f64),
     Say(SharedString),
     Menu(Menu),
     Needs(Deed),
@@ -64,6 +72,10 @@ pub struct Watch {
     video: Option<Rc<Video>>,
     details: Option<Details>,
     course: Option<Course>,
+    // It shows what was downloaded.
+    is_saved: bool,
+    // What the button for downloading says.
+    download: Option<(Icon, SharedString)>,
     has_failed: bool,
     dislikes: Option<DislikeCount>,
     up_next: Option<(Rc<Video>, Option<u32>)>,
@@ -75,12 +87,17 @@ pub struct Watch {
     list: ListState,
     comments: Entity<Comments>,
     panel: Panel,
+    transcript: Transcript,
+    // The start of the chapter that the player repeats.
+    repeated: Option<f64>,
+    // Whether a light behind it shows.
+    is_seen_through: bool,
     load: Option<Task<()>>,
     more: Option<Task<()>>,
     votes: Option<Task<()>>,
     // Asks for the playlists.
     saving: Option<Task<()>>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<WatchEvent> for Watch {}
@@ -111,6 +128,8 @@ impl Watch {
             video: None,
             details: None,
             course: None,
+            is_saved: false,
+            download: None,
             has_failed: false,
             dislikes: None,
             up_next: None,
@@ -121,6 +140,9 @@ impl Watch {
             list,
             comments,
             panel: Panel::default(),
+            transcript: Transcript::new(cx),
+            repeated: None,
+            is_seen_through: false,
             load: None,
             more: None,
             votes: None,
@@ -129,6 +151,7 @@ impl Watch {
                 subscription,
                 cx.observe_global::<Tools>(Self::follow_tools),
                 Tools::redraw_with_brandings(cx),
+                cx.observe(&DownloadList::of(cx), |this, _, cx| this.follow_download(cx)),
             ],
         }
     }
@@ -149,6 +172,8 @@ impl Watch {
         self.video = Some(video.clone());
         self.details = None;
         self.course = None;
+        self.is_saved = false;
+        self.follow_download(cx);
         self.dislikes = None;
         self.up_next = None;
         self.related.clear();
@@ -157,9 +182,12 @@ impl Watch {
         self.has_more_failed = false;
         self.list.reset(2);
         self.panel = Panel::default();
+        self.transcript.forget();
         self.comments.update(cx, |comments, cx| comments.open(video.id.clone(), None, None, cx));
         self.load(cx);
-        self.load_votes(cx);
+        if !self.is_saved {
+            self.load_votes(cx);
+        }
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -167,6 +195,9 @@ impl Watch {
         let (id, playlist, comment) =
             (video.id.clone(), video.playlist.clone(), video.comment.as_deref().map(str::to_owned));
         self.has_failed = false;
+        if video.is_download || (DownloadList::of(cx).read(cx).is_offline() && self.is_downloaded(cx)) {
+            return self.load_saved(cx);
+        }
         let youtube = self.backend.youtube.clone();
         let page = self.backend.run({
             let playlist = playlist.map(|playlist| playlist.as_ref().clone());
@@ -182,6 +213,7 @@ impl Watch {
                 this.load = None;
                 match page {
                     Ok(page) => this.show(page, cx),
+                    Err(error) if is_unreachable(&error) && this.is_downloaded(cx) => this.load_saved(cx),
                     Err(error) => {
                         log::error!("the page didn't load: {error:#}");
                         this.has_failed = true;
@@ -217,6 +249,7 @@ impl Watch {
             let panel = page.playlist.take().filter(|panel| !panel.videos.is_empty())?;
             Some(Course::new(&id, &playlist, panel, &page.steps))
         });
+        self.transcript.params = page.transcript.take();
         self.details = Some(Details::new(page));
         self.count_your_dislike();
         self.list.remeasure_items(0..1);
@@ -295,6 +328,26 @@ impl Watch {
 
     pub fn title(&self) -> Option<SharedString> {
         self.details.as_ref().map(|details| details.title.clone()).filter(|title| !title.is_empty())
+    }
+
+    pub fn show_through(&mut self, is_seen_through: bool, cx: &mut Context<Self>) {
+        if self.is_seen_through != is_seen_through {
+            self.is_seen_through = is_seen_through;
+            cx.notify();
+        }
+    }
+
+    pub fn show_repeated(&mut self, start: Option<f64>, cx: &mut Context<Self>) {
+        if self.repeated != start {
+            self.repeated = start;
+            cx.notify();
+        }
+    }
+
+    // Who made the video, with their name.
+    pub fn channel(&self) -> Option<(&str, &SharedString)> {
+        let creator = self.details.as_ref()?.creators.first()?;
+        Some((&creator.id, &creator.name))
     }
 
     pub fn chapters(&self) -> &[Chapter] {
@@ -415,7 +468,7 @@ impl Render for Watch {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(background)
+            .when(!self.is_seen_through, |page| page.bg(background))
             .child(
                 list(
                     self.list.clone(),

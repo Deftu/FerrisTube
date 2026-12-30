@@ -7080,6 +7080,11 @@ impl Window {
                         .resolve_touch_drag(self.default_prevented);
                 }
             }
+            RecognizedTouchGesture::Pinch(pinch) => {
+                self.mouse_position = pinch.position;
+                cx.propagate_event = true;
+                self.dispatch_mouse_event(&pinch, cx);
+            }
             RecognizedTouchGesture::LongPress(long_press) => {
                 self.mouse_position = if long_press.phase == crate::TouchPhase::Started {
                     long_press.start_position

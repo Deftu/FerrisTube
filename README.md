@@ -88,6 +88,8 @@ You can save videos or only their sound, and watch them without a connection. Fe
 
 Films with copy protection can't be downloaded, and live streams only once they're over. Watching a download doesn't count as a view, and it isn't added to your history. FerrisTube only asks YouTube about the video if you're signed in, "Continue where you left off" is on and it doesn't know yet where you stopped.
 
+On a phone, downloads are on the "You" page. They wait for Wi-Fi until you turn that off, and a shared connection from another phone counts as mobile data. While something downloads, a notification keeps FerrisTube running after you leave it. Android 15 and later end that after six hours in the background, and the download goes on when you open FerrisTube again. "Save to Movies" and "Save to Music" copy a download into the phone's own folders, where other apps find it. Whole playlists and comments can't be downloaded there yet. Removing the app also removes its downloads, but not those copies.
+
 > YouTube doesn't authorize downloads made with FerrisTube. You're responsible for what you download and how you use it.
 
 ## What's missing
@@ -333,7 +335,7 @@ The installer doesn't need an administrator. It installs FerrisTube for the curr
 
 ### For Android
 
-This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, search, channels, playlists, the player and a video's page, Shorts, posts, comments, notifications, signing in, your subscriptions and your lists are there. SponsorBlock, DeArrow, Return YouTube Dislike and Tidy up work there too. Search by voice, downloads and the other extensions are still missing. It works on Windows, and should on Linux and macOS.
+This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, search, channels, playlists, the player and a video's page, Shorts, posts, comments, notifications, downloads, signing in, your subscriptions and your lists are there. SponsorBlock, DeArrow, Return YouTube Dislike, Tidy up and Ambient Light work there too. In its player you can loop a part of a video, change the picture, zoom with two fingers, read the transcript and save screenshots to your pictures. Search by voice, live chat and the other extensions are still missing. It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android

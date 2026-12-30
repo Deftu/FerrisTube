@@ -10,6 +10,7 @@ use gpui::{App, ClickEvent, ClipboardItem, Context, Div, FontWeight, Role, Share
 
 use super::details::Details;
 use super::{Watch, WatchEvent};
+use crate::downloads::{DownloadList, can_download, download_entry};
 use crate::sheet::{Entry, Menu};
 use crate::tools::hides;
 use crate::video::Video;
@@ -71,6 +72,24 @@ impl Watch {
             .when(!hides(Part::LikeButtons, cx), |row| row.child(rating))
             .when(!hides(Part::ShareButton, cx), |row| row.child(share))
             .when(!hides(Part::SaveButton, cx), |row| row.child(save))
+            .children(self.render_download(theme, cx))
+    }
+
+    // The same words as in `DownloadList::label`, which it's compared to.
+    pub(super) fn render_download(&self, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let video = self.video.as_ref()?;
+        let (icon, label) = self
+            .download
+            .clone()
+            .filter(|_| video.is_download || (can_download(video) && !hides(Part::DownloadButton, cx)))?;
+        let button = part("download", icon, "Download", Some(label), theme).rounded_full().bg(theme.chip);
+        Some(button.on_click(cx.listener(|this, _, _, cx| {
+            if let Some(video) = this.video.clone() {
+                let title = this.title().unwrap_or_else(|| video.title.clone());
+                let video = Rc::new(Video { title, ..video.as_ref().clone() });
+                DownloadList::of(cx).update(cx, |list, cx| list.ask(&video, cx));
+            }
+        })))
     }
 
     fn share_this(&mut self, cx: &mut Context<Self>) {
@@ -96,7 +115,7 @@ impl Watch {
             cx.write_to_clipboard(ClipboardItem::new_string(short_address(&copied)));
             let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
         });
-        let mut entries = Vec::with_capacity(3);
+        let mut entries = Vec::with_capacity(4);
         if CAN_SHARE {
             let (this, shared) = (cx.weak_entity(), video.clone());
             entries.push(Entry::new(
@@ -116,6 +135,7 @@ impl Watch {
             let _ = this.update(cx, |this, cx| this.save(id.clone(), cx));
         };
         entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+        entries.extend(download_entry(video, cx));
         entries.push(Entry::new(Icon::Copy, "Copy link", copy));
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }
@@ -123,6 +143,25 @@ impl Watch {
 
 fn short_address(video: &Video) -> String {
     format!("https://youtu.be/{}", video.id)
+}
+
+pub fn pill(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+    let pressed = theme.chip_hover;
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .flex_none()
+        .h(px(BUTTON))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .rounded_full()
+        .bg(theme.chip)
+        .text_size(px(13.0))
+        .font_weight(FontWeight::MEDIUM)
+        .active(move |pill| pill.bg(pressed))
+        .child(label)
 }
 
 fn part(id: &'static str, icon: Icon, label: &'static str, text: Option<SharedString>, theme: &Theme) -> Stateful<Div> {

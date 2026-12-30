@@ -1,13 +1,17 @@
 use std::ops::Range;
 
 use ferristube_innertube::Chapter;
+use ferristube_tidy::Part;
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, FontWeight, ObjectFit, Role, SharedString, Window, div, img, px, uniform_list};
 
 use super::{Watch, WatchEvent};
+use crate::tools::hides;
 
 const ROW: f32 = 72.0;
+const REPEAT: f32 = 40.0;
 const PICTURE: (f32, f32) = (99.0, 56.0);
 
 impl Watch {
@@ -15,6 +19,7 @@ impl Watch {
         let rows = cx.processor(|this, range: Range<usize>, _, cx: &mut Context<Self>| {
             let theme = cx.global::<Theme>();
             let pressed = theme.chip;
+            let can_repeat = !hides(Part::SectionLoop, cx);
             let chapters = this.chapters().get(range.clone()).unwrap_or_default().iter().zip(range);
             let row = |(chapter, index): (&Chapter, usize)| {
                 let start = chapter.start;
@@ -59,6 +64,28 @@ impl Watch {
                             )
                             .child(div().text_size(px(12.0)).text_color(theme.link).child(chapter.time.clone())),
                     )
+                    .when(can_repeat, |row| {
+                        let is_repeated = this.repeated == Some(start);
+                        let color = if is_repeated { theme.link } else { theme.text };
+                        let button = div()
+                            .id("repeat-chapter")
+                            .role(Role::Button)
+                            .aria_label("Loop")
+                            .aria_selected(is_repeated)
+                            .flex_none()
+                            .size(px(REPEAT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .active(move |button| button.bg(pressed));
+                        row.child(button.child(Icon::Loop.view(22.0, color)).on_click(cx.listener(
+                            move |_, _, _, cx| {
+                                cx.stop_propagation();
+                                cx.emit(WatchEvent::Repeat(start));
+                            },
+                        )))
+                    })
             };
             chapters.map(row).collect::<Vec<_>>()
         });

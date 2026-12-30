@@ -36,6 +36,7 @@ video surfaces, for Linux and Android:
   no textures for their formats, so a small Vulkan pass copies the samples, unchanged, into textures for luma and chroma.
   `src/wgpu_context.rs` opens the device with the extensions for it. The `.spv` files are made from the GLSL beside them
   with `glslc --target-env=vulkan1.1 -O`.
+- `src/wgpu_read_back.rs`, only for Android: copies such a picture into memory when the app asks for its samples.
 - `src/gpui_renderer_wgpu.rs`: declares and exports the new modules.
 
 The benchmarks are left out, with their entries in `Cargo.toml`.

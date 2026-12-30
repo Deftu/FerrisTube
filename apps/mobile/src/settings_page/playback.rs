@@ -3,16 +3,18 @@ use std::rc::Rc;
 use ferristube_backend::saved_playback::QUALITIES;
 use ferristube_extension::Value;
 use ferristube_tidy::{ALL_SHORTS, INFO as TIDY, Tidy};
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Context, Div, SharedString, Stateful, Window};
+use gpui::{App, Context, Div, SharedString, Stateful, Window, div, px};
 
-use super::rows::{row, value};
-use super::{Field, SettingsPage, field};
+use super::rows::{SIDE, leads, row, value};
+use super::{Field, Place, SettingsPage, field};
 use crate::player::{SPEEDS, speed_label};
 use crate::settings::Settings;
 use crate::sheet::Entry;
 use crate::tools::Tools;
+use crate::top_bar::icon_button;
 
 fn name(quality: Option<u32>) -> SharedString {
     quality.map_or("Auto".into(), |rows| format!("{rows}p").into())
@@ -52,9 +54,29 @@ impl SettingsPage {
         Self::offer("Speed", entries.into(), cx);
     }
 
+    pub(super) fn render_speeds(&self, theme: &Theme, cx: &Context<Self>) -> Div {
+        let speeds = cx.global::<Settings>().playback.channel_speeds.all().rev();
+        let rows = speeds.enumerate().map(|(index, kept)| {
+            let channel = kept.channel.clone();
+            let remove = icon_button("remove", Icon::Close, "Remove", 20.0, theme).on_click(move |_, _, cx| {
+                Settings::change(|settings| settings.playback.channel_speeds.forget(&channel), cx);
+                cx.refresh_windows();
+            });
+            div()
+                .id(("channel-speed", index))
+                .pl(px(SIDE))
+                .flex()
+                .items_center()
+                .child(div().flex_1().min_w_0().truncate().text_size(px(16.0)).child(SharedString::from(&kept.name)))
+                .child(value(speed_label(kept.speed), theme))
+                .child(remove)
+        });
+        div().children(rows.collect::<Vec<_>>())
+    }
+
     pub(super) fn render_playback(theme: &Theme, cx: &Context<Self>) -> Vec<Stateful<Div>> {
         let speed = speed_label(cx.global::<Settings>().playback.speed);
-        vec![
+        let mut rows = vec![
             Self::render_quality("quality", "Quality on Wi-Fi", field!(playback.quality), theme, cx),
             Self::render_quality(
                 "mobile-quality",
@@ -66,6 +88,13 @@ impl SettingsPage {
             row("speed", "Speed".into(), None, theme)
                 .child(value(speed, theme))
                 .on_click(cx.listener(|_, _, _, cx| Self::offer_speeds(cx))),
+            Self::toggle(
+                "original-audio",
+                "Original sound",
+                Some("Instead of dubs"),
+                field!(playback.prefers_original_audio),
+                cx,
+            ),
             Self::toggle(
                 "auto-captions",
                 "Automatic captions",
@@ -83,7 +112,13 @@ impl SettingsPage {
                 field!(on_phone.has_small_window),
                 cx,
             ),
-        ]
+        ];
+        // Beside the speed of all the others.
+        if cx.global::<Settings>().playback.channel_speeds.all().next().is_some() {
+            let speeds = leads(row("channel-speeds", "Speed of channels".into(), None, theme), theme);
+            rows.insert(3, speeds.on_click(cx.listener(|this, _, _, cx| this.open(Place::Speeds, cx))));
+        }
+        rows
     }
 }
 

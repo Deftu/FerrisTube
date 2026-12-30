@@ -11,6 +11,7 @@ use gpui::{
     Stateful, Subscription, Task, Window, div, px,
 };
 
+use crate::downloads::DownloadList;
 use crate::list_page::Listing;
 use crate::small_row::{small_card, waiting_small_row};
 use crate::soon::{message, wide_button};
@@ -20,6 +21,7 @@ use crate::video_row::avatar;
 
 const PICTURE: f32 = 72.0;
 const HEADING: f32 = 48.0;
+const DOWNLOADS: f32 = 52.0;
 const LAST_SPACE: f32 = 140.0;
 
 pub enum YouEvent {
@@ -31,6 +33,7 @@ pub enum YouEvent {
     Switch,
     SignOut,
     Settings,
+    Downloads,
 }
 
 // Who is signed in, and the start of each of their lists.
@@ -41,6 +44,9 @@ pub struct You {
     scroll: ScrollHandle,
     load: Option<Task<()>>,
     _accounts: Subscription,
+    // How many there are, or how many are on their way.
+    downloads: SharedString,
+    _downloads: Subscription,
 }
 
 enum Lists {
@@ -84,6 +90,14 @@ impl You {
             scroll: ScrollHandle::new(),
             load: None,
             _accounts: cx.observe(&accounts, |_, _, cx| cx.notify()),
+            downloads: Self::count_downloads(cx),
+            _downloads: cx.observe(&DownloadList::of(cx), |this, _, cx| {
+                let now = Self::count_downloads(cx);
+                if now != this.downloads {
+                    this.downloads = now;
+                    cx.notify();
+                }
+            }),
             accounts,
         }
     }
@@ -194,6 +208,38 @@ impl You {
             )
     }
 
+    fn count_downloads(cx: &App) -> SharedString {
+        let list = DownloadList::of(cx).read(cx);
+        match (list.active(), list.known().snapshot().items.len()) {
+            (0, 0) => SharedString::default(),
+            (0, count) => count.to_string().into(),
+            (active, _) if list.waits_for().is_some() => format!("{active} waiting").into(),
+            (active, _) => format!("{active} downloading").into(),
+        }
+    }
+
+    // There without an account and without a connection too.
+    fn render_downloads(&self, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        let pressed = theme.chip;
+        div()
+            .id("downloads")
+            .role(Role::Button)
+            .aria_label("Downloads")
+            .flex_none()
+            .w_full()
+            .h(px(DOWNLOADS))
+            .px_3()
+            .flex()
+            .items_center()
+            .gap_4()
+            .active(move |row| row.bg(pressed))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Downloads)))
+            .child(Icon::Download.view(24.0, theme.text))
+            .child(div().flex_1().text_size(px(16.0)).child("Downloads"))
+            .child(div().text_size(px(14.0)).text_color(theme.text_secondary).child(self.downloads.clone()))
+            .child(Icon::Forward.view(20.0, theme.text_secondary))
+    }
+
     fn render_lists(&self, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
         let note = |text: SharedString| {
             div().w_full().px_6().pt_8().text_center().text_size(px(14.0)).line_height(px(20.0)).child(text)
@@ -252,7 +298,8 @@ impl Render for You {
         let gear = div().flex_none().w_full().h(px(TOP_BAR)).flex().justify_end().child(gear);
         let accounts = self.accounts.read(cx);
         if !accounts.is_signed_in() {
-            return page.child(gear).child(div().flex_1().w_full().child(self.render_signed_out(&theme, cx)));
+            let page = page.child(gear).child(self.render_downloads(&theme, cx));
+            return page.child(div().flex_1().w_full().child(self.render_signed_out(&theme, cx)));
         }
         let switch = pill("switch", Some(Icon::SwitchAccount), "Switch account", &theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Switch)));
@@ -269,6 +316,7 @@ impl Render for You {
                 .track_scroll(&self.scroll)
                 .child(self.render_person(accounts.current(), &theme))
                 .child(div().px_3().pt_4().flex().gap_2().child(switch).child(sign_out))
+                .child(div().pt_4().child(self.render_downloads(&theme, cx)))
                 .children(self.render_lists(&theme, cx))
                 .child(div().h(px(LAST_SPACE))),
         )

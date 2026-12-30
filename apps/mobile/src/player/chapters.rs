@@ -1,7 +1,8 @@
+use std::ops::Range;
 use std::rc::Rc;
 
 use ferristube_innertube::Chapter as Found;
-use ferristube_ui::theme::{AD_PROGRESS, black};
+use ferristube_ui::theme::{AD_PROGRESS, black, white};
 use gpui::prelude::*;
 use gpui::{Bounds, Hsla, SharedString, canvas, fill, point, px, rgb, size};
 
@@ -38,6 +39,13 @@ impl Chapters {
         Self { list: found.iter().map(chapter).collect(), marks: Rc::default() }
     }
 
+    pub fn range_at(&self, position: f64, duration: f64) -> Option<Range<f64>> {
+        let index = self.list.iter().rposition(|chapter| chapter.start <= position)?;
+        let start = self.list[index].start;
+        let end = self.list.get(index + 1).map_or(duration, |next| next.start);
+        (end > start).then_some(start..end)
+    }
+
     pub fn title_at(&self, position: f64) -> Option<SharedString> {
         Some(self.list.iter().rev().find(|chapter| chapter.start <= position)?.title.clone())
     }
@@ -64,8 +72,12 @@ impl Player {
             let color = Hsla::from(rgb(mark.segment.colour)).opacity(0.7);
             Mark { at: start, until: Some(end), width: LEAST, color }
         });
+        let part = self.repeat.range().map(|range| {
+            let (start, end) = (share(range.start), share(range.end));
+            Mark { at: start, until: Some(end), width: LEAST, color: white(0.6) }
+        });
         // In this order, so that the gaps and the ads stay visible.
-        self.chapters.marks = segments.chain(gaps).chain(ads).collect();
+        self.chapters.marks = segments.chain(part).chain(gaps).chain(ads).collect();
     }
 
     pub(super) fn render_marks(&self) -> Option<impl IntoElement + use<>> {

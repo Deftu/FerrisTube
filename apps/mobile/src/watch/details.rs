@@ -159,7 +159,10 @@ impl Watch {
             });
             return head.children(line);
         };
-        head.child(render_channel(details, theme, cx))
+        if self.is_saved {
+            return head.child(render_channel(details, false, theme, cx)).child(self.render_saved_actions(theme, cx));
+        }
+        head.child(render_channel(details, true, theme, cx))
             .child(self.render_actions(details, theme, cx))
             .children(self.render_course(theme, cx))
             .when(!hides(Part::Comments, cx), |head| head.child(self.render_teaser(theme, cx)))
@@ -203,7 +206,12 @@ impl Watch {
     }
 }
 
-fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl IntoElement + use<> {
+fn render_channel(
+    details: &Details,
+    can_subscribe: bool,
+    theme: &Theme,
+    cx: &Context<Watch>,
+) -> impl IntoElement + use<> {
     let is_subscribed = !details.creators.is_empty() && details.creators.iter().all(|creator| creator.is_subscribed);
     let (background, text) = if is_subscribed { (theme.chip, theme.text) } else { (theme.inverse, theme.inverse_text) };
     let label = if is_subscribed { "Subscribed" } else { "Subscribe" };
@@ -244,7 +252,7 @@ fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl
                     div().flex_none().pl_1().text_size(px(12.0)).text_color(theme.text_secondary).child(count)
                 })),
         );
-    div().px(px(SIDE)).py_2().flex().items_center().gap(px(SIDE)).child(channel).child(
+    let button = can_subscribe.then(|| {
         div()
             .id("subscribe")
             .role(Role::Button)
@@ -261,6 +269,7 @@ fn render_channel(details: &Details, theme: &Theme, cx: &Context<Watch>) -> impl
             .font_weight(FontWeight::MEDIUM)
             .active(|button| button.opacity(0.8))
             .on_click(cx.listener(|this, _, _, cx| this.subscribe(cx)))
-            .child(label),
-    )
+            .child(label)
+    });
+    div().px(px(SIDE)).py_2().flex().items_center().gap(px(SIDE)).child(channel).children(button)
 }

@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
+use ferristube_ambient::{Ambient, AmbientLight, INFO as AMBIENT};
 use ferristube_backend::tools::{Choices, SavedExtensions, Tools as Running, is_on};
 use ferristube_backend::{Backend, Branded, Brandings};
 use ferristube_dearrow::DeArrow;
@@ -23,6 +24,8 @@ pub struct Tools {
     all: Vec<Arc<dyn Extension>>,
     running: Arc<Running>,
     tidy: Tidy,
+    // Nothing while it's switched off.
+    pub ambient: Option<Ambient>,
     brandings: Brandings,
     ratings: UnboundedSender<(Arc<Running>, String, Rating)>,
 }
@@ -37,6 +40,7 @@ impl Tools {
             Arc::new(ReturnDislike::new(client.clone(), votes)),
             Arc::new(DeArrow::new(client.clone())),
             Arc::new(TidyUp),
+            Arc::new(AmbientLight),
         ];
         // One after the other, so that the last tap counts.
         let (ratings, mut rated) = unbounded_channel::<(Arc<Running>, String, Rating)>();
@@ -46,9 +50,9 @@ impl Tools {
             }
         });
         let saved = &cx.global::<Settings>().extensions;
-        let (running, tidy) = (Arc::new(Running::read(&all, saved)), read_tidy(saved));
+        let (running, tidy, ambient) = (Arc::new(Running::read(&all, saved)), read_tidy(saved), read_ambient(saved));
         let brandings = Brandings::new(cx);
-        cx.set_global(Self { all, running, tidy, brandings, ratings });
+        cx.set_global(Self { all, running, tidy, ambient, brandings, ratings });
     }
 
     pub fn change(info: &Info, edit: impl FnOnce(&mut Choices), cx: &mut App) {
@@ -56,12 +60,14 @@ impl Tools {
         let saved = &cx.global::<Settings>().extensions;
         let mut tidy = read_tidy(saved);
         let running = Running::read(&cx.global::<Self>().all, saved);
+        let ambient = read_ambient(saved);
         let this = cx.global_mut::<Self>();
         // The lists look at whether it's still the same one, and only go through their videos again if not.
         if this.tidy.hiding == tidy.hiding {
             tidy.hiding.clone_from(&this.tidy.hiding);
         }
         this.tidy = tidy;
+        this.ambient = ambient;
         let is_new_branding = this.running.branding != running.branding;
         this.running = Arc::new(running);
         if is_new_branding {
@@ -73,6 +79,15 @@ impl Tools {
 
     pub fn tidy(&self) -> &Tidy {
         &self.tidy
+    }
+
+    pub fn running(&self) -> &Arc<Running> {
+        &self.running
+    }
+
+    // Whether videos have the titles that other viewers wrote.
+    pub fn has_better_titles(&self) -> bool {
+        !self.running.branding.is_empty()
     }
 
     pub fn is_on(info: &Info, cx: &App) -> bool {
@@ -138,6 +153,11 @@ impl Tools {
 fn read_tidy(saved: &SavedExtensions) -> Tidy {
     let choices = saved.get(TIDY.id).filter(|choices| choices.is_on == Some(true));
     choices.map(|choices| Tidy::read(&choices.options)).unwrap_or_default()
+}
+
+fn read_ambient(saved: &SavedExtensions) -> Option<Ambient> {
+    let choices = saved.get(AMBIENT.id).filter(|choices| choices.is_on == Some(true));
+    choices.map(|choices| Ambient::read(&choices.options))
 }
 
 pub fn hides(part: Part, cx: &App) -> bool {

@@ -1,13 +1,15 @@
 use std::rc::Rc;
 
 use ferristube_innertube::Target;
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Context, FontWeight, Role, SharedString, Window, div, px};
+use gpui::{App, ClickEvent, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px};
 
 use super::{PanelKind, Watch};
+use crate::tools::hides;
 
 const SIDE: f32 = 16.0;
 
@@ -38,8 +40,8 @@ impl Watch {
             })
         };
         let dislikes = self.dislikes.as_ref().map(|count| count.short.clone());
-        let pressed = theme.chip_hover;
         let has_chapters = !details.chapters.is_empty();
+        let has_transcript = self.transcript.params.is_some() && !hides(Part::Transcript, cx);
         page.track_scroll(&details.description_scroll).child(
             div()
                 .px(px(SIDE))
@@ -68,6 +70,18 @@ impl Watch {
                         .children(fact(&details.likes(), "Likes"))
                         .children(fact(&dislikes, "Dislikes")),
                 )
+                // Above the text, whose end can be far away.
+                .when(has_chapters || has_transcript, |page| {
+                    let chapters = has_chapters.then(|| {
+                        let open = cx.listener(|this, _: &ClickEvent, _, cx| this.show_panel(PanelKind::Chapters, cx));
+                        way("open-chapters", Icon::ListView, "Chapters", theme).on_click(open)
+                    });
+                    let transcript = has_transcript.then(|| {
+                        let open = cx.listener(|this, _: &ClickEvent, _, cx| this.show_transcript(cx));
+                        way("open-transcript", Icon::Captions, "Transcript", theme).on_click(open)
+                    });
+                    page.child(div().flex().gap_2().children(chapters).children(transcript))
+                })
                 .when(!details.hashtags.text.is_empty(), |page| {
                     let tags = rich_text("hashtags".into(), &details.hashtags, on_open.clone());
                     page.child(div().text_size(px(14.0)).line_height(px(20.0)).child(tags))
@@ -77,27 +91,28 @@ impl Watch {
                         true => text.text_color(theme.text_secondary).child("There's no description."),
                         false => text.child(rich_text("description-text".into(), &details.description, on_open)),
                     },
-                ))
-                .when(has_chapters, |page| {
-                    page.child(
-                        div()
-                            .id("open-chapters")
-                            .role(Role::Button)
-                            .aria_label("Chapters")
-                            .h(px(48.0))
-                            .px_3()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .rounded(px(12.0))
-                            .bg(theme.chip)
-                            .active(move |row| row.bg(pressed))
-                            .on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Chapters, cx)))
-                            .child(Icon::ListView.view(24.0, theme.text))
-                            .child(div().flex_1().text_size(px(15.0)).child("Chapters"))
-                            .child(Icon::Forward.view(20.0, theme.text_secondary)),
-                    )
-                }),
+                )),
         )
     }
+}
+
+// To another panel.
+fn way(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> Stateful<Div> {
+    let pressed = theme.chip_hover;
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .flex_1()
+        .min_w_0()
+        .h(px(44.0))
+        .px_3()
+        .flex()
+        .items_center()
+        .gap_2()
+        .rounded(px(12.0))
+        .bg(theme.chip)
+        .active(move |row| row.bg(pressed))
+        .child(icon.view(22.0, theme.text))
+        .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(name))
 }

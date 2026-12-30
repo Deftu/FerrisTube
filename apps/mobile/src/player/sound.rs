@@ -5,7 +5,7 @@ use ferristube_innertube::AudioTrack;
 use ferristube_ui::captions::Captioned;
 use gpui::Context;
 
-use super::{Player, PlayerEvent};
+use super::{Content, Player, PlayerEvent};
 use crate::settings::Settings;
 
 // In percent. More only makes the limiter work harder, without sounding louder.
@@ -27,6 +27,22 @@ impl Player {
     pub(super) fn pick_audio_track(&mut self, track: Arc<str>, cx: &mut Context<Self>) {
         if self.audio_track() != Some(&*track) {
             self.picked_audio = Some(track);
+            self.load_audio("The audio track couldn't be changed. Try again.", cx);
+            self.follow_audio_track(cx);
+        }
+    }
+
+    // Instead of a dub that YouTube made and picked. It also goes for the video that plays.
+    pub(super) fn toggle_original_audio(&mut self, cx: &mut Context<Self>) {
+        let change = |settings: &mut Settings| {
+            settings.playback.prefers_original_audio = !settings.playback.prefers_original_audio;
+        };
+        Settings::change(change, cx);
+        self.picked_audio = None;
+        let wish = self.audio_wish(cx);
+        let track = |content: &Content| wish.choose(&content.found).map(|format| format.track.clone());
+        let is_new = self.content.as_ref().is_some_and(|content| track(content) != Some(content.audio.track.clone()));
+        if is_new {
             self.load_audio("The audio track couldn't be changed. Try again.", cx);
             self.follow_audio_track(cx);
         }

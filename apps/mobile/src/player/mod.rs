@@ -1,16 +1,24 @@
 mod ad;
+mod ambient;
 mod breaks;
+mod caption_look;
 mod captions;
+mod channel_speed;
 mod chapters;
 mod controls;
 mod full_screen;
 mod gestures;
 mod jump;
 mod menu;
+mod offline;
 mod page;
 mod phone;
+mod picture;
 mod place;
+mod preview;
 mod quality;
+mod repeat;
+mod screenshot;
 mod segments;
 mod sleep;
 mod small;
@@ -18,6 +26,7 @@ mod sound;
 mod system;
 mod times;
 mod up_next;
+mod zoom;
 
 use std::mem::take;
 use std::rc::Rc;
@@ -26,9 +35,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ferristube_backend::{
-    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Rows, Screen as Picture, explain,
-    normalization,
+    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Rows, Screen as Picture,
+    UsualSpeed, explain, normalization,
 };
+use ferristube_downloads::Saved;
 use ferristube_gpui_sys::{request_present, shows_hdr};
 use ferristube_innertube::{AudioFormat, Av1, PlayState, Player as Found, Reports};
 use ferristube_player::{Options, Phase, Status};
@@ -45,11 +55,15 @@ use self::jump::Jumps;
 pub use self::menu::{SPEEDS, speed_label};
 pub use self::page::picture_in;
 use self::phone::Outside;
+use self::picture::PictureLook;
 use self::place::{Place, Screen};
+use self::preview::Preview;
+use self::repeat::Repeat;
 use self::segments::Segments;
 use self::sleep::SleepTimer;
 use self::times::Times;
 use self::up_next::UpNext;
+use self::zoom::Zoom;
 use crate::account::Deed;
 use crate::destination::Destination;
 use crate::drafts::Writing;
@@ -92,6 +106,8 @@ struct Content {
     qualities: Qualities,
     audio: AudioFormat,
     live: Option<Arc<LiveSource>>,
+    // Set for one that plays from the downloads.
+    saved: Option<Arc<Saved>>,
     reports: Reports,
 }
 
@@ -100,6 +116,8 @@ struct Content {
 struct Shown {
     phase: Option<Phase>,
     second: u64,
+    // Where the bar is, in the screen's own pixels.
+    pixel: u32,
     has_error: bool,
     are_controls_up: bool,
 }
@@ -126,8 +144,10 @@ pub struct Player {
     goes_on: bool,
     is_visible: bool,
     has_ended: bool,
-    is_looping: bool,
+    repeat: Repeat,
+    look: PictureLook,
     speed: f64,
+    usual_speed: UsualSpeed,
     // In percent, from 100 on.
     boost: u32,
     sleep: SleepTimer,
@@ -145,13 +165,23 @@ pub struct Player {
     place: Place,
     full: FullScreen,
     jumps: Jumps,
+    zoom: Zoom,
+    preview: Preview,
+    // The one that is being saved.
+    shot: Option<Task<()>>,
     page: Finger,
     small: Finger,
     bar: Finger,
+    // How much of the bar shows that a finger holds it.
+    grip: Transition,
     // Where the finger on the progress bar is, in the video's own time.
     sought: Option<f64>,
     // Where it came down.
     bar_start: f64,
+    // How wide the bar is, in the screen's own pixels.
+    bar_pixels: f64,
+    // Around the bar, where the system leaves every finger to the app.
+    kept: Option<[i32; 4]>,
     press: Option<Task<()>>,
     controls: Transition,
     controls_until: Option<Instant>,
@@ -163,7 +193,7 @@ pub struct Player {
     load: Option<Task<()>>,
     audio_load: Option<Task<()>>,
     ticker: Option<Task<()>>,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 impl EventEmitter<PlayerEvent> for Player {}
@@ -183,6 +213,7 @@ impl Player {
                 cx.notify();
             }),
             Tools::redraw_with_brandings(cx),
+            cx.observe_global::<Settings>(Self::follow_channel_speed),
         ];
         let now = Instant::now();
         let is_hdr = shows_hdr(window);
@@ -203,8 +234,10 @@ impl Player {
             goes_on: false,
             is_visible: true,
             has_ended: false,
-            is_looping: false,
-            speed: cx.global::<Settings>().playback.speed,
+            repeat: Repeat::default(),
+            look: PictureLook::default(),
+            speed: 1.0,
+            usual_speed: UsualSpeed::default(),
             boost: 100,
             sleep: SleepTimer::default(),
             up_next: UpNext::default(),
@@ -219,11 +252,17 @@ impl Player {
             place: Place::new(),
             full: FullScreen::default(),
             jumps: Jumps::default(),
+            zoom: Zoom::default(),
+            preview: Preview::default(),
+            shot: None,
             page: Finger::default(),
             small: Finger::default(),
             bar: Finger::default(),
+            grip: Transition::at(0.0),
             sought: None,
             bar_start: 0.0,
+            bar_pixels: 0.0,
+            kept: None,
             press: None,
             controls: Transition::at(0.0),
             controls_until: None,
@@ -242,7 +281,11 @@ impl Player {
     pub fn open(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
         let is_there = self.video.is_some() && !self.place.is_gone();
         let is_part = |open: &Video| video.playlist.is_none() || video.playlist == open.playlist;
-        let is_same = is_there && self.video.as_ref().is_some_and(|open| open.id == video.id && is_part(open));
+        let is_same = is_there
+            && self
+                .video
+                .as_ref()
+                .is_some_and(|open| open.id == video.id && is_part(open) && (!video.is_download || self.is_saved()));
         self.place.open(is_there, cx);
         if is_same && !matches!(self.stage, Stage::Failed { .. }) {
             if start > 0.0 {
@@ -273,13 +316,11 @@ impl Player {
 
     fn show_video(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
         self.picked_audio = None;
-        self.is_looping = false;
+        self.repeat = Repeat::default();
+        self.stop_zoom();
         self.boost = 100;
-        // One that is picked stays, unless the person has chosen how all videos play.
-        let usual = cx.global::<Settings>().playback.speed;
-        if usual != 1.0 {
-            self.speed = usual;
-        }
+        self.reset_picture(cx);
+        self.start_speed(cx);
         self.watch.update(cx, |watch, cx| watch.open(&video, cx));
         self.video = Some(video);
         self.start = start;
@@ -320,6 +361,10 @@ impl Player {
         self.stage = Stage::Loading;
         self.controls = Transition::at(0.0);
         self.controls_until = None;
+        if self.plays_download(cx) {
+            self.load_saved(cx);
+            return self.wake(cx);
+        }
         let rows = cx.global::<Settings>().quality().map_or(Rows::Shown(self.rows), Rows::Chosen);
         let (youtube, id, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.hdr);
         let audio = self.audio_wish(cx);
@@ -327,7 +372,9 @@ impl Player {
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
-                if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx)) {
+                if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx))
+                    && !this.load_saved_instead(&error, cx)
+                {
                     let (message, needs_sign_in) = explain(&error, this.backend.youtube.account().is_signed_in());
                     this.stage = Stage::Failed { message, needs_sign_in };
                 }
@@ -369,6 +416,7 @@ impl Player {
             screen,
             audio: loaded.audio,
             live: loaded.live,
+            saved: None,
         });
         // A quality that was chosen for all videos stays, where Auto would look for a better one.
         if cx.global::<Settings>().quality().is_some()
@@ -406,6 +454,7 @@ impl Player {
         self.goes_on = false;
         self.has_ended = false;
         self.sought = None;
+        self.grip = Transition::at(0.0);
         self.shown = None;
         self.times = Times::default();
     }
@@ -454,6 +503,7 @@ impl Player {
 
     fn set_whole(&mut self, is_whole: bool, cx: &mut Context<Self>) {
         self.place.show(is_whole, cx);
+        self.stop_zoom();
         self.controls_until = None;
         cx.emit(PlayerEvent::Moved);
         cx.notify();
@@ -464,6 +514,7 @@ impl Player {
             WatchEvent::Loaded => self.learn(cx),
             WatchEvent::Open { video, start } => self.open(video.clone(), *start, cx),
             WatchEvent::Seek(position) => self.seek(*position, cx),
+            WatchEvent::Repeat(start) => self.toggle_chapter(*start, cx),
             WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
             WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
             WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
@@ -480,6 +531,7 @@ impl Player {
         if let (Some(title), Some(video)) = (watch.title(), self.video.as_mut()) {
             Rc::make_mut(video).title = title;
         }
+        self.follow_channel_speed(cx);
         self.mark_bar();
         self.tell_time();
         cx.notify();
@@ -546,6 +598,10 @@ impl Player {
             let position = position.clamp(0.0, duration.max(0.0));
             content.screen.playback.seek(position);
             self.breaks.on_seek(position);
+            if self.repeat.chapter.take_if(|chapter| chapter.is_left_at(position)).is_some() {
+                self.mark_bar();
+                self.tell_repeated(cx);
+            }
             if position < duration {
                 self.leave_end();
             }
@@ -609,7 +665,10 @@ impl Player {
     }
 
     fn is_idle(&self) -> bool {
-        if Instant::now() <= self.settle_until || matches!(self.stage, Stage::Ad) {
+        if Instant::now() <= self.settle_until || self.controls_until.is_some_and(|until| Instant::now() <= until) {
+            return false;
+        }
+        if matches!(self.stage, Stage::Ad) {
             return false;
         }
         if self.content.as_ref().is_some_and(|content| content.qualities.opened.is_some()) {
@@ -637,6 +696,7 @@ impl Player {
         let shown = Shown {
             phase: status.as_ref().map(|status| status.phase),
             second: status.as_ref().map_or(0, |status| status.position.max(0.0) as u64),
+            pixel: status.as_ref().map_or(0, |status| self.pixel_at(status)),
             has_error: status.is_some_and(|status| status.error.is_some()),
             are_controls_up: self.are_controls_up(),
         };
@@ -652,9 +712,17 @@ impl Player {
         !is_idle
     }
 
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen isn't that wide")]
+    fn pixel_at(&self, status: &Status) -> u32 {
+        (status.position / status.duration.max(1.0) * self.bar_pixels).clamp(0.0, 1e6) as u32
+    }
+
     fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {
         self.report(status);
-        if status.phase == Phase::Ended && self.sought.is_none() {
+        if self.repeats_part() {
+            // Its end can be the video's.
+            self.pass_repeat(cx);
+        } else if status.phase == Phase::Ended && self.sought.is_none() {
             if !self.pass_last_break(status.position, cx) {
                 self.on_end(cx);
             }
@@ -667,6 +735,7 @@ impl Player {
         }
         self.pass_breaks(cx);
         self.pass_segments(cx);
+        self.pass_repeat(cx);
         self.tick_quality(cx);
     }
 
@@ -674,7 +743,7 @@ impl Player {
         if self.has_ended {
             return;
         }
-        if self.is_looping && !self.is_live() && !self.sleeps_at_end() {
+        if self.repeat.whole && !self.is_live() && !self.sleeps_at_end() {
             self.set_playing(true, cx);
             return;
         }
@@ -727,18 +796,23 @@ impl Player {
                 }
                 this.pass_breaks(cx);
                 this.pass_segments(cx);
+                this.pass_repeat(cx);
                 this.schedule_frame(window, cx);
             });
         });
     }
 
     fn are_controls_up(&self) -> bool {
-        self.sought.is_some() || self.controls_until.is_some_and(|until| Instant::now() < until || !self.is_playing())
+        self.sought.is_some()
+            || self.repeat.is_dragged()
+            || self.has_ended
+            || self.controls_until.is_some_and(|until| Instant::now() < until)
     }
 
     fn show_controls(&mut self, cx: &mut Context<Self>) {
         self.controls_until = Some(Instant::now() + CONTROLS_STAY);
-        cx.notify();
+        // Also while nothing plays, something has to notice when their time is over.
+        self.wake(cx);
     }
 
     fn space(window: &Window) -> Screen {

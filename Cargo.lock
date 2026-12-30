@@ -2827,8 +2827,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-account",
+ "ferristube-ambient",
  "ferristube-backend",
  "ferristube-dearrow",
+ "ferristube-downloads",
  "ferristube-enhancer",
  "ferristube-extension",
  "ferristube-gpui-sys",

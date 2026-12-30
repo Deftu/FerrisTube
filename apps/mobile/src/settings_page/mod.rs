@@ -7,6 +7,7 @@ mod words;
 
 use std::rc::Rc;
 
+use ferristube_ambient::INFO as AMBIENT;
 use ferristube_dearrow::INFO as DEARROW;
 use ferristube_extension::Info;
 use ferristube_return_dislike::INFO as DISLIKES;
@@ -21,6 +22,7 @@ use self::lists::Lists;
 use self::rows::{SIDE, heading, leads, row, switch_row, value};
 use self::words::Words;
 use crate::destination::{Destination, PageEvent};
+use crate::downloads::DownloadList;
 use crate::settings::Settings;
 use crate::sheet::Entry;
 use crate::tools::Tools;
@@ -37,11 +39,12 @@ struct Tool {
     has: fn(&str) -> Option<Words>,
 }
 
-static TOOLS: [Tool; 4] = [
+static TOOLS: [Tool; 5] = [
     Tool { info: &SPONSORBLOCK, name: "SponsorBlock", has: words::sponsorblock },
     Tool { info: &DEARROW, name: "DeArrow", has: words::dearrow },
     Tool { info: &DISLIKES, name: "Dislike counts", has: words::dislikes },
     Tool { info: &TIDY, name: "Tidy up", has: words::tidy },
+    Tool { info: &AMBIENT, name: "Ambient light", has: words::ambient },
 ];
 
 const TIDY_UP: usize = 3;
@@ -50,6 +53,8 @@ const TIDY_UP: usize = 3;
 enum Place {
     Main,
     Tool(usize),
+    // Of single channels.
+    Speeds,
     Licences,
     // One of them.
     Licence,
@@ -101,6 +106,7 @@ impl SettingsPage {
         match self.place {
             Place::Main => "Settings",
             Place::Tool(index) => TOOLS[index].name,
+            Place::Speeds => "Speed of channels",
             Place::Licences | Place::Licence => "Licences",
         }
     }
@@ -135,6 +141,8 @@ impl SettingsPage {
                     this.open(Place::Tool(TIDY_UP), cx);
                 }
             }));
+        let downloads = leads(row("downloads", "Downloads".into(), None, theme), theme)
+            .on_click(|_, _, cx| DownloadList::of(cx).update(cx, DownloadList::open_settings));
         let computers = leads(row("computers", "Your computers".into(), None, theme), theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Computers)));
         let source = leads(row("source", "Source code".into(), None, theme), theme)
@@ -153,6 +161,7 @@ impl SettingsPage {
             .child(appearance)
             .child(heading("Playback", theme))
             .children(Self::render_playback(theme, cx))
+            .child(downloads)
             .child(heading("Shorts", theme))
             .child(hides_shorts)
             .child(heading("Tools", theme))
@@ -230,6 +239,7 @@ impl Render for SettingsPage {
         let body = match self.place {
             Place::Main => self.render_main(&theme, cx),
             Place::Tool(index) => self.render_tool(&TOOLS[index], &theme, cx),
+            Place::Speeds => self.render_speeds(&theme, cx),
             Place::Licences => self.render_licences(&theme, cx),
             Place::Licence => div(),
         };

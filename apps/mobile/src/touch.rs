@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    App, DispatchPhase, HitboxBehavior, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point,
-    TouchDragEvent, TouchPhase, Window, canvas, point, px,
+    App, DispatchPhase, HitboxBehavior, MouseButton, MouseDownEvent, MouseUpEvent, PinchEvent, Pixels, PlatformInput,
+    Point, TouchDragEvent, TouchPhase, Window, canvas, point, px,
 };
 
 // A finger that moved less than this only tapped.
@@ -29,7 +29,10 @@ pub enum Pull {
 
 // Lives as long as the view, since the area is built anew for each frame.
 #[derive(Clone, Default)]
-pub struct Finger(Rc<Cell<Option<Held>>>);
+pub struct Finger {
+    held: Rc<Cell<Option<Held>>>,
+    was_taken: Rc<Cell<bool>>,
+}
 
 #[derive(Clone, Copy)]
 struct Held {
@@ -41,10 +44,15 @@ struct Held {
 }
 
 impl Finger {
+    // Whether the system took the last one away in the middle of what it did.
+    pub fn was_taken(&self) -> bool {
+        self.was_taken.get()
+    }
+
     // Covers its parent, and takes every finger that lands on it. Whatever lies above it has to occlude it. A finger stays
     // with the area that it landed on, even if that moves away.
     pub fn area<F: Fn(Pull, &mut Window, &mut App) + 'static>(&self, listener: F) -> impl IntoElement + use<F> {
-        let held = self.0.clone();
+        let (held, was_taken) = (self.held.clone(), self.was_taken.clone());
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |_, hitbox, window, _| {
@@ -82,8 +90,12 @@ impl Finger {
                         return;
                     }
                     held.set(None);
+                    was_taken.set(event.phase == TouchPhase::Cancelled);
                     if finger.is_moving {
-                        listener(Pull::End { way, speed: finger.speed(now) }, window, cx);
+                        // Whatever took the finger away, it wasn't a throw.
+                        let is_thrown = event.phase == TouchPhase::Ended;
+                        let speed = if is_thrown { finger.speed(now) } else { point(0.0, 0.0) };
+                        listener(Pull::End { way, speed }, window, cx);
                     } else if event.phase == TouchPhase::Ended {
                         listener(Pull::Tap(event.position), window, cx);
                     } else {
@@ -106,6 +118,47 @@ impl Held {
         let way = now.1 - self.before.1;
         point(f32::from(way.x) / time, f32::from(way.y) / time)
     }
+}
+
+// Two fingers, by the place between them.
+#[derive(Clone, Copy, Debug)]
+pub enum Pinch {
+    Start(Point<Pixels>),
+    // They're this many times as far apart as the last time.
+    Move(Point<Pixels>, f32),
+    End,
+}
+
+// Covers its parent, beside the area of a `Finger`, and takes over once a second finger lands there.
+pub fn pinch_area<F: Fn(Pinch, &mut Window, &mut App) + 'static>(
+    is_held: &Rc<Cell<bool>>,
+    listener: F,
+) -> impl IntoElement + use<F> {
+    let is_held = is_held.clone();
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &PinchEvent, phase, window, cx| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                let begins = event.phase == TouchPhase::Started && hitbox.is_hovered(window);
+                if !begins && !is_held.get() {
+                    return;
+                }
+                cx.stop_propagation();
+                let pinch = match event.phase {
+                    TouchPhase::Started => Pinch::Start(event.position),
+                    TouchPhase::Moved => Pinch::Move(event.position, 1.0 + event.delta),
+                    TouchPhase::Ended | TouchPhase::Cancelled => Pinch::End,
+                };
+                is_held.set(!matches!(pinch, Pinch::End));
+                listener(pinch, window, cx);
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 // For buttons that lie on an area which takes every finger, so that a pull can begin on them too: a tap still presses them.

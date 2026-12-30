@@ -26,6 +26,9 @@ pub trait VideoHardwareBuffer: Send + Sync {
     fn buffer(&self) -> Option<std::ptr::NonNull<std::ffi::c_void>>;
     /// The renderer can't take it, on this phone. Later pictures should come in memory.
     fn refuse(&self);
+    /// What gets the picture's samples, if anything waits for them. Asked each time it's drawn, and only
+    /// true once. Luma comes first, then chroma, without gaps between the rows.
+    fn wanted_samples(&self) -> Option<Box<dyn FnOnce(Vec<u8>) + Send>>;
 }
 
 /// A picture on the graphics card, in NV12 or P010, whose decoder is done with it.

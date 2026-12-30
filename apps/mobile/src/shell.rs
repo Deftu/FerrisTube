@@ -26,6 +26,7 @@ use crate::channel::ChannelPage;
 use crate::composer::Composer;
 use crate::computers::{Computers, ComputersPage};
 use crate::destination::{Destination, PageEvent};
+use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entry};
 use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
@@ -137,6 +138,7 @@ impl Shell {
                 YouEvent::SignIn => this.sign_in(None, cx),
                 YouEvent::SignInThere => this.open_computers(window, cx),
                 YouEvent::Settings => this.open_settings(window, cx),
+                YouEvent::Downloads => this.open_downloads(window, cx),
                 YouEvent::Switch => this.offer_accounts(None, cx),
                 YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
             }),
@@ -155,6 +157,7 @@ impl Shell {
                 AccountEvent::Changed { .. } => this.follow_account(cx),
             }),
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                DownloadList::of(cx).update(cx, |list, cx| list.set_away(!visibility.is_visible(), cx));
                 if visibility.is_visible() {
                     this.wake(cx);
                 } else {
@@ -162,7 +165,12 @@ impl Shell {
                 }
             }),
             cx.subscribe_in(&player, window, |this, _, event: &PlayerEvent, window, cx| match event {
-                PlayerEvent::Moved => cx.notify(),
+                PlayerEvent::Moved => {
+                    if let Some(Page::Downloads(page)) = this.pages.top(this.tab) {
+                        page.update(cx, DownloadsPage::look_again);
+                    }
+                    cx.notify();
+                }
                 PlayerEvent::Say(text) => this.say(text.clone(), cx),
                 PlayerEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
                 PlayerEvent::Needs(deed) => this.ask_to_sign_in(*deed, cx),
@@ -180,6 +188,7 @@ impl Shell {
                 }
             }),
         ];
+        cx.subscribe_in(&DownloadList::of(cx), window, Self::on_download).detach();
         let links = links.map(|mut links| {
             cx.spawn_in(window, async move |this, cx| {
                 while let Some(link) = links.next().await {
@@ -239,6 +248,7 @@ impl Shell {
             HomeEvent::Search => self.open_search(None, window, cx),
             HomeEvent::Channel(id) => self.go(Destination::channel(id.to_string()), window, cx),
             HomeEvent::Loaded => {}
+            HomeEvent::Downloads => self.open_downloads(window, cx),
             HomeEvent::SignIn => self.sign_in(None, cx),
         }
     }
@@ -470,6 +480,48 @@ impl Shell {
         cx.notify();
     }
 
+    fn open_downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.blur(cx);
+        self.player.update(cx, |player, cx| {
+            if player.is_full() {
+                player.set_full(false, cx);
+            }
+            if player.is_whole() {
+                player.shrink(cx);
+            }
+        });
+        self.pages.rest(self.tab, cx);
+        self.tab = Tab::You;
+        if !matches!(self.pages.top(Tab::You), Some(Page::Downloads(_))) {
+            let page = cx.new(DownloadsPage::new);
+            let events = cx.subscribe_in(&page, window, Self::on_page);
+            self.pages.open(Tab::You, Page::Downloads(page), None, [events], cx);
+        }
+        cx.notify();
+    }
+
+    fn on_download(
+        &mut self,
+        list: &Entity<DownloadList>,
+        event: &DownloadEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            DownloadEvent::Say(text) => self.say(text.clone(), cx),
+            DownloadEvent::Menu(menu) => self.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+            DownloadEvent::Renew(menu) => {
+                let is_open = self.sheet.update(cx, |sheet, cx| sheet.renew(menu.clone(), cx) || sheet.is_open());
+                if !is_open {
+                    list.update(cx, |list, _| list.stop_asking());
+                }
+            }
+            DownloadEvent::Needs(deed) => self.ask_to_sign_in(*deed, cx),
+            DownloadEvent::Play(video) => self.play(video.clone(), 0.0, cx),
+            DownloadEvent::Open => self.open_downloads(window, cx),
+        }
+    }
+
     // Any website can open such a link, so nothing happens before the person has said so.
     fn offer_to_pair(&mut self, code: String, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
@@ -689,13 +741,14 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = Vec::with_capacity(5);
+        let mut entries = Vec::with_capacity(6);
         if CAN_SHARE {
             entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
         }
         let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
         let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
         entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+        entries.extend(download_entry(video, cx));
         if let Some(id) = video.channel_id.clone() {
             let this = cx.weak_entity();
             let go = move |window: &mut Window, cx: &mut App| {

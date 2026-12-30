@@ -375,7 +375,11 @@ impl Short {
     }
 
     pub(super) fn audio_wish(&self, cx: &App) -> AudioWish {
-        AudioWish { taste: cx.global::<Settings>().taste(), prefers_original: false, track: self.picked_audio.clone() }
+        AudioWish {
+            taste: cx.global::<Settings>().taste(),
+            prefers_original: cx.global::<Settings>().playback.prefers_original_audio,
+            track: self.picked_audio.clone(),
+        }
     }
 
     pub fn is_current(&self) -> bool {

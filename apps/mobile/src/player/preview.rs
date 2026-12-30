@@ -1,0 +1,87 @@
+use ferristube_ui::theme::{black, white};
+use ferristube_ui::{Picture, Sheets};
+use gpui::prelude::*;
+use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
+
+use super::Player;
+
+// The one that shows and its neighbours.
+const MAX_SHEETS: usize = 3;
+// All guessed, like where it is over the bar.
+const WIDTH: f32 = 160.0;
+const RADIUS: f32 = 8.0;
+const OVER_BAR: f32 = 28.0;
+const TIME: f32 = 24.0;
+
+// What the video shows where the finger is.
+#[derive(Default)]
+pub struct Preview {
+    sheets: Sheets,
+    picture: Option<Picture>,
+    aspect: f32,
+}
+
+impl Player {
+    // Sheets only load while a finger seeks.
+    pub(super) fn load_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.content.as_ref().map(|content| content.found.clone());
+        let Some((time, found)) = self.sought.zip(found) else {
+            if !self.preview.sheets.is_empty() {
+                self.preview.picture = None;
+                self.preview.sheets.begin();
+                self.preview.sheets.trim(0, window, cx);
+            }
+            return;
+        };
+        let Some(storyboard) = &found.storyboard else { return };
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small number")]
+        let width = (WIDTH * window.scale_factor()) as u32;
+        let Some(tile) = storyboard.tile(time, width) else { return };
+        self.preview.sheets.begin();
+        #[expect(clippy::cast_precision_loss, reason = "a picture isn't that large")]
+        let aspect = tile.width as f32 / tile.height.max(1) as f32;
+        self.preview.aspect = aspect;
+        if let Some(picture) = self.preview.sheets.picture(&tile, window, cx) {
+            self.preview.picture = picture;
+            for address in storyboard.neighbours(time, width).into_iter().flatten() {
+                self.preview.sheets.get(address, window, cx);
+            }
+        }
+        self.preview.sheets.trim(MAX_SHEETS, window, cx);
+    }
+
+    // Over the finger, within the bar's `width`. The time is below it.
+    pub(super) fn render_preview(&self, width: Pixels) -> Option<Div> {
+        let time = self.sought?;
+        #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
+        let share = (time / self.duration().max(0.001)).clamp(0.0, 1.0) as f32;
+        let left = (width * share - px(WIDTH / 2.0)).min(width - px(WIDTH)).max(px(0.0));
+        let picture = self.preview.picture.clone().map(|picture| {
+            let corners = Corners::all(px(RADIUS));
+            div()
+                .w_full()
+                .h(px(WIDTH / self.preview.aspect.max(0.1)))
+                .rounded(px(RADIUS))
+                .border_1()
+                .border_color(white(0.8))
+                .child(
+                    canvas(|_, _, _| (), move |area, (), window, _| picture.paint(area, corners, window)).size_full(),
+                )
+        });
+        let label = |text: SharedString| {
+            div()
+                .h(px(TIME))
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(black(0.7))
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .child(text)
+        };
+        let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap_1();
+        let column = column.children(picture).child(label(self.times.place.clone()));
+        Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column))
+    }
+}

@@ -4,6 +4,7 @@ use gpui::{AnyElement, App, Entity, StyleRefinement, Subscription, Window};
 use crate::channel::ChannelPage;
 use crate::computers::ComputersPage;
 use crate::destination::Destination;
+use crate::downloads::DownloadsPage;
 use crate::list_page::ListPage;
 use crate::notifications_page::NotificationsPage;
 use crate::playlist_page::PlaylistPage;
@@ -32,6 +33,7 @@ pub enum Page {
     Post(Entity<PostPage>),
     Notifications(Entity<NotificationsPage>),
     Computers(Entity<ComputersPage>),
+    Downloads(Entity<DownloadsPage>),
     Settings(Entity<SettingsPage>),
 }
 
@@ -61,6 +63,7 @@ impl Page {
             Self::Post(page) => page.clone().cached(style).into_any_element(),
             Self::Notifications(page) => page.clone().cached(style).into_any_element(),
             Self::Computers(page) => page.clone().cached(style).into_any_element(),
+            Self::Downloads(page) => page.clone().cached(style).into_any_element(),
             Self::Settings(page) => page.clone().cached(style).into_any_element(),
         }
     }
@@ -75,7 +78,7 @@ impl Page {
             Self::Settings(page) => page.update(cx, SettingsPage::go_back),
             Self::Shorts(page) => page.update(cx, ShortsPage::go_back),
             Self::Post(page) => page.update(cx, PostPage::go_back),
-            Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) => false,
+            Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) | Self::Downloads(_) => false,
         }
     }
 
@@ -90,6 +93,7 @@ impl Page {
             | Self::Topic(_)
             | Self::Sound(_)
             | Self::Computers(_)
+            | Self::Downloads(_)
             | Self::Settings(_)
             | Self::Post(_)
             | Self::Notifications(_) => {}

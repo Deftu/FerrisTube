@@ -26,6 +26,7 @@ pub enum PanelKind {
     Description,
     Comments,
     Chapters,
+    Transcript,
 }
 
 // Comes up from below and covers the page, but not the video.
@@ -107,6 +108,7 @@ impl Watch {
         let (title, body): (SharedString, AnyElement) = match self.panel.kind {
             PanelKind::Description => ("Description".into(), self.render_description(window, cx).into_any_element()),
             PanelKind::Chapters => ("Chapters".into(), self.render_chapters(window, cx).into_any_element()),
+            PanelKind::Transcript => ("Transcript".into(), self.render_transcript(window, cx)),
             PanelKind::Comments => {
                 let title = if has_replies { "Replies".into() } else { self.comments.read(cx).title() };
                 let view = self.comments.clone().cached(StyleRefinement::default().size_full());

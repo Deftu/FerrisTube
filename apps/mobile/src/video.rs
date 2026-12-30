@@ -33,6 +33,8 @@ pub struct Video {
     pub facts: Facts,
     // For `YouTube::watch_page`, to have one of its comments on top.
     pub comment: Option<Rc<str>>,
+    // Plays from the downloads, and YouTube isn't asked for it.
+    pub is_download: bool,
     // What it plays as a part of.
     pub playlist: Option<Rc<InPlaylist>>,
 }

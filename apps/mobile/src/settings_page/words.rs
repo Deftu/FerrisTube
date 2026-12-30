@@ -43,6 +43,17 @@ pub fn dislikes(id: &str) -> Option<Words> {
     }
 }
 
+pub fn ambient(id: &str) -> Option<Words> {
+    match id {
+        "spread" => words("Spread"),
+        "blur" => words("Blur"),
+        "brightness" => words("Brightness"),
+        "saturation" => words("Saturation"),
+        "fill-bars" => words("Cover black bars"),
+        _ => None,
+    }
+}
+
 // Only what this app has and really hides.
 pub fn tidy(id: &str) -> Option<Words> {
     match id {
@@ -87,11 +98,17 @@ pub fn tidy(id: &str) -> Option<Words> {
         "search-suggestions" => words("Suggestions"),
         "focus" => words("Hide on the video page"),
         "related" => words("Related videos"),
+        "transcript" => words("Transcript"),
         "like-buttons" => words("Like and dislike"),
         "share-button" => words("Share"),
         "save-button" => words("Save"),
+        "download-button" => words("Download"),
         "player" => words("Hide in the player"),
         "autoplay-switch" => words("Autoplay switch"),
+        "screenshot-button" => words("Screenshot"),
+        "section-loop" => words("Looping a part"),
+        "channel-speed" => words("Speed for channels"),
+        "picture-menu" => words("Picture"),
         "talk" => words("Hide comments"),
         "comments" => words("All comments"),
         _ => None,
@@ -101,6 +118,7 @@ pub fn tidy(id: &str) -> Option<Words> {
 // Only where nobody could guess it.
 pub fn note(info: &Info, id: &str) -> Option<&'static str> {
     match (info.id, id) {
+        ("ambient-light", "fill-bars") => Some("In the video's own picture"),
         ("dearrow", "thumbnails") => Some("DeArrow sees which videos these are"),
         ("return-dislike", "shares-ratings") => Some("Under a random ID"),
         ("tidy", "type-podcasts") => Some("Not single episodes"),
@@ -110,6 +128,9 @@ pub fn note(info: &Info, id: &str) -> Option<&'static str> {
 
 pub fn steps(id: &str) -> &'static [f64] {
     match id {
+        "spread" => &[10.0, 17.0, 30.0, 50.0, 80.0],
+        "blur" => &[0.0, 15.0, 30.0, 50.0, 75.0, 100.0],
+        "brightness" | "saturation" => &[50.0, 75.0, 100.0, 125.0, 150.0, 200.0],
         "watched-from" => &[25.0, 50.0, 70.0, 80.0, 90.0, 100.0],
         "shorter-than" => &[1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0],
         "longer-than" => &[10.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 240.0],

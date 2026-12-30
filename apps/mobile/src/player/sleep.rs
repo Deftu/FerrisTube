@@ -3,6 +3,7 @@ use std::time::Instant;
 use ferristube_ui::SleepPlan;
 use gpui::{Context, Task};
 
+use super::repeat::Repeat;
 use super::{Player, PlayerEvent};
 use crate::player::up_next::UpNext;
 
@@ -46,7 +47,7 @@ impl Player {
             return false;
         }
         self.sleep = SleepTimer::default();
-        self.is_looping = false;
+        self.repeat = Repeat::default();
         cx.emit(PlayerEvent::Say("The sleep timer stopped after this video.".into()));
         true
     }

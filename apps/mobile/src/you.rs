@@ -124,9 +124,7 @@ impl You {
         let button = wide_button("sign-in", if is_busy { "Signing in..." } else { "Sign in" }, theme)
             .when(is_busy, |button| button.opacity(0.5))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
-        let text = "Sign in to see your subscriptions, playlists and history. Passkeys don't work in this app, so \
-                    choose \"Try another way\" on Google's page and use your password.";
-        message(Some(Icon::Account), "Make YouTube your own".into(), Some(text.into()), theme).child(button)
+        message(Some(Icon::Account), "See your subscriptions and playlists".into(), None, theme).child(button)
     }
 
     fn render_person(&self, person: Option<&Entry>, theme: &Theme) -> Div {

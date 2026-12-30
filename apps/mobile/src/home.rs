@@ -484,8 +484,7 @@ impl Render for Home {
                 let button = wide_button("sign-in", "Sign in", &theme)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::SignIn)));
                 let title = "Don't miss new videos".into();
-                let text = Some("Sign in to see the newest ones from your subscriptions.".into());
-                Some(message(Some(Icon::Subscriptions), title, text, &theme).child(button).into_any_element())
+                Some(message(Some(Icon::Subscriptions), title, None, &theme).child(button).into_any_element())
             }
             State::Failed => Some(
                 div()

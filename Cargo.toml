@@ -1,0 +1,86 @@
+[workspace]
+resolver = "3"
+members = [
+]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/Deftu/FerrisTube"
+
+[workspace.dependencies]
+base64 = "0.23"
+ferristube-account = { path = "crates/ferristube-account" }
+ferristube-account-sys = { path = "crates/ferristube-account-sys" }
+ferristube-ambient = { path = "crates/ferristube-ambient" }
+ferristube-android-sys = { path = "crates/ferristube-android-sys" }
+ferristube-build-sys = { path = "crates/ferristube-build-sys" }
+ferristube-cast = { path = "crates/ferristube-cast" }
+ferristube-challenge = { path = "crates/ferristube-challenge" }
+ferristube-context = { path = "crates/ferristube-context" }
+ferristube-dearrow = { path = "crates/ferristube-dearrow" }
+ferristube-discord = { path = "crates/ferristube-discord" }
+ferristube-downloads = { path = "crates/ferristube-downloads" }
+ferristube-enhancer = { path = "crates/ferristube-enhancer" }
+ferristube-extension = { path = "crates/ferristube-extension" }
+ferristube-gpui-sys = { path = "crates/ferristube-gpui-sys" }
+ferristube-innertube = { path = "crates/ferristube-innertube" }
+ferristube-link = { path = "crates/ferristube-link" }
+ferristube-links-sys = { path = "crates/ferristube-links-sys" }
+ferristube-media-sys = { path = "crates/ferristube-media-sys" }
+ferristube-notifications-sys = { path = "crates/ferristube-notifications-sys" }
+ferristube-overlay = { path = "crates/ferristube-overlay" }
+ferristube-player = { path = "crates/ferristube-player" }
+ferristube-processes-sys = { path = "crates/ferristube-processes-sys" }
+ferristube-return-dislike = { path = "crates/ferristube-return-dislike" }
+ferristube-sponsorblock = { path = "crates/ferristube-sponsorblock" }
+ferristube-streamer = { path = "crates/ferristube-streamer" }
+ferristube-tidy = { path = "crates/ferristube-tidy" }
+ferristube-tray-sys = { path = "crates/ferristube-tray-sys" }
+ferristube-video-sys = { path = "crates/ferristube-video-sys" }
+ferristube-voice-sys = { path = "crates/ferristube-voice-sys" }
+ferristube-wasm = { path = "crates/ferristube-wasm" }
+
+anyhow = "1"
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "filter", "software-resampling", "software-scaling"] }
+futures = "0.3"
+gpui = "0.3"
+gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
+jiff = "1"
+log = "0.4"
+parking_lot = "0.12"
+reqwest = { version = "0.13", default-features = false, features = ["default-tls", "gzip", "brotli", "json", "query", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+url = "2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+
+# Without it, the crate's build script leaves out the optimizations of the C++ code, which is then seven times slower.
+[profile.release.package.whisper-rs-sys]
+debug-assertions = true

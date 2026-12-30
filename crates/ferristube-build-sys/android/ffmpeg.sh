@@ -86,5 +86,8 @@ cd "$build/ffmpeg"
     --enable-protocol=file || { tail -40 ffbuild/config.log; exit 1; }
 make -j "$JOBS"
 make install
+mkdir -p "$result/licenses"
+cp "$sources/$FFMPEG/COPYING.LGPLv2.1" "$result/licenses/ffmpeg.txt"
+cp "$sources/$DAV1D/COPYING" "$result/licenses/dav1d.txt"
 rm -rf "$build"
 ls -l "$result"/lib/*.a

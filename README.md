@@ -289,6 +289,24 @@ Both packages run on 64-bit Windows 10 (version 1809 or later) and Windows 11. T
 
 The installer doesn't need an administrator. It installs FerrisTube for the current user, and uninstalling leaves your settings, downloads and sign-in on the PC. The portable version keeps its settings, cache and downloads in a `data` folder next to the program. Your sign-in stays in Windows Credential Manager, so you have to sign in again on another PC.
 
+### For Android
+
+This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, the player and the small player are there. It works on Windows, and should on Linux and macOS.
+
+```sh
+cargo run -p ferristube-packager -- android
+```
+
+It needs Rust's `aarch64-linux-android` target, `cargo-about` and these:
+
+| Variable | Value |
+| --- | --- |
+| `ANDROID_HOME` | Android's SDK, with a platform, the build tools and the NDK |
+| `ANDROID_NDK_HOME` | The NDK, if it isn't in the SDK's `ndk` folder |
+| `JAVA_HOME` | A JDK, version 17 or later |
+| `FFMPEG_DIR` | What `crates/ferristube-build-sys/android/ffmpeg.sh` has built. The script says how to run it. |
+| `FERRISTUBE_KEYSTORE`, `FERRISTUBE_KEYSTORE_PASSWORD` | The key to sign with. Without them it's one for tests, and Android only updates an app with a package that has the same key. |
+
 ### On GitHub
 
 GitHub Actions builds the packages too, for Windows, Linux and Macs with Apple silicon. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions haven't been tried on a real computer yet.
@@ -300,6 +318,7 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 | Folder | Contents |
 | --- | --- |
 | `apps/desktop` | The app: window, pages and player controls |
+| `apps/mobile` | The app for phones |
 | `crates/ferristube-ui` | What both apps look like: colours, icons, fonts and motion |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
 | `crates/ferristube-player` | Downloading, decoding, audio and timing |
@@ -313,7 +332,7 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 | `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
 | `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
-| `crates/ferristube-packager` | Builds the installer and the portable zip |
+| `crates/ferristube-packager` | Builds the installer, the portable zip and the APK |
 | `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
 | `vendor` | Patched copies of seven GPUI crates |
 | `licenses` | Licence texts for third-party code |

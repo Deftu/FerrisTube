@@ -1,3 +1,4 @@
+mod android;
 mod app;
 mod archive;
 mod installer;
@@ -36,6 +37,10 @@ fn main() -> Result<()> {
         repository,
     };
 
+    if android::is_wanted() {
+        println!("{}", android::build(&folders)?.display());
+        return Ok(());
+    }
     if linux::is_wanted() {
         return linux::build(&folders);
     }

@@ -23,7 +23,7 @@ impl System {
     }
 }
 
-// An icon of the app: its number inside of the executable, which only Windows has, and the same as a PNG.
+// An icon of the app: its number inside of the executable, where 1 is the app's own, and the same as a PNG.
 #[derive(Clone, Copy, Debug)]
 pub struct ProgramIcon {
     pub number: u16,

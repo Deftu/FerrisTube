@@ -1,0 +1,40 @@
+[package]
+name = "ferristube-video-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Hardware decoding and textures shared between graphics devices"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ffmpeg-next.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+ferristube-android-sys.workspace = true
+log.workspace = true
+ndk-sys = { version = "0.6", features = ["media"] }
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+log.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMFormatDescription"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferPool", "CVReturn"] }
+objc2-video-toolbox = { version = "0.3", default-features = false, features = ["std", "VTDecompressionSession", "VTUtilities", "objc2-core-media"] }
+
+[target.'cfg(windows)'.dependencies]
+log.workspace = true
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+] }

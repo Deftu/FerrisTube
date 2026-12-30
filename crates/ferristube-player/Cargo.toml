@@ -1,0 +1,23 @@
+[package]
+name = "ferristube-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Streams, decodes and plays separate video and audio tracks"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+cpal = "0.18"
+ferristube-video-sys.workspace = true
+ffmpeg-next.workspace = true
+flate2 = "1"
+log.workspace = true
+m3u8-rs = "6"
+parking_lot.workspace = true
+reqwest.workspace = true
+rtrb = "0.3"
+tokio.workspace = true

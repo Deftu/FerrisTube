@@ -1,0 +1,85 @@
+use serde::{Deserialize, Serialize};
+
+use crate::site::Site;
+
+// Where an extension can show something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Slot {
+    // Cards in a corner of the picture, and spots on it.
+    Video,
+    // Cards beside or below the video.
+    Beside,
+    // Markers on the progress bar.
+    Bar,
+}
+
+impl Slot {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Video => "video",
+            Self::Beside => "beside",
+            Self::Bar => "bar",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Permissions {
+    pub playing: bool,
+    pub control: bool,
+    pub pages: bool,
+    pub sites: Vec<Site>,
+    // Of the ones for cards, the first is where they go until the person moves them.
+    pub slots: Vec<Slot>,
+}
+
+impl Default for Permissions {
+    fn default() -> Self {
+        Self { playing: false, control: false, pages: false, sites: Vec::new(), slots: vec![Slot::Beside] }
+    }
+}
+
+impl Permissions {
+    // One line for each, to show before installing.
+    pub fn in_words(&self) -> Vec<String> {
+        let mut words = Vec::new();
+        if self.playing {
+            words.push("Can see what you watch, with its chapters and captions".to_owned());
+        }
+        if self.control {
+            words.push("Can see and control what plays, ads included".to_owned());
+        }
+        if self.pages {
+            words.push("Can see and change the lists of videos on pages".to_owned());
+        }
+        if self.slots.contains(&Slot::Video) {
+            words.push("Can show things on the video".to_owned());
+        }
+        words.extend(self.sites.iter().map(|site| format!("Can connect to {site}")));
+        words
+    }
+
+    // What the ones above mean together.
+    pub fn warning(&self) -> Option<&'static str> {
+        let sees = self.playing || self.control || self.pages;
+        (sees && !self.sites.is_empty()).then_some("The sites it connects to can find out what you watch.")
+    }
+
+    // What this one has and `other` doesn't.
+    pub fn beyond(&self, other: &Self) -> Self {
+        Self {
+            playing: self.playing && !other.playing,
+            control: self.control && !other.control,
+            pages: self.pages && !other.pages,
+            sites: self.sites.iter().filter(|site| !other.sites.contains(site)).cloned().collect(),
+            slots: self.slots.iter().filter(|slot| !other.slots.contains(slot)).copied().collect(),
+        }
+    }
+
+    // Whether there is nothing that a person would want to know.
+    pub fn is_empty(&self) -> bool {
+        self.in_words().is_empty()
+    }
+}

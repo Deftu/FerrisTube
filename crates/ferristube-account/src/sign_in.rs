@@ -3,26 +3,24 @@
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::{self, ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 use std::{env, fs, thread};
 
 use anyhow::{Context, Result, bail};
-use ferristube_account_sys::{Offer, Order, SignInPage};
-pub use ferristube_account_sys::{SignIn, WINDOW_TAKES_PASSKEYS};
+use ferristube_account_sys::{Order, lacks_libraries, sign_in_with, window_program};
+pub use ferristube_account_sys::{WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS};
 use ferristube_links_sys::{Engine, Program};
+pub use ferristube_sign_in_page::SignIn;
+use ferristube_sign_in_page::{Offer, SignInPage, WindowRequest, read, run_window, say};
 use parking_lot::Mutex;
 use tokio::sync::oneshot;
 
-const WINDOW_FLAG: &str = "--sign-in-window";
 const BROWSER_FLAG: &str = "--sign-in-browser";
 const FIREFOX: &str = "firefox";
 const FINISH: &str = "finish";
-const START: &str =
-    "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F";
-const LANDING: &str = "https://www.youtube.com/";
 
 // A late cleanup must not delete the profile of a new sign-in.
 static PROFILE: Mutex<()> = Mutex::new(());
@@ -73,25 +71,21 @@ pub async fn sign_in(way: Way, profile: PathBuf, remote: Remote) -> Result<SignI
     answer.await.context("the sign-in stopped")?
 }
 
-// The window can't share a process with GPUI, and the browser has to end when the app does. So the app starts itself
-// again for both.
+// The window can't share a process with GPUI, and the browser has to end when the app does. So both get a process of
+// their own.
 fn wait_for(way: &Way, profile: &Path, remote: &Remote) -> Result<SignIn> {
     let _guard = PROFILE.lock();
     if remote.is_cancelled() {
         return Ok(SignIn::Cancelled);
     }
     forget_profile(profile)?;
-    let mut child = Command::new(env::current_exe()?);
-    match way {
-        Way::Window { browser } => child.arg(WINDOW_FLAG).arg(profile).args(browser),
-        Way::Browser(program) => child.arg(BROWSER_FLAG).arg(profile).args(argument(program)),
+    let mut child = command(way, profile)?;
+    let mut child = match child.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+        Err(error) if error.kind() == ErrorKind::NotFound && matches!(way, Way::Window { .. }) => {
+            return Ok(SignIn::NoWindow);
+        }
+        child => child.context("starting the sign-in")?,
     };
-    let mut child = child
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("starting the sign-in")?;
     {
         let mut line = remote.0.lock();
         line.child = child.stdin.take().filter(|_| !line.is_cancelled);
@@ -105,37 +99,54 @@ fn wait_for(way: &Way, profile: &Path, remote: &Remote) -> Result<SignIn> {
     }
 
     let text = String::from_utf8(output.stdout).context("reading the sign-in result")?;
-    let answer = text.lines().last().unwrap_or_default();
-    match answer.split_once(' ').unwrap_or((answer, "")) {
-        ("cookies", cookies) => Ok(SignIn::Cookies(cookies.to_owned())),
-        ("cancelled", _) => Ok(SignIn::Cancelled),
-        ("browser", _) => Ok(SignIn::UseBrowser),
-        ("early", _) => Ok(SignIn::ClosedEarly),
-        ("failed", reason) => bail!("{reason}"),
-        _ => bail!("the sign-in ended unexpectedly ({})", output.status),
+    match read(&text)? {
+        Some(answer) => Ok(answer),
+        None if lacks_libraries(output.status) => Ok(SignIn::NoWindow),
+        None => bail!("the sign-in ended unexpectedly ({})", output.status),
     }
+}
+
+fn command(way: &Way, profile: &Path) -> Result<Command> {
+    Ok(match way {
+        Way::Window { browser } => {
+            let offer = browser.as_ref().map(|browser| Offer {
+                text: if WINDOW_TAKES_PASSKEYS {
+                    "Passkey not working here?".into()
+                } else {
+                    "Passkeys don't work in this window.".into()
+                },
+                button: format!("Use {browser}"),
+            });
+            let mut window = Command::new(window_program()?);
+            window.args(WindowRequest { profile: profile.to_owned(), offer }.arguments());
+            window
+        }
+        Way::Browser(program) => {
+            let mut browser = Command::new(env::current_exe()?);
+            browser.arg(BROWSER_FLAG).arg(profile).args(argument(program));
+            browser
+        }
+    })
 }
 
 // What this process was started for, if it isn't the app.
-pub struct Request {
-    profile: PathBuf,
-    way: Way,
+pub enum Request {
+    Window(WindowRequest),
+    Browser { profile: PathBuf, program: Program },
 }
 
 pub fn sign_in_request(args: impl IntoIterator<Item = OsString>) -> Option<Request> {
+    let args: Vec<_> = args.into_iter().collect();
+    if let Some(window) = WindowRequest::read(args.iter().cloned()) {
+        return Some(Request::Window(window));
+    }
     let mut args = args.into_iter().skip(1);
-    let flag = args.next()?;
-    if flag != WINDOW_FLAG && flag != BROWSER_FLAG {
+    if args.next()? != BROWSER_FLAG {
         return None;
     }
     let profile = args.next()?.into();
-    let way = if flag == WINDOW_FLAG {
-        Way::Window { browser: args.next().and_then(|name| name.into_string().ok()) }
-    } else {
-        let engine = if args.next()? == FIREFOX { Engine::Firefox } else { Engine::Chromium };
-        Way::Browser(Program { name: String::new(), engine, path: args.next()?.into() })
-    };
-    Some(Request { profile, way })
+    let engine = if args.next()? == FIREFOX { Engine::Firefox } else { Engine::Chromium };
+    Some(Request::Browser { profile, program: Program { name: String::new(), engine, path: args.next()?.into() } })
 }
 
 fn argument(program: &Program) -> [&OsStr; 2] {
@@ -147,49 +158,16 @@ fn argument(program: &Program) -> [&OsStr; 2] {
 }
 
 pub fn run_sign_in(request: Request) {
-    let Request { profile, way } = request;
-    let mut page = SignInPage {
-        title: "Sign in to YouTube".into(),
-        start: START.into(),
-        landing: LANDING.into(),
-        proof_cookie: "SAPISID".into(),
-        profile: profile.clone(),
-        offer: None,
+    let (profile, program) = match request {
+        Request::Window(window) => return run_window(window, ferristube_account_sys::sign_in),
+        Request::Browser { profile, program } => (profile, program),
     };
-    let result = match way {
-        Way::Window { browser } => {
-            page.offer = browser.map(|browser| Offer {
-                text: if WINDOW_TAKES_PASSKEYS {
-                    "Passkey not working here?".into()
-                } else {
-                    "Passkeys don't work in this window.".into()
-                },
-                button: format!("Use {browser}"),
-            });
-            thread::spawn(|| {
-                let _ = io::copy(&mut io::stdin(), &mut io::sink());
-                process::exit(0);
-            });
-            ferristube_account_sys::sign_in(page)
-        }
-        Way::Browser(program) => {
-            let (orders, given) = channel();
-            thread::spawn(move || pass_on(&orders));
-            let result = ferristube_account_sys::sign_in_with(&program, &page, &given);
-            // The app does it too, unless it's gone.
-            let _ = forget_profile(&profile);
-            result
-        }
-    };
-    let answer = match result {
-        Ok(SignIn::Cookies(cookies)) => format!("cookies {cookies}"),
-        Ok(SignIn::Cancelled) => "cancelled".into(),
-        Ok(SignIn::UseBrowser) => "browser".into(),
-        Ok(SignIn::ClosedEarly) => "early".into(),
-        Err(error) => format!("failed {error:#}").replace('\n', " "),
-    };
-    // Nobody reads it if the app is gone.
-    let _ = writeln!(io::stdout(), "{answer}");
+    let (orders, given) = channel();
+    thread::spawn(move || pass_on(&orders));
+    let result = sign_in_with(&program, &SignInPage::google(profile.clone(), None), &given);
+    // The app does it too, unless it's gone.
+    let _ = forget_profile(&profile);
+    say(result);
 }
 
 fn pass_on(orders: &Sender<Order>) {

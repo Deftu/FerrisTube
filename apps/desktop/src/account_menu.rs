@@ -1,4 +1,4 @@
-use ferristube_account::WINDOW_TAKES_PASSKEYS;
+use ferristube_account::{WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS};
 use ferristube_links_sys::Program;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
@@ -483,6 +483,12 @@ impl AccountMenu {
             let name = &browser.name;
             return panel
                 .child(words(format!("Sign in to Google in the {name} window that just opened."), theme))
+                .when(accounts.lacks_window, |panel| {
+                    panel.child(note(
+                        "FerrisTube's own window needs WebKitGTK 4.1, which isn't on this computer.",
+                        theme,
+                    ))
+                })
                 .child(note(
                     "Passkeys, your phone and security keys work there. Once you're signed in, FerrisTube closes the \
                      window by itself.",
@@ -524,6 +530,9 @@ impl AccountMenu {
                 format!("Signing in with {} didn't work.", browser.name),
                 "Portable browsers and those from an app store often can't open an empty copy of themselves.",
             ),
+            Some(Trouble::NoBrowser) if accounts.lacks_window => {
+                ("FerrisTube can't show the sign-in page yet.".into(), WINDOW_NEEDS)
+            }
             Some(Trouble::NoBrowser) => {
                 let default = accounts.programs.as_ref().and_then(|programs| programs.unusable_default.as_ref());
                 let text = default.map_or_else(

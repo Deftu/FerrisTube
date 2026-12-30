@@ -169,6 +169,8 @@ Signing in is optional, and there are two ways. Both show Google's own sign-in p
 - **In a window of FerrisTube.** The "Sign in" button opens it. On Windows, passkeys and security keys may work there. On macOS and Linux they don't. Apple only lets browsers use the passkeys of any website, and Linux's web view has none.
 - **With your browser.** Passkeys, your phone and security keys work as they always do there. Choose "Use Firefox" (or whichever browser you have) next to the sign-in window, or "Sign in with your browser" in the menu with the three dots. FerrisTube starts your browser with an empty profile and closes it once you're signed in.
 
+On Linux, FerrisTube's window needs WebKitGTK 4.1. The package is called `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, and `webkit2gtk-4.1` on Arch. Without it, FerrisTube uses your browser instead. Nothing else in FerrisTube needs it, and the Flatpak brings it along.
+
 Your everyday profile isn't touched, so your extensions and saved passwords aren't there. If your passkey is in an extension like Bitwarden, use another way that Google offers.
 
 This works with Firefox, Chrome, Edge, Brave, Vivaldi, Opera, Chromium, LibreWolf, Waterfox, Floorp and Zen. It was tested with Firefox, Chrome and Edge on Windows. It doesn't work with Safari, with portable browsers, with browsers from the Microsoft Store, or with Flatpaks and Snaps. If you only have Safari, install one of the others, or sign in with your password in FerrisTube's window. If FerrisTube itself is a Flatpak, it can't start your browser.
@@ -279,6 +281,8 @@ cargo run --release -p ferristube -- <link>
 
 You can leave the link out and search or paste one into the window instead. The build puts FFmpeg's DLLs next to the program.
 
+On Linux, the sign-in window is a program of its own: `cargo build --release -p ferristube-sign-in-sys` puts it beside the app. Without it, signing in uses your browser.
+
 ## Packaging
 
 This builds an installer and a portable zip in `target/dist`:
@@ -338,6 +342,7 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 | `crates/ferristube-link` | Pairing with your other devices, and handing videos over |
 | `crates/ferristube-cast` | Finding TVs and playing videos on them |
 | `crates/ferristube-extension` | The interface that every built-in extension uses |
+| `crates/ferristube-sign-in-page`, `-sign-in-sys` | The sign-in window. On Linux it's a program of its own, `ferristube-sign-in`. |
 | `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
 | `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |

@@ -16,6 +16,9 @@ use crate::{Folders, VERSION, run};
 
 const ID: &str = "dev.deftu.FerrisTube";
 const PROGRAM: &str = "ferristube";
+// Shows the sign-in window. Only this one needs WebKitGTK, so the app starts on computers without it too.
+const WINDOW: &str = "ferristube-sign-in";
+const WINDOW_PACKAGE: &str = "ferristube-sign-in-sys";
 // Of FFmpeg, without its library for cameras, which nothing here uses.
 const LIBRARIES: [&str; 6] = ["avcodec", "avfilter", "avformat", "avutil", "swresample", "swscale"];
 // Before FFmpeg 8, a GPL build has one more, which `avfilter` needs.
@@ -44,7 +47,7 @@ pub fn build(folders: &Folders) -> Result<()> {
     for folder in ["bin", "lib/ferristube", "share/applications", "share/metainfo"] {
         create_dir_all(contents.join(folder))?;
     }
-    add_program(folders, &contents, is_trial)?;
+    add_programs(folders, &contents, is_trial)?;
     add_libraries(&contents, is_trial)?;
     let assets = folders.assets.join("linux");
     add_file(&assets.join(format!("{ID}.desktop")), &contents.join(format!("share/applications/{ID}.desktop")))?;
@@ -65,18 +68,23 @@ pub fn build(folders: &Folders) -> Result<()> {
     Ok(())
 }
 
-fn add_program(folders: &Folders, contents: &Path, is_trial: bool) -> Result<()> {
-    let to = contents.join("bin").join(PROGRAM);
+fn add_programs(folders: &Folders, contents: &Path, is_trial: bool) -> Result<()> {
+    let to = contents.join("bin");
     if is_trial {
-        return write(to, "stand-in").context("the stand-in for the program");
+        return [PROGRAM, WINDOW].into_iter().try_for_each(|program| {
+            write(to.join(program), "stand-in").with_context(|| format!("the stand-in for {program}"))
+        });
     }
     let cargo = var_os("CARGO").unwrap_or_else(|| "cargo".into());
     run(Command::new(cargo)
         .current_dir(&folders.repository)
         .env(RECOGNIZER.0, RECOGNIZER.1)
-        .args(["build", "--release", "--locked", "--package", PROGRAM, "--config", FIND_LIBRARIES, "--target-dir"])
+        .args(["build", "--release", "--locked", "--package", PROGRAM, "--package", WINDOW_PACKAGE, "--bins"])
+        .args(["--config", FIND_LIBRARIES, "--target-dir"])
         .arg(&folders.build))?;
-    add_file(&folders.build.join("release").join(PROGRAM), &to)
+    [PROGRAM, WINDOW]
+        .into_iter()
+        .try_for_each(|program| add_file(&folders.build.join("release").join(program), &to.join(program)))
 }
 
 fn add_libraries(contents: &Path, is_trial: bool) -> Result<()> {
@@ -168,15 +176,20 @@ fn add_licenses(folders: &Folders, contents: &Path, is_trial: bool) -> Result<()
         }
     }
     ensure!(has_license, "{} has no licence", source.display());
-    run(Command::new("cargo")
-        .args(["about", "generate", "--locked", "--config"])
-        .arg(folders.assets.join("linux/about.toml"))
-        .arg("--manifest-path")
-        .arg(folders.repository.join("apps/desktop/Cargo.toml"))
-        .arg("--output-file")
-        .arg(licenses.join("rust-crates.html"))
-        .arg(folders.assets.join("rust-crates.hbs")))
-    .context("collecting the crates' licences, which needs `cargo install cargo-about`")
+    for (package, page) in
+        [("apps/desktop", "rust-crates.html"), ("crates/ferristube-sign-in-sys", "rust-crates-sign-in.html")]
+    {
+        run(Command::new("cargo")
+            .args(["about", "generate", "--locked", "--config"])
+            .arg(folders.assets.join("linux/about.toml"))
+            .arg("--manifest-path")
+            .arg(folders.repository.join(package).join("Cargo.toml"))
+            .arg("--output-file")
+            .arg(licenses.join(page))
+            .arg(folders.assets.join("rust-crates.hbs")))
+        .context("collecting the crates' licences, which needs `cargo install cargo-about`")?;
+    }
+    Ok(())
 }
 
 // All of it is in one folder. The files belong to nobody in particular, and only what runs may be run, whatever the
@@ -207,7 +220,7 @@ fn pack_folder<W: Write>(tar: &mut Builder<W>, folder: &Path, name: &str) -> Res
         let file = File::open(&path).with_context(|| format!("reading {}", path.display()))?;
         let mut header = Header::new_gnu();
         header.set_entry_type(EntryType::Regular);
-        header.set_mode(if file_name == PROGRAM { 0o755 } else { 0o644 });
+        header.set_mode(if [PROGRAM, WINDOW].contains(&&*file_name) { 0o755 } else { 0o644 });
         header.set_size(file.metadata()?.len());
         tar.append_data(&mut header, &name, file)?;
     }

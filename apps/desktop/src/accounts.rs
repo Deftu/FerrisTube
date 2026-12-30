@@ -22,6 +22,8 @@ pub struct Accounts {
     step: Option<Task<()>>,
     sign_in: Option<Attempt>,
     trouble: Option<Trouble>,
+    // The last sign-in went on in a browser for that reason.
+    pub lacks_window: bool,
     switch: Option<Switch>,
     load: Option<Task<()>>,
     _refresh: Task<()>,
@@ -87,6 +89,7 @@ impl Accounts {
             step: None,
             sign_in: None,
             trouble: None,
+            lacks_window: false,
             switch: None,
             load: None,
             _refresh: Self::keep_signed_in(cx),
@@ -214,6 +217,7 @@ impl Accounts {
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         self.trouble = None;
+        self.lacks_window = false;
         if let Some(attempt) = self.sign_in.take() {
             attempt.remote.cancel();
         }
@@ -263,6 +267,11 @@ impl Accounts {
             Ok(SignIn::Cookies(cookies)) => cookies,
             Ok(SignIn::Cancelled) => return self.cancel(cx),
             Ok(SignIn::UseBrowser) => return self.sign_in_with(None, cx),
+            Ok(SignIn::NoWindow) => {
+                self.sign_in_with(None, cx);
+                self.lacks_window = true;
+                return;
+            }
             Ok(SignIn::ClosedEarly) => {
                 return match browser {
                     Some(browser) => self.fail(Trouble::ClosedEarly(browser), cx),

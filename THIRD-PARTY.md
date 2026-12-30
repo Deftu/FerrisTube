@@ -16,7 +16,7 @@ Adapted for FerrisTube and changed in December 2026:
 | `crates/ferristube-account/src/account.rs` | Renewing the session |
 | `crates/ferristube-account/src/sign_in.rs` | Running the sign-in window as a second process |
 | `crates/ferristube-account-sys/src/vault.rs` | Storing secrets in parts |
-| `crates/ferristube-account-sys/src/window.rs` | The sign-in window |
+| `crates/ferristube-sign-in-sys/src/window.rs`, `crates/ferristube-sign-in-page/src/window.rs` | The sign-in window |
 | `crates/ferristube-challenge/src/script.rs`, `solver.rs` | Running the challenge solver and keeping its results |
 | `crates/ferristube-innertube/src/api.rs` | The player request, made as a TV |
 | `crates/ferristube-innertube/src/ads.rs` | Finding the ads before a video |
@@ -138,4 +138,4 @@ SponsorBlock and DeArrow data can't be used commercially.
 
 The Rust crates that FerrisTube links to are not copied into this repository. `Cargo.lock` lists them, and their licences allow use in a GPL-3.0-only program. One of them is [Wasmtime](https://github.com/bytecodealliance/wasmtime), which runs the extensions that people install. It's under the Apache License 2.0 with the LLVM exception. FFmpeg is linked as separate DLLs and isn't in this repository either. For Android, FFmpeg and [dav1d](https://code.videolan.org/videolan/dav1d) (BSD 2-Clause) become a part of the app's own library. `crates/ferristube-build-sys/android/ffmpeg.sh` builds them from their sources, and FFmpeg is under the LGPL 2.1 or later in that form.
 
-The packages include both. In the one for Android they are in `assets/licenses`, and `ffmpeg.sh` puts the licences of FFmpeg and dav1d beside what it builds. There, `licenses/rust-crates.html` has the licences of the crates. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.
+The packages include both. In the one for Android they are in `assets/licenses`, and `ffmpeg.sh` puts the licences of FFmpeg and dav1d beside what it builds. There, `licenses/rust-crates.html` has the licences of the crates. On Linux, `rust-crates-sign-in.html` beside it has those of the sign-in window. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.

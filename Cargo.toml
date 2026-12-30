@@ -29,6 +29,8 @@ members = [
     "crates/ferristube-player",
     "crates/ferristube-processes-sys",
     "crates/ferristube-return-dislike",
+    "crates/ferristube-sign-in-page",
+    "crates/ferristube-sign-in-sys",
     "crates/ferristube-sponsorblock",
     "crates/ferristube-streamer",
     "crates/ferristube-tidy",
@@ -73,6 +75,8 @@ ferristube-phone-sys = { path = "crates/ferristube-phone-sys" }
 ferristube-player = { path = "crates/ferristube-player" }
 ferristube-processes-sys = { path = "crates/ferristube-processes-sys" }
 ferristube-return-dislike = { path = "crates/ferristube-return-dislike" }
+ferristube-sign-in-page = { path = "crates/ferristube-sign-in-page" }
+ferristube-sign-in-sys = { path = "crates/ferristube-sign-in-sys" }
 ferristube-sponsorblock = { path = "crates/ferristube-sponsorblock" }
 ferristube-streamer = { path = "crates/ferristube-streamer" }
 ferristube-tidy = { path = "crates/ferristube-tidy" }

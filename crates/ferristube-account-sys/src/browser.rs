@@ -19,10 +19,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ferristube_links_sys::{Engine, Program};
+use ferristube_sign_in_page::{SignIn, SignInPage};
 use url::Url;
 
 use self::process::Running;
-use crate::{SignIn, SignInPage};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 // The last cookies come a moment after the page.

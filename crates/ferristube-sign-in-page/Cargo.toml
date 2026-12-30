@@ -1,0 +1,14 @@
+[package]
+name = "ferristube-sign-in-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Google's sign-in page, and what the process that shows it answers"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+url.workspace = true

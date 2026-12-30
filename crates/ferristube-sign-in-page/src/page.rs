@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
-// Only Windows lets programs that aren't browsers ask for the passkeys of any site.
-pub const WINDOW_TAKES_PASSKEYS: bool = cfg!(windows);
+const START: &str =
+    "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F";
+const LANDING: &str = "https://www.youtube.com/";
 
 pub struct SignInPage {
     pub title: String,
@@ -14,6 +15,7 @@ pub struct SignInPage {
 }
 
 // A strip above the page, whose button ends the window with `SignIn::UseBrowser`.
+#[derive(Clone, Debug)]
 pub struct Offer {
     pub text: String,
     pub button: String,
@@ -26,4 +28,19 @@ pub enum SignIn {
     UseBrowser,
     // The browser was closed before anybody was signed in.
     ClosedEarly,
+    // This computer lacks what the window needs.
+    NoWindow,
+}
+
+impl SignInPage {
+    pub fn google(profile: PathBuf, offer: Option<Offer>) -> Self {
+        Self {
+            title: "Sign in to YouTube".into(),
+            start: START.into(),
+            landing: LANDING.into(),
+            proof_cookie: "SAPISID".into(),
+            profile,
+            offer,
+        }
+    }
 }

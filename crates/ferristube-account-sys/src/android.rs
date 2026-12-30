@@ -4,8 +4,7 @@ use anyhow::{Result, bail};
 use ferristube_android_sys::Argument::{Bytes, Text};
 use ferristube_android_sys::{call_static, call_static_bytes, call_static_text};
 use ferristube_links_sys::Program;
-
-use crate::{SignIn, SignInPage};
+use ferristube_sign_in_page::{SignIn, SignInPage};
 
 const VAULT: &str = "Vault";
 

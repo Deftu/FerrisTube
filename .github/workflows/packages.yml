@@ -55,12 +55,23 @@ jobs:
             echo 'APPIMAGE_EXTRACT_AND_RUN=1'
           } >> "$GITHUB_ENV"
       - run: cargo run --locked --package ferristube-packager
-      - name: Check that no library is missing
+      - name: Check the libraries of both programs
         if: runner.os == 'Linux'
         run: |
           tar --extract --gzip --file target/dist/*.tar.gz --directory "$RUNNER_TEMP"
-          ldd "$RUNNER_TEMP/ferristube/bin/ferristube" | tee "$RUNNER_TEMP/libraries.txt"
-          ! grep 'not found' "$RUNNER_TEMP/libraries.txt"
+          for program in ferristube ferristube-sign-in; do
+            echo "$program:"
+            ldd "$RUNNER_TEMP/ferristube/bin/$program" | tee "$RUNNER_TEMP/$program.txt"
+            if grep 'not found' "$RUNNER_TEMP/$program.txt"; then
+              echo "::error::$program needs a library that isn't there"
+              exit 1
+            fi
+          done
+          # Many computers don't have these. Only the sign-in window may need them.
+          if grep -E 'libwebkit2gtk|libjavascriptcoregtk|libsoup|libgtk-3|libgdk-3' "$RUNNER_TEMP/ferristube.txt"; then
+            echo '::error::The app itself needs a library of the sign-in window'
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: FerrisTube-${{ matrix.system }}

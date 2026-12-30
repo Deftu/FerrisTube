@@ -1,5 +1,6 @@
 #[cfg(not(target_os = "linux"))]
 use anyhow::{Context, Result};
+use ferristube_sign_in_page::Offer;
 #[cfg(target_os = "linux")]
 use gtk::prelude::*;
 #[cfg(target_os = "linux")]
@@ -15,7 +16,6 @@ use wry::WebViewBuilderExtWindows;
 use wry::{Rect, WebContext, WebView, WebViewBuilder};
 
 use super::Told;
-use crate::Offer;
 
 #[cfg(not(target_os = "linux"))]
 const HEIGHT: f64 = 52.0;

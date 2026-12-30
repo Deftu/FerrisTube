@@ -2,13 +2,13 @@ use std::fs::{copy, create_dir_all, write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use ferristube_sign_in_page::is_sent_to;
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
 use serde_json::from_value;
 use url::Url;
 
 use super::{devtools, text};
-use crate::cookies::is_sent_to;
 
 // All but the last stop Google from binding the session to a key that only this browser holds: a bound session stops
 // working for the app after a few hours. The last one keeps Edge from signing in to the person's Microsoft account.

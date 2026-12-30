@@ -2506,6 +2506,7 @@ dependencies = [
  "cookie",
  "ferristube-account-sys",
  "ferristube-links-sys",
+ "ferristube-sign-in-page",
  "log",
  "parking_lot",
  "reqwest",
@@ -2524,8 +2525,9 @@ dependencies = [
  "directories",
  "ferristube-android-sys",
  "ferristube-links-sys",
+ "ferristube-sign-in-page",
+ "ferristube-sign-in-sys",
  "getrandom 0.4.4",
- "gtk",
  "keyring",
  "libc",
  "log",
@@ -2534,10 +2536,8 @@ dependencies = [
  "security-framework 3.7.0",
  "serde",
  "serde_json",
- "tao",
  "url",
  "windows 0.62.2",
- "wry",
 ]
 
 [[package]]
@@ -2942,6 +2942,26 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "ferristube-sign-in-page"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "url",
+]
+
+[[package]]
+name = "ferristube-sign-in-sys"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ferristube-sign-in-page",
+ "gtk",
+ "tao",
+ "url",
+ "wry",
 ]
 
 [[package]]

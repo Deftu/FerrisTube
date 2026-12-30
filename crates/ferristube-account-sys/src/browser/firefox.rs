@@ -2,11 +2,11 @@ use std::fs::write;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use ferristube_sign_in_page::is_sent_to;
 use rusqlite::{Connection, OpenFlags};
 use url::Url;
 
 use super::text;
-use crate::cookies::is_sent_to;
 
 // Without welcome pages and questions. The third from last lets others read the cookies while it runs.
 const PREFERENCES: &str = r#"user_pref("browser.aboutwelcome.enabled", false);

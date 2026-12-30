@@ -1,0 +1,77 @@
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, runner: windows-2022 }
+          # The packages need the C library of this Ubuntu or a newer one.
+          - { system: Linux, runner: ubuntu-24.04 }
+          # The app only runs on this macOS or a newer one, because Homebrew's libraries do.
+          - { system: macOS, runner: macos-15 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Install cargo-about
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-about@0.9.2
+      - name: Install appimagetool
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        env:
+          SUM: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "$SUM  appimagetool" | sha256sum --check
+          chmod +x appimagetool
+          {
+            echo "APPIMAGETOOL=$PWD/appimagetool"
+            echo 'APPIMAGE_EXTRACT_AND_RUN=1'
+          } >> "$GITHUB_ENV"
+      - run: cargo run --locked --package ferristube-packager
+      - name: Check that no library is missing
+        if: runner.os == 'Linux'
+        run: |
+          tar --extract --gzip --file target/dist/*.tar.gz --directory "$RUNNER_TEMP"
+          ldd "$RUNNER_TEMP/ferristube/bin/ferristube" | tee "$RUNNER_TEMP/libraries.txt"
+          ! grep 'not found' "$RUNNER_TEMP/libraries.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FerrisTube-${{ matrix.system }}
+          path: |
+            target/dist/*.exe
+            target/dist/*.zip
+            target/dist/*.tar.gz
+            target/dist/*.AppImage
+            target/dist/*.yml
+            target/dist/*.dmg
+          if-no-files-found: error
+          # They're compressed already.
+          compression-level: 0
+          retention-days: 14

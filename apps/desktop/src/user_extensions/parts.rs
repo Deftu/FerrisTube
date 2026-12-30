@@ -50,15 +50,22 @@ fn render_part(source: &Source, index: usize, part: &PartView, style: PartStyle)
                 TextStyle::Quiet => line.text_color(theme.text_secondary),
             })
             .child(text.clone()),
-        // Its height is fixed, so that nothing moves when it has loaded.
-        PartView::Picture { image, description } => div().w_full().child(
-            div()
-                .id(("picture", index))
-                .w_full()
-                .h(px(if is_small { SMALL_PICTURE } else { PICTURE }))
-                .aria_label(description.clone())
-                .child(img(image.clone()).size_full().object_fit(ObjectFit::Contain)),
-        ),
+        // Its height is fixed, so that nothing moves when it has loaded. The picture has no width of its own, because it
+        // keeps its shape and would get as high as the card is wide.
+        PartView::Picture { image, description } => {
+            let height = px(if is_small { SMALL_PICTURE } else { PICTURE });
+            div().w_full().child(
+                div()
+                    .id(("picture", index))
+                    .w_full()
+                    .h(height)
+                    .flex()
+                    .justify_center()
+                    .overflow_hidden()
+                    .aria_label(description.clone())
+                    .child(img(image.clone()).h(height).max_w_full().object_fit(ObjectFit::Contain)),
+            )
+        }
         PartView::Rows(rows) if rows.len() > FREE_ROWS => {
             let (rows, source, theme) = (rows.clone(), source.clone(), theme.clone());
             let count = rows.len();

@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use semver::Version;
 use serde::Deserialize;
 use serde_json::{Value, from_slice, from_value};
@@ -37,10 +37,10 @@ pub struct Manifest {
 
 impl Manifest {
     pub fn read(data: &[u8]) -> Result<Self> {
-        let value: Value = from_slice(data).context("its manifest isn't valid JSON")?;
+        let value: Value = from_slice(data).map_err(|error| anyhow!("its manifest isn't valid JSON: {error}"))?;
         // Before everything else, because a newer manifest can have fields that this version doesn't know.
         check_age(&value)?;
-        let manifest: Self = from_value(value).context("its manifest is wrong")?;
+        let manifest: Self = from_value(value).map_err(|error| anyhow!("its manifest is wrong: {error}"))?;
         manifest.check()?;
         Ok(manifest)
     }

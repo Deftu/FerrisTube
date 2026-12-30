@@ -232,7 +232,7 @@ impl Render for Trailer {
             .child(
                 div()
                     .relative()
-                    .child(thumbnail(&self.video, width, width / ASPECT, 0.0, theme))
+                    .child(thumbnail(&self.video, self.video.thumbnail.clone(), width, width / ASPECT, 0.0, theme))
                     .children(picture)
                     .children(sound),
             )

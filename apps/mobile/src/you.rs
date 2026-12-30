@@ -155,10 +155,16 @@ impl You {
         let title = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD);
         let cards = shelf.cards.iter().enumerate().map(|(place, (video, listing))| {
             let (this, listing) = (cx.weak_entity(), listing.clone());
-            small_card(place, video, theme, move |video, _: &mut Window, cx: &mut App| {
-                let event = listing.clone().map_or_else(|| YouEvent::Open(video.clone()), YouEvent::Go);
-                let _ = this.update(cx, |_, cx| cx.emit(event));
-            })
+            small_card(
+                place,
+                video,
+                theme,
+                move |video, _: &mut Window, cx: &mut App| {
+                    let event = listing.clone().map_or_else(|| YouEvent::Open(video.clone()), YouEvent::Go);
+                    let _ = this.update(cx, |_, cx| cx.emit(event));
+                },
+                cx,
+            )
         });
         let cards = cards.collect::<Vec<_>>();
         div()

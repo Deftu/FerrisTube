@@ -16,6 +16,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use ferristube_backend::{Backend, DislikeCount};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
+use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -32,6 +33,8 @@ use crate::destination::Destination;
 use crate::drafts::Writing;
 use crate::rating::count_dislikes;
 use crate::sheet::Menu;
+use crate::shorts_shelf::hider;
+use crate::tools::{Tools, hides};
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
 
@@ -64,7 +67,8 @@ pub struct Watch {
     has_failed: bool,
     dislikes: Option<DislikeCount>,
     up_next: Option<(Rc<Video>, Option<u32>)>,
-    related: Vec<Rc<Video>>,
+    sieve: Sieve,
+    related: Sifted<Rc<Video>>,
     next: Option<String>,
     has_more_failed: bool,
     // Its first line is everything about the video, and its last one is what comes after the related videos.
@@ -76,7 +80,7 @@ pub struct Watch {
     votes: Option<Task<()>>,
     // Asks for the playlists.
     saving: Option<Task<()>>,
-    _comments: Subscription,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<WatchEvent> for Watch {}
@@ -110,7 +114,8 @@ impl Watch {
             has_failed: false,
             dislikes: None,
             up_next: None,
-            related: Vec::new(),
+            sieve: Sieve::new(Spot::Related),
+            related: Sifted::default(),
             next: None,
             has_more_failed: false,
             list,
@@ -120,8 +125,24 @@ impl Watch {
             more: None,
             votes: None,
             saving: None,
-            _comments: subscription,
+            _subscriptions: [
+                subscription,
+                cx.observe_global::<Tools>(Self::follow_tools),
+                Tools::redraw_with_brandings(cx),
+            ],
         }
+    }
+
+    fn follow_tools(&mut self, cx: &mut Context<Self>) {
+        let has_dislikes = cx.global::<Tools>().has_dislikes();
+        if has_dislikes != (self.dislikes.is_some() || self.votes.is_some()) {
+            self.load_votes(cx);
+        }
+        if self.sieve.renew(cx.global::<Tools>().tidy()) {
+            self.related.sift(hider(Some(&self.sieve)));
+            self.list.reset(self.related.len() + 2);
+        }
+        cx.notify();
     }
 
     pub fn open(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
@@ -177,8 +198,14 @@ impl Watch {
         self.comments.update(cx, |comments, cx| {
             comments.open(video.id.clone(), page.comments.take(), page.comments_message.take(), cx);
         });
+        self.sieve.renew(cx.global::<Tools>().tidy());
         self.add(take(&mut page.related));
-        self.up_next = match page.up_next.take() {
+        let next = page.up_next.take().filter(|next| {
+            let listed = Listed { title: &next.title, channel: next.channel.as_deref(), ..Listed::default() };
+            let is_hidden = self.related.hidden().any(|video| *video.id == *next.video_id);
+            !is_hidden && !self.sieve.hides_listed(&listed)
+        });
+        self.up_next = match next {
             Some(next) => {
                 let seconds = next.seconds;
                 Some((Rc::new(next.into()), seconds))
@@ -205,7 +232,7 @@ impl Watch {
         self.votes = None;
         cx.notify();
         let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
-        let Some(votes) = count_dislikes(id, &self.backend, cx) else { return };
+        let Some(votes) = count_dislikes(&id, cx) else { return };
         self.votes = Some(cx.spawn(async move |this, cx| {
             let dislikes = votes.await;
             let _ = this.update(cx, |this, cx| {
@@ -225,7 +252,8 @@ impl Watch {
 
     fn add(&mut self, related: Related) {
         let old = self.related.len();
-        self.related.extend(related.cards.into_iter().filter_map(|card| {
+        let before = self.related.count();
+        let videos = related.cards.into_iter().filter_map(|card| {
             let video = match card {
                 Card::Video(video) => video.into(),
                 Card::Trailer(trailer) => trailer.video.into(),
@@ -233,15 +261,17 @@ impl Watch {
                 Card::Short(_) | Card::Channel(_) | Card::Game(_) | Card::Post(_) => return None,
             };
             Some(Rc::new(video))
-        }));
+        });
+        self.related.extend(videos, hider(Some(&self.sieve)));
         let added = self.related.len() - old;
         self.list.splice(old + 1..old + 1, added);
         // A page without videos that still points to another one would load forever.
-        self.next = related.next.filter(|_| added > 0);
+        // Hidden ones would load page after page.
+        self.next = related.next.filter(|_| self.related.count() > before);
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
-        if self.more.is_some() || self.has_more_failed {
+        if self.more.is_some() || self.has_more_failed || hides(Part::Related, cx) {
             return;
         }
         let Some(token) = self.next.clone() else { return };
@@ -303,7 +333,10 @@ impl Watch {
 
     fn render_line(&self, index: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let Some(place) = index.checked_sub(1) else { return self.render_details(cx).into_any_element() };
-        let theme = cx.global::<Theme>();
+        if hides(Part::Related, cx) {
+            return if place == 0 { div().w_full().pb(px(LAST_SPACE)) } else { div() }.into_any_element();
+        }
+
         let Some(video) = self.related.get(place) else { return self.render_end(width, cx) };
         let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
         let channel = video.channel_id.clone().map(|id| {
@@ -316,7 +349,6 @@ impl Watch {
             place,
             video,
             width,
-            theme,
             move |video, _, cx| {
                 let _ = opener.update(cx, |_, cx| cx.emit(WatchEvent::Open { video: video.clone(), start: 0.0 }));
             },
@@ -325,6 +357,7 @@ impl Watch {
                 let _ = asker.update(cx, |this, cx| this.offer(&video, cx));
             },
             channel,
+            cx,
         );
         row.into_any_element()
     }

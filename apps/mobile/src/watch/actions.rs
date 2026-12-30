@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_innertube::LikeStatus;
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -10,6 +11,7 @@ use gpui::{App, ClickEvent, ClipboardItem, Context, Div, FontWeight, Role, Share
 use super::details::Details;
 use super::{Watch, WatchEvent};
 use crate::sheet::{Entry, Menu};
+use crate::tools::hides;
 use crate::video::Video;
 
 const SIDE: f32 = 12.0;
@@ -66,9 +68,9 @@ impl Watch {
             .gap_2()
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
-            .child(rating)
-            .child(share)
-            .child(save)
+            .when(!hides(Part::LikeButtons, cx), |row| row.child(rating))
+            .when(!hides(Part::ShareButton, cx), |row| row.child(share))
+            .when(!hides(Part::SaveButton, cx), |row| row.child(save))
     }
 
     fn share_this(&mut self, cx: &mut Context<Self>) {

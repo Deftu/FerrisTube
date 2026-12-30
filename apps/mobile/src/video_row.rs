@@ -27,22 +27,24 @@ pub fn video_row(
     index: usize,
     video: &Rc<Video>,
     width: f32,
-    theme: &Theme,
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_channel: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
+    cx: &App,
 ) -> Stateful<Div> {
     let (opened, asked) = (video.clone(), video.clone());
+    let theme = cx.global::<Theme>();
     let pressed = theme.chip;
+    let (title, picture) = video.look(cx);
     div()
         .id(("video", index))
         .w_full()
         .h(px(row_height(width)))
         .role(Role::Button)
-        .aria_label(video.title.clone())
+        .aria_label(title.clone())
         .active(move |row| row.bg(pressed))
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
-        .child(thumbnail(video, width, width / ASPECT, 0.0, theme))
+        .child(thumbnail(video, picture, width, width / ASPECT, 0.0, theme))
         .child(
             div()
                 .pt(px(ABOVE_TEXT))
@@ -74,7 +76,7 @@ pub fn video_row(
                                 .font_weight(FontWeight::MEDIUM)
                                 .line_clamp(2)
                                 .text_ellipsis()
-                                .child(video.title.clone()),
+                                .child(title),
                         )
                         .child(
                             div()
@@ -108,7 +110,14 @@ pub fn video_row(
         )
 }
 
-pub fn thumbnail(video: &Video, width: f32, height: f32, radius: f32, theme: &Theme) -> Div {
+pub fn thumbnail(
+    video: &Video,
+    picture: Option<ImageSource>,
+    width: f32,
+    height: f32,
+    radius: f32,
+    theme: &Theme,
+) -> Div {
     let badge = video.badge.clone().map(|text| {
         div()
             .absolute()
@@ -146,7 +155,7 @@ pub fn thumbnail(video: &Video, width: f32, height: f32, radius: f32, theme: &Th
         .overflow_hidden()
         .rounded(px(radius))
         .bg(theme.chip)
-        .children(video.thumbnail.clone().map(|picture| {
+        .children(picture.map(|picture| {
             // Without a ratio, GPUI lays the picture out in its own, past the frame.
             img(picture).size_full().aspect_ratio(width / height).rounded(px(radius)).object_fit(ObjectFit::Cover)
         }))

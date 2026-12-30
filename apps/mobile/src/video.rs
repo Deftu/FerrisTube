@@ -1,8 +1,12 @@
 use std::rc::Rc;
 
-use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, ShortLink, UpNext};
+use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, ShortLink, UpNext, is_mix};
+use ferristube_tidy::{Listed, ListedKind, Part};
 use ferristube_ui::icons::Icon;
-use gpui::{ImageSource, SharedString};
+use ferristube_ui::seconds;
+use gpui::{App, ImageSource, SharedString};
+
+use crate::tools::Tools;
 
 // Between the parts, as YouTube sends them, and as its phone app writes them.
 const SENT_DOT: &str = " • ";
@@ -26,10 +30,25 @@ pub struct Video {
     pub progress: Option<f32>,
     // Set for a Short, which has a player of its own unless it plays as a part of a playlist.
     pub short: Option<Rc<ShortLink>>,
+    pub facts: Facts,
     // For `YouTube::watch_page`, to have one of its comments on top.
     pub comment: Option<Rc<str>>,
     // What it plays as a part of.
     pub playlist: Option<Rc<InPlaylist>>,
+}
+
+// By which it can be hidden, beside what its card says.
+#[derive(Clone, Copy, Default)]
+pub struct Facts {
+    pub kind: ListedKind,
+    // In seconds.
+    pub length: Option<u32>,
+    pub is_for_members: bool,
+    pub is_upcoming: bool,
+    pub is_music: bool,
+    pub is_from_artist: bool,
+    pub is_podcast: bool,
+    pub has_products: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,6 +70,39 @@ impl Video {
         Self { id: id.into(), ..Self::default() }
     }
 
+    pub fn listed(&self) -> Listed<'_> {
+        let Facts { kind, length, is_for_members, is_upcoming, is_music, is_from_artist, is_podcast, has_products } =
+            self.facts;
+        Listed {
+            title: &self.title,
+            channel: self.channel.as_deref(),
+            channel_id: self.channel_id.as_deref(),
+            progress: self.progress,
+            is_live: self.is_live,
+            is_for_members,
+            is_upcoming,
+            length,
+            kind,
+            is_music,
+            is_from_artist,
+            is_podcast,
+            has_products,
+        }
+    }
+
+    // The title and the picture to draw, which one of our tools can replace.
+    pub fn look(&self, cx: &App) -> (SharedString, Option<ImageSource>) {
+        let tools = cx.global::<Tools>();
+        let tidy = tools.tidy();
+        let branded = tools.branding(&self.id, &self.title, cx);
+        let title = branded.as_ref().and_then(|new| new.title.clone()).unwrap_or_else(|| self.title.clone());
+        if tidy.hides(Part::Thumbnails) {
+            return (title, None);
+        }
+        let picture = branded.and_then(|new| new.picture(self.is_live, tidy));
+        (title, picture.or_else(|| self.thumbnail.clone()))
+    }
+
     pub fn address(&self) -> String {
         let page = if self.short.is_some() { "shorts/" } else { "watch?v=" };
         format!("https://www.youtube.com/{page}{}", self.id)
@@ -65,6 +117,16 @@ fn line(channel: Option<&str>, details: Option<&str>) -> SharedString {
 impl From<FoundVideo> for Video {
     fn from(video: FoundVideo) -> Self {
         Self {
+            facts: Facts {
+                kind: if video.short.is_some() { ListedKind::Short } else { ListedKind::Video },
+                length: video.length.as_deref().and_then(seconds),
+                is_for_members: video.is_for_members,
+                is_upcoming: video.is_upcoming,
+                is_music: video.is_music,
+                is_from_artist: video.is_from_artist,
+                is_podcast: false,
+                has_products: video.has_products,
+            },
             line: line(video.channel.as_deref(), video.details.as_deref()),
             id: video.video_id.into(),
             title: video.title.into(),
@@ -108,6 +170,7 @@ impl From<FoundShort> for Video {
             thumbnail: short.thumbnail.map(Into::into),
             badge: short.badge.map(Into::into),
             short: Some(Rc::new(short.link)),
+            facts: Facts { kind: ListedKind::Short, ..Facts::default() },
             ..Self::default()
         }
     }
@@ -121,6 +184,13 @@ pub fn first_of(playlist: FoundPlaylist) -> Option<Video> {
 impl From<FoundPlaylist> for Video {
     fn from(playlist: FoundPlaylist) -> Self {
         Self {
+            facts: Facts {
+                kind: if is_mix(&playlist.id) { ListedKind::Mix } else { ListedKind::Playlist },
+                is_music: playlist.kind == PlaylistKind::Songs,
+                is_from_artist: playlist.is_from_artist,
+                is_podcast: playlist.kind == PlaylistKind::Podcast,
+                ..Facts::default()
+            },
             id: playlist.first_video.unwrap_or_default().into(),
             title: playlist.title.into(),
             line: line(playlist.channel.as_deref(), playlist.details.as_deref()),

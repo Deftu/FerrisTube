@@ -2,6 +2,7 @@ use std::mem::take;
 
 use ferristube_backend::Backend;
 use ferristube_innertube::{Explore, ExplorePage};
+use ferristube_tidy::Spot;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, ScrollHandle, SharedString, Subscription, Task, Window, div, px};
@@ -30,7 +31,7 @@ impl EventEmitter<PageEvent> for TopicPage {}
 
 impl TopicPage {
     pub fn new(page: ExplorePage, cx: &mut Context<Self>) -> Self {
-        let feed = cx.new(|cx| FeedView::new(Kind::Wide, None, cx));
+        let feed = cx.new(|cx| FeedView::new(Kind::Wide, None, cx).at(Spot::Elsewhere, cx));
         let subscriptions = [
             cx.subscribe(&feed, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&feed, |this, _, event: &FeedEvent, cx| {

@@ -450,7 +450,7 @@ impl Render for PlaylistPage {
                 let Some(place) = index.checked_sub(1) else { return this.render_header(width, theme, cx) };
                 let Some(video) = this.videos.get(place) else { return this.render_end(theme, cx) };
                 let offer = Some(emits(PageEvent::Offer(video.clone()), cx));
-                small_row(place, video, theme, emits(PageEvent::Open(video.clone()), cx), offer).into_any_element()
+                small_row(place, video, theme, emits(PageEvent::Open(video.clone()), cx), offer, cx).into_any_element()
             });
             list(self.list.clone(), lines).size_full().into_any_element()
         };

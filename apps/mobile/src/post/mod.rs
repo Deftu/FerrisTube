@@ -290,7 +290,7 @@ impl PostCard {
             cx.stop_propagation();
             let _ = this.update(cx, |_, cx| cx.emit(event.clone()));
         };
-        Some(small_row(0, video, theme, open, None::<fn(&Rc<Video>, &mut Window, &mut App)>).into_any_element())
+        Some(small_row(0, video, theme, open, None::<fn(&Rc<Video>, &mut Window, &mut App)>, cx).into_any_element())
     }
 
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> Div {

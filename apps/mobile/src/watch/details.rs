@@ -2,12 +2,14 @@ use std::mem::take;
 
 use ferristube_backend::Clicks;
 use ferristube_innertube::{Chapter, LikeStatus, RichText, Watch as Found};
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, FontWeight, ImageSource, Role, ScrollHandle, SharedString, div, px};
 
 use super::{PanelKind, Watch};
+use crate::tools::{Tools, hides};
 use crate::video_row::avatar;
 
 const SIDE: f32 = 12.0;
@@ -102,6 +104,8 @@ impl Watch {
         let details = self.details.as_ref();
         let known = self.video.as_ref();
         let title = self.title().or(known.map(|video| video.title.clone())).unwrap_or_default();
+        let better = known.and_then(|video| cx.global::<Tools>().branding(&video.id, &title, cx));
+        let title = better.and_then(|better| better.title.clone()).unwrap_or(title);
         let pressed = theme.chip;
         let about = div()
             .id("about")
@@ -158,7 +162,7 @@ impl Watch {
         head.child(render_channel(details, theme, cx))
             .child(self.render_actions(details, theme, cx))
             .children(self.render_course(theme, cx))
-            .child(self.render_teaser(theme, cx))
+            .when(!hides(Part::Comments, cx), |head| head.child(self.render_teaser(theme, cx)))
     }
 
     // The first comment, which leads to the others.

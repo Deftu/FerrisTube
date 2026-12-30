@@ -45,7 +45,11 @@ impl Player {
 
     fn on_press(&mut self, press: Press, cx: &mut Context<Self>) {
         // The sound stays with the app, which the person has to open first.
-        if !self.is_visible && matches!(press, Press::Play | Press::Toggle) && !self.is_playing() {
+        if !self.is_visible
+            && !self.goes_on_outside(cx)
+            && matches!(press, Press::Play | Press::Toggle)
+            && !self.is_playing()
+        {
             return;
         }
         match press {

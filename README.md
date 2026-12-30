@@ -160,6 +160,8 @@ All of them see your IP address, as any website does. Discord gets the status fr
 
 Return YouTube Dislike counts your ratings under a random ID, which is saved next to the settings file. It keeps that ID with your IP address, but it isn't told your name or which YouTube account is yours. You can turn off "Share your likes and dislikes" and keep the count.
 
+All of this is the same on a phone, for the extensions that the phone app has. The switches are on the "You" page, behind the gear.
+
 Context can also load for every video you open. That's off at first.
 
 Your searches go to YouTube. The list of past searches under the search box is FerrisTube's own. It's in a file next to the settings, separately for each account. "Remove" and "Clear all" change only that file, and signing out deletes what belongs to that account. Streamer mode hides the list.
@@ -331,7 +333,7 @@ The installer doesn't need an administrator. It installs FerrisTube for the curr
 
 ### For Android
 
-This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, search, channels, playlists, the player and a video's page, Shorts, posts, comments, notifications, signing in, your subscriptions and your lists are there. Search by voice, downloads and extensions are still missing. It works on Windows, and should on Linux and macOS.
+This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, search, channels, playlists, the player and a video's page, Shorts, posts, comments, notifications, signing in, your subscriptions and your lists are there. SponsorBlock, DeArrow, Return YouTube Dislike and Tidy up work there too. Search by voice, downloads and the other extensions are still missing. It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android

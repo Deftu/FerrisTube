@@ -9,6 +9,7 @@ use crate::notifications_page::NotificationsPage;
 use crate::playlist_page::PlaylistPage;
 use crate::post::PostPage;
 use crate::search::SearchPage;
+use crate::settings_page::SettingsPage;
 use crate::shorts::ShortsPage;
 use crate::sound_page::SoundPage;
 use crate::tabs::Tab;
@@ -31,13 +32,14 @@ pub enum Page {
     Post(Entity<PostPage>),
     Notifications(Entity<NotificationsPage>),
     Computers(Entity<ComputersPage>),
+    Settings(Entity<SettingsPage>),
 }
 
 struct Opened {
     page: Page,
     // Nothing for a page that no link leads to.
     from: Option<Destination>,
-    _events: Subscription,
+    _events: Vec<Subscription>,
 }
 
 // Each tab has its own, the newest last.
@@ -59,6 +61,7 @@ impl Page {
             Self::Post(page) => page.clone().cached(style).into_any_element(),
             Self::Notifications(page) => page.clone().cached(style).into_any_element(),
             Self::Computers(page) => page.clone().cached(style).into_any_element(),
+            Self::Settings(page) => page.clone().cached(style).into_any_element(),
         }
     }
 
@@ -69,6 +72,7 @@ impl Page {
             Self::Channel(page) => page.update(cx, |page, cx| page.go_back(window, cx)),
             Self::Playlist(page) => page.update(cx, PlaylistPage::go_back),
             Self::Computers(page) => page.update(cx, ComputersPage::go_back),
+            Self::Settings(page) => page.update(cx, SettingsPage::go_back),
             Self::Shorts(page) => page.update(cx, ShortsPage::go_back),
             Self::Post(page) => page.update(cx, PostPage::go_back),
             Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) => false,
@@ -86,6 +90,7 @@ impl Page {
             | Self::Topic(_)
             | Self::Sound(_)
             | Self::Computers(_)
+            | Self::Settings(_)
             | Self::Post(_)
             | Self::Notifications(_) => {}
         }
@@ -108,13 +113,20 @@ impl Pages {
         self.0[tab as usize].last().is_some_and(|opened| opened.from.as_ref() == Some(place))
     }
 
-    pub fn open(&mut self, tab: Tab, page: Page, from: Option<Destination>, events: Subscription, cx: &mut App) {
+    pub fn open(
+        &mut self,
+        tab: Tab,
+        page: Page,
+        from: Option<Destination>,
+        events: impl IntoIterator<Item = Subscription>,
+        cx: &mut App,
+    ) {
         self.rest(tab, cx);
         let pages = &mut self.0[tab as usize];
         if pages.len() == MAX_OPEN {
             pages.remove(0);
         }
-        pages.push(Opened { page, from, _events: events });
+        pages.push(Opened { page, from, _events: events.into_iter().collect() });
     }
 
     pub fn close(&mut self, tab: Tab) {

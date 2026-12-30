@@ -18,6 +18,7 @@ use anyhow::Result;
 use ferristube_backend::{Backend, Hdr};
 use ferristube_gpui_sys::shows_hdr;
 use ferristube_innertube::{Short as Found, ShortLink, ShortsOrder, Target};
+use ferristube_tidy::{Listed, ListedKind};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
 use gpui::prelude::*;
@@ -33,6 +34,7 @@ use crate::on_air::{OnAir, Source};
 use crate::player::Player;
 use crate::strip::Strip;
 use crate::tabs::TABS;
+use crate::tools::Tools;
 use crate::top_bar::TOP_BAR;
 use crate::touch::Finger;
 use crate::watch::{Comments, CommentsEvent};
@@ -41,6 +43,8 @@ use crate::watch::{Comments, CommentsEvent};
 const FEW: usize = 4;
 // So many after the current one load ahead. Only the first of them also has its pictures ready.
 const AHEAD: usize = 2;
+// Someone who hides nearly everything still gets a Short.
+const MAX_SKIPS: u8 = 10;
 
 // Shorts, one below the other. A tab has one, and each Short that is opened from somewhere else starts another.
 pub struct ShortsPage {
@@ -71,6 +75,8 @@ pub struct ShortsPage {
     is_visible: bool,
     // Playing when another page came over it.
     goes_on: bool,
+    // How many in a row were left out.
+    skips: u8,
     _subscriptions: [Subscription; 4],
 }
 
@@ -147,6 +153,7 @@ impl ShortsPage {
             is_shown: false,
             is_visible: true,
             goes_on: false,
+            skips: 0,
             _subscriptions: subscriptions,
         };
         if let Some(link) = link {
@@ -299,6 +306,7 @@ impl ShortsPage {
     }
 
     fn enter(&mut self, cx: &mut Context<Self>) {
+        self.skips = 0;
         if let Some(short) = self.current().cloned() {
             short.update(cx, Short::enter);
         }
@@ -321,6 +329,7 @@ impl ShortsPage {
                     this.tell_system(cx);
                     cx.notify();
                 }
+                ShortEvent::Described => this.skip_hidden(&view, cx),
                 ShortEvent::Open(panel) if is_current => this.open_panel(*panel, cx),
                 ShortEvent::Jumped if is_current => this.air.update(cx, |air, _| air.forget()),
                 ShortEvent::Dismissed if is_current => this.step(1, 0.0, cx),
@@ -333,6 +342,37 @@ impl ShortsPage {
             }
         });
         Slot { index, place, view, _events: events, _changes: changes }
+    }
+
+    // Only for one that would come next by itself. Whatever somebody opened stays, and so does one that shows already.
+    fn skip_hidden(&mut self, view: &Entity<Short>, cx: &mut Context<Self>) {
+        let Some(hiding) = &cx.global::<Tools>().tidy().hiding else { return };
+        let Some(index) = self.slots.iter().find(|slot| &slot.view == view).map(|slot| slot.index) else { return };
+        let is_hidden = view.read(cx).about.as_ref().is_some_and(|about| {
+            hiding.hides(&Listed {
+                title: &about.texts.plain_title,
+                channel: Some(&about.channel_name),
+                channel_id: Some(&about.channel_id),
+                kind: ListedKind::Short,
+                ..Listed::default()
+            })
+        });
+        if !is_hidden || index <= self.at || self.other == Some(index) || self.skips >= MAX_SKIPS {
+            return;
+        }
+        self.skips += 1;
+        if let Some(order) = &mut self.order {
+            order.skip(index);
+        }
+        // Those after it move up by one.
+        self.slots.retain(|slot| {
+            let stays = slot.index < index;
+            if !stays {
+                slot.view.update(cx, Short::close);
+            }
+            stays
+        });
+        self.arrange(cx);
     }
 
     fn slot_at(&self, index: usize) -> Option<&Slot> {

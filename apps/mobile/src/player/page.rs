@@ -104,6 +104,7 @@ impl Player {
                 video.child(self.render_controls(status.as_ref(), opacity, room.map(|side| *side + edge), cx))
             })
             .children(captions)
+            .children(is_plain.then(|| self.render_prompt(room.right + edge, room.bottom + edge, cx)).flatten())
             .when(is_small && self.place.aside().is_none(), |video| video.child(self.render_small(status.as_ref(), cx)))
             .when(is_ad && (is_whole || is_small), |video| video.children(self.render_ad(is_whole, cx)))
             .children(trouble.clone().map(|message| self.render_trouble(message, !is_whole, cx)))
@@ -190,6 +191,12 @@ impl Render for Player {
         }
         self.animate(window);
         self.schedule_frame(window, cx);
+        // Above other apps, there's only room for the picture.
+        if self.outside.is_small {
+            return page.occlude().bg(rgb(0x000000)).children(self.picture().cloned().map(|screen| {
+                canvas(|_, _, _| (), move |bounds, (), window, _| paint(screen, bounds, px(0.0), window)).size_full()
+            }));
+        }
         let space = Self::space(window);
         let whole = self.place.whole(space);
         self.want_rows(f32::from(whole.size.height.min(whole.size.width / ASPECT)) * window.scale_factor());

@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE};
 use ferristube_innertube::page_link;
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -13,6 +14,7 @@ use gpui::{
 use super::SearchPage;
 use crate::field::focus;
 use crate::tabs::TABS;
+use crate::tools::hides;
 use crate::top_bar::icon_button;
 
 // All guessed.
@@ -43,6 +45,9 @@ impl SearchPage {
         }
         if let Some(known) = self.suggestions.known.get(&query) {
             return self.offer(&query, &known, cx);
+        }
+        if hides(Part::SearchSuggestions, cx) {
+            return self.offer(&query, &[], cx);
         }
         // An older answer stays while someone goes on typing, but not longer.
         let older = self.suggestions.list.iter().filter(|suggestion| !suggestion.is_past);

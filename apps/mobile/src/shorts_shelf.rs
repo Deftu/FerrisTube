@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_tidy::{Sieve, Sifted};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
@@ -33,19 +34,29 @@ const DOTS_ICON: f32 = 20.0;
 
 pub struct Shelf {
     pub title: SharedString,
-    pub shorts: Vec<Rc<Video>>,
+    pub shorts: Sifted<Rc<Video>>,
 }
 
 impl Shelf {
+    pub fn new(title: SharedString, shorts: Vec<Rc<Video>>, sieve: Option<&Sieve>) -> Self {
+        let mut shelf = Self { title, shorts: Sifted::default() };
+        shelf.shorts.extend(shorts, hider(sieve));
+        shelf
+    }
+
+    pub fn sift(&mut self, sieve: Option<&Sieve>) {
+        self.shorts.sift(hider(sieve));
+    }
+
     // Two beside each other for every column of videos.
     pub fn view(
         &self,
         index: usize,
         columns: usize,
         width: f32,
-        theme: &Theme,
         on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
         on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+        cx: &App,
     ) -> Stateful<Div> {
         let (on_open, on_more) = (Rc::new(on_open), Rc::new(on_more));
         let beside = 2 * columns.max(1);
@@ -58,9 +69,9 @@ impl Shelf {
                 short,
                 card,
                 RADIUS,
-                theme,
                 move |short, window, cx| on_open(short, window, cx),
                 move |short, window, cx| on_more(short, window, cx),
+                cx,
             )
         });
         let heading = div()
@@ -78,16 +89,25 @@ impl Shelf {
     }
 }
 
+// Whether a video is left out of a list.
+pub fn hider(sieve: Option<&Sieve>) -> Option<impl Fn(&Rc<Video>) -> bool> {
+    sieve.filter(|sieve| !sieve.is_open()).map(|sieve| {
+        move |video: &Rc<Video>| (sieve.hides_shorts() && video.short.is_some()) || sieve.hides_listed(&video.listed())
+    })
+}
+
 pub fn short_card(
     place: usize,
     short: &Rc<Video>,
     width: f32,
     radius: f32,
-    theme: &Theme,
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
     let (opened, asked) = (short.clone(), short.clone());
+    let (shown_title, picture) = short.look(cx);
+    let theme = cx.global::<Theme>();
     let title = div()
         .absolute()
         .left_0()
@@ -107,7 +127,7 @@ pub fn short_card(
                 .font_weight(FontWeight::MEDIUM)
                 .line_clamp(2)
                 .text_ellipsis()
-                .child(short.title.clone()),
+                .child(shown_title.clone()),
         );
     let badge = short.badge.clone().map(|badge| {
         div()
@@ -146,7 +166,7 @@ pub fn short_card(
     div()
         .id(("short", place))
         .role(Role::Button)
-        .aria_label(short.title.clone())
+        .aria_label(shown_title.clone())
         .relative()
         .flex_none()
         .w(px(width))
@@ -157,7 +177,7 @@ pub fn short_card(
         .text_color(white(1.0))
         .active(|card| card.opacity(0.8))
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
-        .children(short.thumbnail.clone().map(|picture| {
+        .children(picture.map(|picture| {
             img(picture).size_full().aspect_ratio(1.0 / TALLER).rounded(px(radius)).object_fit(ObjectFit::Cover)
         }))
         .child(title)

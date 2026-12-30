@@ -7,9 +7,10 @@ use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
 use ferristube_backend::{Backend, LeftOff, PastSearches, owner_key};
 use ferristube_innertube::{FeedKind, ShortLink};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
-use ferristube_ui::theme::{Appearance, Theme};
+use ferristube_ui::theme::Theme;
 use ferristube_ui::{CreateLink, create_links};
 use futures::StreamExt;
 use gpui::prelude::*;
@@ -37,10 +38,12 @@ use crate::playlist_page::PlaylistPage;
 use crate::post::{PostPage, Viewer};
 use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
+use crate::settings_page::{SettingsEvent, SettingsPage};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::shorts::ShortsPage;
 use crate::sound_page::SoundPage;
 use crate::tabs::{Marks, TABS, Tab, tab_bar};
+use crate::tools::{Tools, hides};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
 use crate::video::Video;
@@ -83,7 +86,7 @@ pub struct Shell {
     images: Entity<RecentImages>,
     back: Option<Back>,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 13],
+    _subscriptions: [Subscription; 14],
 }
 
 // What the back gesture leaves, decided as it begins.
@@ -133,7 +136,7 @@ impl Shell {
                 YouEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
                 YouEvent::SignIn => this.sign_in(None, cx),
                 YouEvent::SignInThere => this.open_computers(window, cx),
-                YouEvent::Settings => this.offer_settings(cx),
+                YouEvent::Settings => this.open_settings(window, cx),
                 YouEvent::Switch => this.offer_accounts(None, cx),
                 YouEvent::SignOut => this.accounts.update(cx, |accounts, cx| accounts.sign_out(false, cx)),
             }),
@@ -169,6 +172,7 @@ impl Shell {
                 PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
             cx.observe(&sheet, |_, _, cx| cx.notify()),
+            cx.observe_global::<Tools>(Self::follow_tools),
             cx.observe_window_appearance(window, |this, window, cx| {
                 // Over a Short, it only says what the app itself has asked for.
                 if !this.has_dark_bars {
@@ -213,7 +217,17 @@ impl Shell {
             _subscriptions: listeners,
         };
         this.show_picture(cx);
+        this.follow_tools(cx);
         this
+    }
+
+    fn follow_tools(&mut self, cx: &mut Context<Self>) {
+        self.marks.has_shorts = !hides(Part::ShortsInGuide, cx);
+        self.marks.has_create = !hides(Part::CreateButton, cx);
+        if !self.marks.has_shorts && self.tab == Tab::Shorts {
+            self.tab = Tab::Home;
+        }
+        cx.notify();
     }
 
     fn on_home(&mut self, event: &HomeEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -293,7 +307,7 @@ impl Shell {
             ListPageEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
             ListPageEvent::Back => this.close_page(window, cx),
         });
-        self.pages.open(self.tab, Page::List(page), None, events, cx);
+        self.pages.open(self.tab, Page::List(page), None, [events], cx);
         cx.notify();
     }
 
@@ -301,7 +315,7 @@ impl Shell {
         let from = query.clone().map(Destination::Search);
         let page = cx.new(|cx| SearchPage::new(query, window, cx));
         let events = cx.subscribe_in(&page, window, Self::on_page);
-        self.pages.open(self.tab, Page::Search(page), from, events, cx);
+        self.pages.open(self.tab, Page::Search(page), from, [events], cx);
         cx.notify();
     }
 
@@ -310,6 +324,9 @@ impl Shell {
         let to = match to.video() {
             Ok((video, start)) => return self.play(video, start, cx),
             Err(Destination::Outside(address)) => return self.open_outside(&address, cx),
+            Err(Destination::Short(link)) if cx.global::<Tools>().tidy().opens_shorts_as_videos => {
+                return self.play(Rc::new(Video::with_id(link.video_id)), 0.0, cx);
+            }
             Err(Destination::Short(link)) => return self.open_short(link, window, cx),
             Err(Destination::Missing(text)) => return self.say(text, cx),
             Err(to) => to,
@@ -365,7 +382,7 @@ impl Shell {
                 return;
             }
         };
-        self.pages.open(self.tab, page, from, events, cx);
+        self.pages.open(self.tab, page, from, [events], cx);
     }
 
     // Seeing the list is what makes them seen.
@@ -375,7 +392,7 @@ impl Shell {
         }
         let page = cx.new(NotificationsPage::new);
         let events = cx.subscribe_in(&page, window, Self::on_page);
-        self.pages.open(self.tab, Page::Notifications(page), None, events, cx);
+        self.pages.open(self.tab, Page::Notifications(page), None, [events], cx);
         self.bell.update(cx, Bell::see);
         cx.notify();
     }
@@ -427,26 +444,14 @@ impl Shell {
         }
     }
 
-    fn offer_settings(&mut self, cx: &mut Context<Self>) {
-        let this = cx.weak_entity();
-        let choose = move |_: &mut Window, cx: &mut App| {
-            let this = this.clone();
-            // The sheet that was pressed is still busy, and the next one takes its place.
-            cx.defer(move |cx| {
-                let _ = this.update(cx, |this, cx| this.offer_appearance(cx));
-            });
-        };
-        let chosen = cx.global::<Settings>().appearance.short_name();
-        let this = cx.weak_entity();
-        let open = move |window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| this.open_computers(window, cx));
-        };
-        let entries = vec![
-            Entry::new(Icon::DarkMode, "Appearance", Rc::new(choose)).set_to(chosen),
-            Entry::new(Icon::Devices, "Your computers", Rc::new(open)),
+    fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.new(SettingsPage::new);
+        let events = [
+            cx.subscribe_in(&page, window, Self::on_page),
+            cx.subscribe_in(&page, window, |this, _, _: &SettingsEvent, window, cx| this.open_computers(window, cx)),
         ];
-        let menu = Menu { title: Some("Settings".into()), entries, ..Menu::default() };
-        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
+        self.pages.open(self.tab, Page::Settings(page), None, events, cx);
+        cx.notify();
     }
 
     fn open_computers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -460,7 +465,7 @@ impl Shell {
         if !matches!(self.pages.top(Tab::You), Some(Page::Computers(_))) {
             let page = cx.new(|cx| ComputersPage::new(self.computers.clone(), cx));
             let events = cx.subscribe_in(&page, window, Self::on_page);
-            self.pages.open(Tab::You, Page::Computers(page), None, events, cx);
+            self.pages.open(Tab::You, Page::Computers(page), None, [events], cx);
         }
         cx.notify();
     }
@@ -479,20 +484,6 @@ impl Shell {
             entries: vec![Entry::new(Icon::Devices, "Pair", Rc::new(pair))],
             ..Menu::default()
         };
-        self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
-    }
-
-    fn offer_appearance(&mut self, cx: &mut Context<Self>) {
-        let chosen = cx.global::<Settings>().appearance;
-        let entries = Appearance::ALL.map(|appearance| {
-            let choose = move |_: &mut Window, cx: &mut App| {
-                Settings::change(|settings| settings.appearance = appearance, cx);
-                Settings::tell_appearance(cx);
-                Settings::show_appearance(cx.window_appearance(), cx);
-            };
-            Entry::choice(appearance.name(), appearance == chosen, Rc::new(choose))
-        });
-        let menu = Menu { title: Some("Appearance".into()), entries: entries.into(), ..Menu::default() };
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
@@ -563,7 +554,7 @@ impl Shell {
         if !self.pages.is_at(self.tab, &from) {
             let page = cx.new(|cx| ShortsPage::new(Some(link), self.air.clone(), window, cx));
             let events = cx.subscribe_in(&page, window, Self::on_page);
-            self.pages.open(self.tab, Page::Shorts(page), Some(from), events, cx);
+            self.pages.open(self.tab, Page::Shorts(page), Some(from), [events], cx);
         }
         cx.notify();
     }
@@ -624,7 +615,8 @@ impl Shell {
 
     // A Short goes on to the next ones, unless it's a part of a playlist.
     fn open_video(&mut self, video: &Rc<Video>, window: &mut Window, cx: &mut Context<Self>) {
-        match video.short.as_ref().filter(|_| video.playlist.is_none()) {
+        let plays_short = video.playlist.is_none() && !cx.global::<Tools>().tidy().opens_shorts_as_videos;
+        match video.short.as_ref().filter(|_| plays_short) {
             Some(link) => self.open_short(link.as_ref().clone(), window, cx),
             None => self.play(video.clone(), 0.0, cx),
         }

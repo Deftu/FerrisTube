@@ -3,8 +3,11 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ferristube_backend::saved_playback::SavedPlayback;
+use ferristube_backend::tools::{Choices, SavedExtensions};
 use ferristube_backend::{Backend, replace_file};
 use ferristube_innertube::AudioTaste;
+use ferristube_phone_sys::is_on_mobile_data;
 use ferristube_ui::captions::{CaptionStore, SavedCaptions};
 use ferristube_ui::theme::{Appearance, Theme};
 use gpui::{App, Global, WindowAppearance};
@@ -15,6 +18,7 @@ use tokio::task::spawn_blocking;
 use crate::Phone;
 
 const FILE: &str = "settings.json";
+const DISLIKES: &str = "return-dislike";
 
 // What the person has chosen. The names are the same as on a computer.
 #[derive(Clone, Serialize, Deserialize)]
@@ -22,7 +26,16 @@ const FILE: &str = "settings.json";
 pub struct Settings {
     pub autoplay: bool,
     pub stable_volume: bool,
-    pub shows_dislikes: bool,
+    // The voices louder, where YouTube has made that.
+    pub voice_boost: bool,
+    // Whether videos start where they were left.
+    pub resumes: bool,
+    pub playback: SavedPlayback,
+    pub extensions: SavedExtensions,
+    pub on_phone: OnPhone,
+    // What early versions called the switch of the extension for dislikes.
+    #[serde(skip_serializing)]
+    shows_dislikes: Option<bool>,
     pub captions: SavedCaptions,
     pub appearance: Appearance,
     // The newest video of the subscriptions when the person looked last.
@@ -30,6 +43,18 @@ pub struct Settings {
     // The newest text that has to be on the disk. Nothing if the file can't be read, so that it isn't lost.
     #[serde(skip)]
     wanted: Option<Arc<Mutex<Vec<u8>>>>,
+}
+
+// What a computer has no use for.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OnPhone {
+    // The number in a quality's label, while each byte may cost something. Nothing means Auto.
+    pub mobile_quality: Option<u32>,
+    // Whether the sound goes on while nobody sees the app.
+    pub plays_in_background: bool,
+    // Whether the video goes on above other apps.
+    pub has_small_window: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -46,7 +71,12 @@ impl Default for Settings {
         Self {
             autoplay: true,
             stable_volume: true,
-            shows_dislikes: true,
+            voice_boost: false,
+            resumes: true,
+            playback: SavedPlayback::default(),
+            extensions: SavedExtensions::new(),
+            on_phone: OnPhone::default(),
+            shows_dislikes: None,
             captions: SavedCaptions::default(),
             appearance: Appearance::default(),
             seen: None,
@@ -64,13 +94,22 @@ impl Settings {
         let wanted = Some(Arc::default());
         match fs::read(Self::file(cx)) {
             Ok(text) => match serde_json::from_slice::<Self>(&text) {
-                Ok(settings) => return Self { wanted, ..settings },
+                Ok(settings) => return Self { wanted, ..settings }.adopt(),
                 Err(error) => log::error!("the settings can't be read: {error}"),
             },
             Err(error) if error.kind() == ErrorKind::NotFound => return Self { wanted, ..Self::default() },
             Err(error) => log::error!("the settings can't be read: {error}"),
         }
         Self::default()
+    }
+
+    fn adopt(mut self) -> Self {
+        self.playback.limit();
+        if let Some(is_on) = self.shows_dislikes.take() {
+            let kept = Choices { is_on: Some(is_on), ..Choices::default() };
+            self.extensions.entry(DISLIKES.into()).or_insert(kept);
+        }
+        self
     }
 
     pub fn change(change: impl FnOnce(&mut Self), cx: &mut App) {
@@ -95,7 +134,12 @@ impl Settings {
     }
 
     pub fn taste(&self) -> AudioTaste {
-        AudioTaste { stable_volume: self.stable_volume, voice_boost: false }
+        AudioTaste { stable_volume: self.stable_volume, voice_boost: self.voice_boost }
+    }
+
+    // The one that fits the network right now. Nothing means Auto.
+    pub fn quality(&self) -> Option<u32> {
+        if is_on_mobile_data() { self.on_phone.mobile_quality } else { self.playback.quality }
     }
 }
 

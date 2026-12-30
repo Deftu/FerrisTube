@@ -353,7 +353,7 @@ impl Short {
         }
         self.votes = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(STAYED).await;
-            let Ok(Some(votes)) = this.update(cx, |this, cx| count_dislikes(this.id.clone(), &this.backend, cx)) else {
+            let Ok(Some(votes)) = this.update(cx, |this, cx| count_dislikes(&this.id, cx)) else {
                 return;
             };
             let dislikes = votes.await;

@@ -190,7 +190,7 @@ impl ListPage {
             let event = listing.clone().map_or_else(|| ListPageEvent::Open(video.clone()), ListPageEvent::Go);
             let _ = opener.update(cx, |_, cx| cx.emit(event));
         };
-        small_row(index, video, theme, open, ask).into_any_element()
+        small_row(index, video, theme, open, ask, cx).into_any_element()
     }
 
     fn render_end(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {

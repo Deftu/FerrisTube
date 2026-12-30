@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Div, FontWeight, Role, Stateful, Window, div, px, relative};
+use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, relative};
 
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
@@ -22,10 +22,12 @@ pub fn small_row(
     theme: &Theme,
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_more: Option<impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static>,
+    cx: &App,
 ) -> Stateful<Div> {
     let (opened, asked) = (video.clone(), video.clone());
     let pressed = theme.chip;
     let has_menu = on_more.is_some();
+    let (title, picture) = video.look(cx);
     let more = on_more.map(|on_more| {
         div()
             .id("more")
@@ -47,7 +49,7 @@ pub fn small_row(
     div()
         .id(("video", index))
         .role(Role::Button)
-        .aria_label(video.title.clone())
+        .aria_label(title.clone())
         .w_full()
         .h(px(ROW))
         .pl(px(SIDE))
@@ -56,8 +58,8 @@ pub fn small_row(
         .gap(px(SIDE))
         .active(move |row| row.bg(pressed))
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
-        .child(thumbnail(video, PICTURE, PICTURE / ASPECT, RADIUS, theme))
-        .child(words(video, theme).flex_1().when(!has_menu, |words| words.pr(px(SIDE))))
+        .child(thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme))
+        .child(words(title, video, theme).flex_1().when(!has_menu, |words| words.pr(px(SIDE))))
         .children(more)
 }
 
@@ -67,26 +69,28 @@ pub fn small_card(
     video: &Rc<Video>,
     theme: &Theme,
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
     let opened = video.clone();
+    let (title, picture) = video.look(cx);
     div()
         .id(index)
         .role(Role::Button)
-        .aria_label(video.title.clone())
+        .aria_label(title.clone())
         .flex_none()
         .w(px(PICTURE))
         .active(|card| card.opacity(0.7))
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
-        .child(thumbnail(video, PICTURE, PICTURE / ASPECT, RADIUS, theme))
-        .child(words(video, theme).pt_2())
+        .child(thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme))
+        .child(words(title, video, theme).pt_2())
 }
 
-fn words(video: &Video, theme: &Theme) -> Div {
+fn words(title_text: SharedString, video: &Video, theme: &Theme) -> Div {
     let title = div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM);
     let line = div().mt(px(2.0)).text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary);
     div()
         .min_w_0()
-        .child(title.line_clamp(2).text_ellipsis().child(video.title.clone()))
+        .child(title.line_clamp(2).text_ellipsis().child(title_text))
         .child(line.line_clamp(2).text_ellipsis().child(video.line.clone()))
 }
 

@@ -87,7 +87,8 @@ impl Player {
 
     pub(super) fn render_up_next(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let video = self.up_next.video.as_ref()?;
-        let picture = thumbnail(video, PICTURE, PICTURE / ASPECT, 8.0, &self.dark);
+        let (title, picture) = video.look(cx);
+        let picture = thumbnail(video, picture, PICTURE, PICTURE / ASPECT, 8.0, &self.dark);
         let about = div()
             .flex_1()
             .min_w_0()
@@ -101,7 +102,7 @@ impl Player {
                     .font_weight(FontWeight::MEDIUM)
                     .line_clamp(2)
                     .text_ellipsis()
-                    .child(video.title.clone()),
+                    .child(title),
             )
             .children(
                 video

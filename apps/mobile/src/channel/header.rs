@@ -2,7 +2,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use ferristube_innertube::{ChannelPage as Found, TabKind, is_same_tab};
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
+use ferristube_ui::is_shorts_tab;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -12,6 +14,7 @@ use gpui::{
 
 use crate::destination::{Destination, PageEvent, emits};
 use crate::subscribe_button::{Shape, SubscribeButton};
+use crate::tools::hides;
 use crate::video_row::avatar;
 
 // The website's own shape. The rest is guessed.
@@ -147,7 +150,14 @@ impl ChannelHeader {
     pub fn render_tabs(&self, is_pinned: bool, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let selected = self.channel.as_ref().and_then(|channel| self.tab.as_ref().or(channel.first_tab.as_ref()));
         let selected = selected.filter(|_| !self.is_searching);
-        let tabs = self.channel.iter().flat_map(|channel| &channel.tabs).enumerate().map(|(index, tab)| {
+        let tabs = self.channel.iter().flat_map(|channel| &channel.tabs).enumerate();
+        let hides_shorts = hides(Part::ShortsOnChannels, cx);
+        // The one that somebody opened from a link stays.
+        let is_shown = |tab: &Tab| {
+            let is_open = tab.params.is_some() && selected == tab.params.as_ref();
+            !hides_shorts || is_open || !tab.params.as_deref().is_some_and(is_shorts_tab)
+        };
+        let tabs = tabs.filter(|(_, tab)| is_shown(tab)).map(|(index, tab)| {
             let is_selected = tab.params.is_some() && selected == tab.params.as_ref();
             let line = div().absolute().left_0().bottom_0().w_full().h(px(LINE)).rounded_full().bg(theme.text);
             div()

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use ferristube_player::{Phase, Status};
+use ferristube_tidy::Part;
 use ferristube_ui::captions::Captioned;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{AD_PROGRESS, BRAND, black, white};
@@ -12,6 +13,7 @@ use gpui::{
 
 use super::{Player, Stage};
 use crate::settings::Settings;
+use crate::tools::hides;
 use crate::watch::Watch;
 
 pub const SHOW: Duration = Duration::from_millis(200);
@@ -118,7 +120,7 @@ impl Player {
                     .child(shrink)
                     .child(div().flex_1())
                     .when(has_video, |top| {
-                        top.child(self.render_autoplay(cx))
+                        top.when(!hides(Part::AutoplaySwitch, cx), |top| top.child(self.render_autoplay(cx)))
                             .when(self.has_captions(), |top| {
                                 let is_on = self.captions.is_on;
                                 let captions =
@@ -167,7 +169,7 @@ impl Player {
         low.child(self.times.place.clone())
             .child(div().text_color(white(0.7)).child("/"))
             .child(div().text_color(white(0.7)).child(self.times.length.clone()))
-            .children(self.times.chapter.clone().map(|title| {
+            .children(self.times.chapter.clone().filter(|_| !self.has_prompt()).map(|title| {
                 div()
                     .id("chapter")
                     .role(Role::Button)

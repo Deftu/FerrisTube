@@ -30,7 +30,7 @@ impl Player {
         }
         let settings = cx.global::<Settings>();
         let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
-        let (is_stable, shows_dislikes) = (settings.stable_volume, settings.shows_dislikes);
+        let is_stable = settings.stable_volume;
         let mut entries = vec![
             Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities)).set_to(self.quality_label()),
         ];
@@ -64,8 +64,6 @@ impl Player {
         }
         let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));
-        let dislikes = Entry::new(Icon::Dislike, "Dislike counts", Self::act(cx, Self::open_dislikes));
-        entries.push(dislikes.set_to(on_off(shows_dislikes)));
         cx.emit(PlayerEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 
@@ -159,23 +157,6 @@ impl Player {
             Entry::choice(boost_label(percent), self.boost == percent, pick)
         });
         Self::show_menu("Volume boost", entries.into(), cx);
-    }
-
-    fn open_dislikes(&mut self, cx: &mut Context<Self>) {
-        let is_on = cx.global::<Settings>().shows_dislikes;
-        let choice = |name: &'static str, wanted: bool| {
-            Entry::choice(
-                name,
-                is_on == wanted,
-                Self::act(cx, move |this, cx| {
-                    Settings::change(|settings| settings.shows_dislikes = wanted, cx);
-                    this.watch.update(cx, |watch, cx| watch.load_votes(cx));
-                }),
-            )
-        };
-        let entries = vec![choice("On", true), choice("Off", false)];
-        let note = "The numbers are estimates. returnyoutubedislike.com is told which videos you open.";
-        cx.emit(PlayerEvent::Menu(Menu { title: Some("Dislike counts".into()), note: Some(note.into()), entries }));
     }
 
     pub(super) fn toggle_autoplay(&mut self, cx: &mut Context<Self>) {

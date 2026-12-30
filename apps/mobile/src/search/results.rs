@@ -1,6 +1,7 @@
 use std::mem::take;
 
 use ferristube_innertube::FilterGroup;
+use ferristube_tidy::Spot;
 use gpui::prelude::*;
 use gpui::{Context, Entity, SharedString, Subscription, Task};
 
@@ -32,7 +33,7 @@ impl SearchPage {
         self.is_typing = false;
         self.set_text(query.clone(), cx);
         let corrections = cx.new(|_| Corrections::default());
-        let feed = cx.new(|cx| FeedView::new(Kind::Search, Some(corrections.clone().into()), cx));
+        let feed = cx.new(|cx| FeedView::new(Kind::Search, Some(corrections.clone().into()), cx).at(Spot::Search, cx));
         let subscriptions = [
             cx.subscribe(&feed, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&feed, |this, _, event: &FeedEvent, cx| {

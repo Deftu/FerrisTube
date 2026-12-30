@@ -7,6 +7,7 @@ use ferristube_backend::Backend;
 use ferristube_innertube::{
     Card, Chip as FoundChip, ExplorePage, Feed, FeedKind, PageLink, Section, YouTube, page_link,
 };
+use ferristube_tidy::{Part, Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -23,6 +24,7 @@ use crate::post::PostCard;
 use crate::shorts_shelf::Shelf;
 use crate::soon::{message, wide_button};
 use crate::tabs::TABS;
+use crate::tools::{Tools, hides};
 use crate::top_bar::{TOP_BAR, top_bar};
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
@@ -33,6 +35,8 @@ const OVERDRAW: f32 = 800.0;
 const EARLY: usize = 5;
 // From here on, videos stand side by side, as wide as this at least.
 const COLUMN: f32 = 360.0;
+// So many pages in a row may have nothing to show before it stops asking.
+const MAX_EMPTY_PAGES: usize = 3;
 // The small player mustn't cover the last video for good.
 const LAST_SPACE: f32 = 140.0;
 
@@ -65,7 +69,8 @@ pub struct Home {
     chips: Vec<Chip>,
     chosen: usize,
     chip_scroll: ScrollHandle,
-    items: Vec<Item>,
+    sieve: Sieve,
+    items: Sifted<Item>,
     // Which of the items each line of the list shows.
     lines: Vec<Range<usize>>,
     columns: usize,
@@ -77,7 +82,9 @@ pub struct Home {
     has_more_failed: bool,
     // How much of the header has gone up.
     hidden: Pixels,
-    _unseen: Subscription,
+    // Pages in a row that had nothing to show.
+    empty_pages: usize,
+    _subscriptions: [Subscription; 3],
 }
 
 enum State {
@@ -95,6 +102,18 @@ enum Item {
         Entity<PostCard>,
         #[expect(dead_code, reason = "they listen for as long as the item is there")] [Subscription; 2],
     ),
+}
+
+impl Item {
+    fn is_hidden(&self, sieve: &Sieve) -> bool {
+        match self {
+            Self::Video(video) => {
+                (sieve.hides_shorts() && video.short.is_some()) || sieve.hides_listed(&video.listed())
+            }
+            Self::Shorts(shelf) => sieve.hides_shorts() || shelf.shorts.is_empty(),
+            Self::Post(..) => sieve.hides_posts(),
+        }
+    }
 }
 
 struct Chip {
@@ -137,7 +156,8 @@ impl Home {
             chips: Vec::new(),
             chosen: 0,
             chip_scroll: ScrollHandle::new(),
-            items: Vec::new(),
+            sieve: Sieve::new(if kind == FeedKind::Home { Spot::Home } else { Spot::Subscriptions }),
+            items: Sifted::default(),
             lines: Vec::new(),
             columns: 1,
             list,
@@ -146,10 +166,41 @@ impl Home {
             more: None,
             has_more_failed: false,
             hidden: px(0.0),
-            _unseen: cx.observe_global::<Unseen>(|_, cx| cx.notify()),
+            empty_pages: 0,
+            _subscriptions: [
+                cx.observe_global::<Unseen>(|_, cx| cx.notify()),
+                cx.observe_global::<Tools>(Self::follow_tools),
+                Tools::redraw_with_brandings(cx),
+            ],
         };
+        this.sieve.renew(cx.global::<Tools>().tidy());
         this.start(cx);
         this
+    }
+
+    fn follow_tools(&mut self, cx: &mut Context<Self>) {
+        if !self.sieve.renew(cx.global::<Tools>().tidy()) {
+            return;
+        }
+        let sieve = &self.sieve;
+        for item in self.items.all_mut() {
+            if let Item::Shorts(shelf) = item {
+                shelf.sift(Some(sieve));
+            }
+        }
+        self.items.sift(Some(|item: &Item| item.is_hidden(sieve)));
+        self.lines.clear();
+        self.list.reset(2);
+        self.arrange();
+        self.fill(cx);
+        cx.notify();
+    }
+
+    // Without enough on the page, nothing scrolls and nothing else asks for more.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        if self.lines.len() < EARLY && self.empty_pages < MAX_EMPTY_PAGES {
+            self.load_more(cx);
+        }
     }
 
     // Everything anew, also for somebody else.
@@ -165,7 +216,8 @@ impl Home {
 
     fn header(&self) -> f32 {
         // Home's chips come a moment after the page, and nothing should jump then.
-        TOP_BAR + if self.kind == FeedKind::Home || !self.chips.is_empty() { CHIPS } else { 0.0 }
+        let has_chips = self.kind == FeedKind::Home || !self.chips.is_empty();
+        TOP_BAR + if has_chips && !self.sieve.hides_chips() { CHIPS } else { 0.0 }
     }
 
     // For a press on the tab that is open already.
@@ -200,6 +252,7 @@ impl Home {
         self.next = None;
         self.more = None;
         self.has_more_failed = false;
+        self.empty_pages = 0;
         if self.kind != FeedKind::Home && !self.backend.youtube.account().is_signed_in() {
             self.state = State::SignedOut;
             self.load = None;
@@ -214,6 +267,7 @@ impl Home {
                 match feed {
                     Ok(feed) => {
                         this.show(feed, is_first, cx);
+                        this.fill(cx);
                         cx.emit(HomeEvent::Loaded);
                     }
                     Err(error) => {
@@ -235,7 +289,7 @@ impl Home {
         self.next = feed.next.take();
         self.add(feed.sections, cx);
         self.state = match message {
-            _ if !self.items.is_empty() => State::Shown,
+            _ if self.items.count() > 0 || self.next.is_some() => State::Shown,
             Some(message) => State::Empty { title: message.title.into(), text: message.text.map(Into::into) },
             None => State::Empty { title: "There's nothing here yet".into(), text: None },
         };
@@ -275,6 +329,7 @@ impl Home {
                     Ok(feed) => {
                         this.next = feed.next;
                         this.add(feed.sections, cx);
+                        this.fill(cx);
                     }
                     Err(error) => {
                         log::warn!("more of {:?} didn't load: {error:#}", this.kind);
@@ -287,6 +342,7 @@ impl Home {
     }
 
     fn add(&mut self, sections: Vec<Section>, cx: &mut Context<Self>) {
+        let mut items = Vec::new();
         for section in sections {
             let mut shorts = Vec::new();
             for card in section.cards {
@@ -304,18 +360,22 @@ impl Home {
                             cx.subscribe(&post, |_, _, event: &PageEvent, cx| cx.emit(HomeEvent::Page(event.clone()))),
                             cx.observe(&post, |this, post, cx| this.remeasure_post(&post, cx)),
                         ];
-                        self.items.push(Item::Post(post, subscriptions));
+                        items.push(Item::Post(post, subscriptions));
                         None
                     }
                     Card::Channel(_) | Card::Game(_) => None,
                 };
-                self.items.extend(video.map(|video| Item::Video(Rc::new(video))));
+                items.extend(video.map(|video| Item::Video(Rc::new(video))));
             }
             if !shorts.is_empty() {
                 let title = section.title.map_or_else(|| "Shorts".into(), Into::into);
-                self.items.push(Item::Shorts(Shelf { title, shorts }));
+                items.push(Item::Shorts(Shelf::new(title, shorts, Some(&self.sieve))));
             }
         }
+        let old = self.items.len();
+        let sieve = &self.sieve;
+        self.items.extend(items, Some(|item: &Item| item.is_hidden(sieve)));
+        self.empty_pages = if self.items.len() == old { self.empty_pages + 1 } else { 0 };
         self.arrange();
     }
 
@@ -357,7 +417,6 @@ impl Home {
     }
 
     fn render_line(&self, line: usize, width: f32, cx: &Context<Self>) -> AnyElement {
-        let theme = cx.global::<Theme>();
         let Some(items) = self.lines.get(line).and_then(|line| self.items.get(line.clone())) else {
             return div().into_any_element();
         };
@@ -369,7 +428,7 @@ impl Home {
             let ask = move |short: &Rc<Video>, _: &mut Window, cx: &mut App| {
                 let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(short.clone())));
             };
-            return shelf.view(line, self.columns, width, theme, open, ask).into_any_element();
+            return shelf.view(line, self.columns, width, open, ask, cx).into_any_element();
         }
         if let [Item::Post(post, _)] = items {
             return post.clone().into_any_element();
@@ -388,7 +447,6 @@ impl Home {
                 line * self.columns + column,
                 video,
                 width,
-                theme,
                 move |video, _, cx| {
                     let _ = opener.update(cx, |_, cx| cx.emit(HomeEvent::Open(video.clone())));
                 },
@@ -396,6 +454,7 @@ impl Home {
                     let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(video.clone())));
                 },
                 channel,
+                cx,
             )))
         });
         div().w_full().flex().children(videos.collect::<Vec<_>>()).into_any_element()
@@ -476,7 +535,8 @@ impl Home {
             .bg(theme.background)
             .occlude()
             .child(top_bar(
-                cx.global::<Unseen>().0.clone(),
+                (!hides(Part::Bell, cx))
+                    .then(|| cx.global::<Unseen>().0.clone().filter(|_| !hides(Part::BellCount, cx))),
                 theme,
                 move |_, cx| {
                     let _ = bell.update(cx, |_, cx| cx.emit(HomeEvent::Bell));

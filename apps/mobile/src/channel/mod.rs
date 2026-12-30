@@ -5,6 +5,7 @@ use std::mem::take;
 
 use ferristube_backend::Backend;
 use ferristube_innertube::ChannelPage as Found;
+use ferristube_tidy::Spot;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::TextInput;
 use ferristube_ui::theme::Theme;
@@ -120,7 +121,7 @@ impl ChannelPage {
 
     fn open_tab(&self, shown: Shown, cx: &mut Context<Self>) -> OpenTab {
         let header = self.header.clone().into();
-        let feed = cx.new(|cx| FeedView::new(Kind::Small, Some(header), cx));
+        let feed = cx.new(|cx| FeedView::new(Kind::Small, Some(header), cx).at(Spot::Channel, cx));
         let subscriptions = [
             cx.observe(&feed, |_, _, cx| cx.notify()),
             cx.subscribe(&feed, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),

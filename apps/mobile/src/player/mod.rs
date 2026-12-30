@@ -8,8 +8,10 @@ mod gestures;
 mod jump;
 mod menu;
 mod page;
+mod phone;
 mod place;
 mod quality;
+mod segments;
 mod sleep;
 mod small;
 mod sound;
@@ -42,7 +44,9 @@ use self::full_screen::FullScreen;
 use self::jump::Jumps;
 pub use self::menu::{SPEEDS, speed_label};
 pub use self::page::picture_in;
+use self::phone::Outside;
 use self::place::{Place, Screen};
+use self::segments::Segments;
 use self::sleep::SleepTimer;
 use self::times::Times;
 use self::up_next::UpNext;
@@ -52,6 +56,7 @@ use crate::drafts::Writing;
 use crate::on_air::{OnAir, Source};
 use crate::settings::Settings;
 use crate::sheet::Menu;
+use crate::tools::Tools;
 use crate::touch::Finger;
 use crate::video::Video;
 use crate::watch::{Watch, WatchEvent};
@@ -131,6 +136,8 @@ pub struct Player {
     // The id of the audio track that was picked by hand.
     picked_audio: Option<Arc<str>>,
     chapters: Chapters,
+    segments: Segments,
+    outside: Outside,
     hdr: Hdr,
     rows: u32,
     // The player is dark in both themes.
@@ -156,7 +163,7 @@ pub struct Player {
     load: Option<Task<()>>,
     audio_load: Option<Task<()>>,
     ticker: Option<Task<()>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 impl EventEmitter<PlayerEvent> for Player {}
@@ -171,6 +178,11 @@ impl Player {
             cx.subscribe(&watch, Self::on_page),
             cx.subscribe(&air, Self::on_pressed),
             cx.on_release(|this, _| this.stop()),
+            cx.observe_global::<Tools>(|this, cx| {
+                this.load_segments(cx);
+                cx.notify();
+            }),
+            Tools::redraw_with_brandings(cx),
         ];
         let now = Instant::now();
         let is_hdr = shows_hdr(window);
@@ -192,13 +204,15 @@ impl Player {
             is_visible: true,
             has_ended: false,
             is_looping: false,
-            speed: 1.0,
+            speed: cx.global::<Settings>().playback.speed,
             boost: 100,
             sleep: SleepTimer::default(),
             up_next: UpNext::default(),
             captions: caption_state(cx),
             picked_audio: None,
             chapters: Chapters::default(),
+            segments: Segments::default(),
+            outside: Outside::new(cx),
             hdr: Hdr::new(is_hdr, is_hdr),
             rows: 720,
             dark: Theme::new(WindowAppearance::Dark, cx),
@@ -261,6 +275,11 @@ impl Player {
         self.picked_audio = None;
         self.is_looping = false;
         self.boost = 100;
+        // One that is picked stays, unless the person has chosen how all videos play.
+        let usual = cx.global::<Settings>().playback.speed;
+        if usual != 1.0 {
+            self.speed = usual;
+        }
         self.watch.update(cx, |watch, cx| watch.open(&video, cx));
         self.video = Some(video);
         self.start = start;
@@ -288,7 +307,11 @@ impl Player {
     }
 
     fn audio_wish(&self, cx: &Context<Self>) -> AudioWish {
-        AudioWish { taste: cx.global::<Settings>().taste(), prefers_original: false, track: self.picked_audio.clone() }
+        AudioWish {
+            taste: cx.global::<Settings>().taste(),
+            prefers_original: cx.global::<Settings>().playback.prefers_original_audio,
+            track: self.picked_audio.clone(),
+        }
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -297,11 +320,10 @@ impl Player {
         self.stage = Stage::Loading;
         self.controls = Transition::at(0.0);
         self.controls_until = None;
-        let (youtube, id, rows, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.rows, self.hdr);
+        let rows = cx.global::<Settings>().quality().map_or(Rows::Shown(self.rows), Rows::Chosen);
+        let (youtube, id, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.hdr);
         let audio = self.audio_wish(cx);
-        let load = self
-            .backend
-            .run(async move { Loaded::load(&youtube, &id, Rows::Shown(rows), hdr, Av1::Auto, &audio).await });
+        let load = self.backend.run(async move { Loaded::load(&youtube, &id, rows, hdr, Av1::Auto, &audio).await });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
@@ -319,7 +341,7 @@ impl Player {
         let found = &loaded.player;
         self.place_owner = self.left_off.owner();
         // A link with a time knows better.
-        if self.start <= 0.0 && found.live.is_none() {
+        if self.start <= 0.0 && found.live.is_none() && cx.global::<Settings>().resumes {
             self.start = self.left_off.start(&found.video_id, found.duration, found.left_at);
         }
         if found.is_live() {
@@ -348,7 +370,14 @@ impl Player {
             audio: loaded.audio,
             live: loaded.live,
         });
+        // A quality that was chosen for all videos stays, where Auto would look for a better one.
+        if cx.global::<Settings>().quality().is_some()
+            && let Some(content) = &mut self.content
+        {
+            content.qualities.shown.choice = Some(content.qualities.shown.format.label.clone());
+        }
         self.mark_bar();
+        self.load_segments(cx);
         self.next_ad(cx);
         Ok(())
     }
@@ -367,6 +396,7 @@ impl Player {
         self.ads.stop();
         self.ads = AdBreak::default();
         self.breaks = Breaks::default();
+        self.segments = Segments::default();
         self.captions.clear();
         self.up_next = UpNext::default();
         self.jumps = Jumps::default();
@@ -556,7 +586,9 @@ impl Player {
             // The system can end the app at any time from here on.
             self.keep_place();
             self.up_next = UpNext::default();
-            self.rest(cx);
+            if !self.goes_on_outside(cx) {
+                self.rest(cx);
+            }
         }
     }
 
@@ -600,6 +632,7 @@ impl Player {
             self.tick_video(status, cx);
         }
         self.tell_system(cx);
+        self.prepare_to_leave(cx);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
         let shown = Shown {
             phase: status.as_ref().map(|status| status.phase),
@@ -633,6 +666,7 @@ impl Player {
             self.keep_place();
         }
         self.pass_breaks(cx);
+        self.pass_segments(cx);
         self.tick_quality(cx);
     }
 
@@ -692,6 +726,7 @@ impl Player {
                     this.pass_captions(content.screen.playback.position(), cx);
                 }
                 this.pass_breaks(cx);
+                this.pass_segments(cx);
                 this.schedule_frame(window, cx);
             });
         });

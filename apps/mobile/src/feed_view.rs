@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use ferristube_backend::Backend;
 use ferristube_innertube::{Card, Feed, FeedOrder, Layout, SearchResults, Section, is_mix};
+use ferristube_tidy::{Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -20,6 +21,7 @@ use crate::sheet::{Entry, Menu};
 use crate::shorts_shelf::{Shelf, short_card};
 use crate::small_row::{small_card, small_row, waiting_small_row};
 use crate::soon::wide_button;
+use crate::tools::Tools;
 use crate::trailer::Trailer;
 use crate::video::{InPlaylist, Video};
 use crate::video_row::{video_row, waiting_row};
@@ -71,7 +73,8 @@ pub struct FeedView {
     orders: Vec<FeedOrder>,
     // As it came, for the chip without a token that was open already.
     first_page: Option<Feed>,
-    items: Vec<Item>,
+    sieve: Option<Sieve>,
+    items: Sifted<Item>,
     // Which of the items each line shows.
     lines: Vec<Range<usize>>,
     columns: usize,
@@ -80,6 +83,7 @@ pub struct FeedView {
     empty_pages: usize,
     state: State,
     load: Option<Task<()>>,
+    _subscriptions: [Subscription; 2],
 }
 
 struct Chip {
@@ -147,7 +151,8 @@ impl FeedView {
             chip_scroll: ScrollHandle::new(),
             orders: Vec::new(),
             first_page: None,
-            items: Vec::new(),
+            sieve: None,
+            items: Sifted::default(),
             lines: Vec::new(),
             columns: 1,
             list,
@@ -155,7 +160,37 @@ impl FeedView {
             empty_pages: 0,
             state: State::Loading,
             load: None,
+            _subscriptions: [cx.observe_global::<Tools>(Self::follow_tools), Tools::redraw_with_brandings(cx)],
         }
+    }
+
+    // Leaves out what the person doesn't want to see there.
+    pub fn at(mut self, spot: Spot, cx: &App) -> Self {
+        let mut sieve = Sieve::new(spot);
+        sieve.renew(cx.global::<Tools>().tidy());
+        self.sieve = Some(sieve);
+        self
+    }
+
+    fn follow_tools(&mut self, cx: &mut Context<Self>) {
+        let tidy = cx.global::<Tools>().tidy();
+        if !self.sieve.as_mut().is_some_and(|sieve| sieve.renew(tidy)) {
+            return;
+        }
+        let sieve = self.sieve.as_ref();
+        for item in self.items.all_mut() {
+            if let Item::Shorts(shelf) = item {
+                shelf.sift(sieve);
+            }
+        }
+        self.items.sift(hides(sieve));
+        self.lines.clear();
+        self.list.reset(ABOVE + 1);
+        self.arrange();
+        if self.lines.len() < EARLY {
+            self.load_more(cx);
+        }
+        cx.notify();
     }
 
     pub fn set(&mut self, feed: Feed, cx: &mut Context<Self>) {
@@ -269,7 +304,7 @@ impl FeedView {
                 _ => None,
             });
             let title = title.unwrap_or_else(|| "Shorts".into());
-            return self.items.push(Item::Shorts(Shelf { title, shorts: shorts.collect() }));
+            return self.keep([Item::Shorts(Shelf::new(title, shorts.collect(), self.sieve.as_ref()))]);
         }
         let is_shelf = section.layout == Layout::Shelf && self.kind == Kind::Small;
         let mut items = Vec::with_capacity(section.cards.len());
@@ -311,7 +346,7 @@ impl FeedView {
         let goes_on = self.items.iter().rev().find(|item| matches!(item, Item::Heading { .. })).is_some_and(is_known);
         if let Some(title) = title.filter(|_| !goes_on && !(items.is_empty() && shorts.is_empty())) {
             let more = section.more.map(|more| (more.label.into(), more.page.into()));
-            self.items.push(Item::Heading { title, subtitle: section.subtitle.map(Into::into), more });
+            self.keep([Item::Heading { title, subtitle: section.subtitle.map(Into::into), more }]);
         }
         let is_plain = |item: &Item| matches!(item, Item::Video(_) | Item::Playlist(..));
         if is_shelf && !items.is_empty() && items.iter().all(is_plain) {
@@ -320,13 +355,18 @@ impl FeedView {
                 Item::Playlist(video, open) => Some((video, open)),
                 _ => None,
             });
-            self.items.push(Item::Shelf { cards: cards.collect(), scroll: ScrollHandle::new() });
+            let cards = cards.collect();
+            self.keep([Item::Shelf { cards, scroll: ScrollHandle::new() }]);
         } else {
-            self.items.extend(items);
+            self.keep(items);
         }
         if !shorts.is_empty() {
-            self.items.push(Item::Shorts(Shelf { title: "Shorts".into(), shorts }));
+            self.keep([Item::Shorts(Shelf::new("Shorts".into(), shorts, self.sieve.as_ref()))]);
         }
+    }
+
+    fn keep(&mut self, items: impl IntoIterator<Item = Item>) {
+        self.items.extend(items, hides(self.sieve.as_ref()));
     }
 
     // The last line can get more videos, and those before it stay as they are.
@@ -498,12 +538,12 @@ impl FeedView {
             [Item::Shorts(shelf)] => {
                 let open = |video: &Rc<Video>| PageEvent::Open(video.clone());
                 let offer = |video: &Rc<Video>| PageEvent::Offer(video.clone());
-                shelf.view(line, self.columns, width, theme, passes(open, cx), passes(offer, cx)).into_any_element()
+                shelf.view(line, self.columns, width, passes(open, cx), passes(offer, cx), cx).into_any_element()
             }
             [Item::Shelf { cards, scroll }] => {
                 let cards = cards.iter().enumerate();
                 let cards =
-                    cards.map(|(index, (video, open))| small_card(index, video, theme, emits(open.clone(), cx)));
+                    cards.map(|(index, (video, open))| small_card(index, video, theme, emits(open.clone(), cx), cx));
                 div()
                     .id(("shelf", line))
                     .w_full()
@@ -531,7 +571,7 @@ impl FeedView {
                     let Item::Short(short) = item else { return None };
                     let open = emits(PageEvent::Open(short.clone()), cx);
                     let offer = emits(PageEvent::Offer(short.clone()), cx);
-                    Some(short_card(place, short, card, 0.0, theme, open, offer))
+                    Some(short_card(place, short, card, 0.0, open, offer, cx))
                 });
                 let shorts = div().w_full().pb(px(SHORTS_GAP)).flex().gap(px(SHORTS_GAP)).children(shorts);
                 shorts.into_any_element()
@@ -548,14 +588,14 @@ impl FeedView {
                     let is_video = matches!(item, Item::Video(_));
                     let row = if self.kind == Kind::Small {
                         let offer = is_video.then(|| emits(PageEvent::Offer(video.clone()), cx));
-                        small_row(index, video, theme, emits(open, cx), offer).into_any_element()
+                        small_row(index, video, theme, emits(open, cx), offer, cx).into_any_element()
                     } else {
                         let offer = PageEvent::Offer(video.clone());
                         let channel = video
                             .channel_id
                             .as_ref()
                             .map(|id| emits(PageEvent::Go(Destination::channel(id.to_string())), cx));
-                        let row = video_row(index, video, width, theme, emits(open, cx), emits(offer, cx), channel);
+                        let row = video_row(index, video, width, emits(open, cx), emits(offer, cx), channel, cx);
                         row.into_any_element()
                     };
                     Some(div().flex_none().w(px(width)).child(row))
@@ -612,6 +652,23 @@ impl FeedView {
             State::Paused => end.child(asks("Nothing new", "go-on", "Load more")).into_any_element(),
         }
     }
+}
+
+fn hides(sieve: Option<&Sieve>) -> Option<impl Fn(&Item) -> bool> {
+    sieve.filter(|sieve| !sieve.is_open()).map(|sieve| {
+        move |item: &Item| match item {
+            // A list of nothing but Shorts was opened to see them.
+            Item::Short(video) => sieve.hides_listed(&video.listed()),
+            Item::Video(video) | Item::Playlist(video, _) => {
+                (sieve.hides_shorts() && video.short.is_some()) || sieve.hides_listed(&video.listed())
+            }
+            Item::Shorts(shelf) => sieve.hides_shorts() || shelf.shorts.is_empty(),
+            Item::Shelf { .. } => sieve.hides_shelves(),
+            Item::Post(..) => sieve.hides_posts(),
+            Item::Trailer(..) => sieve.hides_trailer(),
+            Item::Heading { .. } | Item::Channel(_) => false,
+        }
+    })
 }
 
 // With what goes on, which YouTube's own type for it leaves out.

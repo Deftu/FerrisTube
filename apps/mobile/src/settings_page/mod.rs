@@ -1,0 +1,262 @@
+mod licences;
+mod lists;
+mod options;
+mod playback;
+mod rows;
+mod words;
+
+use std::rc::Rc;
+
+use ferristube_dearrow::INFO as DEARROW;
+use ferristube_extension::Info;
+use ferristube_return_dislike::INFO as DISLIKES;
+use ferristube_sponsorblock::INFO as SPONSORBLOCK;
+use ferristube_tidy::INFO as TIDY;
+use ferristube_ui::theme::{Appearance, Theme};
+use gpui::prelude::*;
+use gpui::{App, Context, Div, EventEmitter, ScrollHandle, Stateful, Window, div, px};
+
+use self::licences::Licences;
+use self::lists::Lists;
+use self::rows::{SIDE, heading, leads, row, switch_row, value};
+use self::words::Words;
+use crate::destination::{Destination, PageEvent};
+use crate::settings::Settings;
+use crate::sheet::Entry;
+use crate::tools::Tools;
+use crate::top_bar::title_bar;
+
+// The small player mustn't cover the last row for good.
+const LAST_SPACE: f32 = 140.0;
+const SOURCE: &str = "https://github.com/Deftu/FerrisTube";
+
+// One of our tools, with a page of its own.
+struct Tool {
+    info: &'static Info,
+    name: &'static str,
+    has: fn(&str) -> Option<Words>,
+}
+
+static TOOLS: [Tool; 4] = [
+    Tool { info: &SPONSORBLOCK, name: "SponsorBlock", has: words::sponsorblock },
+    Tool { info: &DEARROW, name: "DeArrow", has: words::dearrow },
+    Tool { info: &DISLIKES, name: "Dislike counts", has: words::dislikes },
+    Tool { info: &TIDY, name: "Tidy up", has: words::tidy },
+];
+
+const TIDY_UP: usize = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Main,
+    Tool(usize),
+    Licences,
+    // One of them.
+    Licence,
+}
+
+pub struct SettingsPage {
+    place: Place,
+    scroll: ScrollHandle,
+    // Of the page behind a row. The main one stays where it was.
+    inner_scroll: ScrollHandle,
+    lists: Lists,
+    licences: Licences,
+}
+
+// `Computers` is the page of paired computers, which the shell opens.
+pub enum SettingsEvent {
+    Computers,
+}
+
+impl EventEmitter<PageEvent> for SettingsPage {}
+impl EventEmitter<SettingsEvent> for SettingsPage {}
+
+impl SettingsPage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            place: Place::Main,
+            scroll: ScrollHandle::new(),
+            inner_scroll: ScrollHandle::new(),
+            lists: Lists::new(cx),
+            licences: Licences::default(),
+        }
+    }
+
+    // One step within the page. Returns whether there was one.
+    pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
+        let was_inside = self.place != Place::Main;
+        self.place = if self.place == Place::Licence { Place::Licences } else { Place::Main };
+        cx.notify();
+        was_inside
+    }
+
+    fn open(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.place = place;
+        self.inner_scroll = ScrollHandle::new();
+        cx.notify();
+    }
+
+    fn title(&self) -> &'static str {
+        match self.place {
+            Place::Main => "Settings",
+            Place::Tool(index) => TOOLS[index].name,
+            Place::Licences | Place::Licence => "Licences",
+        }
+    }
+
+    fn toggle(
+        id: &'static str,
+        name: &'static str,
+        note: Option<&'static str>,
+        field: Field<bool>,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let is_on = (field.get)(cx.global::<Settings>());
+        switch_row(id, name.into(), note, is_on, cx.global::<Theme>()).on_click(move |_, _, cx| {
+            Settings::change(|settings| (field.set)(settings, !is_on), cx);
+            cx.refresh_windows();
+        })
+    }
+
+    fn render_main(&self, theme: &Theme, cx: &Context<Self>) -> Div {
+        let appearance = row("appearance", "Theme".into(), None, theme)
+            .child(value(cx.global::<Settings>().appearance.short_name(), theme))
+            .on_click(cx.listener(|_, _, _, cx| Self::offer_appearance(cx)));
+        let tools = TOOLS.iter().enumerate().map(|(index, tool)| {
+            let is_on = Tools::is_on(tool.info, cx);
+            let row =
+                row(tool.info.id, tool.name.into(), None, theme).child(value(if is_on { "On" } else { "Off" }, theme));
+            leads(row, theme).on_click(cx.listener(move |this, _, _, cx| this.open(Place::Tool(index), cx)))
+        });
+        let hides_shorts = switch_row("hide-shorts", "Hide Shorts".into(), None, playback::hides_shorts(cx), theme)
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !playback::toggle_shorts(cx) {
+                    this.open(Place::Tool(TIDY_UP), cx);
+                }
+            }));
+        let computers = leads(row("computers", "Your computers".into(), None, theme), theme)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Computers)));
+        let source = leads(row("source", "Source code".into(), None, theme), theme)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SOURCE.into())))));
+        let licences = leads(row("licences", "Licences".into(), None, theme), theme)
+            .on_click(cx.listener(|this, _, _, cx| this.open_licences(cx)));
+        let version = div()
+            .px(px(SIDE))
+            .py_4()
+            .flex()
+            .text_size(px(16.0))
+            .child(div().flex_1().child("Version"))
+            .child(value(env!("CARGO_PKG_VERSION"), theme));
+        div()
+            .child(heading("Look", theme))
+            .child(appearance)
+            .child(heading("Playback", theme))
+            .children(Self::render_playback(theme, cx))
+            .child(heading("Shorts", theme))
+            .child(hides_shorts)
+            .child(heading("Tools", theme))
+            .children(tools.collect::<Vec<_>>())
+            .child(heading("Devices", theme))
+            .child(computers)
+            .child(heading("About", theme))
+            .child(version)
+            .child(source)
+            .child(licences)
+    }
+
+    fn render_tool(&self, tool: &'static Tool, theme: &Theme, cx: &Context<Self>) -> Div {
+        let (info, is_on) = (tool.info, Tools::is_on(tool.info, cx));
+        let switch = switch_row("tool", tool.name.into(), None, is_on, theme).on_click(move |_, _, cx| {
+            Tools::change(info, |choices| choices.is_on = Some(!is_on), cx);
+            cx.refresh_windows();
+        });
+        let credit = info.credit.map(|(_, address)| {
+            leads(row("credit", "Website".into(), None, theme), theme)
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(address.into())))))
+        });
+        div().child(switch).child(self.render_options(info, tool.has, is_on, theme, cx)).children(credit)
+    }
+
+    fn offer_appearance(cx: &mut Context<Self>) {
+        let chosen = cx.global::<Settings>().appearance;
+        let entries = Appearance::ALL.map(|appearance| {
+            let choose = move |_: &mut Window, cx: &mut App| {
+                Settings::change(|settings| settings.appearance = appearance, cx);
+                Settings::tell_appearance(cx);
+                Settings::show_appearance(cx.window_appearance(), cx);
+            };
+            Entry::choice(appearance.name(), appearance == chosen, Rc::new(choose))
+        });
+        Self::offer("Theme", entries.into(), cx);
+    }
+}
+
+// One of the choices in the settings file.
+struct Field<T: 'static> {
+    get: fn(&Settings) -> T,
+    set: fn(&mut Settings, T),
+}
+
+impl<T> Clone for Field<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Field<T> {}
+
+macro_rules! field {
+    ($($name:ident).+) => {
+        Field { get: |settings| settings.$($name).+, set: |settings, value| settings.$($name).+ = value }
+    };
+}
+use field;
+
+impl Render for SettingsPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let insets = window.insets();
+        let safe = insets.safe_area;
+        let theme = cx.global::<Theme>().clone();
+        let leaver = cx.weak_entity();
+        let bar = title_bar(self.title().into(), &theme, move |window, cx| {
+            window.blur(cx);
+            let _ = leaver.update(cx, |this, cx| {
+                if !this.go_back(cx) {
+                    cx.emit(PageEvent::Leave);
+                }
+            });
+        });
+        let body = match self.place {
+            Place::Main => self.render_main(&theme, cx),
+            Place::Tool(index) => self.render_tool(&TOOLS[index], &theme, cx),
+            Place::Licences => self.render_licences(&theme, cx),
+            Place::Licence => div(),
+        };
+        let scroll = if self.place == Place::Main { &self.scroll } else { &self.inner_scroll };
+        div()
+            .size_full()
+            .pt(safe.top)
+            .pl(safe.left)
+            .pr(safe.right)
+            .pb((insets.ime.bottom - safe.bottom).max(px(0.0)))
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .child(bar)
+            .child(if self.place == Place::Licence {
+                div().flex_1().min_h_0().w_full().child(self.render_licence(&theme)).into_any_element()
+            } else {
+                div()
+                    .id("settings-page")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .restrict_scroll_to_axis()
+                    .track_scroll(scroll)
+                    .child(body.pb(px(LAST_SPACE)))
+                    .into_any_element()
+            })
+    }
+}

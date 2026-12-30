@@ -13,12 +13,13 @@ const BADGE: f32 = 16.0;
 const ORANGE: u32 = 0xf4511e;
 
 pub fn top_bar(
-    unseen: Option<SharedString>,
+    // Nothing if there is no bell.
+    bell: Option<Option<SharedString>>,
     theme: &Theme,
     on_bell: impl Fn(&mut Window, &mut App) + 'static,
     on_search: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
-    let badge = unseen.map(|count| {
+    let badge = bell.clone().flatten().map(|count| {
         div()
             .absolute()
             .top(px(6.0))
@@ -44,12 +45,14 @@ pub fn top_bar(
         .items_center()
         .child(Icon::Logo.view(LOGO, rgb(ORANGE)))
         .child(div().flex_1().pl_2().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("FerrisTube"))
-        .child(
-            icon_button("bell", Icon::Notifications, "Notifications", BELL, theme)
-                .relative()
-                .on_click(move |_, window, cx| on_bell(window, cx))
-                .children(badge),
-        )
+        .when(bell.is_some(), |bar| {
+            bar.child(
+                icon_button("bell", Icon::Notifications, "Notifications", BELL, theme)
+                    .relative()
+                    .on_click(move |_, window, cx| on_bell(window, cx))
+                    .children(badge),
+            )
+        })
         .child(
             icon_button("search", Icon::Search, "Search", SEARCH, theme)
                 .on_click(move |_, window, cx| on_search(window, cx)),

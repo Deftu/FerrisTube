@@ -50,13 +50,21 @@ impl Tab {
     }
 }
 
-// What an account adds to them.
-#[derive(Clone, Default)]
+// What an account adds to them, and which of them the person keeps.
+#[derive(Clone)]
 pub struct Marks {
     // Something came out in the subscriptions.
     pub has_news: bool,
     // The account's own, in place of an icon.
     pub picture: Option<ImageSource>,
+    pub has_shorts: bool,
+    pub has_create: bool,
+}
+
+impl Default for Marks {
+    fn default() -> Self {
+        Self { has_news: false, picture: None, has_shorts: true, has_create: true }
+    }
 }
 
 pub fn tab_bar(
@@ -105,7 +113,8 @@ pub fn tab_bar(
                     .child(tab.name()),
             )
     };
-    let [before, after] = [[Tab::Home, Tab::Shorts], [Tab::Subscriptions, Tab::You]].map(|tabs| tabs.map(&tab));
+    let (home, shorts) = (tab(Tab::Home), marks.has_shorts.then(|| tab(Tab::Shorts)));
+    let after = [Tab::Subscriptions, Tab::You].map(tab);
     let pressed = theme.chip_hover;
     // Not a tab: it has no page, and stays as it is.
     let create = div()
@@ -139,7 +148,8 @@ pub fn tab_bar(
         .flex()
         .bg(theme.background)
         .text_color(theme.text)
-        .children(before)
-        .child(create)
+        .child(home)
+        .children(shorts)
+        .when(marks.has_create, |bar| bar.child(create))
         .children(after)
 }

@@ -8,11 +8,14 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 #[cfg(target_os = "linux")]
 use tao::platform::unix::WindowExtUnix;
 use tao::window::WindowBuilder;
+#[cfg(target_os = "macos")]
+use url::Url;
 #[cfg(target_os = "linux")]
 use wry::WebViewBuilderExtUnix;
 #[cfg(windows)]
 use wry::WebViewBuilderExtWindows;
-use wry::{PageLoadEvent, WebContext, WebViewBuilder};
+use wry::cookie::Cookie;
+use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
 use crate::{SignIn, SignInPage};
 
@@ -58,7 +61,7 @@ pub fn sign_in(page: SignInPage) -> Result<SignIn> {
     events.run_return(|event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
-            Event::UserEvent(()) => match webview.cookies_for_url(&page.landing) {
+            Event::UserEvent(()) => match cookies_for(&webview, &page.landing) {
                 Ok(cookies) if cookies.iter().any(|cookie| cookie.name() == page.proof_cookie) => {
                     let pairs: Vec<_> = cookies.iter().map(|c| format!("{}={}", c.name(), c.value())).collect();
                     result = Ok(SignIn::Cookies(pairs.join("; ")));
@@ -75,4 +78,25 @@ pub fn sign_in(page: SignInPage) -> Result<SignIn> {
         }
     });
     result
+}
+
+#[cfg(not(target_os = "macos"))]
+fn cookies_for(webview: &WebView, page: &str) -> Result<Vec<Cookie<'static>>> {
+    Ok(webview.cookies_for_url(page)?)
+}
+
+// `cookies_for_url` leaves out those of the domain above there, and Google's sign-in is among them.
+#[cfg(target_os = "macos")]
+fn cookies_for(webview: &WebView, page: &str) -> Result<Vec<Cookie<'static>>> {
+    let page = Url::parse(page)?;
+    let host = page.host_str().context("the page has no host")?;
+    let mut cookies = webview.cookies()?;
+    cookies.retain(|cookie| {
+        let is_for_host = cookie.domain().is_some_and(|domain| {
+            let above = host.strip_suffix(domain.trim_start_matches('.'));
+            above.is_some_and(|above| above.is_empty() || above.ends_with('.'))
+        });
+        is_for_host && cookie.path().is_none_or(|path| page.path().starts_with(path))
+    });
+    Ok(cookies)
 }

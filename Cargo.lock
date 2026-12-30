@@ -2496,6 +2496,7 @@ dependencies = [
  "keyring",
  "parking_lot",
  "tao",
+ "url",
  "windows 0.62.2",
  "wry",
 ]

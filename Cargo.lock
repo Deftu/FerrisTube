@@ -2568,6 +2568,7 @@ dependencies = [
  "ferristube-account",
  "ferristube-gpui-sys",
  "ferristube-innertube",
+ "ferristube-links-sys",
  "ferristube-player",
  "futures",
  "gpui",

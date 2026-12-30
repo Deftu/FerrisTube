@@ -1,7 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account_menu;
-mod accounts;
 mod app_icon;
 mod argb;
 mod artist_panel;
@@ -127,7 +126,7 @@ use std::{env, thread};
 
 use anyhow::Result;
 use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_request};
-use ferristube_backend as backend;
+use ferristube_backend::{self as backend, accounts};
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
 use ferristube_gpui_sys::{Showing, titlebar};

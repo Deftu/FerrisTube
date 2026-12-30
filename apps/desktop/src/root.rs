@@ -21,7 +21,7 @@ use gpui::{
 };
 
 use crate::account_menu::AccountMenu;
-use crate::accounts::{AccountEvent, Accounts};
+use crate::accounts::{AccountEvent, Accounts, Setup as AccountSetup};
 use crate::autoscroll::{Autoscroll, Scroller};
 use crate::backend::Backend;
 use crate::backup::{Backups, SettingsRestored};
@@ -70,7 +70,7 @@ use crate::scrollbar::window_scrollbar;
 use crate::search_field::{SearchField, Submitted};
 use crate::search_page::SearchPage;
 use crate::selection;
-use crate::settings::Settings;
+use crate::settings::{Folders, Settings};
 use crate::settings_page::{OfferExtension, SettingsPage};
 use crate::share_dialog::ShareDialog;
 use crate::shortcuts::Shortcut;
@@ -227,7 +227,12 @@ impl Root {
         let voice = cx.new(|cx| VoiceDialog::new(window, cx));
         let download_list = DownloadList::of(cx);
         show_in_taskbar(window, cx);
-        let accounts = cx.new(Accounts::new);
+        let setup = AccountSetup {
+            profile: cx.global::<Folders>().sign_in.clone(),
+            device: "computer",
+            on_arrange: Streamer::learn,
+        };
+        let accounts = cx.new(|cx| Accounts::new(setup, cx));
         let account_menu = cx.new(|cx| AccountMenu::new(accounts.clone(), cx));
         let notifications = cx.new(|cx| NotificationsPanel::new(window, cx));
         let hover = CardHover::start(player.clone(), queue.clone(), window, cx);

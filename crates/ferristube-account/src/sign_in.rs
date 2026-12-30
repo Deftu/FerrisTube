@@ -10,7 +10,9 @@ use std::time::Duration;
 use std::{env, fs, thread};
 
 use anyhow::{Context, Result, bail};
-use ferristube_account_sys::{Order, lacks_libraries, sign_in_with, window_program};
+use ferristube_account_sys::{
+    Order, WINDOW_IS_IN_APP, lacks_libraries, sign_in as show_page, sign_in_with, window_program,
+};
 pub use ferristube_account_sys::{WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS};
 use ferristube_links_sys::{Engine, Program};
 pub use ferristube_sign_in_page::SignIn;
@@ -66,8 +68,11 @@ impl Remote {
 
 pub async fn sign_in(way: Way, profile: PathBuf, remote: Remote) -> Result<SignIn> {
     let (reply, answer) = oneshot::channel();
+    let ask = move || {
+        if WINDOW_IS_IN_APP { show_page(SignInPage::google(profile, None)) } else { wait_for(&way, &profile, &remote) }
+    };
     // Not one of the runtime's blocking threads: the app would wait for it before it exits.
-    thread::Builder::new().name("sign-in".into()).spawn(move || reply.send(wait_for(&way, &profile, &remote)))?;
+    thread::Builder::new().name("sign-in".into()).spawn(move || reply.send(ask()))?;
     answer.await.context("the sign-in stopped")?
 }
 
@@ -159,7 +164,7 @@ fn argument(program: &Program) -> [&OsStr; 2] {
 
 pub fn run_sign_in(request: Request) {
     let (profile, program) = match request {
-        Request::Window(window) => return run_window(window, ferristube_account_sys::sign_in),
+        Request::Window(window) => return run_window(window, show_page),
         Request::Browser { profile, program } => (profile, program),
     };
     let (orders, given) = channel();

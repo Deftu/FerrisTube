@@ -25,4 +25,4 @@ pub use keychain::{delete, delete_all, load, save};
 pub use vault::{delete, delete_all, load, save};
 #[cfg(not(target_os = "android"))]
 pub use window::sign_in;
-pub use window::{WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS, lacks_libraries, window_program};
+pub use window::{WINDOW_IS_IN_APP, WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS, lacks_libraries, window_program};

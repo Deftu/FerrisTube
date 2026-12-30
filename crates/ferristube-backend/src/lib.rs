@@ -1,7 +1,9 @@
+pub mod accounts;
 mod ad_break;
 mod audio_wish;
 mod backend;
 mod breaks;
+mod clicks;
 mod comment_pages;
 mod dislikes;
 mod files;
@@ -17,6 +19,7 @@ pub use ad_break::{AdBreak, RunningAd};
 pub use audio_wish::AudioWish;
 pub use backend::{Backend, Images, is_leaving, shut_down};
 pub use breaks::{Breaks, Due, load_break};
+pub use clicks::{Clicks, Turn, Turns};
 pub use comment_pages::{CommentOrder, CommentPages, reply_label};
 pub use dislikes::{DislikeCount, short};
 pub use files::replace_file;

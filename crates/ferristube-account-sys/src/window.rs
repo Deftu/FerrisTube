@@ -12,6 +12,8 @@ pub use ferristube_sign_in_sys::sign_in;
 
 // Only Windows lets programs that aren't browsers ask for the passkeys of any site.
 pub const WINDOW_TAKES_PASSKEYS: bool = cfg!(windows);
+// Then the page opens over the app, in the same process.
+pub const WINDOW_IS_IN_APP: bool = cfg!(target_os = "android");
 // For whoever can't open it. Elsewhere it comes with the system.
 pub const WINDOW_NEEDS: &str = "FerrisTube's own window needs WebKitGTK 4.1. Its package is libwebkit2gtk-4.1-0 on \
                                 Debian and Ubuntu, webkit2gtk4.1 on Fedora, and webkit2gtk-4.1 on Arch.";

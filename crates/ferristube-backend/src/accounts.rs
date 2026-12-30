@@ -1,20 +1,33 @@
-use std::time::Duration;
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
 use ferristube_account::{Profile, ProfileKey, Remote, Revoked, SessionId, SignIn, Summary, Way, sign_in};
 use ferristube_links_sys::{Program, Programs, Registry};
-use gpui::{Context, EventEmitter, ImageSource, SharedString, Task};
+use gpui::{App, Context, EventEmitter, ImageSource, SharedString, Task};
 
 use crate::backend::Backend;
-use crate::settings::Folders;
-use crate::streamer::Streamer;
 
 // youtube.com renews its session cookies about this often.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(10 * 60);
+// A phone that wakes up often has no network yet.
+const WAKE_TRIES: u32 = 4;
+const TRY_AGAIN: Duration = Duration::from_secs(15);
+
+// What the apps do differently.
+pub struct Setup {
+    // Where the page to sign in on keeps its files meanwhile.
+    pub profile: PathBuf,
+    // What the app calls the device that it runs on.
+    pub device: &'static str,
+    // Hears of all accounts before anything shows them.
+    pub on_arrange: fn(&[Group], &mut App),
+}
 
 // Who is signed in, and who else could be.
 pub struct Accounts {
     backend: Backend,
+    setup: Setup,
     pub groups: Vec<Group>,
     // The browsers that can be used to sign in, once somebody has asked.
     pub programs: Option<Programs>,
@@ -26,7 +39,11 @@ pub struct Accounts {
     pub lacks_window: bool,
     switch: Option<Switch>,
     load: Option<Task<()>>,
-    _refresh: Task<()>,
+    // When the cookies were renewed last. By the clock on the wall, because the others stop while a phone sleeps.
+    renewed: Option<SystemTime>,
+    is_renewing: bool,
+    tries: u32,
+    refresh: Task<()>,
 }
 
 // One Google account.
@@ -81,9 +98,10 @@ pub enum AccountEvent {
 impl EventEmitter<AccountEvent> for Accounts {}
 
 impl Accounts {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(setup: Setup, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
+            setup,
             groups: Vec::new(),
             programs: None,
             step: None,
@@ -92,7 +110,10 @@ impl Accounts {
             lacks_window: false,
             switch: None,
             load: None,
-            _refresh: Self::keep_signed_in(cx),
+            renewed: None,
+            is_renewing: false,
+            tries: 0,
+            refresh: Self::keep_signed_in(cx),
         };
         this.arrange(cx);
         this.load(cx);
@@ -131,7 +152,7 @@ impl Accounts {
     fn arrange(&mut self, cx: &mut Context<Self>) {
         let summaries = self.backend.youtube.account().summaries();
         self.groups = summaries.into_iter().flat_map(Group::read).collect();
-        Streamer::learn(&self.groups, cx);
+        (self.setup.on_arrange)(&self.groups, cx);
         cx.notify();
     }
 
@@ -160,25 +181,51 @@ impl Accounts {
         cx.spawn(async move |this, cx| {
             loop {
                 let Ok(refresh) = this.update(cx, |this, _| {
+                    this.is_renewing = true;
                     let youtube = this.backend.youtube.clone();
                     this.backend.run(async move { youtube.keep_signed_in().await })
                 }) else {
                     return;
                 };
-                if let Err(error) = refresh.await {
-                    log::warn!("{error:#}");
-                    if error.is::<Revoked>() {
-                        let _ = this.update(cx, |this, cx| {
-                            let text = "Google signed you out. Sign in again to use your account.";
-                            cx.emit(AccountEvent::Notice(text.into()));
-                            this.load = None;
-                            this.change(false, cx);
-                        });
+                let refreshed = refresh.await;
+                let wait = this.update(cx, |this, cx| {
+                    this.is_renewing = false;
+                    let tries = this.tries;
+                    this.tries = 0;
+                    match refreshed {
+                        Ok(()) => this.renewed = Some(SystemTime::now()),
+                        Err(error) => {
+                            log::warn!("{error:#}");
+                            if error.is::<Revoked>() {
+                                let text = "Google signed you out. Sign in again to use your account.";
+                                cx.emit(AccountEvent::Notice(text.into()));
+                                this.load = None;
+                                this.change(false, cx);
+                            } else if tries > 0 {
+                                this.tries = tries - 1;
+                                return TRY_AGAIN;
+                            }
+                        }
                     }
-                }
-                cx.background_executor().timer(REFRESH_INTERVAL).await;
+                    REFRESH_INTERVAL
+                });
+                let Ok(wait) = wait else { return };
+                cx.background_executor().timer(wait).await;
             }
         })
+    }
+
+    // For a phone that slept, or an app that the system had stopped: the timer stood still, and the cookies got old.
+    pub fn wake(&mut self, cx: &Context<Self>) {
+        let is_fresh =
+            self.renewed.and_then(|renewed| renewed.elapsed().ok()).is_some_and(|age| age < REFRESH_INTERVAL);
+        if !self.is_signed_in() || is_fresh {
+            return;
+        }
+        self.tries = WAKE_TRIES;
+        if !self.is_renewing {
+            self.refresh = Self::keep_signed_in(cx);
+        }
     }
 
     // In FerrisTube's own window.
@@ -248,7 +295,7 @@ impl Accounts {
 
     fn start(&mut self, way: Way, cx: &mut Context<Self>) {
         self.trouble = None;
-        let profile = cx.global::<Folders>().sign_in.clone();
+        let profile = self.setup.profile.clone();
         let remote = Remote::default();
         let browser = if let Way::Browser(program) = &way { Some(program.clone()) } else { None };
         let answer = self.backend.run(sign_in(way, profile, remote.clone()));
@@ -349,6 +396,7 @@ impl Accounts {
 
     pub fn sign_out(&mut self, is_everyone: bool, cx: &mut Context<Self>) {
         let youtube = self.backend.youtube.clone();
+        let device = self.setup.device;
         let signed_out = self.backend.run_blocking(move || {
             let account = youtube.account();
             if is_everyone { account.sign_out_everyone() } else { account.sign_out() }
@@ -358,13 +406,13 @@ impl Accounts {
             let _ = this.update(cx, |this, cx| {
                 let notice = if let Err(error) = result {
                     log::error!("{error:#}");
-                    "Your sign-in couldn't be deleted from this computer."
+                    format!("Your sign-in couldn't be deleted from this {device}.").into()
                 } else {
-                    "You're signed out."
+                    SharedString::from("You're signed out.")
                 };
                 this.load = None;
                 this.change(false, cx);
-                cx.emit(AccountEvent::Notice(notice.into()));
+                cx.emit(AccountEvent::Notice(notice));
             });
         })
         .detach();

@@ -6,7 +6,7 @@ use ferristube_innertube::{
 };
 use ferristube_player::{LiveAddress, LiveTiming, LiveTrack, Location, Manifest, ManifestVideo, Renewed, SphereFormat};
 
-use super::screen::{location, sphere};
+use crate::screen::{location, sphere};
 
 const NO_STREAM: &str = "YouTube didn't send a playable stream for this video";
 

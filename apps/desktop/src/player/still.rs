@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use directories::UserDirs;
+use ferristube_backend::Screen;
 use ferristube_enhancer::{Light, Still, file_name, save_screenshot};
 use ferristube_gpui_sys::{Picture, PictureSource, Seen};
 use ferristube_player::{Matrix, Transfer};
 use gpui::{App, ClipboardItem, Context, Image, ImageFormat, Task};
 use parking_lot::Mutex;
 
-use super::screen::Screen;
 use super::screenshot_card::{PICTURE, Shot};
 use super::view::PlayerView;
 use crate::saved_playback::Keep;

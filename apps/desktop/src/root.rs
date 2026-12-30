@@ -380,7 +380,7 @@ impl Root {
             }),
             cx.observe_global_in::<Streamer>(window, Self::follow_streamer),
             cx.observe_window_appearance(window, |_, window, cx| {
-                cx.set_global(Theme::chosen(window.appearance(), cx));
+                cx.set_global(Theme::chosen(cx.global::<Settings>().appearance, window.appearance(), cx));
                 cx.refresh_windows();
             }),
         ];

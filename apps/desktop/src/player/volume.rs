@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::normalization;
 use ferristube_innertube::AdEvent;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
@@ -9,7 +10,6 @@ use gpui::{
 
 use super::controls::{button, pill};
 use super::layout::Layout;
-use super::screen::normalization;
 use super::view::{PlayerView, Stage};
 use crate::extensions::hides;
 use crate::icons::Icon;

@@ -18,6 +18,7 @@ env_logger = { version = "0.11", default-features = false, features = ["humantim
 ferristube-account.workspace = true
 ferristube-account-sys.workspace = true
 ferristube-ambient.workspace = true
+ferristube-backend.workspace = true
 ferristube-cast.workspace = true
 ferristube-context.workspace = true
 ferristube-dearrow.workspace = true
@@ -39,6 +40,7 @@ ferristube-player.workspace = true
 ferristube-processes-sys.workspace = true
 ferristube-streamer.workspace = true
 ferristube-tray-sys.workspace = true
+ferristube-ui.workspace = true
 ferristube-voice-sys.workspace = true
 ferristube-wasm.workspace = true
 futures.workspace = true

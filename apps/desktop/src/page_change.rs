@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use ferristube_backend::Screen;
 use ferristube_gpui_sys::paint_video;
 use gpui::prelude::*;
 use gpui::{
@@ -8,7 +9,7 @@ use gpui::{
 
 use crate::cards::RADIUS;
 use crate::motion::{Entrance, FILL};
-use crate::player::{Screen, Zoom, picture_in};
+use crate::player::{Zoom, picture_in};
 use crate::theme::black;
 use crate::watch_page::TOP_BAR;
 

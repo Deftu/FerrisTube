@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use ferristube_player::{Phase, Status};
+pub use ferristube_ui::clock;
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Div, FontWeight, HoverListenerMode, MouseButton, Stateful,
@@ -498,10 +499,4 @@ pub(super) fn control(id: &'static str, label: impl Into<KeyHint>, width: f32, l
                 .rounded_full()
                 .group_hover(id, |style| style.bg(white(0.1))),
         )
-}
-
-pub fn clock(seconds: f64) -> String {
-    let seconds = seconds.max(0.0) as u64;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }

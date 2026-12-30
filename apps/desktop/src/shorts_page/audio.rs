@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use ferristube_backend::location;
 use ferristube_innertube::AudioTrack;
 use gpui::{Context, SharedString};
 
 use super::short_view::ShortView;
-use crate::player::{Captioned, PlayerView, location, sound_of};
+use crate::player::{Captioned, PlayerView, sound_of};
 
 impl ShortView {
     // Empty if there is nothing to choose from.

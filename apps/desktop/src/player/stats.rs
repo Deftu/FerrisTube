@@ -1,7 +1,7 @@
+use ferristube_backend::normalization;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Window, div, px};
 
-use super::screen::normalization;
 use super::view::PlayerView;
 use crate::feel::FrameMeter;
 use crate::icons::Icon;

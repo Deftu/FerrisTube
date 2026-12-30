@@ -194,7 +194,7 @@ impl Preferences {
     pub fn set_appearance(appearance: Appearance, cx: &mut App) {
         cx.global_mut::<Settings>().appearance = appearance;
         cx.global::<Settings>().save(cx);
-        cx.set_global(Theme::chosen(cx.window_appearance(), cx));
+        cx.set_global(Theme::chosen(cx.global::<Settings>().appearance, cx.window_appearance(), cx));
         cx.refresh_windows();
     }
 }

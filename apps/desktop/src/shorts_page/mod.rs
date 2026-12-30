@@ -21,6 +21,7 @@ use std::mem::{replace, take};
 use std::time::Duration;
 
 use anyhow::Result;
+use ferristube_backend::Hdr;
 use ferristube_gpui_sys::SYSTEM;
 use ferristube_innertube::{Short, ShortLink, ShortsOrder};
 use ferristube_tidy::Listed;
@@ -44,7 +45,7 @@ use crate::icons::Icon;
 use crate::motion::{SLIDE, Transition};
 use crate::navigation::PageEvent;
 use crate::placeholder::block;
-use crate::player::{Hdr, PlayerView, Zoom};
+use crate::player::{PlayerView, Zoom};
 use crate::settings::Settings;
 use crate::shortcuts::Shortcut;
 use crate::theme::Theme;

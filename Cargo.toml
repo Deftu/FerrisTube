@@ -6,6 +6,7 @@ members = [
     "crates/ferristube-account-sys",
     "crates/ferristube-ambient",
     "crates/ferristube-android-sys",
+    "crates/ferristube-backend",
     "crates/ferristube-build-sys",
     "crates/ferristube-cast",
     "crates/ferristube-challenge",
@@ -30,6 +31,7 @@ members = [
     "crates/ferristube-streamer",
     "crates/ferristube-tidy",
     "crates/ferristube-tray-sys",
+    "crates/ferristube-ui",
     "crates/ferristube-video-sys",
     "crates/ferristube-voice-sys",
     "crates/ferristube-wasm",
@@ -48,6 +50,7 @@ ferristube-account = { path = "crates/ferristube-account" }
 ferristube-account-sys = { path = "crates/ferristube-account-sys" }
 ferristube-ambient = { path = "crates/ferristube-ambient" }
 ferristube-android-sys = { path = "crates/ferristube-android-sys" }
+ferristube-backend = { path = "crates/ferristube-backend" }
 ferristube-build-sys = { path = "crates/ferristube-build-sys" }
 ferristube-cast = { path = "crates/ferristube-cast" }
 ferristube-challenge = { path = "crates/ferristube-challenge" }
@@ -71,6 +74,7 @@ ferristube-sponsorblock = { path = "crates/ferristube-sponsorblock" }
 ferristube-streamer = { path = "crates/ferristube-streamer" }
 ferristube-tidy = { path = "crates/ferristube-tidy" }
 ferristube-tray-sys = { path = "crates/ferristube-tray-sys" }
+ferristube-ui = { path = "crates/ferristube-ui" }
 ferristube-video-sys = { path = "crates/ferristube-video-sys" }
 ferristube-voice-sys = { path = "crates/ferristube-voice-sys" }
 ferristube-wasm = { path = "crates/ferristube-wasm" }

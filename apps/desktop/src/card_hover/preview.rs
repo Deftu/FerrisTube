@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Error, Result};
+use ferristube_backend::{Loaded, Screen, normalization};
 use ferristube_gpui_sys::{paint_video, request_present};
 use ferristube_innertube::Refused;
 use ferristube_player::{Options, Phase};
@@ -18,7 +19,7 @@ use crate::backend::Backend;
 use crate::cards::{RADIUS, progress_bar};
 use crate::icons::Icon;
 use crate::navigation::PageEvent;
-use crate::player::{Loaded, Overlay, PlayerView, Screen, captions_over, clock, normalization, picture_in};
+use crate::player::{Overlay, PlayerView, captions_over, clock, picture_in};
 use crate::settings::Settings;
 use crate::theme::{black, white};
 

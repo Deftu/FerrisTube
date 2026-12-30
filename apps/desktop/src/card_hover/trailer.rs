@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ferristube_backend::{Loaded, Screen, normalization};
 use ferristube_gpui_sys::{paint_video, request_present};
 use ferristube_player::{Options, Phase, Status};
 use gpui::prelude::*;
@@ -18,7 +19,7 @@ use crate::cards::{RADIUS, focus_ring};
 use crate::form::reachable;
 use crate::icons::Icon;
 use crate::motion::{APPEAR, HIDE_CONTROLS, SHOW_CONTROLS, Transition, VANISH};
-use crate::player::{Layout, Loaded, PlayerView, Screen, button, clock, normalization, picture_in, pill};
+use crate::player::{Layout, PlayerView, button, clock, picture_in, pill};
 use crate::settings::Settings;
 use crate::slider::{Slide, slide_area};
 use crate::theme::{BRAND, BRAND_END, Theme, black, white};

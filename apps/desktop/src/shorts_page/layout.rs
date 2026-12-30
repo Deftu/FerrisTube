@@ -1,8 +1,9 @@
+use ferristube_backend::Hdr;
 use gpui::{App, Pixels, Size, Window, px};
 
 use super::mode::STRIP;
 use crate::guide::page_width;
-use crate::player::Hdr;
+use crate::player::hdr_on;
 use crate::watch_page::TOP_BAR;
 
 pub const ASPECT: f32 = 9.0 / 16.0;
@@ -83,7 +84,7 @@ impl Layout {
         let is_fullscreen = window.is_fullscreen();
         let view = window.viewport_size();
         if is_in_mode && !is_fullscreen {
-            return Self::edge_to_edge(view, window.scale_factor(), Hdr::on(window, cx));
+            return Self::edge_to_edge(view, window.scale_factor(), hdr_on(window, cx));
         }
         let (width, height, above, below) = if is_fullscreen {
             (f32::from(view.width), f32::from(view.height), 0.0, 0.0)
@@ -96,7 +97,7 @@ impl Layout {
         let player_height = (player_width / ASPECT).floor();
         let rows = (player_width * window.scale_factor()).round() as u32;
         let radius = if is_fullscreen { 0.0 } else { RADIUS };
-        let frame = Frame { radius, hdr: Hdr::on(window, cx), ..Frame::new(player_width, player_height, rows) };
+        let frame = Frame { radius, hdr: hdr_on(window, cx), ..Frame::new(player_width, player_height, rows) };
 
         // The arrows go away where the panel needs their room.
         let room = width - 2.0 * MARGIN - player_width - buttons - GAP;

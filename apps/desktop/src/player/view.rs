@@ -4,6 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ferristube_backend::{
+    AdBreak, AudioWish, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, explain, normalization, video_track,
+};
 use ferristube_gpui_sys::{MovesWindow, paint_filtered_video, request_present};
 use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Player, Refused, Reports};
 use ferristube_player::{Options, Phase, Stats, Status};
@@ -14,12 +17,9 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, Size,
     Subscription, Task, Window, WindowAppearance, WindowId, canvas, div, px, rgb, size,
 };
-use log::Level;
 
-use super::ad_break::AdBreak;
 use super::ad_reasons::AdReasons;
 use super::ambient::{GlowState, Place, is_light};
-use super::audio_tracks::AudioWish;
 use super::breaks::Breaks;
 use super::caption_track::{CaptionState, Captioned};
 use super::cards_button::CardsButton;
@@ -28,10 +28,8 @@ use super::devices::DevicePick;
 use super::end_screen::EndScreen;
 use super::facts::Facts;
 use super::feedback::Feedback;
-use super::hdr::Hdr;
 use super::hold::{Hold, Trigger};
 use super::layout::{BACKDROP, Layout};
-use super::live_source::{LiveSource, video_track};
 use super::live_state::LiveLook;
 use super::look_around::LookAround;
 use super::menu::Menu;
@@ -44,9 +42,7 @@ use super::pip::PipState;
 use super::premiere::Slate;
 use super::preview::Preview;
 use super::progress::Progress;
-use super::quality::{Qualities, Quality, Rows};
 use super::remote::Wishes;
-use super::screen::{Loaded, Screen, normalization};
 use super::screenshot_card::Shots;
 use super::section_loop::SectionLoop;
 use super::segments::{Prompt, Segments};
@@ -556,7 +552,7 @@ impl PlayerView {
 
     pub(super) fn next_ad(&mut self, cx: &mut Context<Self>) {
         self.ad_reasons = AdReasons::default();
-        let Some(ad) = self.ads.next() else {
+        let Some(ad) = self.ads.start_next() else {
             self.stage = Stage::Video;
             let place = self.breaks.running.take();
             let goes_on = !self.is_held_back && place != Some(BreakPlace::AfterVideo);
@@ -1489,21 +1485,6 @@ impl Render for PlayerView {
             })
             .into_any_element()
     }
-}
-
-// What to say about a video that didn't load, and whether signing in helps.
-pub fn explain(error: &anyhow::Error, is_signed_in: bool) -> (SharedString, bool) {
-    let refused = error.downcast_ref::<Refused>();
-    // A premiere that hasn't started is no fault.
-    let level = if refused.is_some_and(Refused::is_offline) { Level::Info } else { Level::Error };
-    log::log!(level, "the video didn't load: {error:#}");
-    let needs_sign_in = !is_signed_in && refused.is_some_and(Refused::needs_sign_in);
-    let message = match refused {
-        Some(_) if needs_sign_in => "YouTube wants you to sign in to watch this video.".into(),
-        Some(refused) => refused.reason.clone().into(),
-        None => "Something went wrong while loading the video. Check your connection and try again.".into(),
-    };
-    (message, needs_sign_in)
 }
 
 // Where the picture goes in the player. One that goes all around the person has no shape of its own.

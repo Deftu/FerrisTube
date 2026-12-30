@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
+use ferristube_backend::{Qualities, Screen, normalization};
 use ferristube_downloads::Saved;
 use ferristube_gpui_sys::SYSTEM;
 use ferristube_innertube::{Captions, OfflineCaptions, OfflineVideo, Player, Refused, Reports};
@@ -13,8 +14,6 @@ use gpui::{App, Context, Img, ObjectFit, SharedString, img};
 use reqwest::Error as RequestError;
 use tokio::time::timeout;
 
-use super::quality::Qualities;
-use super::screen::{Screen, normalization};
 use super::view::{Content, PlayerView, Stage};
 use crate::downloads::DownloadList;
 use crate::settings::Settings;

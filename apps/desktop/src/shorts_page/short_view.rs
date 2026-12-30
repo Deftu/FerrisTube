@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ferristube_backend::{Hdr, Loaded, explain};
 use ferristube_gpui_sys::request_present;
 use ferristube_innertube::{Refused, Short, ShortLink};
 use ferristube_player::Phase;
@@ -25,7 +26,7 @@ use crate::library::Subscriptions;
 use crate::motion::Transition;
 use crate::navigation::PageEvent;
 use crate::overlay::show as show_in_overlay;
-use crate::player::{AudioWish, CaptionState, Captioned, Feedback, Hdr, Loaded, PlayerView, Warned, explain};
+use crate::player::{CaptionState, Captioned, Feedback, PlayerView, Warned, audio_wish};
 use crate::settings::Settings;
 use crate::shortcuts::Shortcut;
 use crate::streamer::is_title_covered;
@@ -237,7 +238,7 @@ impl ShortView {
         }
         let (youtube, link) = (self.backend.youtube.clone(), self.link.clone());
         let rows = cx.global::<Settings>().playback.quality.unwrap_or(rows);
-        let (audio, av1) = (AudioWish::new(None, cx), cx.global::<Settings>().playback.av1);
+        let (audio, av1) = (audio_wish(None, cx), cx.global::<Settings>().playback.av1);
         let load = self.backend.run(async move { Loaded::load_short(&youtube, &link, rows, hdr, av1, &audio).await });
         let load = cx.spawn(async move |this, cx| {
             let loaded = load.await;

@@ -2,11 +2,11 @@ use std::mem::{replace, take};
 use std::time::Duration;
 
 use anyhow::Context as _;
+use ferristube_backend::AdBreak;
 use ferristube_innertube::{Ad, BreakPlace, BreakRequest, PlannedBreak, PlayState, Player};
 use gpui::{Context, Task};
 use tokio::time::timeout;
 
-use super::ad_break::AdBreak;
 use super::view::{PlayerView, Stage};
 
 // The video doesn't wait for ads that take longer, neither during it nor at its end.

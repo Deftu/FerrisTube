@@ -1,0 +1,22 @@
+[package]
+name = "ferristube-backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Runs the work behind the apps, and loads the videos that they play"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-gpui-sys.workspace = true
+ferristube-innertube.workspace = true
+ferristube-player.workspace = true
+futures.workspace = true
+gpui.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

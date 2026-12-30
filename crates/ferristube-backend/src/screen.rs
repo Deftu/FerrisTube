@@ -7,11 +7,11 @@ use ferristube_player::{LiveTiming, LiveTrack, LiveTracks, Location, Options, Pl
 use parking_lot::Mutex;
 use tokio::time::Instant;
 
-use super::audio_tracks::AudioWish;
-use super::hdr::{Hdr, keep_playable};
-use super::live_source::{LiveSource, Track, timing};
-use super::quality::Rows;
+use crate::audio_wish::AudioWish;
 use crate::backend::Backend;
+use crate::hdr::{Hdr, keep_playable};
+use crate::live_source::{LiveSource, Track, timing};
+use crate::quality::Rows;
 
 pub struct Screen {
     pub playback: Playback,

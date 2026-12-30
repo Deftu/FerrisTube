@@ -1,8 +1,6 @@
 use gpui::{App, Global, Hsla, Rgba, SharedString, WindowAppearance, rgb, rgba};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::Settings;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Appearance {
@@ -55,9 +53,9 @@ pub const BRAND_END: u32 = 0xff2791;
 pub const AD_PROGRESS: u32 = 0xffcc00;
 
 impl Theme {
-    // The one that the settings ask for, on a device that looks like `device`.
-    pub fn chosen(device: WindowAppearance, cx: &App) -> Self {
-        let appearance = match cx.global::<Settings>().appearance {
+    // The one that was chosen, on a device that looks like `device`.
+    pub fn chosen(appearance: Appearance, device: WindowAppearance, cx: &App) -> Self {
+        let appearance = match appearance {
             Appearance::Device => device,
             Appearance::Dark => WindowAppearance::Dark,
             Appearance::Light => WindowAppearance::Light,

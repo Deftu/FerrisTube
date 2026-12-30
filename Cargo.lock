@@ -2431,6 +2431,7 @@ dependencies = [
  "ferristube-account",
  "ferristube-account-sys",
  "ferristube-ambient",
+ "ferristube-backend",
  "ferristube-build-sys",
  "ferristube-cast",
  "ferristube-context",
@@ -2453,6 +2454,7 @@ dependencies = [
  "ferristube-streamer",
  "ferristube-tidy",
  "ferristube-tray-sys",
+ "ferristube-ui",
  "ferristube-voice-sys",
  "ferristube-wasm",
  "futures",
@@ -2526,6 +2528,22 @@ dependencies = [
  "ndk-context",
  "parking_lot",
  "rustls-platform-verifier",
+]
+
+[[package]]
+name = "ferristube-backend"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ferristube-gpui-sys",
+ "ferristube-innertube",
+ "ferristube-player",
+ "futures",
+ "gpui",
+ "log",
+ "parking_lot",
+ "reqwest",
+ "tokio",
 ]
 
 [[package]]
@@ -2902,6 +2920,16 @@ dependencies = [
  "log",
  "png",
  "tray-icon",
+]
+
+[[package]]
+name = "ferristube-ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "log",
+ "serde",
 ]
 
 [[package]]

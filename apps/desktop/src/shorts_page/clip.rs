@@ -1,12 +1,12 @@
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use anyhow::Result;
+use ferristube_backend::{Loaded, Screen, normalization};
 use ferristube_gpui_sys::{Picture, PictureSource};
 use ferristube_innertube::{AudioFormat, PlayState, Player, Report, Reports};
 use ferristube_player::{Location, Options, Phase, Playback};
 
 use crate::backend::Backend;
-use crate::player::{Loaded, Screen, normalization};
 
 // One Short that is loaded. It counts as watched only between `enter` and `leave`.
 pub struct Clip {

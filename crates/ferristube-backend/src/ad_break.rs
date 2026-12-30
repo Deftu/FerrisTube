@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use ferristube_innertube::{Ad, AdEvent};
 use ferristube_player::{Phase, Status};
 
-use super::screen::Screen;
+use crate::screen::Screen;
 
 const QUARTILES: [(f64, AdEvent); 3] =
     [(0.25, AdEvent::FirstQuartile), (0.5, AdEvent::Midpoint), (0.75, AdEvent::ThirdQuartile)];
@@ -35,7 +35,7 @@ impl AdBreak {
         Self { count: ads.len(), waiting: ads.into(), number: 0, current: None }
     }
 
-    pub fn next(&mut self) -> Option<Ad> {
+    pub fn start_next(&mut self) -> Option<Ad> {
         self.stop();
         let ad = self.waiting.pop_front();
         self.current = ad.clone().map(RunningAd::new);

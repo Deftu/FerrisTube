@@ -1,8 +1,8 @@
 use ferristube_innertube::{Player, VideoFormat};
 use gpui::Task;
 
-use super::hdr::Hdr;
-use super::screen::sphere;
+use crate::hdr::Hdr;
+use crate::screen::sphere;
 
 // How many rows a picture should have.
 #[derive(Clone, Copy)]

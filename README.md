@@ -300,6 +300,8 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 | Folder | Contents |
 | --- | --- |
 | `apps/desktop` | The app: window, pages and player controls |
+| `crates/ferristube-ui` | What both apps look like: colours, icons, fonts and motion |
+| `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
 | `crates/ferristube-player` | Downloading, decoding, audio and timing |
 | `crates/ferristube-innertube` | YouTube's internal API: pages, streams, ads and reports |
 | `crates/ferristube-challenge` | Solves the JavaScript challenges in stream links |

@@ -1,10 +1,10 @@
+use ferristube_backend::normalization;
 use ferristube_player::Phase;
 use gpui::prelude::*;
 use gpui::{AnyElement, ClipboardItem, Context, MouseDownEvent, Pixels, Point, anchored, deferred, div, px};
 use serde_json::json;
 
 use super::menu::row;
-use super::screen::normalization;
 use super::section_loop::Edge;
 use super::view::{PlayerEvent, PlayerView};
 use crate::browser::open_in_browser;

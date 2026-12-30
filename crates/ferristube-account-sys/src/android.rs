@@ -1,0 +1,34 @@
+use anyhow::Result;
+use ferristube_android_sys::Argument::{Bytes, Text};
+use ferristube_android_sys::{call_static, call_static_bytes, call_static_text};
+
+use crate::{SignIn, SignInPage};
+
+const VAULT: &str = "Vault";
+
+// Nothing if it was saved on another phone, whose key it needs.
+pub fn load(name: &str) -> Result<Option<Vec<u8>>> {
+    call_static_bytes(VAULT, "load", &[Text(name)])
+}
+
+pub fn save(name: &str, secret: &[u8]) -> Result<()> {
+    call_static(VAULT, "save", &[Text(name), Bytes(secret)])
+}
+
+pub fn delete(name: &str) -> Result<()> {
+    call_static(VAULT, "delete", &[Text(name)])
+}
+
+// For names that nobody knows any more.
+pub fn delete_all(prefix: &str) -> Result<()> {
+    call_static(VAULT, "deleteAll", &[Text(prefix)])
+}
+
+// Shows the page above the app and waits for the person, so it must not run on the main thread. The profile isn't used:
+// Android has one for the whole app, which is emptied before and after.
+pub fn sign_in(page: SignInPage) -> Result<SignIn> {
+    let SignInPage { title, start, landing, proof_cookie, profile: _ } = page;
+    let arguments = [Text(&title), Text(&start), Text(&landing), Text(&proof_cookie)];
+    let cookies = call_static_text("SignInActivity", "signIn", &arguments)?;
+    Ok(cookies.map_or(SignIn::Cancelled, SignIn::Cookies))
+}

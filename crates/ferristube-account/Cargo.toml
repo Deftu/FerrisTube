@@ -1,0 +1,22 @@
+[package]
+name = "ferristube-account"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Google sign-in sessions and request signing"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+cookie = "0.18"
+ferristube-account-sys.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1 = "0.10"
+tokio.workspace = true

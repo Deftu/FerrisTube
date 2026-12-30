@@ -1,5 +1,4 @@
 use std::io::{BufRead, BufReader, PipeReader, Write, pipe};
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
 use std::thread;
@@ -8,15 +7,14 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde_json::{Value, from_slice, json};
 
-use super::process::{pass_pipes, program_file};
+use super::process::pass_pipes;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
 // Starts the browser, asks it one thing over a pipe that nobody else can reach, and ends it.
-pub fn ask(program: &Path, arguments: Vec<String>, page: &str, method: &str) -> Result<Value> {
+pub fn ask(mut browser: Command, arguments: Vec<String>, page: &str, method: &str) -> Result<Value> {
     let (their_input, mut questions) = pipe()?;
     let (answers, their_output) = pipe()?;
-    let mut browser = Command::new(program_file(program)?);
     browser.args(arguments).arg("--remote-debugging-pipe");
     pass_pipes(&mut browser, &their_input, &their_output)?;
     browser.arg(page).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

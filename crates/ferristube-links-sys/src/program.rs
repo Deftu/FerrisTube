@@ -1,12 +1,19 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[cfg(not(target_os = "android"))]
+use crate::engine::Found;
 
 // A browser that can run on a folder of the app's own, beside the person's everyday one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     pub name: String,
-    // On a Mac, the app's folder.
+    // On a Mac, the app's folder. For a Flatpak, the program that starts it.
     pub path: PathBuf,
     pub engine: Engine,
+    // What starts it as a Flatpak: "run", the package's own options and its name. Empty for all others.
+    pub flatpak: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,69 +30,68 @@ pub struct Programs {
     pub unusable_default: Option<String>,
 }
 
-const FIREFOX: [&str; 5] = ["firefox", "librewolf", "waterfox", "floorp", "zen"];
-const FIREFOX_ELSEWHERE: [&str; 6] = [
-    "firefox-esr",
-    "firefox-bin",
-    "firefox-developer-edition",
-    "firefox developer edition",
-    "zen-browser",
-    "zen browser",
-];
-const CHROMIUM: [&str; 6] = ["chrome", "msedge", "brave", "vivaldi", "opera", "chromium"];
-// Where Linux and a Mac call them something else.
-const CHROMIUM_ELSEWHERE: [&str; 13] = [
-    "google-chrome",
-    "google-chrome-stable",
-    "google chrome",
-    "microsoft-edge",
-    "microsoft-edge-stable",
-    "microsoft edge",
-    "brave-browser",
-    "brave-browser-stable",
-    "brave browser",
-    "vivaldi-stable",
-    "vivaldi-bin",
-    "chromium-browser",
-    "opera-stable",
-];
+impl Program {
+    // Without the browser's own arguments. A Flatpak only sees the folder if it's allowed to, which lasts for this run.
+    pub fn command(&self, folder: &Path) -> Command {
+        let mut command = Command::new(&self.path);
+        if let Some((run, rest)) = self.flatpak.split_first() {
+            let mut access = OsString::from("--filesystem=");
+            access.push(folder.to_string_lossy().replace('\\', r"\\").replace(':', r"\:"));
+            command.arg(run).arg(access).arg("--die-with-parent").args(rest);
+        }
+        command
+    }
+}
 
-impl Engine {
-    // By the name of the program. A portable one has a starter with another name, which brings its own folder.
-    pub fn of(program: &Path) -> Option<Self> {
-        let name = program.file_stem()?.to_str()?.to_lowercase();
-        // Opera registers a starter that passes its arguments on.
-        let is_opera = name == "launcher"
-            && program.parent().is_some_and(|folder| folder.to_string_lossy().to_lowercase().contains("opera"));
-        if FIREFOX.contains(&&*name) || FIREFOX_ELSEWHERE.contains(&&*name) {
-            Some(Self::Firefox)
-        } else if is_opera || CHROMIUM.contains(&&*name) || CHROMIUM_ELSEWHERE.contains(&&*name) {
-            Some(Self::Chromium)
-        } else {
-            None
+// One that opens web links, whether it's usable or not.
+#[cfg(not(target_os = "android"))]
+pub(crate) struct Candidate {
+    pub name: String,
+    pub path: PathBuf,
+    pub flatpak: Vec<String>,
+    pub engine: Found,
+}
+
+#[cfg(not(target_os = "android"))]
+impl Candidate {
+    fn describe(&self) -> String {
+        let Self { name, path, flatpak, engine } = self;
+        let place = flatpak.last().map_or_else(|| path.display().to_string(), |id| format!("Flatpak {id}"));
+        match engine {
+            Ok(engine) => format!("{name} ({place}): {engine:?}"),
+            Err(reason) => format!("{name} ({place}): no, {reason}"),
         }
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Programs {
-    // Both with the browser's name, and its program if it has one that can be started directly.
-    #[cfg_attr(target_os = "android", allow(dead_code))]
-    pub(crate) fn sort(
-        default: Option<(String, Option<PathBuf>)>,
-        others: impl IntoIterator<Item = (String, Option<PathBuf>)>,
-    ) -> Self {
-        let read = |(name, path): (String, Option<PathBuf>)| {
-            let path = path.filter(|path| path.exists())?;
-            Some(Program { name, engine: Engine::of(&path)?, path })
-        };
-        let default_name = default.as_ref().map(|(name, _)| name.clone());
-        let default = default.and_then(read);
-        let unusable_default = default_name.filter(|_| default.is_none());
-        let mut usable: Vec<Program> = Vec::new();
-        for program in default.into_iter().chain(others.into_iter().filter_map(read)) {
-            if usable.iter().all(|known| known.path != program.path) {
-                usable.push(program);
+    pub(crate) fn sort(default: Option<Candidate>, others: impl IntoIterator<Item = Candidate>) -> Self {
+        let unusable_default =
+            default.as_ref().filter(|default| default.engine.is_err()).map(|default| default.name.clone());
+        let mut seen: Vec<Candidate> = Vec::new();
+        for candidate in default.into_iter().chain(others) {
+            let is_known =
+                |known: &Candidate| known.path == candidate.path && known.flatpak.last() == candidate.flatpak.last();
+            if !seen.iter().any(is_known) {
+                seen.push(candidate);
             }
+        }
+        if seen.is_empty() {
+            log::info!("no browser to sign in with: no program is registered for web links");
+        } else if seen.iter().any(|candidate| candidate.engine.is_err()) {
+            let list: Vec<_> = seen.iter().map(Candidate::describe).collect();
+            log::info!("browsers to sign in with: {}", list.join("; "));
+        }
+
+        let mut usable: Vec<Program> = Vec::new();
+        for Candidate { mut name, path, flatpak, engine } in seen {
+            let Ok(engine) = engine else { continue };
+            // Both can be there, with the same name.
+            if !flatpak.is_empty() && usable.iter().any(|known| known.name == name) {
+                name.push_str(" (Flatpak)");
+            }
+            usable.push(Program { name, path, engine, flatpak });
         }
         Self { usable, unusable_default }
     }

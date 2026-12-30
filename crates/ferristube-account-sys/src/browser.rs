@@ -47,7 +47,7 @@ pub fn sign_in_with(program: &Program, page: &SignInPage, orders: &Receiver<Orde
         Engine::Firefox => firefox::prepare(&page.profile, &page.start),
         Engine::Chromium => chromium::prepare(&page.profile, &page.start),
     }?;
-    let mut browser = Running::start(&program.path, &arguments, &page.profile)?;
+    let mut browser = Running::start(program, &arguments, &page.profile)?;
     loop {
         match orders.recv_timeout(LOOK_EVERY) {
             Ok(Order::Cancel) | Err(RecvTimeoutError::Disconnected) => return Ok(SignIn::Cancelled),
@@ -70,7 +70,7 @@ pub fn sign_in_with(program: &Program, page: &SignInPage, orders: &Receiver<Orde
     browser.close(LAST_WRITES);
     let cookies = match program.engine {
         Engine::Firefox => firefox::cookies(&page.profile, &landing),
-        Engine::Chromium => chromium::cookies(&program.path, &page.profile, &landing),
+        Engine::Chromium => chromium::cookies(program, &page.profile, &landing),
     }?;
     if !cookies.iter().any(|(name, _)| *name == page.proof_cookie) {
         return Ok(SignIn::ClosedEarly);

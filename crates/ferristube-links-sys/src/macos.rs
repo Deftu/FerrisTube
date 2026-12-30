@@ -1,12 +1,13 @@
 use std::env::home_dir;
-use std::fs::read_dir;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL};
 
-use crate::{Engine, Programs};
+use crate::Programs;
+use crate::engine::engine;
+use crate::program::Candidate;
 
 pub const OPENER: &str = "open";
 
@@ -39,27 +40,25 @@ pub fn entry(program: &Path, argument: &str) -> Result<String> {
     ))
 }
 
-// The default first, and then what is in the folders for apps.
+// All apps that open web links, wherever they are.
 pub fn programs() -> Programs {
-    let own = home_dir().map(|home| home.join("Applications"));
-    let folders = [Some(PathBuf::from("/Applications")), own].into_iter().flatten();
-    let entries = folders.filter_map(|folder| read_dir(folder).ok()).flatten().flatten().map(|entry| entry.path());
-    let mut apps: Vec<_> = entries.filter(|path| is_app(path) && Engine::of(path).is_some()).collect();
-    apps.sort();
-    Programs::sort(default_app().map(named), apps.into_iter().map(named))
+    let Some(link) = NSURL::URLWithString(&NSString::from_str("https://example.com/")) else {
+        return Programs::default();
+    };
+    let workspace = NSWorkspace::sharedWorkspace();
+    let path = |app: &NSURL| Some(PathBuf::from(app.path()?.to_string()));
+    let default = workspace.URLForApplicationToOpenURL(&link).and_then(|app| path(&app));
+    let all = workspace.URLsForApplicationsToOpenURL(&link);
+    let mut others: Vec<_> = all.iter().filter_map(|app| path(&app)).filter(|app| !is_in_trash(app)).collect();
+    others.sort();
+    Programs::sort(default.map(candidate), others.into_iter().map(candidate))
 }
 
-fn is_app(path: &Path) -> bool {
-    path.extension().is_some_and(|kind| kind == "app")
+fn is_in_trash(app: &Path) -> bool {
+    app.components().any(|part| part.as_os_str() == ".Trash")
 }
 
-fn named(path: PathBuf) -> (String, Option<PathBuf>) {
+fn candidate(path: PathBuf) -> Candidate {
     let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    (name, Some(path))
-}
-
-fn default_app() -> Option<PathBuf> {
-    let link = NSURL::URLWithString(&NSString::from_str("https://example.com/"))?;
-    let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&link)?;
-    Some(PathBuf::from(app.path()?.to_string()))
+    Candidate { name, engine: engine(&path), path, flatpak: Vec::new() }
 }

@@ -180,11 +180,7 @@ impl Registry {
     }
 
     pub fn programs(self) -> Programs {
-        let read = |browser: Browser| {
-            let path = program(&browser);
-            (browser.name, path)
-        };
-        Programs::sort(self.default_browser().map(read), self.browsers().into_iter().map(read))
+        Programs::sort(self.default_browser().map(program), self.browsers().into_iter().map(program))
     }
 
     // Programs for web links, with the name they show and the class of their links.

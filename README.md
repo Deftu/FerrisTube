@@ -177,7 +177,7 @@ On Linux, FerrisTube's window needs WebKitGTK 4.1. The package is called `libweb
 
 Your everyday profile isn't touched, so your extensions and saved passwords aren't there. If your passkey is in an extension like Bitwarden, use another way that Google offers.
 
-This works with Firefox, Chrome, Edge, Brave, Vivaldi, Opera, Chromium, LibreWolf, Waterfox, Floorp and Zen. It was tested with Firefox, Chrome and Edge on Windows. It doesn't work with Safari, with portable browsers, with browsers from the Microsoft Store, or with Flatpaks and Snaps. If you only have Safari, install one of the others, or sign in with your password in FerrisTube's window. If FerrisTube itself is a Flatpak, it can't start your browser.
+This works with browsers based on Firefox or Chromium, such as Zen, LibreWolf, Chrome, Edge, Brave, Vivaldi and Opera, also as Flatpaks. It was tested with Firefox, Chrome and Edge on Windows. It doesn't work with Safari, Tor Browser, Mullvad Browser, portable browsers, Snaps, or browsers from the Microsoft Store. If you only have Safari, install one of the others, or sign in with your password in FerrisTube's window. If FerrisTube itself is a Flatpak, it can't start your browser.
 
 Either way, FerrisTube copies the YouTube cookies and deletes the temporary profile. It also deletes the profile if you cancel.
 

@@ -12,8 +12,12 @@ use windows::core::{HSTRING, PWSTR};
 use super::association::activate;
 use super::com::take;
 use super::is_same;
+use crate::engine::engine;
+use crate::program::Candidate;
 use crate::{Browser, LINK_FLAG, Launch};
 
+// What Windows keeps of them can't be started directly.
+const FROM_STORE: &str = "from the Microsoft Store";
 const PLACEHOLDERS: [&str; 4] = ["\"%1\"", "%1", "\"%L\"", "%L"];
 
 // Windows puts a link into the command line as it is. Split up as usual, one with quotes in it would become
@@ -55,12 +59,26 @@ pub fn start(browser: &Browser, link: &Url) -> Result<()> {
     Ok(())
 }
 
-// Apps from the Microsoft Store have none. What Windows keeps of them can't be started directly.
-pub fn program(browser: &Browser) -> Option<PathBuf> {
-    let Launch::Command(command) = &browser.launch else { return None };
-    let (program, _) = split(command).ok()?;
-    let is_from_store = program.components().any(|part| part.as_os_str().eq_ignore_ascii_case("WindowsApps"));
-    (!is_from_store).then_some(program)
+// How it can be started on a folder of the app's own.
+pub fn program(browser: Browser) -> Candidate {
+    let Browser { name, launch, .. } = browser;
+    let (path, engine) = match launch {
+        Launch::App(app) => (app.into(), Err(FROM_STORE)),
+        Launch::Command(command) => match split(&command) {
+            Err(_) => (command.into(), Err("its command can't be read")),
+            Ok((path, _)) => {
+                let engine = if path.components().any(|part| part.as_os_str().eq_ignore_ascii_case("WindowsApps")) {
+                    Err(FROM_STORE)
+                } else if path.is_file() {
+                    engine(&path)
+                } else {
+                    Err("not there")
+                };
+                (path, engine)
+            }
+        },
+    };
+    Candidate { name, path, flatpak: Vec::new(), engine }
 }
 
 fn split(command: &str) -> Result<(PathBuf, String)> {

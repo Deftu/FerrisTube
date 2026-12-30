@@ -2,6 +2,7 @@ mod entry;
 mod programs;
 mod registry;
 mod sandbox;
+mod wrapper;
 
 use std::env::{args_os, home_dir, var_os};
 use std::path::{Path, PathBuf};

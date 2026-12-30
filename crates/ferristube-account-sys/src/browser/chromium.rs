@@ -2,12 +2,14 @@ use std::fs::{copy, create_dir_all, write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use ferristube_links_sys::Program;
 use ferristube_sign_in_page::is_sent_to;
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
 use serde_json::from_value;
 use url::Url;
 
+use super::process::command;
 use super::{devtools, text};
 
 // All but the last stop Google from binding the session to a key that only this browser holds: a bound session stops
@@ -79,11 +81,11 @@ fn is_in_history(file: &Path, page: &Url) -> rusqlite::Result<bool> {
 }
 
 // They're encrypted, so the browser itself has to read them. Nobody is signing in any more, so it can be asked now.
-pub fn cookies(program: &Path, profile: &Path, page: &Url) -> Result<Vec<(String, String)>> {
+pub fn cookies(program: &Program, profile: &Path, page: &Url) -> Result<Vec<(String, String)>> {
     let mut arguments = common(profile)?;
     let hidden = ["--headless=new", "--disable-background-networking", "--disable-component-update"];
     arguments.extend(hidden.map(str::to_owned));
-    let answer = devtools::ask(program, arguments, "about:blank", "Storage.getCookies")?;
+    let answer = devtools::ask(command(program, profile)?, arguments, "about:blank", "Storage.getCookies")?;
     // An error of the parser could repeat a part of the text.
     let Ok(Answer { cookies }) = from_value(answer) else { anyhow::bail!("the browser's cookies can't be read") };
     let sent = cookies.into_iter().filter(|cookie| cookie.partition_key.is_none());

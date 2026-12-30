@@ -8,6 +8,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use ferristube_links_sys::Program;
 use libc::{SIGKILL, SIGTERM, kill};
 
 pub use self::unix::pass_pipes;
@@ -25,10 +26,10 @@ pub struct Running {
 impl Running {
     // Through the system's own opener. What an app starts itself has that app's permissions, and without the one for
     // Bluetooth, a browser can't use the passkeys of a phone.
-    pub fn start(program: &Path, arguments: &[String], profile: &Path) -> Result<Self> {
+    pub fn start(program: &Program, arguments: &[String], profile: &Path) -> Result<Self> {
         let profile = profile.to_str().context("the folder's path isn't text")?.to_owned();
         let mut opener = Command::new("/usr/bin/open");
-        opener.args(["-n", "-W", "-a"]).arg(program).arg("--args").args(arguments);
+        opener.args(["-n", "-W", "-a"]).arg(&program.path).arg("--args").args(arguments);
         opener.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         Ok(Self { opener: opener.spawn().context("starting the browser")?, profile })
     }
@@ -82,8 +83,12 @@ fn signal(process: i32, signal: i32) {
     unsafe { kill(process, signal) };
 }
 
+pub fn command(program: &Program, _: &Path) -> Result<Command> {
+    Ok(Command::new(program_file(&program.path)?))
+}
+
 // Inside the app's folder, usually with the same name.
-pub fn program_file(app: &Path) -> Result<PathBuf> {
+fn program_file(app: &Path) -> Result<PathBuf> {
     let folder = app.join("Contents/MacOS");
     let usual = folder.join(app.file_stem().context("the browser has no name")?);
     if usual.is_file() {

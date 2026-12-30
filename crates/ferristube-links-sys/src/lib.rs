@@ -1,5 +1,7 @@
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(target_os = "android"))]
+mod engine;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

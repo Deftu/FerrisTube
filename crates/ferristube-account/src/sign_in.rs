@@ -134,7 +134,7 @@ fn command(way: &Way, profile: &Path) -> Result<Command> {
         }
         Way::Browser(program) => {
             let mut browser = Command::new(env::current_exe()?);
-            browser.arg(BROWSER_FLAG).arg(profile).args(argument(program));
+            browser.arg(BROWSER_FLAG).arg(profile).args(arguments(program));
             browser
         }
     })
@@ -157,15 +157,17 @@ pub fn sign_in_request(args: impl IntoIterator<Item = OsString>) -> Option<Reque
     }
     let profile = args.next()?.into();
     let engine = if args.next()? == FIREFOX { Engine::Firefox } else { Engine::Chromium };
-    Some(Request::Browser { profile, program: Program { name: String::new(), engine, path: args.next()?.into() } })
+    let path = args.next()?.into();
+    let flatpak = args.filter_map(|word| word.into_string().ok()).collect();
+    Some(Request::Browser { profile, program: Program { name: String::new(), engine, path, flatpak } })
 }
 
-fn argument(program: &Program) -> [&OsStr; 2] {
+fn arguments(program: &Program) -> impl Iterator<Item = &OsStr> {
     let engine = match program.engine {
         Engine::Firefox => FIREFOX,
         Engine::Chromium => "chromium",
     };
-    [engine.as_ref(), program.path.as_ref()]
+    [engine.as_ref(), program.path.as_ref()].into_iter().chain(program.flatpak.iter().map(AsRef::as_ref))
 }
 
 pub fn run_sign_in(request: Request) {

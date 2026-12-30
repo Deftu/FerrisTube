@@ -1,12 +1,13 @@
 use std::ffi::c_void;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio, id};
 use std::sync::OnceLock;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
+use ferristube_links_sys::Program;
 use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HWND, LPARAM, SetHandleInformation, TRUE, WPARAM};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
@@ -41,9 +42,9 @@ pub struct Running {
 }
 
 impl Running {
-    pub fn start(program: &Path, arguments: &[String], _: &Path) -> Result<Self> {
+    pub fn start(program: &Program, arguments: &[String], _: &Path) -> Result<Self> {
         join_job()?;
-        let mut browser = Command::new(program);
+        let mut browser = Command::new(&program.path);
         browser.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         browser.spawn().context("starting the browser")?;
         Ok(Self { had_window: false, without_window: None })
@@ -168,9 +169,9 @@ fn end_all() {
     }
 }
 
-pub fn program_file(program: &Path) -> Result<PathBuf> {
-    ensure!(program.is_file(), "the browser is gone");
-    Ok(program.to_owned())
+pub fn command(program: &Program, _: &Path) -> Result<Command> {
+    ensure!(program.path.is_file(), "the browser is gone");
+    Ok(Command::new(&program.path))
 }
 
 pub fn pass_pipes(browser: &mut Command, input: &impl AsRawHandle, output: &impl AsRawHandle) -> Result<()> {

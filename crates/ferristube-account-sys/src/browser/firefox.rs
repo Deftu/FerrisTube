@@ -8,7 +8,8 @@ use url::Url;
 
 use super::text;
 
-// Without welcome pages and questions. The third from last lets others read the cookies while it runs.
+// Without welcome pages and questions, also those that Zen and Floorp add. LibreWolf would delete the cookies as it
+// closes, before anybody has read them. The third from last lets others read them while it runs.
 const PREFERENCES: &str = r#"user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.preonboarding.enabled", false);
 user_pref("termsofuse.bypassNotification", true);
@@ -18,6 +19,11 @@ user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("startup.homepage_welcome_url", "");
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("app.normandy.enabled", false);
+user_pref("zen.welcome-screen.seen", true);
+user_pref("floorp.browser.welcome.page.shown", true);
+user_pref("floorp.releaseNotes.mode", "disabled");
+user_pref("floorp.releaseNotes.choiceConfirmed", true);
+user_pref("privacy.sanitize.sanitizeOnShutdown", false);
 user_pref("storage.sqlite.exclusiveLock.enabled", false);
 user_pref("signon.rememberSignons", false);
 user_pref("browser.sessionstore.resume_from_crash", false);

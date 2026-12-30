@@ -541,8 +541,8 @@ impl AccountMenu {
                 );
                 (
                     text,
-                    "It has to be Firefox, Chrome, Edge, Brave, Vivaldi, Opera or Chromium, and not a portable one or \
-                     one from an app store. FerrisTube's own window works with a password.",
+                    "It has to be based on Firefox or Chromium, like Zen, Chrome or Brave. Snaps and browsers from the \
+                     Microsoft Store don't work. FerrisTube's own window works with a password.",
                 )
             }
         };

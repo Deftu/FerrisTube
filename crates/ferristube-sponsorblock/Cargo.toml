@@ -1,0 +1,20 @@
+[package]
+name = "ferristube-sponsorblock"
+description = "Skips sponsors and other segments that viewers have marked."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-extension.workspace = true
+futures.workspace = true
+moka = { version = "0.12", features = ["future"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"

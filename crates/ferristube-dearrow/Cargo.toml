@@ -1,0 +1,23 @@
+[package]
+name = "ferristube-dearrow"
+description = "Replaces clickbait titles and thumbnails with ones from other viewers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-extension.workspace = true
+futures.workspace = true
+moka = { version = "0.12", features = ["future"] }
+parking_lot.workspace = true
+regex = "1"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tokio.workspace = true

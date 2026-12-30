@@ -1,0 +1,23 @@
+[package]
+name = "ferristube-context"
+description = "Finds a video's sources, who runs its channel, and published fact-checks about its topic."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-extension.workspace = true
+jiff.workspace = true
+moka = { version = "0.12", features = ["future"] }
+parking_lot.workspace = true
+percent-encoding = "2"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation = "1"
+url.workspace = true

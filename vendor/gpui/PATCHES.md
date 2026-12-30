@@ -85,6 +85,8 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 
 - `src/gpui.rs`: the priority queue for tasks is there on Android too.
 - `src/video/picture.rs`: `VideoPicture::HardwareBuffer`, for a picture that is still in the buffer of Android's decoder.
+- `src/gestures.rs`, `src/window.rs`: a touch that stops a thrown list is offered as a drag too, so that something above
+  the list can take it.
 - `src/window.rs`: `Window::set_back_enabled` passes on whether the app would take the back gesture, which upstream
   only has on `PlatformWindow`.
 

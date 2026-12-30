@@ -989,13 +989,16 @@ impl TouchGestureRecognizer {
     }
 
     pub(crate) fn offer_touch_drag(&mut self, id: TouchId) -> Option<RecognizedTouchGesture> {
-        let TouchGestureState::Pending {
-            touch,
-            touch_drag_offered,
-            ..
-        } = &mut self.state
-        else {
-            return None;
+        let mut is_offered = false;
+        let (touch, touch_drag_offered) = match &mut self.state {
+            TouchGestureState::Pending {
+                touch,
+                touch_drag_offered,
+                ..
+            } => (touch, touch_drag_offered),
+            // It stopped a fling, but can have landed on something else that wants it.
+            TouchGestureState::Caught(touch) => (touch, &mut is_offered),
+            _ => return None,
         };
         if touch.id != id || *touch_drag_offered {
             return None;
@@ -1018,9 +1021,14 @@ impl TouchGestureRecognizer {
                 touch,
                 touch_drag_offered: true,
                 ..
-            } => TouchGestureState::TouchDragging(touch),
+            }
+            | TouchGestureState::Caught(touch) => TouchGestureState::TouchDragging(touch),
             other => other,
         };
+    }
+
+    pub(crate) fn is_touch_dragging(&self) -> bool {
+        matches!(self.state, TouchGestureState::TouchDragging(_))
     }
 
     pub(crate) fn has_momentum(&self) -> bool {

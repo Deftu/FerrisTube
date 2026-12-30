@@ -7007,11 +7007,18 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
-        let recognized_gestures = self.touch_gestures.handle_event(&event);
+        let mut recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
         {
             self.dispatch_recognized_touch_gesture(touch_drag, cx);
+            if self.touch_gestures.is_touch_dragging() {
+                // The end of the fling it stopped still counts, but it doesn't scroll by itself.
+                recognized_gestures.retain(|gesture| {
+                    !matches!(gesture, RecognizedTouchGesture::Scroll(scroll)
+                        if scroll.touch_phase == crate::TouchPhase::Started)
+                });
+            }
         }
         if event.phase == crate::TouchPhase::Started
             && self.touch_gestures.pending_long_press().is_some()

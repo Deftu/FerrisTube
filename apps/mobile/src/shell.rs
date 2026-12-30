@@ -751,6 +751,10 @@ impl Shell {
     fn on_back(&mut self, event: &BackGestureEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.phase == BackGesturePhase::Started {
             self.back = self.way_back(cx);
+            // Says that the app takes it. Otherwise the system leaves the app.
+            if self.back.is_some() {
+                window.prevent_default();
+            }
         }
         let Some(back) = self.back else { return };
         let (share, is_over) = match event.phase {

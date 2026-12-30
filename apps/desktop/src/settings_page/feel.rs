@@ -22,7 +22,7 @@ const PAGE: &str = "feel";
 // The id, the name, the description, and more words for the search.
 type About = (&'static str, &'static str, &'static str, &'static str);
 
-const THEME: About = ("theme", "Theme", "", "dark light device mode colours colors appearance");
+const THEME: About = ("theme", "Theme", "", "dark light black oled amoled device mode colours colors appearance");
 const SIZE: About = (
     "size",
     "Size of everything",

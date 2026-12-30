@@ -74,7 +74,7 @@ All of this needs an account. Some things open on youtube.com in your browser: u
 ### Settings
 
 - A default quality, speed and picture for every video, the original audio instead of auto-dubs, the time left at your speed, and the volume on the mouse wheel
-- Light or dark theme, the size of everything, how many videos are in a row, animations, scrolling and a limit for the frame rate
+- Light, dark or black theme, the size of everything, how many videos are in a row, animations, scrolling and a limit for the frame rate
 - A start page, your own keyboard shortcuts, and three app icons
 - Language and location for what YouTube sends, and Restricted Mode
 - Pages that start on the right for Arabic, Hebrew, Persian and Urdu, or for any language if you want

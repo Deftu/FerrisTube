@@ -7,16 +7,18 @@ pub enum Appearance {
     #[default]
     Device,
     Dark,
+    Black,
     Light,
 }
 
 impl Appearance {
-    pub const ALL: [Self; 3] = [Self::Device, Self::Dark, Self::Light];
+    pub const ALL: [Self; 4] = [Self::Device, Self::Dark, Self::Black, Self::Light];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Device => "Use device theme",
             Self::Dark => "Dark theme",
+            Self::Black => "Black theme",
             Self::Light => "Light theme",
         }
     }
@@ -25,6 +27,7 @@ impl Appearance {
         match self {
             Self::Device => "Device theme",
             Self::Dark => "Dark",
+            Self::Black => "Black",
             Self::Light => "Light",
         }
     }
@@ -55,12 +58,17 @@ pub const AD_PROGRESS: u32 = 0xffcc00;
 impl Theme {
     // The one that was chosen, on a device that looks like `device`.
     pub fn chosen(appearance: Appearance, device: WindowAppearance, cx: &App) -> Self {
-        let appearance = match appearance {
-            Appearance::Device => device,
-            Appearance::Dark => WindowAppearance::Dark,
-            Appearance::Light => WindowAppearance::Light,
-        };
-        Self::new(appearance, cx)
+        match appearance {
+            Appearance::Device => Self::new(device, cx),
+            Appearance::Dark => Self::new(WindowAppearance::Dark, cx),
+            Appearance::Black => Self::black(cx),
+            Appearance::Light => Self::new(WindowAppearance::Light, cx),
+        }
+    }
+
+    // Not one of YouTube's. An OLED screen turns black pixels off.
+    fn black(cx: &App) -> Self {
+        Self { background: rgb(0x000000), menu: rgb(0x212121), ..Self::new(WindowAppearance::Dark, cx) }
     }
 
     pub fn new(appearance: WindowAppearance, cx: &App) -> Self {

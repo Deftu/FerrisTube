@@ -1,0 +1,5 @@
+This is the portable FerrisTube. While this file is next to ferristube.exe, your settings, downloads and cached files stay in the "data" folder here.
+
+Windows Credential Manager keeps your sign-in and your paired devices, so they don't move with this folder. On another PC, sign in and pair your devices again.
+
+If you delete this file, FerrisTube keeps its settings in %APPDATA%\Deftu\Ferristube, and downloads and cached files in %LOCALAPPDATA%\Deftu\Ferristube.

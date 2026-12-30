@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=FerrisTube
+GenericName=YouTube app
+Comment=Watch YouTube in an app of its own
+Exec=ferristube --link %u
+Icon=dev.deftu.FerrisTube
+Terminal=false
+StartupNotify=true
+StartupWMClass=dev.deftu.FerrisTube
+Categories=AudioVideo;Video;Player;Network;
+Keywords=youtube;video;stream;shorts;
+MimeType=x-scheme-handler/ferristube;

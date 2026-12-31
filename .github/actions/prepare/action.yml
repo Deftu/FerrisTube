@@ -1,6 +1,11 @@
 name: Prepare
 description: Installs Rust, FFmpeg and the libraries that FerrisTube needs
 
+inputs:
+  target:
+    description: "`android` for the phone app, on Linux. Else it's for the computer that this runs on."
+    default: ''
+
 runs:
   using: composite
   steps:
@@ -31,7 +36,7 @@ runs:
         } >> "$GITHUB_ENV"
 
     - name: Install FFmpeg and libraries (Linux)
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.target != 'android'
       shell: bash
       working-directory: ${{ runner.temp }}
       env:
@@ -63,6 +68,75 @@ runs:
       run: |
         brew install ffmpeg@8
         echo "FFMPEG_DIR=$(brew --prefix ffmpeg@8)" >> "$GITHUB_ENV"
+
+    - name: Install Android's tools
+      if: inputs.target == 'android'
+      shell: bash
+      env:
+        PLATFORM: android-36.1
+        BUILD_TOOLS: 36.1.0
+        NDK: 30.0.16248370
+      run: |
+        rustup target add aarch64-linux-android
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends libclang-dev meson
+        # The packager takes the newest version in a folder, and GitHub's computers have previews too.
+        sdk=$RUNNER_TEMP/android-sdk
+        for part in "platforms/$PLATFORM" "build-tools/$BUILD_TOOLS" "ndk/$NDK"; do
+          if [ ! -d "$ANDROID_HOME/$part" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "${part/\//;}"
+          fi
+          mkdir -p "$sdk/${part%/*}"
+          ln -s "$ANDROID_HOME/$part" "$sdk/$part"
+        done
+        ndk=$sdk/ndk/$NDK
+        compiler=$ndk/toolchains/llvm/prebuilt/linux-x86_64
+        headers=$(echo "$compiler"/lib/clang/*/include)
+        {
+          echo "ANDROID_HOME=$sdk"
+          echo "ANDROID_NDK=$ndk"
+          echo "ANDROID_NDK_HOME=$ndk"
+          echo "ANDROID_NDK_ROOT=$ndk"
+          echo "FFMPEG_DIR=$RUNNER_TEMP/ffmpeg-android"
+          echo "CC_aarch64_linux_android=$compiler/bin/aarch64-linux-android29-clang"
+          echo "CXX_aarch64_linux_android=$compiler/bin/aarch64-linux-android29-clang++"
+          echo "AR_aarch64_linux_android=$compiler/bin/llvm-ar"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android29 --sysroot=$compiler/sysroot -isystem $headers"
+        } >> "$GITHUB_ENV"
+
+    - name: Look for a finished FFmpeg (Android)
+      id: ffmpeg
+      if: inputs.target == 'android'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg-android
+        # This file says which NDK and which sources it's built from.
+        key: ffmpeg-android-${{ hashFiles('.github/actions/prepare/action.yml', 'crates/ferristube-build-sys/android/ffmpeg.sh') }}
+
+    - name: Build FFmpeg (Android)
+      if: inputs.target == 'android' && steps.ffmpeg.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        FFMPEG: ffmpeg-8.1.4.tar.xz
+        FFMPEG_SUM: 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+        DAV1D: dav1d-1.5.5.tar.xz
+        DAV1D_SUM: ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+      run: |
+        curl --fail --silent --show-error --location --retry 3 --remote-name-all \
+          "https://ffmpeg.org/releases/$FFMPEG" "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/$DAV1D"
+        printf '%s  %s\n' "$FFMPEG_SUM" "$FFMPEG" "$DAV1D_SUM" "$DAV1D" | sha256sum --check
+        mkdir sources
+        tar --extract --file "$FFMPEG" --directory sources
+        tar --extract --file "$DAV1D" --directory sources
+        JOBS=$(nproc) bash "$GITHUB_WORKSPACE/crates/ferristube-build-sys/android/ffmpeg.sh" sources "$FFMPEG_DIR"
+
+    - name: Keep FFmpeg for the next time (Android)
+      if: inputs.target == 'android' && steps.ffmpeg.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg-android
+        key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
 
     - name: Cache dependencies
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

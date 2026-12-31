@@ -47,6 +47,20 @@ jobs:
       - uses: ./.github/actions/prepare
       - run: cargo clippy --workspace --locked -- --deny warnings
 
+  android:
+    name: Lint (Android)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          target: android
+      # The app for computers can't be built for a phone. This checks everything that the phone app uses.
+      - run: cargo clippy --package ferristube-mobile --target aarch64-linux-android --locked -- --deny warnings
+
   extensions:
     name: Extensions
     runs-on: ubuntu-24.04

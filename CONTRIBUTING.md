@@ -79,7 +79,7 @@ GitHub then checks these, and all have to pass:
 | Check | What it does |
 | --- | --- |
 | Format | `cargo fmt --all --check` |
-| Lint | `cargo clippy --workspace --locked -- --deny warnings` on Windows, Linux and macOS |
+| Lint | `cargo clippy --workspace --locked -- --deny warnings` on Windows, Linux and macOS, and the same for the phone app and all it uses on Android |
 | Extensions | Builds the example extensions, and checks that the documentation is up to date with the code |
 
 ## Change the documentation

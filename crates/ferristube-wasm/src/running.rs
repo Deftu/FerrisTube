@@ -116,8 +116,16 @@ impl Running {
         if self.manifest.permissions.picture
             && replace(&mut *self.shared.availability.lock(), availability) != availability
         {
+            // What is still on its way is no longer for it.
+            if availability != Availability::Ready {
+                self.shared.watch_anew();
+            }
             self.shared.inbox.change_playing();
         }
+    }
+
+    pub fn availability(&self) -> Availability {
+        *self.shared.availability.lock()
     }
 
     // Cheap enough for every frame.

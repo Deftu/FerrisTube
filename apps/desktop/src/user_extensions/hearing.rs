@@ -98,7 +98,7 @@ impl UserExtensions {
         let Some(player) = self.player.as_ref().and_then(|player| player.upgrade()) else { return };
         let player = player.read(cx);
         let is_changed = self.hear(player.heard().as_ref(), cx);
-        self.see(&player.sight());
+        self.see(&player.sight(), cx);
         if is_changed {
             self.redraw_soon(cx);
         }
@@ -208,6 +208,10 @@ impl UserExtensions {
 
 fn hears_private(id: &str, cx: &App) -> bool {
     UserExtensions::preference(id, cx).hears_private && !covers(Cover::Titles, cx)
+}
+
+pub(super) fn sees_private(id: &str, cx: &App) -> bool {
+    hears_private(id, cx) && UserExtensions::preference(id, cx).sees_private
 }
 
 fn spoken(captions: &Captions) -> Arc<[Caption]> {

@@ -13,7 +13,7 @@ use gpui::{
 use super::SettingsPage;
 use super::buttons::button;
 use super::list::List;
-use super::rows::{card, heading, row};
+use super::rows::{card, dependent, heading, row};
 use super::secret::Secret;
 use super::text::Text;
 use crate::browser::{open_in_browser, package_path};
@@ -28,6 +28,8 @@ const INTRO: &str = "Extensions show more about what you watch. Anyone can write
                      people you trust.";
 const DROP: &str = "You can also drop a .ferristube file on this page.";
 const PRIVATE: &str = "Otherwise it hears nothing while one of them plays.";
+const PRIVATE_PICTURE: &str = "Not just which one plays, but also the parts of the picture that it watches.";
+const PRIVATE_FIRST: &str = "Turn on the switch above first.";
 const TEXT_HEIGHT: f32 = 240.0;
 const ICON: f32 = 40.0;
 // No setting of an extension can have a colon in its id.
@@ -35,6 +37,7 @@ const PLACE: &str = "place:";
 const SPOTS: &str = "spots:";
 const FADES: &str = "fades:";
 const HEARS_PRIVATE: &str = "hears-private:";
+const SEES_PRIVATE: &str = "sees-private:";
 
 // The window for it belongs to the whole app, because a file can be opened from anywhere.
 pub struct OfferExtension(pub PathBuf);
@@ -359,10 +362,25 @@ impl SettingsPage {
             let name = "Tell it about private and unlisted videos";
             switch(HEARS_PRIVATE, name, Some(PRIVATE), preference.hears_private, |preference, is_on| {
                 preference.hears_private = is_on;
+                // Whoever turns this on again some day hasn't agreed to that one.
+                preference.sees_private &= is_on;
             })
         });
+        let private_picture = extension.manifest.permissions.picture.then(|| {
+            let is_usable = preference.hears_private;
+            let hint = Some(if is_usable { PRIVATE_PICTURE } else { PRIVATE_FIRST });
+            let (name, is_on) = ("Let it see private and unlisted videos", is_usable && preference.sees_private);
+            let extension = extension.id.clone();
+            let row = self.switch_row(SEES_PRIVATE, name, hint, is_on, is_usable, theme, cx);
+            let row = row.on_click(move |_, _, cx| {
+                UserExtensions::of(cx).update(cx, |extensions, cx| {
+                    extensions.prefer(&extension, |preference| preference.sees_private = is_usable && !is_on, cx);
+                });
+            });
+            dependent(row, is_usable).into_any_element()
+        });
         let switches = [fades, spots, private].into_iter().flatten().map(IntoElement::into_any_element);
-        let rows: Vec<_> = place.into_iter().chain(switches).collect();
+        let rows: Vec<_> = place.into_iter().chain(switches).chain(private_picture).collect();
         let title = heading("In FerrisTube", None, theme);
         (!rows.is_empty()).then(|| div().child(title).child(card(theme).children(rows)))
     }

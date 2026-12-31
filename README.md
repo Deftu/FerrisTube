@@ -174,7 +174,7 @@ Before FerrisTube installs one, it shows you what the extension may do, such as 
 - FerrisTube doesn't check these extensions. Only install files from people you trust.
 - They run in a sandbox. They can't see your account or what you type, and they only reach the sites that FerrisTube showed you.
 - They hear nothing about private and unlisted videos unless you allow it for that extension.
-- Some ask for "Can see parts of the video". They get small cut-outs of the picture, often enough to follow the video. They never see ads, Shorts, downloads, or private and unlisted videos. This only works on Windows so far.
+- Some ask for "Can see parts of the video". They get small cut-outs of the picture, often enough to follow the video. They never see ads, Shorts or downloads, and private and unlisted videos only if you allow that too. This only works on Windows so far.
 - FerrisTube turns off an extension that keeps crashing or takes too long, and tells you why.
 
 To write one yourself, start with [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html). [`examples/extensions`](examples/extensions) has a template and complete examples.

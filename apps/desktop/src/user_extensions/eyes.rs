@@ -4,7 +4,9 @@ use std::time::Duration;
 use ferristube_backend::Screen;
 use ferristube_player::{CAN_WATCH, CutCause, CutOut, CutOutSink, Viewer, WatchedArea};
 use ferristube_wasm::{Availability, Cause, WatchedArea as WantedArea, Watching};
+use gpui::App;
 
+use super::hearing::sees_private;
 use super::{Runs, UserExtensions};
 use crate::player::Sight;
 
@@ -46,11 +48,12 @@ impl CutOutSink for ToExtension {
 
 impl UserExtensions {
     // Runs with everything that the player draws, so it only looks at what has changed.
-    pub(super) fn see(&mut self, sight: &Sight) {
-        let running = self.all.iter().filter(|extension| extension.manifest.permissions.picture);
-        let running = || running.clone().filter_map(|extension| extension.runs.as_ref());
-        for runs in running() {
-            let availability = match (sight.availability, runs.told.is_some()) {
+    pub(super) fn see(&mut self, sight: &Sight, cx: &App) {
+        let all = self.all.iter().filter(|extension| extension.manifest.permissions.picture);
+        for extension in all.clone() {
+            let Some(runs) = &extension.runs else { continue };
+            let is_allowed = runs.told.is_some() && (sight.is_public || sees_private(&extension.id, cx));
+            let availability = match (sight.availability, is_allowed) {
                 (availability, true) => availability,
                 (_, false) if !CAN_WATCH => Availability::Unsupported,
                 (_, false) => Availability::Nothing,
@@ -58,7 +61,9 @@ impl UserExtensions {
             runs.running.set_availability(availability);
         }
 
-        let sees = |runs: &&Runs| runs.told.is_some() && runs.running.watched_revision() != 0;
+        let running = || all.clone().filter_map(|extension| extension.runs.as_ref());
+        let sees =
+            |runs: &&Runs| runs.running.availability() == Availability::Ready && runs.running.watched_revision() != 0;
         let screen = sight.screen.filter(|_| running().any(|runs| sees(&runs)));
         let Some(screen) = screen else { return self.eyes.close() };
         let is_same_screen = self.eyes.screen.as_ptr() == Arc::as_ptr(screen);

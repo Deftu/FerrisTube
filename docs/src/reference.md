@@ -137,9 +137,9 @@ Needs the permission "playing".
 Shows parts of the video that plays. Needs the permissions "playing" and "picture", and `picture-hooks`, where the
 cut-outs arrive.
 
-FerrisTube looks at the areas in every frame, and only sends the ones that have changed. Never during adverts, for
-private and unlisted videos, or for videos that go all around the person. Nothing comes while the video is paused or
-the window is minimized.
+FerrisTube looks at the areas in every frame, and only sends the ones that have changed. Never during adverts
+or for videos that go all around the person, and for private and unlisted videos only if the person allows it.
+Nothing comes while the video is paused or the window is minimized.
 
 - `now() -> availability`
 
@@ -160,7 +160,7 @@ the window is minimized.
 
 - `nothing`
 
-  There is nothing to see right now: no video, or one that extensions can't see.
+  There is nothing to see right now: no video, or one that the extension may not see.
 
 - `unsupported`
 

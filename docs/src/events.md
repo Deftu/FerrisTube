@@ -67,6 +67,8 @@ During an ad, the video counts as `paused`, or as `ended` if the ad comes after 
 
 You hear nothing about them. `now()` returns nothing, and your cards, spots and marks are hidden. The person can allow it with "Tell it about private and unlisted videos" in the settings of your extension. Even then, Streamer mode can still keep them from you.
 
+To see parts of them, your extension needs a second switch, "Let it see private and unlisted videos". It's off at first too, and only works together with the first one. Until both are on, `picture::now()` says `nothing` while such a video plays. If somebody turns it off in the middle of one, you get that answer again and no more cut-outs.
+
 There's no way to know that such a video plays, so don't tell people that nothing does.
 
 ### Live streams
@@ -157,7 +159,7 @@ HDR videos come in the colors that a display without HDR shows. In a lower quali
 | Answer | What it means |
 | --- | --- |
 | `ready` | Cut-outs come when something changes |
-| `nothing` | No video plays, or one that extensions can't see. Those are private and unlisted videos, also if the person tells your extension about them, and 360° videos. |
+| `nothing` | No video plays, or one that you can't see: a 360° video, or a [private or unlisted](#private-and-unlisted-videos) one that the person hasn't allowed. |
 | `unsupported` | It doesn't work on this computer. For now, only Windows can do it, and it needs a graphics card with Direct3D 11. |
 
 Handle `unsupported`, or people on Linux and macOS will wonder why your extension does nothing.

@@ -24,7 +24,7 @@ This permission goes further than its name sounds. The extension picks the areas
 
 If the manifest has a site too, the extension could send those copies there.
 
-It never sees ads, Shorts, private or unlisted videos, and it never gets the sound. People can't see which areas you watch, so say in the description what you look at, and what for.
+It never sees ads, Shorts, downloads or 360° videos, and it never gets the sound. Private and unlisted videos stay hidden until the person allows them for this extension. People can't see which areas you watch, so say in the description what you look at, and what for.
 
 ## Which part needs what
 
@@ -56,8 +56,8 @@ An update is a file with the same `id` and a higher version. When somebody opens
 
 FerrisTube also points out when an update names another author.
 
-If the person allowed your extension to hear about private videos, they have to allow it again after an update with a new site or a new author.
+If the person allowed your extension to hear about private videos or to see them, they have to allow it again after an update with a new site or a new author.
 
 ## What the person can change later
 
-In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. That last one is only about what plays: nobody's extension ever sees the picture of such a video. They can't take away one permission and keep the others.
+In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. There are two switches for that: one lets your extension know what plays, and the other lets it see the picture. They can't take away one permission and keep the others.

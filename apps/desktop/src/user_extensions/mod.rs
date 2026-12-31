@@ -549,7 +549,10 @@ impl UserExtensions {
                     cx.global::<Settings>().save(cx);
                 }
                 if done.is_ok() && stops_hearing {
-                    this.prefer(&id, |preference| preference.hears_private = false, cx);
+                    let forbid = |preference: &mut Preference| {
+                        (preference.hears_private, preference.sees_private) = (false, false);
+                    };
+                    this.prefer(&id, forbid, cx);
                 }
                 let library = this.library.clone();
                 let known = id.to_string();

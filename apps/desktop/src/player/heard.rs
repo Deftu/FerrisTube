@@ -13,12 +13,14 @@ use crate::user_extensions::{Heard, UserExtensions};
 // What extensions can see of the video.
 pub struct Sight<'a> {
     pub availability: Availability,
+    // Neither private nor unlisted. Each extension needs to be allowed to see one that isn't.
+    pub is_public: bool,
     pub screen: Option<&'a Arc<Screen>>,
 }
 
 impl Default for Sight<'_> {
     fn default() -> Self {
-        Self { availability: Availability::Nothing, screen: None }
+        Self { availability: Availability::Nothing, is_public: false, screen: None }
     }
 }
 
@@ -59,11 +61,12 @@ impl PlayerView {
         })
     }
 
-    // The picture that extensions may see, and whether anybody sees it now. Never one of an ad, a download or a video
-    // that isn't public. Ads count as if the video was still there, because nobody may hear of them.
+    // The picture that extensions may see, and whether anybody sees it now. Nothing until the page says whether the
+    // video is public, and never one of an ad or a download. Ads count as if the video was still there, because nobody
+    // may hear of them.
     pub fn sight(&self) -> Sight<'_> {
-        let is_public = self.facts.is_public == Some(true) && self.offline().is_none();
-        let Some(content) = self.content.as_ref().filter(|_| is_public) else { return Sight::default() };
+        let content = self.content.as_ref().filter(|_| self.offline().is_none());
+        let Some((content, is_public)) = content.zip(self.facts.is_public) else { return Sight::default() };
         let playback = &content.screen.playback;
         let availability = if !playback.can_be_watched() {
             Availability::Unsupported
@@ -77,7 +80,7 @@ impl PlayerView {
         let is_there = matches!(self.stage, Stage::Video | Stage::Ad);
         let is_on_screen = is_there && (self.is_window_visible || self.is_pip());
         let screen = (is_on_screen && availability == Availability::Ready).then_some(&content.screen);
-        Sight { availability, screen }
+        Sight { availability, is_public, screen }
     }
 
     pub(super) fn pass_to_extensions(&self, position: f64, cx: &App) {

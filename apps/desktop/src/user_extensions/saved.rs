@@ -35,6 +35,8 @@ pub struct Preference {
     pub hides_spots: bool,
     // Private and unlisted videos too.
     pub hears_private: bool,
+    // Their picture too. Counts only together with the one above.
+    pub sees_private: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

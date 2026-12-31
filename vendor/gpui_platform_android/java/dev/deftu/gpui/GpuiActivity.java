@@ -3,6 +3,7 @@ package dev.deftu.gpui;
 
 import android.app.Activity;
 import android.content.ComponentCallbacks2;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -12,6 +13,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
+import android.widget.FrameLayout;
 
 /**
  * Hosts a GPUI app. Loads the library named by the activity's {@code dev.deftu.gpui.lib_name} meta-data, whose
@@ -42,8 +46,28 @@ public class GpuiActivity extends Activity {
         back = BackHandler.create(this, view);
         view.reportEnvironment();
         Native.start(getApplicationContext());
-        setContentView(view);
+        Frame frame = new Frame(this);
+        frame.addView(view);
+        setContentView(frame);
         view.requestFocus();
+    }
+
+    /**
+     * AccessKit's adapter posts its events for screen readers. One that arrives after the last reader was turned off
+     * makes Android throw, which would end the app.
+     */
+    private static final class Frame extends FrameLayout {
+        private final AccessibilityManager readers;
+
+        Frame(Context context) {
+            super(context);
+            readers = context.getSystemService(AccessibilityManager.class);
+        }
+
+        @Override
+        public boolean onRequestSendAccessibilityEvent(View child, AccessibilityEvent event) {
+            return readers.isEnabled() && super.onRequestSendAccessibilityEvent(child, event);
+        }
     }
 
     private void lifecycle(int phase) {

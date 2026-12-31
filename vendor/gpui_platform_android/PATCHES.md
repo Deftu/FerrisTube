@@ -23,6 +23,7 @@ GPUI has no crate for Android yet. This one began as the draft
 - Bars, cutouts, corners and the keyboard's height while it moves: `InsetsReporter.java`.
 - Dark and light, font size, display rate, keys, clipboard, links, full screen, lifecycle, low memory.
 - Screen readers: `screen_reader.rs`, with AccessKit's adapter for Android. Its Java class is in the library (`embedded-dex`).
+  Its events are dropped once the last reader is off (`GpuiActivity.Frame`), as Android throws at them.
 - A window can open while the app isn't on the screen (`stand_in.rs`), the screen can be kept on, and other crates find the
   app through `ndk-context`.
 - How many times as bright as white the display gets, and a wish for as much as HDR videos need: `HeadroomReporter.java`,

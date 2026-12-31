@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ferristube_backend::devices::{
-    Prepared, Wish, Wishes, catch_up, for_quality, seconds, shared_captions, shared_phase,
+    Prepared, Wish, Wishes, catch_up, for_quality, seconds, shared_captions, shared_phase, start_of,
 };
 use ferristube_backend::{Rows, Screen as Picture};
 use ferristube_innertube::{Av1, PlayState, Reports};
@@ -13,7 +13,7 @@ use ferristube_ui::captions::Captioned;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, Entity, Window};
 
-use super::{Player, Stage};
+use super::{Player, PlayerEvent, Stage};
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
 use crate::play_entries::Places;
@@ -85,6 +85,11 @@ impl Player {
         let is_on_its_way = matches!(self.stage, Stage::Loading) && self.video().is_some() && !self.is_held_back;
         let may_go_on = self.outside.is_small || cx.global::<Settings>().on_phone.plays_in_background;
         !self.is_visible && may_go_on && (self.is_playing() || is_on_its_way)
+    }
+
+    // Whether a video that comes from a computer may begin now, although nobody has touched it here.
+    pub fn may_begin(&self, cx: &App) -> bool {
+        self.is_visible || self.outside.is_small || cx.global::<Settings>().on_phone.plays_in_background
     }
 
     // What the computers see. Nothing while no video is open.
@@ -182,7 +187,7 @@ impl Player {
     pub fn go_on_with(&mut self, playback: &Playback, prepared: Option<Prepared>, cx: &mut Context<Self>) {
         let id = playback.video.id.as_str();
         let is_playing = !matches!(playback.phase, SharedPhase::Paused | SharedPhase::Ended);
-        let start = playback.length.map_or(0.0, |_| playback.position.as_secs_f64());
+        let start = start_of(playback);
         if self.has_ready(id) {
             match self.resting_screen(cx).filter(|_| playback.length.is_some()) {
                 Some(screen) => {
@@ -198,7 +203,15 @@ impl Player {
             self.prepared = prepared.map(|prepared| (id.to_owned(), prepared));
             let known = self.queue.read(cx).entries().iter().map(|entry| &entry.video).find(|video| *video.id == *id);
             let video = known.cloned().unwrap_or_else(|| Rc::new(Video::with_id(id.to_owned())));
-            self.open(video, start, cx);
+            if self.video().is_some_and(|open| open.id == video.id) {
+                // It's open at another place, or in an ad. What was handed over counts, so it loads again.
+                self.place.open(true, cx);
+                self.show_video(video, start, cx);
+                cx.emit(PlayerEvent::Moved);
+                cx.notify();
+            } else {
+                self.open(video, start, cx);
+            }
             self.is_held_back = !is_playing;
         }
         if playback.length.is_some() {

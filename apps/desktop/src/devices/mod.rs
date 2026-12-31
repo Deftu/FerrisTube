@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 pub use ferristube_backend::devices::Setup;
 use ferristube_backend::devices::{
-    Ahead, AheadEvent, Choice, JustTold, Prepared, Titles, can_play, is_connected, start_link,
+    Ahead, AheadEvent, Choice, JustTold, Prepared, Titles, can_play, is_connected, last_seen, start_link,
 };
 use ferristube_cast::{Command as TvCommand, Start, TvId};
 use ferristube_link::{
@@ -246,7 +246,10 @@ impl Devices {
 
     fn state(&self, device: &Device, cx: &App) -> SharedString {
         match (device.status, &device.playback) {
-            (Status::Away | Status::Ignored, _) => "Away".into(),
+            (Status::Away | Status::Ignored, _) => match last_seen(device) {
+                Some(ago) => format!("Last seen {ago}").into(),
+                None => "Away".into(),
+            },
             (Status::OtherVersion, _) => "Update FerrisTube on both devices first.".into(),
             (Status::Connected, playback) => self.playback_state(playback.as_ref(), cx),
         }
@@ -355,13 +358,33 @@ impl Devices {
     // What another device plays gets ready here. Nothing if it can't be.
     pub fn prepare(&mut self, handover: HandoverId, ahead: Option<Entity<Ahead>>, cx: &mut Context<Self>) {
         self.ahead = ahead.map(|ahead| {
-            let ready = cx.subscribe(&ahead, move |this, _, _: &AheadEvent, _| this.say_ready(handover));
+            let ready = cx.subscribe(&ahead, move |this, _, event, cx| match event {
+                AheadEvent::Ready => this.say_ready(handover),
+                AheadEvent::Refused(why) => this.give_up(handover, why.clone(), cx),
+            });
             (ahead, ready)
         });
         if self.ahead.is_none() {
             self.say_ready(handover);
         }
         cx.notify();
+    }
+
+    // The other device plays on.
+    fn give_up(&mut self, handover: HandoverId, why: SharedString, cx: &mut Context<Self>) {
+        if let Some(link) = &self.link {
+            link.give_up(handover);
+        }
+        self.ahead = None;
+        cx.emit(DeviceEvent::Notice(why));
+        cx.notify();
+    }
+
+    // The person looks at the list of them.
+    pub fn look_for_all(&self) {
+        if let Some(link) = &self.link {
+            link.look_for_all();
+        }
     }
 
     fn say_ready(&self, handover: HandoverId) {

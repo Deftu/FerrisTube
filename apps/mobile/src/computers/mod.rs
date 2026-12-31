@@ -83,6 +83,10 @@ pub struct Computers {
     pub pairing: Pairing,
     // Those that wait to be paired on this network, while the person looks for one.
     nearby: Arc<[Nearby]>,
+    looks_around: bool,
+    // The one that was picked, and that one once it's paired. It says for another moment that it's nearby.
+    picked: Option<DeviceId>,
+    paired: Option<DeviceId>,
     pub help: Help,
     // Whom the sign-in is asked of.
     helper: Option<DeviceId>,
@@ -109,6 +113,9 @@ impl Computers {
             all: Arc::new([]),
             pairing: Pairing::None,
             nearby: Arc::new([]),
+            looks_around: false,
+            picked: None,
+            paired: None,
             help: Help::None,
             helper: None,
             id: None,
@@ -145,7 +152,9 @@ impl Computers {
                 self.all = all;
                 self.follow_devices(cx);
             }
-            Event::Nearby { devices, .. } => self.nearby = devices,
+            Event::Nearby { devices, .. } => {
+                self.nearby = devices.iter().filter(|nearby| Some(nearby.id) != self.paired).cloned().collect();
+            }
             Event::ComparePairing { name, number } if self.pairing != Pairing::None => {
                 self.pairing = Pairing::Compare { name: name.to_string().into(), number: spaced(number) };
             }
@@ -154,10 +163,12 @@ impl Computers {
             }
             Event::Paired { .. } => {
                 self.pairing = Pairing::None;
-                self.nearby = Arc::new([]);
+                self.paired = self.picked.take();
+                self.end_looking();
             }
             Event::PairingFailed(problem) if self.pairing != Pairing::None => {
                 self.pairing = Pairing::Failed(explain_pairing(problem).into());
+                self.end_looking();
             }
             Event::CompareSignIn { id, with, number } if self.help == Help::Asking && self.helper == Some(with) => {
                 self.id = Some(id);
@@ -226,9 +237,15 @@ impl Computers {
 
 impl Computers {
     // Computers whose window for it is open appear in `nearby` from now on, until `stop_pairing`.
-    pub fn look_around(&self) {
+    pub fn look_around(&mut self) {
+        self.looks_around = true;
+        self.settle_presence();
+    }
+
+    // The person looks at the list of them.
+    pub fn look_for_all(&self) {
         if let Some(link) = &self.link {
-            link.open_pairing();
+            link.look_for_all();
         }
     }
 
@@ -239,6 +256,7 @@ impl Computers {
     pub fn pair_with(&mut self, nearby: DeviceId, cx: &mut Context<Self>) {
         if let Some(link) = &self.link {
             link.pair_with(nearby);
+            self.picked = Some(nearby);
             self.pairing = Pairing::Calling;
             cx.notify();
         }
@@ -259,7 +277,8 @@ impl Computers {
             link.stop_pairing();
         }
         self.pairing = Pairing::None;
-        self.nearby = Arc::new([]);
+        self.looks_around = false;
+        self.end_looking();
         self.settle_presence();
         cx.notify();
     }

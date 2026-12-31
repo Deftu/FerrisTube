@@ -1,16 +1,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ferristube_innertube::Av1;
+use ferristube_innertube::{Av1, Refused};
 use ferristube_link::{Phase, Playback};
 use ferristube_player::Options;
-use gpui::{Context, EventEmitter, Task};
+use gpui::{Context, EventEmitter, SharedString, Task};
 
 use crate::audio_wish::AudioWish;
 use crate::backend::Backend;
 use crate::hdr::Hdr;
 use crate::quality::Rows;
 use crate::screen::{Loaded, Screen, normalization};
+use crate::trouble::explain;
 
 // So far ahead of the other device the video waits here, in seconds of waiting. Loading takes longer at first, so the
 // first aim is further away.
@@ -47,12 +48,16 @@ pub struct Ahead {
     is_ready: bool,
     // Belongs to the player here, which has the video open already.
     is_borrowed: bool,
+    // Where the player here was, until it goes on with this.
+    before: Option<f64>,
     task: Option<Task<()>>,
 }
 
 pub enum AheadEvent {
     // The other device may stop now. It's also said when nothing could be got ready.
     Ready,
+    // YouTube doesn't let it play here, and says why. The other device has to go on.
+    Refused(SharedString),
 }
 
 impl EventEmitter<AheadEvent> for Ahead {}
@@ -66,6 +71,7 @@ pub struct Prepared {
 impl Ahead {
     pub fn load(there: Playback, wish: Wish, backend: &Backend, cx: &mut Context<Self>) -> Self {
         let (youtube, id) = (backend.youtube.clone(), there.video.id);
+        let is_signed_in = youtube.account().is_signed_in();
         let Wish { rows, hdr, av1, audio, volume } = wish;
         let load = backend.run(async move { Loaded::load(&youtube, id.as_str(), rows, hdr, av1, &audio).await });
         let backend = backend.clone();
@@ -73,6 +79,10 @@ impl Ahead {
             let loaded = load.await;
             let _ = this.update(cx, |this: &mut Self, cx| match loaded {
                 Ok(loaded) => this.open(loaded, volume, &backend, cx),
+                Err(error) if error.is::<Refused>() => {
+                    this.is_ready = true;
+                    cx.emit(AheadEvent::Refused(explain(&error, is_signed_in).0));
+                }
                 // The player here says why, once it's asked to play it.
                 Err(error) => {
                     log::warn!("a video from another device didn't load ahead: {error:#}");
@@ -85,7 +95,16 @@ impl Ahead {
 
     // The player here already has it, and is paused.
     pub fn beside(there: Playback, screen: Arc<Screen>, cx: &mut Context<Self>) -> Self {
+        // A live stream only has to go on.
+        if there.length.is_none() {
+            let mut this = Self::new(there, None, None);
+            this.is_borrowed = true;
+            this.wait(cx);
+            return this;
+        }
+        let before = screen.playback.position();
         let mut this = Self::new(there, Some(screen), None);
+        this.before = Some(before);
         this.is_borrowed = true;
         this.aim_at(NEXT_LEAD);
         this.wait(cx);
@@ -93,13 +112,13 @@ impl Ahead {
     }
 
     fn new(there: Playback, screen: Option<Arc<Screen>>, task: Option<Task<()>>) -> Self {
-        Self { there, loaded: None, screen, aim: 0.0, aims: 0, is_ready: false, is_borrowed: false, task }
+        Self { there, loaded: None, screen, aim: 0.0, aims: 0, is_ready: false, is_borrowed: false, before: None, task }
     }
 
-    // Whether there's anything to go on with that takes time to get ready. A Short opens quickly, a live stream begins
-    // where it is by then, and one that's over only shows its end.
+    // Whether there's anything to go on with that takes time to get ready, or that YouTube could refuse. A Short opens
+    // quickly, and a video that's over only shows its end.
     pub fn is_worth_it(there: &Playback) -> bool {
-        !there.video.is_short && there.length.is_some() && there.phase != Phase::Ended
+        !there.video.is_short && there.phase != Phase::Ended
     }
 
     pub fn is_for(&self, playback: &Playback) -> bool {
@@ -205,6 +224,9 @@ impl Ahead {
     // The other device has stopped where `playback` says. Nothing if there's nothing to take, or it's another video.
     pub fn take(&mut self, playback: &Playback) -> Option<Prepared> {
         self.task = None;
+        if self.is_for(playback) {
+            self.before = None;
+        }
         if self.is_borrowed || !self.is_for(playback) {
             return None;
         }
@@ -219,9 +241,12 @@ impl Ahead {
 
 impl Drop for Ahead {
     fn drop(&mut self) {
-        // The window's last picture can keep the playback alive.
-        if let Some(screen) = self.screen.as_ref().filter(|_| !self.is_borrowed) {
-            screen.playback.stop();
+        let Some(screen) = &self.screen else { return };
+        match self.before {
+            Some(before) => screen.playback.seek(before),
+            None if self.is_borrowed => {}
+            // The window's last picture can keep the playback alive.
+            None => screen.playback.stop(),
         }
     }
 }

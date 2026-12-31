@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::take;
 use std::time::Duration;
 
-use ferristube_backend::devices::Ahead;
+use ferristube_backend::devices::{Ahead, start_of};
 use ferristube_cast::{Start, TvId};
 use ferristube_innertube::{Audience, ShortLink};
 use ferristube_link::{Command, HandoverId, Phase, Playback, Queue, VideoId};
@@ -219,13 +219,14 @@ impl Root {
         }
         let is_playing = !matches!(playback.phase, Phase::Paused | Phase::Ended);
         let id = playback.video.id.as_str();
+        // Also for a Short that came in between, as what was loaded for the video is of no use then.
+        let prepared = Devices::of(cx).update(cx, |devices, cx| devices.take_prepared(playback, cx));
         if playback.video.is_short {
             self.open_here(Place::Short(Some(ShortLink::from_id(id))), cx);
             self.shorts().clone().update(cx, |shorts, cx| shorts.go_on_with(playback, is_playing, cx));
             return;
         }
-        let start = playback.length.map_or(0.0, |_| playback.position.as_secs_f64());
-        let prepared = Devices::of(cx).update(cx, |devices, cx| devices.take_prepared(playback, cx));
+        let start = start_of(playback);
         let is_ready = self.has_video() && !self.is_on_short() && self.player().read(cx).has_ready(id);
         if !is_ready {
             self.player().clone().update(cx, |player, _| player.open_next(id, prepared));

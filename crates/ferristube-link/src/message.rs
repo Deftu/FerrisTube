@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::command::Command;
 use crate::playback::{Playback, Queue};
 use crate::sign_in::{Cookies, SignInProblem};
+use crate::wire::unix_millis;
 
 // Raised when something changes that older versions would get wrong. New kinds don't need it: they're ignored.
 pub const VERSION: u16 = 1;
@@ -17,6 +18,9 @@ pub struct Hello {
     // Older versions don't say it.
     #[serde(default)]
     pub abilities: Option<Abilities>,
+    // By its own clock, in milliseconds since 1970.
+    #[serde(default)]
+    pub time: u64,
 }
 
 // What a device can do for the others.
@@ -43,7 +47,7 @@ impl Default for Abilities {
 
 impl Hello {
     pub fn new(name: String, abilities: Abilities) -> Self {
-        Self { version: VERSION, oldest: OLDEST_VERSION, name, abilities: Some(abilities) }
+        Self { version: VERSION, oldest: OLDEST_VERSION, name, abilities: Some(abilities), time: unix_millis() }
     }
 
     pub fn is_understood(&self) -> bool {

@@ -45,6 +45,11 @@ pub fn for_quality(player: &Player, height: Option<u16>) -> Option<String> {
     format.map(|format| format.label.clone())
 }
 
+// Where to go on. A place of exactly 0 stands for none, for which this device would take its own.
+pub fn start_of(playback: &Playback) -> f64 {
+    playback.length.map_or(0.0, |_| playback.position.as_secs_f64().max(0.001))
+}
+
 pub fn seconds(seconds: f64) -> Duration {
     Duration::try_from_secs_f64(seconds).unwrap_or_default()
 }

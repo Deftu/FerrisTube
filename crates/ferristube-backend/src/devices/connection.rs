@@ -34,6 +34,8 @@ pub fn start_link<T: 'static>(
         relays: Vec::new(),
         only_on: setup.only_on,
         neighbourhood: setup.neighbourhood.clone(),
+        // A phone may be on mobile data, and has to say first that it isn't.
+        is_resting: !abilities.answers,
     };
     let store = setup.store.clone();
     let link = backend.run(async move { Link::start(store, settings).await });

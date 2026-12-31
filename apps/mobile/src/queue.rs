@@ -197,10 +197,6 @@ impl Queue {
         }
     }
 
-    pub fn can_undo(&self) -> bool {
-        self.before.is_some()
-    }
-
     // Puts back what was removed, cleared or replaced last.
     pub fn undo(&mut self, playing: Option<&str>, cx: &mut Context<Self>) {
         let Some(list) = self.before.take() else { return };

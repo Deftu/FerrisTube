@@ -38,8 +38,8 @@ impl Marks {
         Some(Self { round: read(ROUND)?, marks: read(MARKS)? })
     }
 
-    pub fn are_from(&self, device: &SavedDevice) -> bool {
-        let wanted = mark(&device.finding, &self.round, device.id);
+    pub fn are_from(&self, id: EndpointId, finding: &[u8; 32]) -> bool {
+        let wanted = mark(finding, &self.round, id);
         self.marks.as_chunks::<MARK>().0.contains(&wanted)
     }
 }

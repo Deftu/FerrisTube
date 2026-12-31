@@ -25,13 +25,13 @@ use crate::nearby::{self, Found, MAX_NEARBY, random_name};
 use crate::neighbourhood::{Heard, Neighbour, Neighbourhood, Notice};
 use crate::network::{LINK, Network, PAIR, Route, address};
 use crate::pairing::{Answer, CODE_LIFE, Identity, OpenCode, PairingProblem, Question, Talk};
-use crate::peer::{Active, Peer};
+use crate::peer::{Active, Pace, Peer};
 use crate::places::Places;
 use crate::playback::{Playback, Queue};
 use crate::session::{Arrival, Outbox, greet, run};
 use crate::sign_in::{Cookies, SignInId, SignInProblem, SignIns, ended};
 use crate::store::{Removed, SavedDevice, SavedDevices, Store, key, save_devices};
-use crate::wire::unix_millis;
+use crate::wire::{unix_millis, unix_seconds};
 
 pub const MAX_DEVICES: usize = 16;
 const CALL: Duration = Duration::from_secs(20);
@@ -43,6 +43,22 @@ const FIRST_CALL: Duration = Duration::from_secs(15);
 const NO_NETWORK: Duration = Duration::from_secs(30);
 // Of devices that were removed while they were away.
 const MAX_REMOVED: usize = 16;
+const DAY: u64 = 24 * 60 * 60;
+// For so long it's kept in mind that a removed device has to be told.
+const REMOVED: u64 = 30 * DAY;
+// A device that was away for longer isn't looked for. One that only calls has to keep listening for that, which costs
+// battery, so it gives up earlier.
+const SOUGHT: u64 = 30 * DAY;
+const SOUGHT_ALONE: u64 = 14 * DAY;
+// While nobody looks at the app.
+const SEARCH: Duration = Duration::from_secs(60);
+// The marks are new then, and so is all that was kept of what others on the network have said.
+const RENEW: Duration = Duration::from_secs(600);
+const LOOKS_FOR_ALL: Duration = Duration::from_secs(600);
+const FAREWELL: Duration = Duration::from_secs(60);
+const NAMES: Duration = Duration::from_secs(60);
+// In milliseconds. Below it, nothing is written.
+const CLOCKS: u64 = 60 * 1000;
 const SAME_PLACE: Duration = Duration::from_secs(1);
 // The codes that TLS has in QUIC.
 const TLS: Range<u64> = 0x100..0x200;
@@ -75,6 +91,8 @@ pub enum Request {
     StopSignIn(SignInId, SignInProblem),
     Wake,
     Rest(bool),
+    Unseen(bool),
+    LookForAll,
     Close(oneshot::Sender<()>),
 }
 
@@ -95,6 +113,8 @@ pub enum Inner {
     Save { talk: u64, device: SavedDevice, saved: oneshot::Sender<bool> },
     // May be paired over there, but isn't here.
     Stray(Removed),
+    // It knows now that it was removed.
+    Told(EndpointId),
     PairingEnded { talk: u64, result: Result<(), PairingProblem> },
 }
 
@@ -134,11 +154,18 @@ pub struct Engine {
     network: Option<Network>,
     door: Arc<Door>,
     is_resting: bool,
+    is_unseen: bool,
+    // Since the last sign that a missing device may be back.
+    searched_since: Instant,
+    // Until then, also for those that have been away for long.
+    looks_for_all: Option<Instant>,
     next_open: Option<Instant>,
     neighbourhood: Arc<dyn Neighbourhood>,
     // For the paired devices that are away.
     presence: Option<Presence>,
+    joined: Instant,
     next_join: Option<Instant>,
+    next_farewell: Instant,
     peers: HashMap<EndpointId, Peer>,
     places: Places,
     removed: Vec<Removed>,
@@ -168,13 +195,19 @@ impl Engine {
         abilities: Abilities,
         route: Route,
         neighbourhood: Arc<dyn Neighbourhood>,
+        is_resting: bool,
         local: watch::Receiver<Local>,
         requests: Receiver<Request>,
         events: Sender<Event>,
     ) -> Self {
         let (inner_sender, inner) = channel(64);
         let port = saved.port;
-        let peers = saved.devices.into_iter().map(|it| (it.id, Peer::new(it, Duration::ZERO))).collect();
+        let now = unix_seconds();
+        let devices =
+            saved.devices.into_iter().map(|it| SavedDevice { seen: if it.seen == 0 { now } else { it.seen }, ..it });
+        let peers = devices.map(|it| (it.id, Peer::new(it, Duration::ZERO))).collect();
+        let mut removed = saved.removed;
+        removed.retain(|it| now.saturating_sub(it.at) < REMOVED);
         Self {
             store,
             name: clean_name(&name),
@@ -184,14 +217,19 @@ impl Engine {
             port,
             network: None,
             door: Arc::default(),
-            is_resting: false,
+            is_resting,
+            is_unseen: false,
+            searched_since: Instant::now(),
+            looks_for_all: None,
             next_open: None,
             neighbourhood,
             presence: None,
+            joined: Instant::now(),
             next_join: None,
+            next_farewell: Instant::now(),
             peers,
             places,
-            removed: saved.removed,
+            removed,
             pairing: None,
             handovers: None,
             sign_ins: None,
@@ -245,7 +283,23 @@ impl Engine {
         let code = self.pairing.as_ref().and_then(|pairing| pairing.code.as_ref()).map(|code| code.expires);
         let handover = self.handovers.as_ref().and_then(Handovers::deadline);
         let sign_in = self.sign_ins.as_ref().and_then(SignIns::deadline);
-        calls.chain(code).chain(handover).chain(sign_in).chain(self.next_open).chain(self.next_join).min()
+        let renewal = self.presence.as_ref().map(|_| self.joined + RENEW);
+        let search = self
+            .presence
+            .as_ref()
+            .filter(|_| self.is_unseen && !self.abilities.answers)
+            .map(|_| self.searched_since + SEARCH);
+        let all = self.looks_for_all.filter(|until| *until > Instant::now());
+        calls
+            .chain(renewal)
+            .chain(search)
+            .chain(all)
+            .chain(code)
+            .chain(handover)
+            .chain(sign_in)
+            .chain(self.next_open)
+            .chain(self.next_join)
+            .min()
     }
 
     async fn tell(&mut self) {
@@ -318,20 +372,42 @@ impl Engine {
 
     // Tells the network about this device only while one of the paired ones is missing.
     fn look_for_devices(&mut self) {
-        let is_any_missing = self.peers.values().any(|peer| peer.active.is_none());
-        let port = self.network.as_ref().and_then(Network::port).filter(|_| is_any_missing);
+        let is_any_missing = self.peers.values().any(|peer| peer.active.is_none() && self.is_sought(peer));
+        let is_wanted = is_any_missing && !matches!(self.pace(), Pace::Unseen(_));
+        let port = self.network.as_ref().and_then(Network::port).filter(|_| is_wanted);
         let (Some(port), Some(own)) = (port, self.own()) else {
             self.presence = None;
             self.next_join = None;
             return;
         };
+        if self.joined.elapsed() >= RENEW {
+            self.presence = None;
+        }
         if self.presence.is_some() || self.next_join.is_some_and(|next| next > Instant::now()) {
             return;
         }
-        let paired = self.peers.values().map(|peer| &peer.saved);
+        let paired = self.peers.values().filter(|peer| self.is_sought(peer)).map(|peer| &peer.saved);
         let notice = self.abilities.answers.then(|| Notice { port, facts: finding::facts(own, paired) });
         self.presence = self.join(notice, None);
+        self.joined = Instant::now();
         self.next_join = self.presence.is_none().then(|| Instant::now() + NO_NETWORK);
+    }
+
+    fn is_sought(&self, peer: &Peer) -> bool {
+        let limit = if self.abilities.answers { SOUGHT } else { SOUGHT_ALONE };
+        peer.active.is_some()
+            || self.looks_for_all.is_some_and(|until| Instant::now() < until)
+            || unix_seconds().saturating_sub(peer.saved.seen) < limit
+    }
+
+    fn pace(&self) -> Pace {
+        if self.abilities.answers {
+            Pace::Together
+        } else if self.is_unseen && self.searched_since.elapsed() >= SEARCH {
+            Pace::Unseen(self.searched_since)
+        } else {
+            Pace::Alone
+        }
     }
 
     fn join(&self, notice: Option<Notice>, window: Option<u64>) -> Option<Presence> {
@@ -362,7 +438,7 @@ impl Engine {
             Request::Remove(id) => {
                 if let Some(peer) = self.peers.get(&id) {
                     self.removed.retain(|removed| removed.id != id);
-                    self.removed.insert(0, Removed { id, finding: peer.saved.finding });
+                    self.removed.insert(0, Removed::now(id, peer.saved.finding));
                     self.removed.truncate(MAX_REMOVED);
                 }
                 if self.forget(id) {
@@ -410,21 +486,36 @@ impl Engine {
                 // It may be another network, where the calls on their way lead nowhere and nobody has been heard yet.
                 self.presence = None;
                 self.next_open = None;
+                self.searched_since = Instant::now();
                 self.peers.values_mut().for_each(Peer::stop_calling);
                 self.call_everyone(Duration::ZERO);
             }
             Request::Rest(is_resting) => self.set_resting(is_resting),
+            Request::Unseen(is_unseen) => {
+                if replace(&mut self.is_unseen, is_unseen) != is_unseen {
+                    self.searched_since = Instant::now();
+                    if !is_unseen {
+                        self.call_everyone(Duration::ZERO);
+                    }
+                }
+            }
+            Request::LookForAll => {
+                self.looks_for_all = Some(Instant::now() + LOOKS_FOR_ALL);
+                self.presence = None;
+                self.call_everyone(Duration::ZERO);
+            }
             Request::Close(_) => {}
         }
     }
 
     async fn on_inner(&mut self, inner: Inner) {
         match inner {
-            Inner::Accepted(connection) => self.on_accepted(connection),
+            Inner::Accepted(connection) => self.on_accepted(connection).await,
             Inner::Called { window, connection } => self.on_called(window, connection),
             Inner::Moved { endpoint } if self.own() == Some(endpoint) => {
                 // Under new marks, as this may be another network.
                 self.presence = None;
+                self.searched_since = Instant::now();
                 self.call_everyone(SAME_PLACE);
             }
             Inner::Moved { .. } => {}
@@ -480,6 +571,7 @@ impl Engine {
                     self.save().await;
                 }
             }
+            Inner::Told(id) => self.on_told(id).await,
             Inner::PairingEnded { talk, result } => self.on_pairing_ended(talk, result).await,
         }
     }
@@ -517,6 +609,10 @@ impl Engine {
     // A new code gets a new identity, which the notice for others nearby names too. Whoever only types a code doesn't need
     // to be found.
     async fn open_pairing(&mut self, is_found: bool) {
+        if self.is_resting {
+            self.waiting_events.push(Event::PairingFailed(PairingProblem::NoNetwork));
+            return;
+        }
         let name = self.pairing.as_ref().map_or_else(random_name, |pairing| pairing.name.clone());
         self.forget_pairing();
         if self.peers.len() >= MAX_DEVICES {
@@ -708,17 +804,56 @@ impl Engine {
         let Some(marks) = Marks::of(&neighbour) else { return };
         let neighbour = local(neighbour);
         let missing = self.peers.values().filter(|peer| peer.active.is_none() && peer.status == Status::Away);
-        let Some(id) = missing.map(|peer| &peer.saved).find(|saved| marks.are_from(saved)).map(|saved| saved.id) else {
-            return;
-        };
+        let found = missing.map(|peer| &peer.saved).find(|saved| marks.are_from(saved.id, &saved.finding));
+        let Some(id) = found.map(|saved| saved.id) else { return self.say_farewell(&marks, &neighbour.addresses) };
         // If this device doesn't answer, the other one won't call at the same moment.
         let is_alone = !self.abilities.answers;
         if let Some(peer) = self.peers.get_mut(&id).filter(|peer| !peer.is_calling(&neighbour.addresses)) {
             peer.heard = neighbour.addresses;
+            if peer.call.is_some() && !peer.may_interrupt() {
+                return;
+            }
             // The notice says that it's there now. A call on its way began before that, and may wait for long until it
             // asks again.
             peer.stop_calling();
             peer.call_soon(is_alone);
+        }
+    }
+
+    // A device that was removed here and doesn't know it yet. One that can call finds out by itself.
+    fn say_farewell(&mut self, marks: &Marks, addresses: &[SocketAddr]) {
+        if self.abilities.answers || self.next_farewell > Instant::now() {
+            return;
+        }
+        let Some(removed) = self.removed.iter().find(|it| marks.are_from(it.id, &it.finding)) else { return };
+        let (Some(network), Some(own)) = (&self.network, self.own()) else { return };
+        self.next_farewell = Instant::now() + FAREWELL;
+        let (id, endpoint) = (removed.id, network.endpoint.clone());
+        let ticket = ticket(&removed.finding, own, id, 0);
+        let address = address(id, addresses, &self.route.relays);
+        let hello = Hello::new(self.name.clone(), self.abilities);
+        let inner = self.inner_sender.clone();
+        tokio::spawn(async move {
+            let Ok(Ok(connection)) = timeout(CALL, connect(&endpoint, address, ticket)).await else { return };
+            let is_told = match greet(connection, own, hello, true).await {
+                Ok(arrival) => {
+                    Closing::NotPaired.close(&arrival.connection);
+                    true
+                }
+                Err(reason) => reason == Some(Closing::NotPaired),
+            };
+            if is_told {
+                let _ = inner.send(Inner::Told(id)).await;
+            }
+        });
+    }
+
+    async fn on_told(&mut self, id: EndpointId) {
+        let count = self.removed.len();
+        self.removed.retain(|removed| removed.id != id);
+        if self.removed.len() != count {
+            self.admit();
+            self.save().await;
         }
     }
 
@@ -754,8 +889,12 @@ impl Engine {
             return;
         }
         self.next_open = None;
+        self.searched_since = Instant::now();
         if !is_resting {
             return self.call_everyone(Duration::ZERO);
+        }
+        if self.pairing.as_ref().is_some_and(|pairing| pairing.talk.is_none()) {
+            self.forget_pairing();
         }
         for id in self.peers.keys().copied().collect::<Vec<_>>() {
             self.lose_handover(id);
@@ -765,6 +904,9 @@ impl Engine {
             peer.next_call = None;
             if let Some(active) = &peer.active {
                 Closing::Off.close(&active.connection);
+            }
+            // Also one that needed an update or was ignored, as it gets its next call once this is over.
+            if peer.active.is_some() || peer.status != Status::Away {
                 peer.on_away(Status::Away);
                 self.has_changed = true;
             }
@@ -888,11 +1030,12 @@ impl Engine {
     }
 
     fn call(&mut self, id: EndpointId) {
+        let is_sought = self.peers.get(&id).is_some_and(|peer| self.is_sought(peer));
         let (Some(network), Some(own), Some(peer)) = (&self.network, self.own(), self.peers.get_mut(&id)) else {
             return;
         };
         peer.next_call = None;
-        if peer.call.is_some() || peer.active.is_some() || !peer.answers() {
+        if peer.call.is_some() || peer.active.is_some() || !peer.answers() || !is_sought {
             return;
         }
         if peer.status == Status::Ignored {
@@ -903,7 +1046,7 @@ impl Engine {
         let known = self.places.of(id, network.place(), &peer.heard, &peer.saved.addresses);
         peer.called_at = Instant::now();
         let address = address(id, &known, &self.route.relays);
-        let ticket = ticket(&peer.saved.finding, own, id);
+        let ticket = ticket(&peer.saved.finding, own, id, peer.clock());
         let hello = Hello::new(self.name.clone(), self.abilities);
         let inner = self.inner_sender.clone();
         let call = tokio::spawn(async move {
@@ -916,13 +1059,16 @@ impl Engine {
         peer.call = Some(call.abort_handle());
     }
 
-    fn on_accepted(&mut self, connection: Connection) {
+    async fn on_accepted(&mut self, connection: Connection) {
         let Some(own) = self.own() else { return };
         let id = connection.remote_id();
         let hello = Hello::new(self.name.clone(), self.abilities);
         let inner = self.inner_sender.clone();
         match self.peers.get(&id) {
-            None => Closing::NotPaired.close(&connection),
+            None => {
+                Closing::NotPaired.close(&connection);
+                self.on_told(id).await;
+            }
             Some(peer) if peer.status == Status::Ignored => Closing::Ignored.close(&connection),
             Some(_) => {
                 tokio::spawn(async move {
@@ -966,7 +1112,16 @@ impl Engine {
         let active = Active { number, turn, since: Instant::now(), connection, outbox: outbox.clone() };
         peer.next_call = None;
         peer.status = Status::Connected;
-        let is_changed = peer.saved.abilities != arrival.abilities;
+        let now = unix_seconds();
+        let is_new_day = now.saturating_sub(peer.saved.seen) >= DAY;
+        if is_new_day {
+            peer.saved.seen = now;
+        }
+        let is_other_clock = peer.saved.clock.abs_diff(arrival.clock) >= CLOCKS;
+        if is_other_clock {
+            peer.saved.clock = arrival.clock;
+        }
+        let is_changed = peer.saved.abilities != arrival.abilities || is_new_day || is_other_clock;
         peer.saved.abilities = arrival.abilities;
         peer.playback = None;
         let earlier = peer.active.replace(active);
@@ -989,19 +1144,21 @@ impl Engine {
     }
 
     async fn on_no_greeting(&mut self, id: EndpointId, is_caller: bool, reason: Option<Closing>) {
+        let pace = self.pace();
         let Some(peer) = self.peers.get_mut(&id) else { return };
         if peer.active.is_some() {
             return;
         }
         match reason {
-            Some(Closing::NotPaired) if is_caller => self.on_removed_by(id).await,
+            // Also from one that called, only to say so.
+            Some(Closing::NotPaired) => self.on_removed_by(id).await,
             Some(Closing::OtherVersion) => {
                 peer.on_away(Status::OtherVersion);
                 peer.call_in(OTHER_VERSION);
                 self.has_changed = true;
             }
             Some(Closing::Ignored) => peer.call_in(IGNORED),
-            _ if is_caller => peer.call_later(!self.abilities.answers),
+            _ if is_caller => peer.call_later(pace),
             _ => {}
         }
     }
@@ -1011,6 +1168,12 @@ impl Engine {
         self.sign_in(|it| it.on_lost(id));
         let Some(peer) = self.peers.get_mut(&id) else { return };
         peer.on_away(Status::Away);
+        // It was there until now.
+        let is_new_day = unix_seconds().saturating_sub(peer.saved.seen) >= DAY;
+        if is_new_day {
+            peer.saved.seen = unix_seconds();
+        }
+        self.searched_since = Instant::now();
         self.has_changed = true;
         match reason {
             Some(Closing::NotPaired) => self.on_removed_by(id).await,
@@ -1023,6 +1186,9 @@ impl Engine {
             // It was closed over there and calls when it's opened again.
             Some(Closing::Off) => peer.call_in(IGNORED),
             _ => peer.call_soon(!self.abilities.answers),
+        }
+        if is_new_day {
+            self.save().await;
         }
     }
 
@@ -1050,7 +1216,11 @@ impl Engine {
         peer.name = name.as_str().into();
         peer.saved.name = name;
         self.has_changed = true;
-        self.save().await;
+        // It's saved along with whatever is next, if it changes all the time.
+        if peer.renamed.is_none_or(|renamed| renamed.elapsed() >= NAMES) {
+            peer.renamed = Some(Instant::now());
+            self.save().await;
+        }
     }
 
     async fn on_message(&mut self, id: EndpointId, message: Message) {
@@ -1072,6 +1242,10 @@ impl Engine {
             // An older version doesn't know that nothing can play here, and would stop its video for that.
             Message::Offer { handover } if !self.abilities.plays => self.send(id, Message::Decline { handover }),
             Message::Offer { handover } => {
+                let Some(peer) = self.peers.get_mut(&id) else { return };
+                if !peer.offers.take(1.0) {
+                    return self.send(id, Message::Decline { handover });
+                }
                 let playback = self.playback_of(id);
                 self.step(|it| it.on_offer(id, handover, playback));
             }

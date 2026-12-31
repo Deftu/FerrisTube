@@ -1,3 +1,4 @@
+use ferristube_backend::devices::last_seen;
 use ferristube_link::{Device, PairingProblem, SignInProblem, Status};
 use gpui::SharedString;
 
@@ -8,12 +9,16 @@ pub fn spaced(number: u32) -> SharedString {
     format!("{first} {second}").into()
 }
 
-pub fn state(device: &Device) -> &'static str {
+pub fn state(device: &Device) -> SharedString {
+    if let Some(ago) = last_seen(device) {
+        return format!("Last seen {ago}").into();
+    }
     match device.status {
         Status::Connected => "Connected",
         Status::Away | Status::Ignored => "Not connected",
         Status::OtherVersion => "Needs an update",
     }
+    .into()
 }
 
 pub fn explain_pairing(problem: PairingProblem) -> &'static str {

@@ -118,13 +118,6 @@ impl Computers {
         self.command(computer, Command::Open { video, position: Default::default() }, cx);
     }
 
-    pub fn queue_on(&mut self, computer: DeviceId, video: SharedVideo, cx: &mut Context<Self>) {
-        if let Some(link) = &self.link {
-            link.command(computer, Command::AddToQueue { video, is_next: false });
-            cx.emit(ComputerEvent::Say(format!("Added to the queue on {}", self.name_of(computer)).into()));
-        }
-    }
-
     // What is open here goes on there.
     pub fn send_to(&mut self, computer: DeviceId, cx: &mut Context<Self>) {
         self.start_moving(computer, Way::There, cx);
@@ -152,12 +145,27 @@ impl Computers {
     // Nothing if it can't be got ready, or doesn't need to be.
     pub fn prepare(&mut self, handover: HandoverId, ahead: Option<Entity<Ahead>>, cx: &mut Context<Self>) {
         self.ahead = ahead.map(|ahead| {
-            let ready = cx.subscribe(&ahead, move |this, _, _: &AheadEvent, _| this.say_ready(handover));
+            let ready = cx.subscribe(&ahead, move |this, _, event, cx| match event {
+                AheadEvent::Ready => this.say_ready(handover),
+                AheadEvent::Refused(why) => this.give_up(handover, why.clone(), cx),
+            });
             (ahead, ready)
         });
         if self.ahead.is_none() {
             self.say_ready(handover);
         }
+    }
+
+    // The computer plays on.
+    fn give_up(&mut self, handover: HandoverId, why: SharedString, cx: &mut Context<Self>) {
+        if let Some(link) = &self.link {
+            link.give_up(handover);
+        }
+        self.moving = None;
+        self.ahead = None;
+        cx.emit(ComputerEvent::Say(why));
+        self.settle_presence();
+        cx.notify();
     }
 
     fn say_ready(&self, handover: HandoverId) {

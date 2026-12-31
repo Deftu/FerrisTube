@@ -102,22 +102,27 @@ If YouTube asks you to confirm that you're not a bot while you're signed out, Fe
 
 ## On an Android phone
 
-The phone app has its own pages, laid out like YouTube's app: Home, Shorts, Subscriptions and You at the bottom, and a video that shrinks into a small player. It plays the ads in videos too.
+The phone app has its own pages, laid out like YouTube's app: Home, Shorts and You at the bottom, your subscriptions at the top of Home, and a video that shrinks into a small player. It plays the ads in videos too.
 
 It can do this:
 
 - Search with filters, and open channels, playlists, hashtags and posts
-- Play videos, live streams and Shorts, with captions, other audio tracks, chapters and the transcript. HDR needs Android 15 or later, and a screen that can show it.
+- Play videos, live streams, premieres, clips and Shorts, with captions, other audio tracks, chapters and the transcript. HDR needs Android 15 or later, and a screen that can show it.
 - Go back or forward 10 seconds with a double tap, play at double speed while you hold a finger on the video, and zoom with two fingers
 - Loop a video, a chapter or a part of it, change the picture, turn the volume up to 300%, remember a speed for each channel, and save screenshots to your pictures. A sleep timer is there too.
 - Use one quality on Wi-Fi and another on mobile data
 - Keep playing when you leave the app or lock the phone, with buttons in a notification, or go on in a small window. Both are off at first.
-- Like, subscribe, vote in polls, save videos to your playlists, and write, edit and delete comments
+- Read and write in the live chat
+- Look around in 360-degree videos with a finger, or by turning the phone
+- Queue videos, and move them between your phone and [your computers](#your-other-devices)
+- Like, subscribe, vote in polls, write, edit and delete comments, and make, sort and edit your playlists
 - Show YouTube's notifications behind the bell. They don't come up as notifications of your phone.
 - [Download videos](#downloads)
 - SponsorBlock, DeArrow, Return YouTube Dislike, Tidy up and Ambient Light
 
-These are still missing: live chat, voice search, a queue, making and sorting playlists, info cards and end cards, looking around in 360-degree videos, clips, playing on a TV, controlling your computer from the phone, and all other extensions.
+It also works on tablets and foldable phones, follows Android's font size, and can be used with a mouse and a keyboard.
+
+These are still missing: voice search, playing on a TV, and all other extensions.
 
 ### Installing it
 
@@ -169,6 +174,7 @@ Before FerrisTube installs one, it shows you what the extension may do, such as 
 - FerrisTube doesn't check these extensions. Only install files from people you trust.
 - They run in a sandbox. They can't see your account or what you type, and they only reach the sites that FerrisTube showed you.
 - They hear nothing about private and unlisted videos unless you allow it for that extension.
+- Some ask for "Can see parts of the video". They get small cut-outs of the picture, often enough to follow the video. They never see ads, Shorts, downloads, or private and unlisted videos. This only works on Windows so far.
 - FerrisTube turns off an extension that keeps crashing or takes too long, and tells you why.
 
 To write one yourself, start with [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html). [`examples/extensions`](examples/extensions) has a template and complete examples.
@@ -188,7 +194,7 @@ FerrisTube collects nothing itself. It talks to these services:
 | Discord | The video you're watching, or only that you're watching something | While Discord status is on |
 | Hugging Face | That you download the file for voice search | Once |
 | YouTube, for a TV | Which videos you play on the TV, what you press, and the name "FerrisTube". Not your account. | While FerrisTube is connected to the TV |
-| The sites of an extension that you installed | What the extension sends, which can include the video you're watching. The install window names the sites. | While that extension is on |
+| The sites of an extension that you installed | What the extension sends, which can include the video you're watching, and parts of its picture if you allowed that. The install window names the sites. | While that extension is on |
 
 All of them see your IP address, as any website does. Discord gets the status from the Discord app on your computer.
 
@@ -235,7 +241,7 @@ To pair two computers, open Settings, Devices, "Pair a device" on both. Click th
 
 To pair an Android phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any.
 
-A paired phone is in the same list as your computers, so you can move a video to it, bring it back or control it from the computer. The phone app has no buttons for this yet.
+A paired phone is in the same list as your computers, so you can move a video to it, bring it back or control it from the computer. It works the other way round too: in the phone app, "Play on ..." moves a video to a computer, and the phone is its remote control until you bring the video back.
 
 A phone is connected while FerrisTube is on its screen, and while it plays with "Play in the background" on. Otherwise it lets go at once. It only does this on Wi-Fi or a cable, never over mobile data, and the two find each other again by themselves when their addresses change. Android doesn't ask you for a permission for that. This was only tested on one computer and with a phone that doesn't exist, not with a real one.
 

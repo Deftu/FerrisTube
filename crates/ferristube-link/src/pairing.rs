@@ -20,7 +20,7 @@ use crate::device::clean_name;
 use crate::engine::Inner;
 use crate::message::{OLDEST_VERSION, VERSION};
 use crate::store::{Removed, SavedDevice};
-use crate::wire;
+use crate::wire::{self, clock_ahead, unix_millis, unix_seconds};
 
 // How long a code can be scanned.
 pub const CODE_LIFE: Duration = Duration::from_secs(120);
@@ -148,6 +148,8 @@ struct Introduction {
     name: String,
     port: u16,
     signature: Vec<u8>,
+    #[serde(default)]
+    time: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -271,7 +273,7 @@ impl Talk {
         let device = self.introduce(&mut send, &mut recv, &session, Side::Scanner, finding).await?;
         if let Err(problem) = self.read::<Saved>(&mut recv).await {
             // The other side may have saved this device all the same. When it calls, it has to hear that it's in vain.
-            let stray = Inner::Stray(Removed { id: device.id, finding: device.finding });
+            let stray = Inner::Stray(Removed::now(device.id, device.finding));
             let _ = self.inner.send(stray).await;
             return Err(problem);
         }
@@ -337,7 +339,8 @@ impl Talk {
             return Err(PairingProblem::NotSaved);
         };
         let signature = own.key.sign(&signed(session, side)).to_bytes().to_vec();
-        let introduction = Introduction { id: own.key.public(), name: own.name, port: own.port, signature };
+        let introduction =
+            Introduction { id: own.key.public(), name: own.name, port: own.port, signature, time: unix_millis() };
         self.write(send, &introduction).await?;
 
         let theirs = self.read::<Introduction>(recv).await?;
@@ -354,7 +357,15 @@ impl Talk {
             _ => None,
         });
         let addresses = address.into_iter().collect();
-        Ok(SavedDevice { id: theirs.id, name: clean_name(&theirs.name), addresses, abilities: None, finding })
+        Ok(SavedDevice {
+            id: theirs.id,
+            name: clean_name(&theirs.name),
+            addresses,
+            abilities: None,
+            finding,
+            seen: unix_seconds(),
+            clock: clock_ahead(theirs.time),
+        })
     }
 
     async fn save(&self, device: SavedDevice) -> Result<(), PairingProblem> {

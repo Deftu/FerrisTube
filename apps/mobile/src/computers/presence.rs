@@ -1,3 +1,6 @@
+use std::mem::replace;
+use std::sync::Arc;
+
 use ferristube_phone_sys::local_networks;
 use futures::StreamExt;
 use gpui::{Context, Task};
@@ -12,6 +15,8 @@ pub struct Presence {
     // Nothing goes out to mobile data.
     is_on_network: bool,
     is_resting: bool,
+    // Whether others nearby are being looked for right now, to pair with.
+    is_looking: bool,
     _networks: Task<()>,
 }
 
@@ -19,7 +24,7 @@ impl Presence {
     pub fn new(cx: &Context<Computers>) -> Self {
         let mut networks = local_networks();
         let networks = cx.spawn(async move |this, cx| {
-            // The first answer is only news if there's no network, as the link has just begun.
+            // The first answer is no news, as the link rests until then.
             let mut is_news = false;
             while let Some(is_on_network) = networks.next().await {
                 let known = this.update(cx, |this, _| this.on_network(is_on_network, is_news));
@@ -29,13 +34,23 @@ impl Presence {
                 }
             }
         });
-        Self { is_on_screen: true, plays_unseen: false, is_on_network: true, is_resting: false, _networks: networks }
+        Self {
+            is_on_screen: true,
+            plays_unseen: false,
+            is_on_network: false,
+            is_resting: true,
+            is_looking: false,
+            _networks: networks,
+        }
     }
 }
 
 impl Computers {
     pub fn set_on_screen(&mut self, is_on_screen: bool) {
         self.presence.is_on_screen = is_on_screen;
+        if let Some(link) = &self.link {
+            link.set_unseen(!is_on_screen);
+        }
         self.settle_presence();
     }
 
@@ -65,8 +80,32 @@ impl Computers {
         let presence = &self.presence;
         let is_wanted = presence.is_on_screen || presence.plays_unseen || self.is_busy();
         let is_resting = !(is_wanted && presence.is_on_network);
-        let Some(link) = self.link.as_ref().filter(|_| is_resting != presence.is_resting) else { return };
-        link.set_resting(is_resting);
-        self.presence.is_resting = is_resting;
+        if let Some(link) = self.link.as_ref().filter(|_| is_resting != presence.is_resting) {
+            link.set_resting(is_resting);
+            self.presence.is_resting = is_resting;
+        }
+        self.settle_looking();
+    }
+
+    // Only while the person sees the page for it. A pairing that has begun ends by itself.
+    fn settle_looking(&mut self) {
+        let Some(link) = self.link.as_ref().filter(|_| self.pairing == Pairing::None) else { return };
+        let is_seen = self.presence.is_on_screen && !self.presence.is_resting;
+        let is_wanted = self.looks_around && is_seen;
+        if replace(&mut self.presence.is_looking, is_wanted) == is_wanted {
+            return;
+        }
+        if is_wanted {
+            link.open_pairing();
+        } else {
+            link.stop_pairing();
+            self.nearby = Arc::new([]);
+        }
+    }
+
+    // What was open for it is closed by now.
+    pub(super) fn end_looking(&mut self) {
+        self.presence.is_looking = false;
+        self.nearby = Arc::new([]);
     }
 }

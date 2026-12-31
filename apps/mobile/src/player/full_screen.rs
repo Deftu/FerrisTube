@@ -62,7 +62,7 @@ impl Player {
             known => known,
         };
         #[expect(clippy::cast_precision_loss, reason = "no video is that large")]
-        (width > 0 && height >= width).then(|| width as f32 / height as f32)
+        (width > 0 && height >= width).then_some(width as f32 / height as f32)
     }
 
     fn is_upright(&self) -> bool {

@@ -19,7 +19,7 @@ use crate::queue::Queue;
 use crate::sheet::{Entry, Menu};
 use crate::slide_up::{SlideUp, is_up};
 use crate::video::Video;
-use crate::video_row::{ASPECT, thumbnail};
+use crate::video_row::{ASPECT, thumbnail, waiting_bar};
 
 const PICTURE: f32 = 112.0;
 const ABOVE: f32 = 6.0;
@@ -194,7 +194,9 @@ impl QueueView {
         let theme = cx.global::<Theme>();
         let Row { video, is_current, is_broken } = row;
         let (title, picture) = video.look(cx);
-        let title: SharedString = if title.is_empty() { "A video".into() } else { title };
+        let known = Some(title).filter(|title| !title.is_empty());
+        let title = known.clone().unwrap_or_else(|| "A video".into());
+        let waiting = known.is_none().then(|| div().py(px(4.0)).child(waiting_bar(0.6, theme)));
         let playing = is_current.then(|| {
             let shade = div().absolute().inset_0().rounded(px(RADIUS)).bg(black(0.6));
             shade.flex().items_center().justify_center().child(Icon::Play.view(24.0, white(1.0)))
@@ -235,7 +237,8 @@ impl QueueView {
                             .text_size(px(14.0))
                             .line_height(px(20.0))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(title),
+                            .children(known)
+                            .children(waiting),
                     )
                     .children(line.map(|line| {
                         let words = div().mt(px(2.0)).truncate().text_size(px(12.0)).line_height(px(16.0));

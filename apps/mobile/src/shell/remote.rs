@@ -4,7 +4,7 @@ use std::rc::Rc;
 use ferristube_backend::Backend;
 use ferristube_backend::devices::Ahead;
 use ferristube_innertube::ShortLink;
-use ferristube_link::{Command, HandoverId, Playback, Queue as SharedQueue, Video as SharedVideo};
+use ferristube_link::{Command, HandoverId, Phase, Playback, Queue as SharedQueue, Video as SharedVideo};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Window};
 
@@ -79,6 +79,11 @@ impl Shell {
                     queue.update(cx, Queue::clear);
                     self.remote.update(cx, RemotePlayer::open);
                 }
+            }
+            // The phone may have been put away since the person asked for it.
+            ComputerEvent::GoOn { playback, queue } if !self.player.read(cx).may_begin(cx) => {
+                let playback = Playback { phase: Phase::Paused, ..playback.clone() };
+                self.go_on_with(&playback, queue, window, cx);
             }
             ComputerEvent::GoOn { playback, queue } => self.go_on_with(playback, queue, window, cx),
         }

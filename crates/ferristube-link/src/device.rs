@@ -1,5 +1,6 @@
 use std::fmt::{self, Debug, Display, Formatter};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,8 @@ pub struct Device {
     // What it has open, playing or not. Stays empty while the device is away.
     pub playback: Option<Playback>,
     pub queue: Arc<Queue>,
+    // To the day.
+    pub last_seen: SystemTime,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

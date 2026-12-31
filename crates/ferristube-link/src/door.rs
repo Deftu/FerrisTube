@@ -11,8 +11,9 @@ const ROUND: usize = 16;
 const TIME: usize = 8;
 const MARK: usize = 16;
 const TICKET: usize = ROUND + TIME + MARK;
-// So far apart may two clocks be, which also ends the life of a ticket that somebody else wrote down.
-const LIFE: u64 = 48 * 60 * 60 * 1000;
+// A ticket that never got here is still good for whoever wrote it down, so it ends soon. The caller knows how far apart
+// the two clocks are.
+const LIFE: u64 = 10 * 60 * 1000;
 const MAX_USED: usize = 256;
 
 type Secret = [u8; 32];
@@ -69,8 +70,10 @@ impl Door {
     }
 }
 
-pub fn ticket(secret: &Secret, caller: EndpointId, called: EndpointId) -> Vec<u8> {
-    let (round, time) = (rand::random::<[u8; ROUND]>(), unix_millis().to_be_bytes());
+// `clock` is how far the other device's is ahead, in milliseconds.
+pub fn ticket(secret: &Secret, caller: EndpointId, called: EndpointId, clock: i64) -> Vec<u8> {
+    let time = unix_millis().saturating_add_signed(clock).to_be_bytes();
+    let round = rand::random::<[u8; ROUND]>();
     [&round[..], &time, &sign(secret, &round, &time, caller, called)].concat()
 }
 

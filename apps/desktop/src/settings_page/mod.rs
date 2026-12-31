@@ -196,6 +196,9 @@ impl SettingsPage {
             self.entrance = Entrance::now();
         }
         self.open = page;
+        if matches!(self.pages[page].page, Page::Devices) {
+            Devices::of(cx).read(cx).look_for_all();
+        }
         self.shortcuts.update(cx, ShortcutEditor::cancel);
         self.is_page_shown = true;
         self.close_menu(cx);

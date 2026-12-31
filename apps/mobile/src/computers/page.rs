@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::devices::last_seen;
 use ferristube_link::{Device, DeviceId, Nearby};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::{Edited, TextInput};
@@ -61,7 +62,10 @@ impl ComputersPage {
                 cx.notify();
             }),
         ];
-        computers.read(cx).look_around();
+        computers.update(cx, |computers, _| {
+            computers.look_around();
+            computers.look_for_all();
+        });
         cx.on_release(|this, cx| this.computers.update(cx, |computers, cx| computers.stop_pairing(cx))).detach();
         Self { computers, field, is_wrong: false, scroll: ScrollHandle::new(), _subscriptions: subscriptions }
     }
@@ -177,6 +181,11 @@ impl ComputersPage {
             quiet_button(("sign-in-with", index), "Sign in", theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.ask(id, cx)))
         });
+        let remove = last_seen(device).map(|_| {
+            quiet_button(("remove-computer", index), "Remove", theme).on_click(cx.listener(move |this, _, _, cx| {
+                this.computers.update(cx, |computers, _| computers.remove(id));
+            }))
+        });
         let more = icon_button("computer-more", Icon::More, "More", 20.0, theme)
             .on_click(cx.listener(move |this, _, _, cx| this.offer(&asked, cx)));
         div()
@@ -196,6 +205,7 @@ impl ComputersPage {
                     .child(small(state(device), theme)),
             )
             .children(ask)
+            .children(remove)
             .child(more)
     }
 
@@ -277,7 +287,7 @@ fn heading(text: &'static str) -> Div {
     div().px(px(SIDE)).pt_6().pb_2().text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD).child(text)
 }
 
-fn small(text: &'static str, theme: &Theme) -> Div {
+fn small(text: impl IntoElement, theme: &Theme) -> Div {
     div().text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary).child(text)
 }
 

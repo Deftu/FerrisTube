@@ -8,12 +8,24 @@ use serde::de::DeserializeOwned;
 use crate::playback::millis;
 
 // A full queue takes about half of it.
+// Clocks that are closer than this count as the same.
+const CLOCK: i64 = 60 * 1000;
 const MAX_SIZE: usize = 16 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ReadProblem {
     TooLarge,
     Ended,
+}
+
+// How far the clock that says `theirs` is ahead of this one.
+pub fn clock_ahead(theirs: u64) -> i64 {
+    let ahead = i64::try_from(theirs).unwrap_or(i64::MAX).saturating_sub_unsigned(unix_millis());
+    if theirs == 0 || ahead.saturating_abs() < CLOCK { 0 } else { ahead }
+}
+
+pub fn unix_seconds() -> u64 {
+    unix_millis() / 1000
 }
 
 pub async fn write(stream: &mut SendStream, message: &impl Serialize) -> Result<()> {

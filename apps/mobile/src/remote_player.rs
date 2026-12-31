@@ -19,6 +19,7 @@ use crate::press::Touchable;
 use crate::slide_up::{OUT, SlideUp, is_up};
 use crate::tabs::bar_height;
 use crate::touch::{Finger, Pull};
+use crate::video_row::waiting_bar;
 use crate::wide::{READ, margin, rail};
 
 // The line above the tabs.
@@ -298,7 +299,7 @@ impl RemotePlayer {
                     .text_size(px(14.0))
                     .line_height(px(20.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(title(shown)),
+                    .map(|line| fill_title(line, shown, theme)),
             )
             .child(
                 div()
@@ -447,46 +448,61 @@ impl RemotePlayer {
             .track_scroll(&self.scroll)
             .pb(safe.bottom + px(SIDE))
             .child(
+                // What a finger does is at the lower end, near the thumb. Large letters need more than the page, which
+                // scrolls then.
                 div()
                     .flex_none()
                     .w(width)
+                    .min_h(relative(1.0))
                     .flex()
                     .flex_col()
-                    .gap(px(12.0))
-                    .child(picture(shown.picture.clone(), f32::from(width), f32::from(high), RADIUS, theme))
-                    .child(
-                        div()
-                            .line_clamp(2)
-                            .text_size(px(18.0))
-                            .line_height(px(24.0))
-                            .font_weight(FontWeight::BOLD)
-                            .child(title(shown)),
-                    )
-                    .children(place)
-                    .children(times)
+                    .justify_between()
+                    .gap(px(24.0))
                     .child(
                         div()
                             .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(24.0))
-                            .child(step(
-                                "remote-previous",
-                                Icon::Previous,
-                                "Previous video",
-                                Command::Previous { from },
-                            ))
-                            .child(self.play_button(shown, "remote-play", PLAY, cx).bg(theme.chip))
-                            .child(step("remote-next", Icon::Next, "Next video", Command::Next { from })),
-                    )
-                    .children(volume)
-                    .child(
-                        div()
-                            .flex()
-                            .justify_center()
+                            .flex_col()
                             .gap(px(12.0))
-                            .children(self.queue_button(shown, cx))
-                            .child(self.here_button("remote-here", cx)),
+                            .child(picture(shown.picture.clone(), f32::from(width), f32::from(high), RADIUS, theme))
+                            .child(
+                                div()
+                                    .line_clamp(2)
+                                    .text_size(px(18.0))
+                                    .line_height(px(24.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .map(|line| fill_title(line, shown, theme)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(16.0))
+                            .child(div().children(place).children(times))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(24.0))
+                                    .child(step(
+                                        "remote-previous",
+                                        Icon::Previous,
+                                        "Previous video",
+                                        Command::Previous { from },
+                                    ))
+                                    .child(self.play_button(shown, "remote-play", PLAY, cx).bg(theme.chip))
+                                    .child(step("remote-next", Icon::Next, "Next video", Command::Next { from })),
+                            )
+                            .children(volume)
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_center()
+                                    .gap(px(12.0))
+                                    .children(self.queue_button(shown, cx))
+                                    .child(self.here_button("remote-here", cx)),
+                            ),
                     ),
             )
             .into_any_element()
@@ -497,8 +513,12 @@ fn line_height() -> f32 {
     grown_row(LINE, 2.0 * MARGIN, &[(14.0, 20.0), (12.0, 16.0)])
 }
 
-fn title(shown: &Elsewhere) -> SharedString {
-    shown.title.clone().unwrap_or_else(|| "A video".into())
+// A grey bar stands for a title that YouTube hasn't said yet.
+fn fill_title(line: Div, shown: &Elsewhere, theme: &Theme) -> Div {
+    match &shown.title {
+        Some(title) => line.child(title.clone()),
+        None => line.py(px(4.0)).child(waiting_bar(0.6, theme)),
+    }
 }
 
 fn picture(picture: Option<ImageSource>, width: f32, height: f32, radius: f32, theme: &Theme) -> Div {

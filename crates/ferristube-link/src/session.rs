@@ -16,7 +16,7 @@ use crate::command::Command;
 use crate::engine::Inner;
 use crate::message::{Abilities, Envelope, Hello, Message, Welcome};
 use crate::rate::Rate;
-use crate::wire::{self, ReadProblem, unix_millis};
+use crate::wire::{self, ReadProblem, clock_ahead, unix_millis};
 
 const GREETING: Duration = Duration::from_secs(10);
 const SENT_PER_SECOND: f32 = 10.0;
@@ -36,6 +36,8 @@ pub struct Arrival {
     // Given by the device with the lower ID, which decides about spare connections. None on that device itself.
     pub turn: Option<u64>,
     pub connection: Connection,
+    // See `SavedDevice::clock`.
+    pub clock: i64,
     send: SendStream,
     recv: RecvStream,
 }
@@ -70,6 +72,7 @@ pub async fn greet(
         abilities: hello.abilities,
         turn,
         connection,
+        clock: clock_ahead(hello.time),
         send,
         recv,
     })

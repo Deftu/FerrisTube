@@ -76,7 +76,7 @@ impl PlayerView {
         // which an ordinary pause doesn't do.
         let is_there = matches!(self.stage, Stage::Video | Stage::Ad);
         let is_on_screen = is_there && (self.is_window_visible || self.is_pip());
-        let screen = Some(&content.screen).filter(|_| is_on_screen && availability == Availability::Ready);
+        let screen = (is_on_screen && availability == Availability::Ready).then_some(&content.screen);
         Sight { availability, screen }
     }
 

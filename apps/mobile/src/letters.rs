@@ -4,13 +4,14 @@ use gpui::{App, Styled, TextSizes, Window, px};
 
 thread_local! {
     // All that draws is on one thread, and most of it only knows the theme.
+    #[allow(clippy::missing_const_for_thread_local, reason = "it is const, but Android's thread_local! hides that from Clippy")]
     static SIZES: Cell<TextSizes> = const { Cell::new(TextSizes::USUAL) };
 }
 
 // Of the usual size. From here on, there's no room for some things beside each other.
 const LARGE: f32 = 1.3;
 // How high GPUI makes a line that has no height of its own.
-const LEADING: f32 = 1.618_034;
+const LEADING: f32 = std::f32::consts::GOLDEN_RATIO;
 pub const TEXT: f32 = 14.0;
 
 // As the person has set it in the phone's settings.

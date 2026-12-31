@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::message::Abilities;
 use crate::places::Places;
+use crate::wire::unix_seconds;
 
 const KEY: &str = "device link key";
 const DEVICES: &str = "device link devices";
@@ -48,6 +49,12 @@ pub struct SavedDevice {
     pub abilities: Option<Abilities>,
     // Only the two devices know it. See `finding`.
     pub finding: [u8; 32],
+    // In seconds since 1970, to the day.
+    #[serde(default)]
+    pub seen: u64,
+    // How many milliseconds its clock is ahead of this one's, if that's a lot.
+    #[serde(default)]
+    pub clock: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -65,6 +72,14 @@ pub struct SavedDevices {
 pub struct Removed {
     pub id: EndpointId,
     pub finding: [u8; 32],
+    #[serde(default)]
+    pub at: u64,
+}
+
+impl Removed {
+    pub fn now(id: EndpointId, finding: [u8; 32]) -> Self {
+        Self { id, finding, at: unix_seconds() }
+    }
 }
 
 impl SavedDevices {

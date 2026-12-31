@@ -33,6 +33,8 @@ pub struct Settings {
     // The address of the one network to stay on. None is all of them.
     pub only_on: Option<Ipv4Addr>,
     pub neighbourhood: Arc<dyn Neighbourhood>,
+    // It begins as after `Link::set_resting`.
+    pub is_resting: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -110,6 +112,7 @@ impl Link {
             settings.abilities,
             route,
             settings.neighbourhood,
+            settings.is_resting,
             local_receiver,
             request_receiver,
             events,
@@ -228,10 +231,22 @@ impl Link {
         self.request(Request::Wake);
     }
 
-    // While it rests, nothing is open and nothing is sent, and all other devices count as away. Pairing a new one is
-    // still possible.
+    // While it rests, nothing is open and nothing is sent, and all other devices count as away. Looking for a new one ends
+    // too, but not a pairing that both sides have begun.
     pub fn set_resting(&self, is_resting: bool) {
         self.request(Request::Rest(is_resting));
+    }
+
+    // Nobody looks at the app. Connections stay, but a device that is missing is only looked for a short while, and then
+    // called ever more rarely.
+    pub fn set_unseen(&self, is_unseen: bool) {
+        self.request(Request::Unseen(is_unseen));
+    }
+
+    // For some minutes, it also looks for the devices that have been away for long. To call when the person looks at the
+    // list of them.
+    pub fn look_for_all(&self) {
+        self.request(Request::LookForAll);
     }
 
     // Tells the others. Just dropping the link does too, but nobody can wait for it.

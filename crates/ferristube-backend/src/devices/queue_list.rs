@@ -6,6 +6,10 @@ pub trait Listed {
     fn id(&self) -> &str;
     // It was refused, so it's passed over.
     fn is_broken(&self) -> bool;
+    // Only this device has it, so the others don't hear of it.
+    fn is_local(&self) -> bool {
+        false
+    }
 }
 
 // The videos of a queue, and which of them plays.
@@ -73,13 +77,25 @@ impl<T: Listed> QueueList<T> {
 
     // What the paired devices see of it.
     pub fn shared(&self) -> Queue {
-        let videos = self.entries.iter().filter_map(|entry| VideoId::new(entry.id()));
-        let videos: Vec<_> = videos.map(|id| Video { id, is_short: false }).collect();
-        // Every video has such an ID, and otherwise the places would be wrong.
-        let is_whole = videos.len() == self.entries.len();
-        let current = self.current().filter(|_| is_whole);
-        let next = if is_whole { self.next_index() } else { 0 };
-        Queue { videos, current, next }
+        let id_of = |entry: &T| VideoId::new(entry.id()).filter(|_| !entry.is_local());
+        let videos = self.entries.iter().filter_map(id_of).map(|id| Video { id, is_short: false }).collect();
+        // Their places among those that are shared.
+        let place = |index: usize| self.entries.iter().take(index).filter(|entry| id_of(entry).is_some()).count();
+        let current = self.current().filter(|&at| self.entries.get(at).and_then(id_of).is_some());
+        Queue { videos, current: current.map(place), next: place(self.next_index()) }
+    }
+
+    // Where the entry has to go, so that `place` of those that are shared come before it.
+    pub fn full_place(&self, from: usize, place: usize) -> usize {
+        let others = self.entries.iter().enumerate().filter(|(index, _)| *index != from);
+        let mut before = 0;
+        for (index, (_, entry)) in others.enumerate() {
+            if before == place {
+                return index;
+            }
+            before += usize::from(!entry.is_local());
+        }
+        self.entries.len().saturating_sub(1)
     }
 
     // That of another device, which hands its video over.

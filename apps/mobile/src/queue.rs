@@ -28,6 +28,10 @@ impl Listed for Entry {
     fn is_broken(&self) -> bool {
         self.is_broken
     }
+
+    fn is_local(&self) -> bool {
+        self.video.is_download
+    }
 }
 
 type List = QueueList<Entry>;
@@ -146,7 +150,8 @@ impl Queue {
             return;
         }
         // The same one can also be opened from the downloads, or as a part of a playlist.
-        let index = self.list.index_of(&video.id).filter(|_| video.playlist.is_none() && !video.is_download);
+        let is_it = |index: &usize| self.list.entries[*index].is_local() || !video.is_download;
+        let index = self.list.index_of(&video.id).filter(|index| video.playlist.is_none() && is_it(index));
         self.list.follow(index);
         if let Some(index) = index {
             self.list.entries[index].is_broken = false;
@@ -179,8 +184,17 @@ impl Queue {
 
     pub fn move_to(&mut self, video_id: &str, to: usize, cx: &mut Context<Self>) {
         if let Some(from) = self.list.index_of(video_id) {
+            let to = self.list.full_place(from, to);
             self.move_entry(from, to, cx);
         }
+    }
+
+    // It goes on somewhere else, except for what only this phone has.
+    pub fn hand_away(&mut self, cx: &mut Context<Self>) {
+        self.list.entries.retain(Listed::is_local);
+        self.list = List { at: 0, is_playing: false, ..take(&mut self.list) };
+        self.before = None;
+        cx.notify();
     }
 
     pub fn remove(&mut self, video_id: &str, cx: &mut Context<Self>) {

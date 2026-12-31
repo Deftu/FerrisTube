@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ferristube_innertube::{Av1, Refused};
+use anyhow::Error;
+use ferristube_innertube::{Av1, Refused, ShortLink};
 use ferristube_link::{Phase, Playback};
 use ferristube_player::Options;
 use gpui::{Context, EventEmitter, SharedString, Task};
@@ -72,6 +73,9 @@ impl Ahead {
     pub fn load(there: Playback, wish: Wish, backend: &Backend, cx: &mut Context<Self>) -> Self {
         let (youtube, id) = (backend.youtube.clone(), there.video.id);
         let is_signed_in = youtube.account().is_signed_in();
+        if there.video.is_short {
+            return Self::ask(there, backend, cx);
+        }
         let Wish { rows, hdr, av1, audio, volume } = wish;
         let load = backend.run(async move { Loaded::load(&youtube, id.as_str(), rows, hdr, av1, &audio).await });
         let backend = backend.clone();
@@ -79,18 +83,37 @@ impl Ahead {
             let loaded = load.await;
             let _ = this.update(cx, |this: &mut Self, cx| match loaded {
                 Ok(loaded) => this.open(loaded, volume, &backend, cx),
-                Err(error) if error.is::<Refused>() => {
-                    this.is_ready = true;
-                    cx.emit(AheadEvent::Refused(explain(&error, is_signed_in).0));
-                }
-                // The player here says why, once it's asked to play it.
-                Err(error) => {
-                    log::warn!("a video from another device didn't load ahead: {error:#}");
-                    this.say_ready(cx);
-                }
+                Err(error) => this.on_trouble(&error, is_signed_in, cx),
             });
         });
         Self::new(there, None, Some(task))
+    }
+
+    // A Short opens quickly, so it's only asked whether YouTube lets it play here.
+    fn ask(there: Playback, backend: &Backend, cx: &Context<Self>) -> Self {
+        let youtube = backend.youtube.clone();
+        let is_signed_in = youtube.account().is_signed_in();
+        let link = ShortLink::from_id(there.video.id.as_str());
+        let answer = backend.run(async move { youtube.short_player(&link).await });
+        let task = cx.spawn(async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update(cx, |this: &mut Self, cx| match answer {
+                Ok(_) => this.say_ready(cx),
+                Err(error) => this.on_trouble(&error, is_signed_in, cx),
+            });
+        });
+        Self::new(there, None, Some(task))
+    }
+
+    fn on_trouble(&mut self, error: &Error, is_signed_in: bool, cx: &mut Context<Self>) {
+        if error.is::<Refused>() {
+            self.is_ready = true;
+            cx.emit(AheadEvent::Refused(explain(error, is_signed_in).0));
+        } else {
+            // The player here says why, once it's asked to play it.
+            log::warn!("a video from another device didn't load ahead: {error:#}");
+            self.say_ready(cx);
+        }
     }
 
     // The player here already has it, and is paused.
@@ -115,10 +138,10 @@ impl Ahead {
         Self { there, loaded: None, screen, aim: 0.0, aims: 0, is_ready: false, is_borrowed: false, before: None, task }
     }
 
-    // Whether there's anything to go on with that takes time to get ready, or that YouTube could refuse. A Short opens
-    // quickly, and a video that's over only shows its end.
+    // Whether there's anything to go on with that takes time to get ready, or that YouTube could refuse. A video that's
+    // over only shows its end.
     pub fn is_worth_it(there: &Playback) -> bool {
-        !there.video.is_short && there.phase != Phase::Ended
+        there.phase != Phase::Ended
     }
 
     pub fn is_for(&self, playback: &Playback) -> bool {

@@ -1,7 +1,10 @@
+mod order;
+
 use std::rc::Rc;
 
 use ferristube_backend::devices::Listed;
 use ferristube_link::{Command, DeviceId, Video as SharedVideo, VideoId};
+use ferristube_ui::RowDrag;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
@@ -10,8 +13,10 @@ use gpui::{
     Window, div, px,
 };
 
+use self::order::Put;
 use crate::computers::Computers;
-use crate::letters::Grows;
+use crate::letters::{Grows, grown_row};
+use crate::motion::Spring;
 use crate::notice::Notice;
 use crate::player::Player;
 use crate::press::Touchable;
@@ -45,6 +50,10 @@ pub struct QueueView {
     of: Option<DeviceId>,
     panel: SlideUp,
     scroll: ScrollHandle,
+    drag: Option<RowDrag>,
+    // How far each row is from its place.
+    shifts: Vec<Spring>,
+    put: Option<Put>,
 }
 
 struct Row {
@@ -58,7 +67,16 @@ impl QueueView {
         let queue = player.read(cx).queue().clone();
         cx.observe(&queue, |this, _, cx| this.follow(cx)).detach();
         cx.observe(&computers, |this, _, cx| this.follow(cx)).detach();
-        Self { computers, player, of: None, panel: SlideUp::new(), scroll: ScrollHandle::new() }
+        Self {
+            computers,
+            player,
+            of: None,
+            panel: SlideUp::new(),
+            scroll: ScrollHandle::new(),
+            drag: None,
+            shifts: Vec::new(),
+            put: None,
+        }
     }
 
     fn follow(&mut self, cx: &mut Context<Self>) {
@@ -72,6 +90,9 @@ impl QueueView {
     pub fn open(&mut self, of: Option<DeviceId>, cx: &mut Context<Self>) {
         self.of = of;
         self.scroll = ScrollHandle::new();
+        self.drag = None;
+        self.shifts.clear();
+        self.put = None;
         self.panel.open(cx);
         self.look_up(cx);
         cx.notify();
@@ -98,6 +119,15 @@ impl QueueView {
     }
 
     fn rows(&self, cx: &App) -> Vec<Row> {
+        let mut rows = self.known_rows(cx);
+        if let Some(put) = &self.put {
+            put.arrange(&mut rows);
+        }
+        rows
+    }
+
+    // In the order that the other device has said last.
+    fn known_rows(&self, cx: &App) -> Vec<Row> {
         if let Some(computer) = self.of {
             let rows = self.computers.read(cx).queue_of(computer).into_iter();
             return rows.map(|(video, is_current)| Row { video, is_current, is_broken: false }).collect();
@@ -205,8 +235,7 @@ impl QueueView {
         let badge = video.badge.clone().filter(|_| !is_current);
         let shown = Video { badge, ..video.as_ref().clone() };
         let line = if *is_broken { Some("Can't be played".into()) } else { video.channel.clone() };
-        let (opened, asked, held) = (video.clone(), video.clone(), video.clone());
-        let this = cx.weak_entity();
+        let (opened, asked) = (video.clone(), video.clone());
         div()
             .id(("queued", index))
             .role(Role::Button)
@@ -214,7 +243,7 @@ impl QueueView {
             .aria_selected(*is_current)
             .flex_none()
             .w_full()
-            .tall(ROW)
+            .h(px(row_height()))
             .pl(px(SIDE))
             .py(px(ABOVE))
             .flex()
@@ -222,9 +251,6 @@ impl QueueView {
             .when(*is_current, |row| row.bg(theme.chip))
             .ripples(theme)
             .on_click(cx.listener(move |this, _, _, cx| this.play(&opened, cx)))
-            .holds(move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.offer(&held, cx));
-            })
             .child(thumbnail(&shown, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme).children(playing))
             .child(
                 div()
@@ -265,9 +291,11 @@ impl QueueView {
             )
     }
 
-    fn render_body(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let theme = cx.global::<Theme>();
+    fn render_body(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let rows = self.rows(cx);
+        self.follow_count(rows.len(), cx);
+        self.scroll_by_drag(window, cx);
+        let theme = cx.global::<Theme>();
         if rows.is_empty() {
             let words = div().p(px(24.0)).text_center().text_color(theme.text_secondary);
             return words.child("Nothing is in the queue").into_any_element();
@@ -301,17 +329,29 @@ impl QueueView {
             );
         let list = div()
             .id("queue")
-            .flex_1()
-            .min_h_0()
+            .size_full()
             .flex()
             .flex_col()
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
             .pb(window.insets().safe_area.bottom + px(SIDE))
-            .children(rows.iter().enumerate().map(|(index, row)| Self::render_row(index, row, cx)));
+            .children(rows.iter().enumerate().map(|(index, row)| self.render_place(index, row, window, cx)));
+        let list = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .child(list)
+            .child(Self::drag_area(cx))
+            .children(self.render_dragged(&rows, cx));
         div().size_full().flex().flex_col().child(bar).child(list).into_any_element()
     }
+}
+
+// All rows are as high as this, so that one can be dragged past the others.
+fn row_height() -> f32 {
+    grown_row(ROW, 2.0 * ABOVE, &[(14.0, 20.0), (14.0, 20.0), (12.0, 18.0)])
 }
 
 fn shared(video: &Video) -> Option<SharedVideo> {

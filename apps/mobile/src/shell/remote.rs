@@ -76,7 +76,7 @@ impl Shell {
                     self.close_player(cx);
                     // It went along, and would come back with the video.
                     let queue = self.player.read(cx).queue().clone();
-                    queue.update(cx, Queue::clear);
+                    queue.update(cx, Queue::hand_away);
                     self.remote.update(cx, RemotePlayer::open);
                 }
             }

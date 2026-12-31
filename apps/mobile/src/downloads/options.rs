@@ -7,6 +7,7 @@ use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
 
 use super::{DownloadEvent, DownloadList};
+use crate::play_entries::play_entries;
 use crate::settings::Settings;
 use crate::sheet::{Entry, Menu};
 use crate::tools::Tools;
@@ -29,8 +30,10 @@ impl DownloadList {
             Kind::Warned => entries.push(entry(Icon::Check, "I understand", Self::resume)),
             Kind::Finished => {
                 let saved = Rc::new(Video { is_download: true, ..video.as_ref().clone() });
+                let queue = play_entries(&saved, cx);
                 let play = Self::act(cx, move |_, cx| cx.emit(DownloadEvent::Play(saved.clone())));
                 entries.push(Entry::new(Icon::Play, "Play", play));
+                entries.extend(queue);
                 if self.exports.contains_key(&id) {
                     entries.push(entry(Icon::Close, "Stop saving", Self::stop_export));
                 } else {

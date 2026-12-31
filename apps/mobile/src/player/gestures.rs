@@ -34,6 +34,7 @@ impl Player {
         match pull {
             Pull::Down => {
                 self.zoom.from = self.zoom.away;
+                self.pressed = None;
                 return self.start_hold(cx);
             }
             // Until it's lifted, a finger that made the video faster does nothing else.
@@ -70,6 +71,7 @@ impl Player {
             }
             // The button in the middle lies where most people pull from, so it doesn't take the finger for itself.
             Pull::Tap(at) if self.are_controls_up() && self.is_on_play(at, window) => self.toggle(cx),
+            Pull::Tap(at) if self.tap_over(at, window, cx) => {}
             Pull::Tap(at) if self.tap_side(at, window, cx) => {}
             Pull::Tap(_) if self.are_controls_up() => self.controls_until = None,
             Pull::Tap(_) => self.show_controls(cx),

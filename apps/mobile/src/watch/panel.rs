@@ -14,6 +14,8 @@ pub enum PanelKind {
     Comments,
     Chapters,
     Transcript,
+    // What the channel recommends with its video.
+    Cards,
 }
 
 // Comes up from below and covers the page, but not the video.
@@ -82,6 +84,7 @@ impl Watch {
             PanelKind::Description => "Description".into(),
             PanelKind::Chapters => "Chapters".into(),
             PanelKind::Transcript => "Transcript".into(),
+            PanelKind::Cards => self.info_cards().title(),
             PanelKind::Comments if has_replies => "Replies".into(),
             PanelKind::Comments => "Comments".into(),
         };
@@ -104,6 +107,7 @@ impl Watch {
             PanelKind::Description => self.render_description(window, cx).into_any_element(),
             PanelKind::Chapters => self.render_chapters(window, cx).into_any_element(),
             PanelKind::Transcript => self.render_transcript(window, cx),
+            PanelKind::Cards => self.render_info_cards(window, cx),
             PanelKind::Comments => div().into_any_element(),
         }
     }
@@ -113,6 +117,7 @@ impl Watch {
         match self.panel.kind {
             PanelKind::Description => self.details.as_ref().is_none_or(|details| is_up(&details.description_scroll)),
             PanelKind::Comments => self.comments.read(cx).is_at_top(),
+            PanelKind::Cards => is_up(&self.info_cards().scroll),
             // Their lists begin where the video is.
             PanelKind::Chapters | PanelKind::Transcript => false,
         }

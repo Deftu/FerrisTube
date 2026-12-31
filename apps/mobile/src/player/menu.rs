@@ -31,7 +31,7 @@ impl Player {
         let settings = cx.global::<Settings>();
         let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
         let is_stable = settings.stable_volume;
-        let mut entries = Vec::with_capacity(9);
+        let mut entries = Vec::with_capacity(12);
         // A download only has the one it was saved with.
         if !self.is_saved() {
             let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));
@@ -65,6 +65,7 @@ impl Player {
         entries.push(boost.set_to(boost_label(self.boost)));
         entries.extend(self.picture_entry(cx));
         entries.push(self.ambient_entry(cx));
+        entries.extend(self.over_video_entry(cx));
         cx.emit(PlayerEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 

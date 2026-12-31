@@ -12,7 +12,7 @@ use super::{PanelKind, Watch};
 use crate::press::Touchable;
 use crate::tools::hides;
 
-const SIDE: f32 = 16.0;
+pub const SIDE: f32 = 16.0;
 
 impl Watch {
     pub(super) fn opens_links(cx: &Context<Self>) -> OnOpen {
@@ -90,9 +90,12 @@ impl Watch {
                 .child(div().p_3().rounded(px(12.0)).bg(theme.chip).text_size(px(14.0)).line_height(px(20.0)).map(
                     |text| match details.description.text.is_empty() {
                         true => text.text_color(theme.text_secondary).child("There's no description."),
-                        false => text.child(rich_text("description-text".into(), &details.description, on_open)),
+                        false => {
+                            text.child(rich_text("description-text".into(), &details.description, on_open.clone()))
+                        }
                     },
-                )),
+                ))
+                .child(div().pt_2().flex().flex_col().gap_6().children(self.render_sections(&on_open, cx))),
         )
     }
 }

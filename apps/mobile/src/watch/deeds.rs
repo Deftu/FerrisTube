@@ -47,6 +47,20 @@ impl Watch {
         cx.notify();
     }
 
+    // The picture beside the title shows several channels, and only the person knows which one they want.
+    pub(super) fn offer_channels(&self, cx: &mut Context<Self>) {
+        let Some(details) = &self.details else { return };
+        let entries = details.creators.iter().map(|creator| {
+            let (this, id) = (cx.weak_entity(), creator.id.clone());
+            let open = move |_: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |this, cx| this.open_channel(&id, cx));
+            };
+            Entry::person(creator.name.clone(), creator.avatar.clone(), Rc::new(open))
+        });
+        let entries = entries.collect();
+        cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));
+    }
+
     // Everyone who made the video together.
     pub(super) fn offer_creators(&mut self, cx: &mut Context<Self>) {
         if !self.backend.youtube.account().is_signed_in() {

@@ -59,6 +59,8 @@ pub struct OnPhone {
     pub plays_in_background: bool,
     // Whether the video goes on above other apps.
     pub has_small_window: bool,
+    // Whether the videos and links that a channel puts over its video show there.
+    pub shows_channel_cards: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

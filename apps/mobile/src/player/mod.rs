@@ -3,14 +3,17 @@ mod ambient;
 mod breaks;
 mod caption_look;
 mod captions;
+mod cards;
 mod channel_speed;
 mod chapters;
 mod controls;
+mod end_screen;
 mod full_screen;
 mod gestures;
 mod jump;
 mod menu;
 mod offline;
+mod over_video;
 mod page;
 mod phone;
 mod picture;
@@ -50,10 +53,13 @@ use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance};
 
 pub use self::captions::caption_state;
+use self::cards::Cards;
 use self::chapters::Chapters;
+use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
 pub use self::menu::{SPEEDS, speed_label};
+use self::over_video::Pressed;
 pub use self::page::picture_in;
 use self::phone::Outside;
 use self::picture::PictureLook;
@@ -159,6 +165,9 @@ pub struct Player {
     boost: u32,
     sleep: SleepTimer,
     up_next: UpNext,
+    end_screen: EndScreen,
+    cards: Cards,
+    pressed: Option<Pressed>,
     captions: CaptionState,
     // The id of the audio track that was picked by hand.
     picked_audio: Option<Arc<str>>,
@@ -259,6 +268,9 @@ impl Player {
             boost: 100,
             sleep: SleepTimer::default(),
             up_next: UpNext::default(),
+            end_screen: EndScreen::default(),
+            cards: Cards::default(),
+            pressed: None,
             captions: caption_state(cx),
             picked_audio: None,
             chapters: Chapters::default(),
@@ -430,6 +442,7 @@ impl Player {
         self.ads = AdBreak::new(found.ads.clone());
         self.breaks = Breaks::new(&found, self.start);
         self.kept_at = Instant::now();
+        self.end_screen = EndScreen::new(&found);
         // A link from another app comes without a title.
         if let Some(video) = self.video.as_mut().filter(|video| video.title.is_empty()) {
             Rc::make_mut(video).title = found.title.clone().into();
@@ -472,6 +485,9 @@ impl Player {
         self.segments = Segments::default();
         self.captions.clear();
         self.up_next = UpNext::default();
+        self.end_screen = EndScreen::default();
+        self.cards = Cards::default();
+        self.pressed = None;
         self.jumps = Jumps::default();
         self.load = None;
         self.audio_load = None;
@@ -768,6 +784,7 @@ impl Player {
         self.pass_breaks(cx);
         self.pass_segments(cx);
         self.pass_repeat(cx);
+        self.pass_over_video(cx);
         self.tick_quality(cx);
     }
 
@@ -785,6 +802,9 @@ impl Player {
             return;
         }
         self.has_ended = true;
+        if self.opens_end_card(cx) {
+            return;
+        }
         self.show_controls(cx);
         if self.falls_asleep_at_end(cx) {
             return;

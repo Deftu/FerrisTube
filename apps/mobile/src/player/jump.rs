@@ -15,7 +15,7 @@ use super::{Player, Stage};
 const SECONDS: u32 = 10;
 // Of the video's width, on each side.
 const SIDE: f32 = 0.35;
-const SECOND_TAP: Duration = Duration::from_millis(300);
+pub const SECOND_TAP: Duration = Duration::from_millis(300);
 // More taps add up for this long, and then it goes away.
 const STAYS: Duration = Duration::from_millis(700);
 // Where the number is, as a share of the width, and how far out the arrow is.

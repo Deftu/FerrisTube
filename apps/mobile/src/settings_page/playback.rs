@@ -112,6 +112,13 @@ impl SettingsPage {
                 field!(on_phone.has_small_window),
                 cx,
             ),
+            Self::toggle(
+                "channel-cards",
+                "Cards over the video",
+                Some("Videos and links from the channel"),
+                field!(on_phone.shows_channel_cards),
+                cx,
+            ),
         ];
         // Beside the speed of all the others.
         if cx.global::<Settings>().playback.channel_speeds.all().next().is_some() {

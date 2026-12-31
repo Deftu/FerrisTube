@@ -6,9 +6,12 @@ mod course;
 mod deeds;
 mod description;
 mod details;
+mod info_cards;
 mod panel;
+mod related;
 mod replies;
 mod saved;
+mod sections;
 mod transcript;
 mod writing;
 
@@ -26,13 +29,16 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState,
-    Role, SharedString, Subscription, Task, Window, div, list, px,
+    Pixels, Role, SharedString, Subscription, Task, Window, div, list, px,
 };
 
 pub use self::comments::{Comments, CommentsEvent};
 use self::course::Course;
 use self::details::Details;
+use self::info_cards::InfoCards;
 use self::panel::{Panel, PanelKind};
+use self::related::Filters;
+use self::sections::Sections;
 use self::transcript::Transcript;
 use crate::account::Deed;
 use crate::destination::{Destination, PageEvent};
@@ -45,7 +51,7 @@ use crate::sheet::Menu;
 use crate::shorts_shelf::hider;
 use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::tools::{Tools, hides};
-use crate::video::{Video, first_of};
+use crate::video::{InPlaylist, Video, first_of};
 use crate::video_row::{video_row, waiting_row};
 
 // Drawn past the edges, so that a thrown list has its pictures in time.
@@ -90,6 +96,7 @@ pub struct Watch {
     up_next: Option<(Rc<Video>, Option<u32>)>,
     sieve: Sieve,
     related: Sifted<Rc<Video>>,
+    filters: Filters,
     next: Option<String>,
     has_more_failed: bool,
     // Its first line is everything about the video, and its last one is what comes after the related videos.
@@ -100,6 +107,8 @@ pub struct Watch {
     page_part: Entity<Piece<Self>>,
     panel_part: Entity<Piece<Self>>,
     transcript: Transcript,
+    sections: Sections,
+    info_cards: InfoCards,
     // The start of the chapter that the player repeats.
     repeated: Option<f64>,
     // Whether a light behind it shows.
@@ -152,6 +161,7 @@ impl Watch {
             up_next: None,
             sieve: Sieve::new(Spot::Related),
             related: Sifted::default(),
+            filters: Filters::default(),
             next: None,
             has_more_failed: false,
             list,
@@ -160,6 +170,8 @@ impl Watch {
             page_part: Piece::new(Self::render_list, cx),
             panel_part: Piece::new(Self::render_panel_body, cx),
             transcript: Transcript::new(cx),
+            sections: Sections::default(),
+            info_cards: InfoCards::default(),
             repeated: None,
             is_seen_through: false,
             load: None,
@@ -199,6 +211,9 @@ impl Watch {
         self.dislikes = None;
         self.up_next = None;
         self.related.clear();
+        self.filters = Filters::default();
+        self.sections = Sections::default();
+        self.info_cards = InfoCards::default();
         self.next = None;
         self.more = None;
         self.has_more_failed = false;
@@ -257,7 +272,10 @@ impl Watch {
             false => comments.open(video.id.clone(), page.comments.take(), page.comments_message.take(), cx),
         });
         self.sieve.renew(cx.global::<Tools>().tidy());
+        self.filters = Filters::new(take(&mut page.related.chips));
         self.add(take(&mut page.related));
+        self.sections = Sections::new(take(&mut page.sections), page.making.take());
+        self.info_cards = take(&mut page.cards).into();
         let next = page.up_next.take().filter(|next| {
             let listed = Listed { title: &next.title, channel: next.channel.as_deref(), ..Listed::default() };
             let is_hidden = self.related.hidden().any(|video| *video.id == *next.video_id);
@@ -332,7 +350,11 @@ impl Watch {
             let video = match card {
                 Card::Video(video) => video.into(),
                 Card::Trailer(trailer) => trailer.video.into(),
-                Card::Playlist(playlist) => first_of(playlist)?,
+                // It plays as a whole, from its first video on.
+                Card::Playlist(playlist) => {
+                    let whole = Some(Rc::new(InPlaylist::new(playlist.id.clone())));
+                    Video { playlist: whole, ..first_of(playlist)? }
+                }
                 Card::Short(_) | Card::Channel(_) | Card::Game(_) | Card::Post(_) => return None,
             };
             Some(Rc::new(video))
@@ -403,7 +425,11 @@ impl Watch {
     }
 
     fn follow(&mut self, target: &Target, cx: &mut Context<Self>) {
-        match Destination::of(target).video() {
+        self.go_to(Destination::of(target), cx);
+    }
+
+    fn go_to(&mut self, to: Destination, cx: &mut Context<Self>) {
+        match to.video() {
             Ok((video, start)) => {
                 self.close_panel(cx);
                 if self.video.as_ref().is_some_and(|open| open.id == video.id && video.playlist.is_none()) {
@@ -426,13 +452,22 @@ impl Watch {
         cx.emit(WatchEvent::Go(Destination::channel(id)));
     }
 
-    fn render_line(&self, index: usize, width: f32, cx: &mut Context<Self>) -> AnyElement {
-        let Some(place) = index.checked_sub(1) else { return self.render_details(cx).into_any_element() };
+    fn render_line(&self, index: usize, width: f32, height: Pixels, cx: &mut Context<Self>) -> AnyElement {
+        let Some(place) = index.checked_sub(1) else {
+            let filters = self.render_filters(cx.global::<Theme>(), cx);
+            return div().w_full().child(self.render_details(cx)).children(filters).into_any_element();
+        };
         if hides(Part::Related, cx) {
             return if place == 0 { div().w_full().pb(px(LAST_SPACE)) } else { div() }.into_any_element();
         }
 
-        let Some(video) = self.related.get(place) else { return self.render_end(width, cx) };
+        let Some(video) = self.related.get(place) else {
+            return div()
+                .w_full()
+                .min_h(self.space_below(width, height))
+                .child(self.render_end(width, cx))
+                .into_any_element();
+        };
         let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
         let channel = video.channel_id.clone().map(|id| {
             let goer = cx.weak_entity();
@@ -483,7 +518,12 @@ impl Watch {
         } else if self.has_more_failed {
             end.child(trouble("Couldn't load more videos.")).into_any_element()
         } else if self.details.is_none() || self.next.is_some() {
-            end.child(waiting_row(width, theme)).into_any_element()
+            // After choosing a filter, there's nothing else on the page yet.
+            let rows = if self.details.is_some() && self.related.is_empty() { 2 } else { 1 };
+            end.children((0..rows).map(|_| waiting_row(width, theme))).into_any_element()
+        } else if self.related.is_empty() && !self.filters.is_first() {
+            let nothing = div().w_full().p_6().text_center().text_size(px(14.0)).text_color(theme.text_secondary);
+            end.child(nothing.child("No videos here")).into_any_element()
         } else {
             end.into_any_element()
         }
@@ -503,7 +543,8 @@ impl Watch {
 impl Watch {
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        let space = window.viewport_size();
+        let width = f32::from(space.width - safe.left - safe.right);
         let background = cx.global::<Theme>().background;
         div()
             .relative()
@@ -513,7 +554,7 @@ impl Watch {
             .child(
                 list(
                     self.list.clone(),
-                    cx.processor(move |this, index: usize, _, cx| this.render_line(index, width, cx)),
+                    cx.processor(move |this, index: usize, _, cx| this.render_line(index, width, space.height, cx)),
                 )
                 .size_full()
                 .pb(safe.bottom),

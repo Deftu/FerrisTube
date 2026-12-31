@@ -179,9 +179,13 @@ impl Watch {
             .rounded_full()
             .lights_up(theme)
             .on_click(cx.listener(|this, _, _, cx| {
-                let creators = this.details.as_ref().map(|details| &details.creators);
-                if let Some(id) = creators.and_then(|creators| creators.first()).map(|creator| creator.id.clone()) {
-                    this.open_channel(&id, cx);
+                match this.details.as_ref().map_or(&[][..], |details| &details.creators) {
+                    [] => {}
+                    [one] => {
+                        let id = one.id.clone();
+                        this.open_channel(&id, cx);
+                    }
+                    _ => this.offer_channels(cx),
                 }
             }))
             .child(avatar(details.avatar.clone(), AVATAR, theme));

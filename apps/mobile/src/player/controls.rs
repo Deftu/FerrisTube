@@ -258,6 +258,7 @@ impl Player {
                 });
                 row.child(button("screenshot", Icon::Screenshot, "Screenshot", TOP_ICON).on_click(take))
             })
+            .children(self.render_cards_button(cx))
             .when(self.has_captions(), |row| {
                 let is_on = self.captions.is_on;
                 let captions = button("captions", Icon::Captions, "Captions", CAPTIONS_ICON).aria_selected(is_on);
@@ -327,7 +328,7 @@ impl Player {
     }
 
     // The chapters are on the page, which has no room in full screen.
-    fn set_full_off(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn set_full_off(&mut self, cx: &mut Context<Self>) {
         if self.is_full() {
             self.set_full(false, cx);
         }

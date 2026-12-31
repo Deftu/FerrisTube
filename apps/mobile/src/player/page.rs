@@ -27,7 +27,7 @@ const TROUBLE_DIM: f32 = 0.7;
 // The buttons of the small player come over the last part of its way.
 const SMALL_BUTTONS: f32 = 0.15;
 // Of the controls to the edges of the screen, in full screen.
-const FULL_EDGE: f32 = 12.0;
+pub const FULL_EDGE: f32 = 12.0;
 
 impl Player {
     fn render_trouble(&self, message: SharedString, is_small: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -78,7 +78,8 @@ impl Player {
         }
     }
 
-    fn render_video(&self, spot: Spot, safe: Edges<Pixels>, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn render_video(&self, spot: Spot, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let safe = window.insets().safe_area;
         let status = self.status();
         let trouble = self.trouble();
         let is_whole = spot.shown == 1.0;
@@ -125,6 +126,13 @@ impl Player {
             }))
             .children(self.render_cover())
             .when(spot.shown > 0.0, |video| video.child(self.page_area(cx)))
+            .when(is_plain, |video| {
+                video.children(self.render_end_screen(bounds.size, window, cx)).children(self.render_teaser(
+                    bounds.size,
+                    window,
+                    cx,
+                ))
+            })
             .when(is_plain, |video| video.child(self.zoom_area(cx)).children(self.render_zoom(room.top, opacity, cx)))
             .when(is_plain, |video| video.children(self.render_jump()))
             .when(is_plain && self.is_fast(), |video| video.child(Self::render_hold()))
@@ -357,7 +365,7 @@ impl Render for Player {
         });
         page.opacity(spot.opacity)
             .children(about)
-            .child(self.render_video(spot, space.safe, cx))
+            .child(self.render_video(spot, window, cx))
             .children(self.render_page_bar(spot, cx))
     }
 }

@@ -18,8 +18,10 @@ impl Rows {
     pub fn of(self, player: &Player) -> u32 {
         match self {
             Self::Chosen(rows) => rows,
-            Self::Shown(rows) if player.videos.first().is_some_and(|format| sphere(format).is_some()) => 2 * rows,
-            Self::Shown(rows) => rows,
+            Self::Shown(rows) if player.videos.first().is_some_and(|format| sphere(format).is_some()) => {
+                player.easy_rows(2 * rows)
+            }
+            Self::Shown(rows) => player.easy_rows(rows),
         }
     }
 }

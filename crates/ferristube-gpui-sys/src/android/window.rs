@@ -3,7 +3,7 @@ use gpui::{App, Div, Pixels, Rgba, SharedString, Size, TitlebarOptions, Window};
 
 use crate::{ProgramIcon, Progress};
 
-// Android has one window for the app, and decides about its size and place by itself.
+// A phone has one window for the app, and decides about its size and place by itself.
 
 pub fn titlebar(title: impl Into<SharedString>) -> TitlebarOptions {
     TitlebarOptions { title: Some(title.into()), appears_transparent: true, traffic_light_position: None }

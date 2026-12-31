@@ -3,20 +3,20 @@
 use block2::DynBlock;
 use futures::channel::mpsc::UnboundedSender;
 use objc2::rc::Retained;
-use objc2::runtime::{NSObject, NSObjectProtocol};
+use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_user_notifications::{
     UNNotification, UNNotificationDefaultActionIdentifier, UNNotificationPresentationOptions, UNNotificationResponse,
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
-pub struct Clicks(UnboundedSender<String>);
+struct Clicks(UnboundedSender<String>);
 
 define_class!(
     // SAFETY: `NSObject` has no rules for its subclasses, and this one has no `Drop`.
     #[unsafe(super(NSObject))]
     #[ivars = Clicks]
-    pub struct Delegate;
+    struct Delegate;
 
     // SAFETY: it has no conditions.
     unsafe impl NSObjectProtocol for Delegate {}
@@ -54,9 +54,20 @@ define_class!(
 );
 
 impl Delegate {
-    pub fn new(clicks: UnboundedSender<String>) -> Retained<Self> {
+    fn new(clicks: UnboundedSender<String>) -> Retained<Self> {
         let this = Self::alloc().set_ivars(Clicks(clicks));
         // SAFETY: `init` is the initializer of `NSObject`.
         unsafe { msg_send![super(this), init] }
+    }
+}
+
+// The system only holds the delegate weakly.
+pub struct Listener(#[expect(dead_code, reason = "it only has to be kept")] Retained<Delegate>);
+
+impl Listener {
+    pub fn new(clicks: UnboundedSender<String>, center: &UNUserNotificationCenter) -> Self {
+        let delegate = Delegate::new(clicks);
+        center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        Self(delegate)
     }
 }

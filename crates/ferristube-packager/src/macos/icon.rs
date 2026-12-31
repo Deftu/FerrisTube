@@ -1,10 +1,9 @@
-use std::fs::{read, write as write_file};
+use std::fs::write as write_file;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use resvg::render;
-use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Tree};
+
+use crate::drawing::{draw, read_drawing};
 
 // The kinds of picture in the file, and how many pixels their sides have. Those for sharp screens have twice as many.
 const KINDS: [(&[u8; 4], u32); 10] = [
@@ -24,11 +23,10 @@ const MARGIN: f32 = 100.0 / 1024.0;
 
 // An `.icns` file is a list of PNGs, each after its kind and its length.
 pub fn write(logo: &Path, to: &Path) -> Result<()> {
-    let drawing = read(logo).with_context(|| format!("reading {}", logo.display()))?;
-    let drawing = Tree::from_data(&drawing, &Options::default()).context("the logo isn't an SVG")?;
+    let drawing = read_drawing(logo)?;
     let mut pictures = Vec::new();
     for (kind, side) in KINDS {
-        let picture = draw(&drawing, side)?;
+        let picture = draw(&drawing, side, MARGIN, None)?;
         pictures.extend_from_slice(kind);
         pictures.extend_from_slice(&length(&picture)?);
         pictures.extend_from_slice(&picture);
@@ -42,15 +40,4 @@ pub fn write(logo: &Path, to: &Path) -> Result<()> {
 // Counts the kind and itself too.
 fn length(data: &[u8]) -> Result<[u8; 4]> {
     Ok(u32::try_from(data.len() + 8)?.to_be_bytes())
-}
-
-fn draw(drawing: &Tree, side: u32) -> Result<Vec<u8>> {
-    let mut picture = Pixmap::new(side, side).context("the icon has no size")?;
-    let side = side as f32;
-    let (margin, size) = (side * MARGIN, drawing.size());
-    let scale = (side - 2.0 * margin) / size.width().max(size.height());
-    let start = |length: f32| (side - length * scale) / 2.0;
-    let place = Transform::from_row(scale, 0.0, 0.0, scale, start(size.width()), start(size.height()));
-    render(drawing, place, &mut picture.as_mut());
-    picture.encode_png().context("encoding the icon")
 }

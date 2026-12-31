@@ -33,6 +33,7 @@ Adapted for FerrisTube and changed in December 2026:
 | `vendor/gpui` | The `gpui` crate | [`PATCHES.md`](vendor/gpui/PATCHES.md) |
 | `vendor/gpui_platform_android` | The crate of the draft [#581](https://github.com/zed-industries/gpui/pull/581), not of version 0.3.0 | [`PATCHES.md`](vendor/gpui_platform_android/PATCHES.md) |
 | `vendor/gpui_platform_apple` | The `gpui_platform_apple` crate | [`PATCHES.md`](vendor/gpui_platform_apple/PATCHES.md) |
+| `vendor/gpui_platform_ios` | The `gpui_platform_ios` crate | [`PATCHES.md`](vendor/gpui_platform_ios/PATCHES.md) |
 | `vendor/gpui_platform_linux` | The `gpui_platform_linux` crate | [`PATCHES.md`](vendor/gpui_platform_linux/PATCHES.md) |
 | `vendor/gpui_platform_windows` | The `gpui_platform_windows` crate | [`PATCHES.md`](vendor/gpui_platform_windows/PATCHES.md) |
 | `vendor/gpui_renderer_d3d11` | The `gpui_renderer_d3d11` crate | [`PATCHES.md`](vendor/gpui_renderer_d3d11/PATCHES.md) |
@@ -135,16 +136,16 @@ SponsorBlock and DeArrow data can't be used commercially.
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp), version 1.8.3. Licence: [MIT](licenses/MIT-whisper.cpp.txt). Copyright (c) 2023-2024 The ggml authors. The `whisper-rs-sys` crate builds it into the program. It isn't in this repository.
 - The "base" [Whisper](https://github.com/openai/whisper) model. Licence: [MIT](licenses/MIT-whisper-openai.txt). Copyright (c) 2022 OpenAI. FerrisTube doesn't include it. It downloads the smaller copy that whisper.cpp's authors [publish on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) when you ask for it.
 
-## FFmpeg and dav1d in the phone app
+## FFmpeg and dav1d in the phone apps
 
-For Android, both are built from their unchanged sources by [`ffmpeg.sh`](crates/ferristube-build-sys/android/ffmpeg.sh), with only the parts that the app uses. They become a part of the app's own library. They aren't in this repository.
+For [Android](crates/ferristube-build-sys/android/ffmpeg.sh) and for [iPhones](crates/ferristube-build-sys/ios/ffmpeg.sh), a script builds both from their unchanged sources, with only the parts that the app uses. They become a part of the app itself. They aren't in this repository.
 
 | Library | Version | Licence | Copyright |
 | --- | --- | --- | --- |
 | [FFmpeg](https://ffmpeg.org) | [8.1.4](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) | LGPL-2.1-or-later | The FFmpeg developers |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | [1.5.5](https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz) | BSD-2-Clause | VideoLAN and the dav1d authors |
 
-The APK has both licence texts, as `ffmpeg.txt` and `dav1d.txt`. To use another version of either, change the script and build the app again.
+The APK and the IPA have both licence texts, as `ffmpeg.txt` and `dav1d.txt`. To use another version of either, change the script and build the app again.
 
 ## Linked libraries
 
@@ -152,4 +153,4 @@ The Rust crates that FerrisTube links to are not copied into this repository. `C
 
 The packages include the licences of all of these. `licenses/rust-crates.html` has those of the crates. On Linux, `rust-crates-sign-in.html` beside it has those of the sign-in window. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.
 
-In the APK, all licences are in `assets/licenses`. The phone app shows them in its settings, under "Licences".
+In the APK, all licences are in `assets/licenses`, and in the IPA in `licenses`. The phone app shows them in its settings, under "Licences".

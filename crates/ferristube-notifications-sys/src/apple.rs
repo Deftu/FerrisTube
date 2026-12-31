@@ -1,6 +1,9 @@
 // The delegate is adapted from GPUI (Apache-2.0, Zed Industries).
 
+#[cfg(target_os = "macos")]
 mod delegate;
+#[cfg(target_os = "ios")]
+mod pressed;
 
 use std::sync::mpsc::{Receiver, Sender as Orders, channel};
 use std::thread::{JoinHandle, spawn};
@@ -8,14 +11,17 @@ use std::thread::{JoinHandle, spawn};
 use block2::RcBlock;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{Bool, ProtocolObject};
+use objc2::runtime::Bool;
 use objc2_foundation::{NSArray, NSBundle, NSError, NSString, NSURL};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationAttachment, UNNotificationRequest,
     UNNotificationSound, UNUserNotificationCenter,
 };
 
-use self::delegate::Delegate;
+#[cfg(target_os = "macos")]
+use self::delegate::Listener;
+#[cfg(target_os = "ios")]
+use self::pressed::Listener;
 use crate::{Notification, Sender};
 
 // The system can take a while to answer, so all of it happens on a thread of its own, in order.
@@ -32,8 +38,7 @@ enum Order {
 
 struct Worker {
     center: Retained<UNUserNotificationCenter>,
-    // The system only holds it weakly.
-    _delegate: Retained<Delegate>,
+    _listener: Listener,
 }
 
 impl Center {
@@ -103,9 +108,9 @@ fn run(clicks: UnboundedSender<String>, orders: &Receiver<Order>) {
 
 impl Worker {
     fn new(clicks: UnboundedSender<String>) -> Self {
-        let (center, delegate) = (UNUserNotificationCenter::currentNotificationCenter(), Delegate::new(clicks));
-        center.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
-        Self { center, _delegate: delegate }
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        let listener = Listener::new(clicks, &center);
+        Self { center, _listener: listener }
     }
 
     // The system asks the person once, and remembers the answer.

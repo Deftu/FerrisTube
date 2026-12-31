@@ -61,6 +61,20 @@ jobs:
       # The app for computers can't be built for a phone. This checks everything that the phone app uses.
       - run: cargo clippy --package ferristube-mobile --target aarch64-linux-android --locked -- --deny warnings
 
+  iphone:
+    name: Lint (iOS)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          target: iphone
+      # As for Android, this checks everything that the phone app uses.
+      - run: cargo clippy --package ferristube-mobile --features iphone --target aarch64-apple-ios --locked -- --deny warnings
+
   extensions:
     name: Extensions
     runs-on: ubuntu-24.04

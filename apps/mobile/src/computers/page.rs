@@ -12,6 +12,7 @@ use gpui::{
     px,
 };
 
+use super::permission::{NEEDS_NETWORK, OPEN_SETTINGS, open_settings};
 use super::words::state;
 use super::{Computers, Help, Pairing, is_connected};
 use crate::destination::PageEvent;
@@ -265,7 +266,12 @@ impl ComputersPage {
             .child(div().relative().size_full().child(self.field.clone()).child(menu_area(self.field.clone())));
         let connect =
             wide_button("connect", "Pair", theme).on_click(cx.listener(|this, _, window, cx| this.connect(window, cx)));
-        page.children(rows)
+        let refused = computers.is_refused().then(|| {
+            let button = wide_button("allow-network", OPEN_SETTINGS, theme).on_click(|_, _, cx| open_settings(cx));
+            div().pt_4().child(words(NEEDS_NETWORK)).child(div().px(px(SIDE)).pt_4().flex().child(button))
+        });
+        page.children(refused)
+            .children(rows)
             .child(heading("Pair a computer"))
             .child(words(
                 "On your computer, open Settings, Devices, \"Pair a device\". Tap its name here once it shows up.",

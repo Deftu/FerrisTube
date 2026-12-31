@@ -1032,6 +1032,7 @@ impl Player {
                 this.is_frame_scheduled = false;
                 if this.screen().is_some_and(|screen| screen.playback.poll()) {
                     request_present(window);
+                    this.show_in_small_window();
                 }
                 if let Some(content) = &this.content {
                     this.pass_captions(content.screen.playback.position(), cx);

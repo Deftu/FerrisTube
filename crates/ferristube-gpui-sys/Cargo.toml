@@ -39,6 +39,13 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "libc", "ps"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer"] }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+gpui_platform_apple = "0.3"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSCalendar", "NSDate", "NSDateFormatter", "NSFormatter", "NSString"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIAccessibility", "UIDevice", "UIResponder", "UIView", "objc2-quartz-core"] }
+
 [target.'cfg(windows)'.dependencies]
 gpui_renderer_d3d11 = "0.3"
 windows = { version = "0.62", features = [

@@ -1,7 +1,9 @@
 mod android;
 mod app;
 mod archive;
+mod drawing;
 mod installer;
+mod ios;
 mod linux;
 mod macos;
 mod notices;
@@ -39,6 +41,10 @@ fn main() -> Result<()> {
 
     if android::is_wanted() {
         println!("{}", android::build(&folders)?.display());
+        return Ok(());
+    }
+    if ios::is_wanted() {
+        println!("{}", ios::build(&folders)?.display());
         return Ok(());
     }
     if linux::is_wanted() {

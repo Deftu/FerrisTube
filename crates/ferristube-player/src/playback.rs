@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use ferristube_video_sys::{CAN_WATCH, Viewer, Watch};
+use ferristube_video_sys::{CAN_WATCH, Texture, Viewer, Watch};
 use ffmpeg_next::log::Level;
 use parking_lot::Mutex;
 use reqwest::Client;
@@ -389,6 +389,11 @@ impl Playback {
     // Lets a video that isn't on screen yet decode on the right graphics card.
     pub fn prepare_for(&self, adapter: i64) {
         self.adapter.report(adapter);
+    }
+
+    // For whoever shows it without a window of the app.
+    pub fn shown(&self) -> Option<Arc<Texture>> {
+        Some(self.videos.lock().current.as_ref()?.shown()?.texture)
     }
 
     pub fn frame(&self, adapter: i64) -> Option<Frame> {

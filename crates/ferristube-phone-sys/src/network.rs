@@ -1,6 +1,10 @@
 #[cfg(target_os = "android")]
 use ferristube_android_sys::{Topic, call_static, listen};
+#[cfg(not(target_os = "ios"))]
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+
+#[cfg(target_os = "ios")]
+pub use crate::ios::networks;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Network {
@@ -30,7 +34,7 @@ pub fn networks() -> UnboundedReceiver<Network> {
     networks
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn networks() -> UnboundedReceiver<Network> {
     let (tell, networks) = unbounded();
     let _ = tell.unbounded_send(Network::Free);

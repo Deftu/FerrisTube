@@ -18,3 +18,59 @@ ferristube-android-sys.workspace = true
 gpui.workspace = true
 gpui_platform_android = { path = "../../vendor/gpui_platform_android" }
 log.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+ferristube-ios-sys.workspace = true
+gpui.workspace = true
+gpui_platform_ios = "0.3"
+log.workspace = true
+objc2 = "0.6"
+objc2-background-tasks = { version = "0.3", default-features = false, features = ["std", "BGTask", "BGTaskRequest", "BGTaskScheduler", "bitflags", "block2", "dispatch2"] }
+objc2-core-motion = { version = "0.3", default-features = false, features = ["std", "CMAttitude", "CMDeviceMotion", "CMLogItem", "CMMotionManager", "bitflags", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSError",
+    "NSFileManager",
+    "NSNotification",
+    "NSObject",
+    "NSOperation",
+    "NSPathUtilities",
+    "NSProgress",
+    "NSString",
+    "NSURL",
+    "NSValue",
+    "block2",
+    "objc2-core-foundation",
+] }
+objc2-photos = { version = "0.3", default-features = false, features = [
+    "std",
+    "PHAssetChangeRequest",
+    "PHAssetCreationRequest",
+    "PHChangeRequest",
+    "PHPhotoLibrary",
+    "PhotosTypes",
+    "bitflags",
+    "block2",
+    "dispatch2",
+] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "UIApplication",
+    "UIDevice",
+    "UIFeedbackGenerator",
+    "UIImpactFeedbackGenerator",
+    "UINotificationFeedbackGenerator",
+    "UIResponder",
+    "UISelectionFeedbackGenerator",
+    "block2",
+    "objc2-core-foundation",
+] }
+objc2-user-notifications = "0.3"
+parking_lot.workspace = true

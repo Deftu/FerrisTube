@@ -9,6 +9,15 @@ description = "FerrisTube for phones"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# On an iPhone, an app is a program. The packager asks for it.
+[[bin]]
+name = "ferristube-iphone"
+path = "ios/main.rs"
+required-features = ["iphone"]
+
+[features]
+iphone = []
+
 [lints]
 workspace = true
 
@@ -27,6 +36,7 @@ ferristube-innertube.workspace = true
 ferristube-link = { workspace = true, features = ["mdns", "system-store"] }
 ferristube-links-sys.workspace = true
 ferristube-media-sys.workspace = true
+ferristube-nearby-sys.workspace = true
 ferristube-phone-sys.workspace = true
 ferristube-player.workspace = true
 ferristube-return-dislike.workspace = true

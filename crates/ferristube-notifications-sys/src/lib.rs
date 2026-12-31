@@ -1,9 +1,9 @@
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 mod news;
 mod pace;
 #[cfg(windows)]
@@ -13,10 +13,10 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
 pub use android::Center;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub use apple::Center;
 #[cfg(target_os = "linux")]
 pub use linux::Center;
-#[cfg(target_os = "macos")]
-pub use macos::Center;
 pub use news::{Item, New, News};
 pub use pace::{Failure, Pace};
 #[cfg(windows)]

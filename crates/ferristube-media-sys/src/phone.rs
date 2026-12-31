@@ -1,6 +1,7 @@
 use anyhow::Result;
 use ferristube_android_sys::Argument::{Bool, Int};
 use ferristube_android_sys::{Topic, call_static, call_static_bool, listen};
+use ferristube_video_sys::Texture;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 
 const PLAYBACK: &str = "Playback";
@@ -11,6 +12,9 @@ const ACTIVITY: &str = "MainActivity";
 pub struct Phone(());
 
 impl Phone {
+    // Whether the small window is another one than the app's own, and has to get each picture of the video.
+    pub const SMALL_WINDOW_IS_APART: bool = false;
+
     // Tells whether the window has become a small one, for each time that changes.
     pub fn open() -> (Self, UnboundedReceiver<bool>) {
         let (sizes, receiver) = unbounded();
@@ -35,6 +39,12 @@ impl Phone {
         let side = |side: u32| Int(i32::try_from(side).unwrap_or(i32::MAX));
         call_static(ACTIVITY, "setPictureInPicture", &[side(width), side(height)])
     }
+
+    pub fn wants_picture(&self) -> bool {
+        false
+    }
+
+    pub fn show_picture(&self, _: &Texture) {}
 
     // Right now, without leaving the app first.
     pub fn shrink(&self) -> Result<()> {

@@ -65,7 +65,7 @@ impl DownloadList {
         self.exports.get(&id)
     }
 
-    // Into the phone's folder for videos, or only the sound into the one for music.
+    // To where the phone keeps videos, or only the sound to where it keeps music.
     pub(super) fn export(&mut self, id: VideoId, kind: ExportKind, cx: &mut Context<Self>) {
         if self.exports.contains_key(&id) {
             return;
@@ -90,8 +90,7 @@ impl DownloadList {
                 }
                 let target = ExportTarget { path: path.clone(), kind, overwrite: true, with_details: false };
                 downloads.export_as(id, target, &progress).await?;
-                tokio::task::spawn_blocking(move || save_to_gallery(&path, &name, is_video)).await??;
-                Ok(Ok(is_video))
+                Ok(Ok(tokio::task::spawn_blocking(move || save_to_gallery(&path, &name, is_video)).await??))
             }
         });
         let work = self.finish_export(id, folder, work, cx);
@@ -104,7 +103,7 @@ impl DownloadList {
         &self,
         id: VideoId,
         folder: PathBuf,
-        work: impl Future<Output = Result<Result<bool, &'static str>>> + 'static,
+        work: impl Future<Output = Result<Result<&'static str, &'static str>>> + 'static,
         cx: &Context<Self>,
     ) -> Task<()> {
         let backend = self.backend.clone();
@@ -130,8 +129,7 @@ impl DownloadList {
             let _ = this.update(cx, |this, cx| {
                 let is_wanted = this.exports.remove(&id).is_some();
                 let text: SharedString = match result {
-                    Ok(Ok(true)) => "Saved to Movies".into(),
-                    Ok(Ok(false)) => "Saved to Music".into(),
+                    Ok(Ok(place)) => format!("Saved to {place}").into(),
                     Ok(Err(problem)) => problem.into(),
                     Err(error) => {
                         log::warn!("a download wasn't saved as a file: {error:#}");

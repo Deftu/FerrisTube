@@ -12,7 +12,7 @@ use crate::captions::CaptionTracks;
 use crate::config::Config;
 use crate::consent::Warning;
 use crate::end_screen::EndElement;
-use crate::format::{self, AudioFormat, Av1, VideoFormat, Videos};
+use crate::format::{self, AudioFormat, Av1, VideoCodec, VideoFormat, Videos};
 use crate::json::{array, number, text};
 use crate::live::{Live, LiveState};
 use crate::overlays::{PaidPromotion, Watermark};
@@ -31,8 +31,10 @@ pub struct Player {
     pub videos: Vec<VideoFormat>,
     // Whoever plays these has to show HDR, or to fit it into SDR.
     pub hdr_videos: Vec<VideoFormat>,
-    // Qualities of `videos` once more, in AV1.
-    pub(crate) av1_videos: Vec<VideoFormat>,
+    // Qualities of `videos` once more, in other codecs.
+    pub(crate) other_videos: Vec<VideoFormat>,
+    // The best quality that the hardware decodes, if there are better ones that it doesn't.
+    pub(crate) easy_quality: Option<u32>,
     pub audios: Vec<AudioFormat>,
     // Empty if there is only one language.
     pub audio_tracks: Vec<AudioTrack>,
@@ -126,7 +128,8 @@ impl Player {
         }
         let details = &response["videoDetails"];
         let live = Live::read(response);
-        let Videos { regular: videos, hdr: hdr_videos, av1: av1_videos } = format::videos(&response["streamingData"]);
+        let Videos { regular: videos, hdr: hdr_videos, others: other_videos } =
+            format::videos(&response["streamingData"]);
         let audios = format::audios(response);
         let has_manifest = live.as_ref().is_some_and(Live::has_manifest);
         if (videos.is_empty() || audios.is_empty()) && !has_manifest {
@@ -149,7 +152,8 @@ impl Player {
             breaks: ad_breaks::read(response, duration, user_agent, &config),
             videos,
             hdr_videos,
-            av1_videos,
+            other_videos,
+            easy_quality: None,
             audios,
             answered_at: Some(Instant::now()),
             available_at: (wait > 0.0).then(|| Instant::now() + Duration::from_secs_f64(wait.min(600.0))),
@@ -176,10 +180,29 @@ impl Player {
             Av1::Always => u32::MAX,
         };
         for video in self.videos.iter_mut().filter(|video| video.quality <= rows) {
-            if let Some(av1) = self.av1_videos.iter().find(|av1| av1.label == video.label) {
+            if let Some(av1) =
+                self.other_videos.iter().find(|other| other.codec == VideoCodec::Av1 && other.label == video.label)
+            {
                 *video = av1.clone();
             }
         }
+    }
+
+    // Takes what the hardware decodes, in every quality that has it. The rest stays there for whoever chooses it.
+    pub fn go_by_hardware(&mut self, can_decode: impl Fn(&VideoFormat) -> bool) {
+        for video in self.videos.iter_mut().filter(|video| !can_decode(video)) {
+            let easier = |other: &&VideoFormat| other.label == video.label && can_decode(other);
+            if let Some(other) = self.other_videos.iter().find(easier) {
+                *video = other.clone();
+            }
+        }
+        let best = self.videos.iter().filter(|video| can_decode(video)).map(|video| video.quality).max();
+        self.easy_quality = best.filter(|_| !self.videos.iter().all(can_decode));
+    }
+
+    // As many rows as there should be if nobody has chosen a quality.
+    pub fn easy_rows(&self, rows: u32) -> u32 {
+        self.easy_quality.map_or(rows, |most| rows.min(most))
     }
 
     // For whoever needs a video with an end, like a download.

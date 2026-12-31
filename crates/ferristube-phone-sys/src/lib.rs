@@ -3,6 +3,8 @@ mod android;
 mod downloads;
 mod facing;
 mod gallery;
+#[cfg(target_os = "ios")]
+mod ios;
 mod local_network;
 mod network;
 
@@ -17,12 +19,14 @@ pub use downloads::{
     tell_downloaded,
 };
 pub use facing::{Facing, Facings, knows_facing};
-pub use gallery::{save_to_gallery, tidy_gallery};
+pub use gallery::{PLACE_OF_SOUNDS, PLACE_OF_VIDEOS, save_to_gallery, tidy_gallery};
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub use gpui_platform_android::android_main;
 #[cfg(target_os = "android")]
 pub use gpui_platform_android::keep_gestures;
+#[cfg(target_os = "ios")]
+pub use ios::{device_name, haptic, is_on_mobile_data, keep_gestures, launch, licence, licences, save_picture, turn};
 pub use local_network::{Hearing, local_networks};
 pub use network::{Network, networks};
 
@@ -55,7 +59,7 @@ pub enum Haptic {
 }
 
 // A computer has nothing to feel.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn haptic(_: Haptic) {}
 
 // Whether the system itself says that something was copied.
@@ -69,24 +73,24 @@ pub fn shows_copies() -> bool {
 pub fn announce(_: &str) {}
 
 // What the person calls it.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn device_name() -> String {
     "Phone".into()
 }
 
 // Whether each byte may cost the person something.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn is_on_mobile_data() -> bool {
     false
 }
 
 // What the app's package has about other people's work. Slow enough for a thread of its own, as `licence` is.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn licences() -> Vec<String> {
     vec!["LICENSE".into(), "THIRD-PARTY.md".into()]
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn licence(name: &str) -> anyhow::Result<String> {
     Ok(match name {
         "LICENSE" => include_str!("../../../LICENSE").into(),
@@ -95,17 +99,17 @@ pub fn licence(name: &str) -> anyhow::Result<String> {
 }
 
 // A PNG, among the phone's own pictures. It waits for the disk.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn save_picture(_: &str, _: &[u8]) -> anyhow::Result<()> {
     anyhow::bail!("a computer has no gallery")
 }
 
 // A swipe that begins in this area of the window is never the system's way back. Left, top, right and bottom, in pixels.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn keep_gestures(_: Option<[i32; 4]>) {}
 
 // There's nothing to turn on a computer.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn turn(_: Turn) {}
 
 // Makes a library an app that a phone can start: its assets, and the function that opens its window. On a computer, it
@@ -122,7 +126,19 @@ macro_rules! phone_app {
     };
 }
 
-#[cfg(not(target_os = "android"))]
+// The app's executable only has to call this, on the main thread.
+#[cfg(target_os = "ios")]
+#[macro_export]
+macro_rules! phone_app {
+    ($assets:expr, $start:path) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ferristube_main() {
+            $crate::launch($assets, $start);
+        }
+    };
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[macro_export]
 macro_rules! phone_app {
     ($assets:expr, $start:path) => {

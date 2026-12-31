@@ -7,7 +7,7 @@ use gpui::prelude::*;
 use gpui::{App, Context, Entity, SharedString, Subscription, Window};
 
 use super::tvs::Looking;
-use super::{Computers, Target};
+use super::{Computers, NEEDS_NETWORK, Target, settings_entry};
 use crate::sheet::{Act, Entry, Menu, Sheet};
 use crate::tv_form::TvForm;
 
@@ -85,6 +85,10 @@ impl PlaySheet {
             };
             let link = |window: &mut Window, cx: &mut App| TvForm::link(true, window, cx);
             entries.push(Entry::new(Icon::Link, "Link with TV code", Rc::new(link)));
+        }
+        if computers.is_refused() {
+            note = Some(NEEDS_NETWORK);
+            entries.push(settings_entry());
         }
         Menu {
             id: Some(self.id),

@@ -1,7 +1,9 @@
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod engine;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -9,7 +11,7 @@ mod macos;
 mod program;
 mod share;
 // Linux takes links in a way of its own, and leaves some of the functions there unused.
-#[cfg(not(any(windows, target_os = "android")))]
+#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 mod unix;
 #[cfg(windows)]
@@ -20,11 +22,13 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "android")]
 pub use android::{Registry, claim, link_argument};
+#[cfg(target_os = "ios")]
+pub use ios::{Registry, claim, link_argument};
 #[cfg(target_os = "linux")]
 pub use linux::{Registry, link_argument};
 pub use program::{Engine, Program, Programs};
 pub use share::{CAN_SHARE, share};
-#[cfg(not(any(windows, target_os = "android")))]
+#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
 pub use unix::claim;
 #[cfg(target_os = "macos")]
 pub use unix::{Registry, link_argument};

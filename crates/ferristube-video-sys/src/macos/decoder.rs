@@ -22,6 +22,9 @@ pub struct VideoToolbox(*mut AVBufferRef);
 
 impl VideoToolbox {
     pub fn find() -> Option<Self> {
+        // FFmpeg only does this on a Mac.
+        #[cfg(target_os = "ios")]
+        crate::ios::get_ready();
         let mut device = null_mut();
         // SAFETY: the out pointer outlives the call, and this kind of device takes no name and no options.
         let code = unsafe { av_hwdevice_ctx_create(&mut device, KIND, null(), null_mut(), 0) };

@@ -9,6 +9,11 @@ use ferristube_android_sys::{Topic, call_static, call_static_bool, listen};
 use futures::Stream;
 use futures::task::AtomicWaker;
 
+#[cfg(target_os = "ios")]
+use crate::ios::feel;
+#[cfg(target_os = "ios")]
+pub use crate::ios::knows_facing;
+
 // No direction is written like this.
 const NOTHING: u64 = 1 << 63;
 const PARTS_OF_A_DEGREE: f64 = 1e6;
@@ -63,6 +68,13 @@ impl Stream for Facings {
     }
 }
 
+#[cfg(target_os = "ios")]
+pub(crate) fn tell(yaw: f64, pitch: f64) {
+    let part = |degrees: f64| u64::from(((degrees * PARTS_OF_A_DEGREE).round() as i32).cast_unsigned());
+    NEWEST.store(part(yaw) << 32 | part(pitch), Ordering::Relaxed);
+    READER.wake();
+}
+
 // Whether the phone can say it at all.
 #[cfg(target_os = "android")]
 pub fn knows_facing() -> bool {
@@ -85,10 +97,10 @@ fn feel(is_wanted: bool) {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn knows_facing() -> bool {
     false
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn feel(_: bool) {}

@@ -2,10 +2,14 @@ use std::sync::OnceLock;
 
 use ffmpeg_next::decoder::find_by_name;
 use objc2_core_media::{CMVideoCodecType, kCMVideoCodecType_AV1, kCMVideoCodecType_VP9};
-use objc2_video_toolbox::{VTIsHardwareDecodeSupported, VTRegisterSupplementalVideoDecoderIfAvailable};
+use objc2_video_toolbox::VTIsHardwareDecodeSupported;
+#[cfg(target_os = "macos")]
+use objc2_video_toolbox::VTRegisterSupplementalVideoDecoderIfAvailable as register;
 
 use super::decoder::takes_videotoolbox;
 use crate::HdrCodec;
+#[cfg(target_os = "ios")]
+use crate::ios::register;
 
 static FOUND: OnceLock<HdrDecoders> = OnceLock::new();
 
@@ -43,7 +47,7 @@ fn is_there(codec: CMVideoCodecType, name: &str) -> bool {
     }
     // SAFETY: both take any codec. The system leaves out some decoders until a program asks for them.
     unsafe {
-        VTRegisterSupplementalVideoDecoderIfAvailable(codec);
+        register(codec);
         VTIsHardwareDecodeSupported(codec)
     }
 }

@@ -13,6 +13,9 @@ use crate::settings::{Background, Settings};
 // How long the small window can be without anything to draw on before it counts as closed.
 const CLOSING: Duration = Duration::from_millis(700);
 
+// Between two looks for a picture that is due.
+const SHORTEST_REST: Duration = Duration::from_millis(4);
+
 // Sound while nobody sees the app, and the window above other apps.
 pub struct Outside {
     phone: Phone,
@@ -24,6 +27,8 @@ pub struct Outside {
     _headphones: Subscription,
     _closing: Option<Task<()>>,
     _sizes: Task<()>,
+    // Hands pictures on while the small window is another one than the app's.
+    _pictures: Option<Task<()>>,
 }
 
 impl Outside {
@@ -36,6 +41,7 @@ impl Outside {
                     if !is_small {
                         this.rest_unseen(cx);
                     }
+                    this.follow_small_window(cx);
                     cx.notify();
                 });
                 if known.is_err() {
@@ -56,11 +62,42 @@ impl Outside {
             _headphones: headphones,
             _closing: None,
             _sizes: sizes,
+            _pictures: None,
         }
     }
 }
 
 impl Player {
+    // The app's own window gets no frames while nobody sees it, so this goes on by itself.
+    fn follow_small_window(&mut self, cx: &Context<Self>) {
+        if !Phone::SMALL_WINDOW_IS_APART {
+            return;
+        }
+        self.outside._pictures = self.outside.is_small.then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let rest = this.update(cx, |this, _| {
+                        let screen = this.screen()?;
+                        if screen.playback.poll() {
+                            this.show_in_small_window();
+                        }
+                        Some(screen.playback.rest())
+                    });
+                    let Ok(rest) = rest else { return };
+                    cx.background_executor().timer(rest.unwrap_or_default().max(SHORTEST_REST)).await;
+                }
+            })
+        });
+    }
+
+    pub(super) fn show_in_small_window(&self) {
+        if self.outside.phone.wants_picture()
+            && let Some(texture) = self.screen().and_then(|screen| screen.playback.shown())
+        {
+            self.outside.phone.show_picture(&texture);
+        }
+    }
+
     // Whether the sound may go on while nobody sees the app. The small window counts as seen.
     pub(super) fn goes_on_unseen(&self, cx: &App) -> bool {
         match cx.global::<Settings>().on_phone.plays_in_background {
@@ -102,7 +139,8 @@ impl Player {
     }
 
     fn rest_unseen(&mut self, cx: &mut Context<Self>) {
-        if !self.is_visible && !self.goes_on_unseen(cx) {
+        let is_apart = self.outside.is_small && Phone::SMALL_WINDOW_IS_APART;
+        if !self.is_visible && !is_apart && !self.goes_on_unseen(cx) {
             self.air.update(cx, |air, _| air.note(Why::Left));
             self.rest(cx);
         }

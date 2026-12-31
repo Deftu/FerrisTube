@@ -3,7 +3,7 @@ description: Installs Rust, FFmpeg and the libraries that FerrisTube needs
 
 inputs:
   target:
-    description: "`android` for the phone app, on Linux. Else it's for the computer that this runs on."
+    description: "`android` for the phone app, on Linux, or `iphone`, on macOS. Else it's for the computer that this runs on."
     default: ''
 
 runs:
@@ -60,7 +60,7 @@ runs:
         echo "FFMPEG_DIR=$PWD/$NAME" >> "$GITHUB_ENV"
 
     - name: Install FFmpeg (macOS)
-      if: runner.os == 'macOS'
+      if: runner.os == 'macOS' && inputs.target != 'iphone'
       shell: bash
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
@@ -138,6 +138,54 @@ runs:
       with:
         path: ${{ runner.temp }}/ffmpeg-android
         key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+    - name: Install the iPhone's tools
+      if: inputs.target == 'iphone'
+      shell: bash
+      run: |
+        rustup target add aarch64-apple-ios
+        {
+          echo "FFMPEG_DIR=$RUNNER_TEMP/ffmpeg-iphone"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios=--target=arm64-apple-ios15.0 -isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
+        } >> "$GITHUB_ENV"
+
+    - name: Look for a finished FFmpeg (iPhone)
+      id: ffmpeg-iphone
+      if: inputs.target == 'iphone'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg-iphone
+        # This file says which sources it's built from.
+        key: ffmpeg-iphone-${{ hashFiles('.github/actions/prepare/action.yml', 'crates/ferristube-build-sys/ios/ffmpeg.sh') }}
+
+    - name: Build FFmpeg (iPhone)
+      if: inputs.target == 'iphone' && steps.ffmpeg-iphone.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+        FFMPEG: ffmpeg-8.1.4.tar.xz
+        FFMPEG_SUM: 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+        DAV1D: dav1d-1.5.5.tar.xz
+        DAV1D_SUM: ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+      run: |
+        # Homebrew sometimes doesn't work on the computers with the newest Xcode.
+        brew install meson ninja || { pipx install meson && pipx install ninja; }
+        curl --fail --silent --show-error --location --retry 3 --remote-name-all \
+          "https://ffmpeg.org/releases/$FFMPEG" "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/$DAV1D"
+        printf '%s  %s\n' "$FFMPEG_SUM" "$FFMPEG" "$DAV1D_SUM" "$DAV1D" | shasum --algorithm 256 --check
+        mkdir sources
+        tar -xf "$FFMPEG" -C sources
+        tar -xf "$DAV1D" -C sources
+        JOBS=$(sysctl -n hw.ncpu) bash "$GITHUB_WORKSPACE/crates/ferristube-build-sys/ios/ffmpeg.sh" iphoneos sources "$FFMPEG_DIR"
+
+    - name: Keep FFmpeg for the next time (iPhone)
+      if: inputs.target == 'iphone' && steps.ffmpeg-iphone.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ffmpeg-iphone
+        key: ${{ steps.ffmpeg-iphone.outputs.cache-primary-key }}
 
     - name: Cache dependencies
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

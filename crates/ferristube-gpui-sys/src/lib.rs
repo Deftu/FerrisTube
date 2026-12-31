@@ -5,12 +5,14 @@
 
 #[cfg(target_os = "android")]
 mod android;
-// Linux and Android have their own for some of what is in there.
+// Linux and phones have their own for some of what is in there.
 #[cfg(not(windows))]
-#[cfg_attr(any(target_os = "linux", target_os = "android"), allow(dead_code, unused_imports))]
+#[cfg_attr(any(target_os = "linux", target_os = "android", target_os = "ios"), allow(dead_code, unused_imports))]
 mod elsewhere;
 mod filter;
 mod glow;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -26,6 +28,8 @@ mod windows;
 
 #[cfg(target_os = "android")]
 pub use android::*;
+#[cfg(target_os = "ios")]
+pub use ios::*;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 #[cfg(target_os = "macos")]
@@ -33,7 +37,7 @@ pub use macos::*;
 #[cfg(windows)]
 pub use windows::*;
 
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "ios", target_os = "android")))]
 compile_error!("video and the titlebar aren't supported on this platform yet");
 
 use std::sync::Arc;

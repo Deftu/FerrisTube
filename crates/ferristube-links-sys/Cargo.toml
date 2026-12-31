@@ -19,6 +19,29 @@ url.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 ferristube-android-sys.workspace = true
 
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+ferristube-ios-sys.workspace = true
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSString", "NSURL"] }
+objc2-link-presentation = { version = "0.3", default-features = false, features = ["std", "LPLinkMetadata"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "UIActivity",
+    "UIActivityItemProvider",
+    "UIActivityViewController",
+    "UIApplication",
+    "UIPopoverPresentationController",
+    "UIPopoverSupport",
+    "UIPresentationController",
+    "UIResponder",
+    "UIView",
+    "UIViewController",
+    "block2",
+    "objc2-core-foundation",
+] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "background"] }
 async-io = "2"

@@ -319,7 +319,7 @@ impl MetalRenderer {
         let device = Self::create_device()?;
         let layer = layer.retain();
         Self::configure_layer(&layer, &device, transparent, false);
-        Self::new_internal(device, Some(layer), !transparent, false, instance_buffer_pool)
+        Self::new_internal(device, Some(layer), !transparent, true, instance_buffer_pool)
     }
 
     fn configure_layer(

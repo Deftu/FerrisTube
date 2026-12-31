@@ -28,11 +28,14 @@ ndk-sys = { version = "0.6", features = ["media"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 log.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMFormatDescription"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferPool", "CVReturn"] }
 objc2-video-toolbox = { version = "0.3", default-features = false, features = ["std", "VTDecompressionSession", "VTUtilities", "objc2-core-media"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 log.workspace = true

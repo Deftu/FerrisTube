@@ -1,4 +1,5 @@
 mod page;
+mod permission;
 mod play_sheet;
 mod presence;
 mod remote;
@@ -22,6 +23,8 @@ use ferristube_phone_sys::{Hearing, device_name};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task};
 
 pub use self::page::{ComputersPage, bind_keys};
+use self::permission::Permission;
+pub use self::permission::{NEEDS_NETWORK, settings_entry};
 pub use self::play_sheet::{PlaySheet, show_tvs};
 use self::presence::Presence;
 use self::remote::Moving;
@@ -107,6 +110,7 @@ pub struct Computers {
     // The screen stays on, or the phone would leave the network before the sign-in arrives.
     awake: Option<Task<()>>,
     presence: Presence,
+    permission: Permission,
     choice: Choice,
     titles: Titles<Rc<Video>>,
     just_told: JustTold<Target>,
@@ -135,6 +139,7 @@ impl Computers {
             id: None,
             awake: None,
             presence: Presence::new(cx),
+            permission: Permission::new(cx),
             choice: Choice::default(),
             titles: Titles::default(),
             just_told: JustTold::default(),

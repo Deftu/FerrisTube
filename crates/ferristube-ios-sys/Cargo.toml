@@ -1,0 +1,28 @@
+[package]
+name = "ferristube-ios-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "What the other sys crates need to reach UIKit"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+dispatch2 = "0.3"
+log.workspace = true
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSSet", "NSString"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "UIApplication",
+    "UIResponder",
+    "UIScene",
+    "UIView",
+    "UIViewController",
+    "UIWindow",
+    "UIWindowScene",
+    "block2",
+] }
+parking_lot.workspace = true

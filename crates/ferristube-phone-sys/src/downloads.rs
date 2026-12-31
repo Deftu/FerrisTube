@@ -73,7 +73,7 @@ mod system {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod system {
     use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 
@@ -91,5 +91,8 @@ mod system {
 
     pub fn ask_for_notifications() {}
 }
+
+#[cfg(target_os = "ios")]
+use crate::ios as system;
 
 pub use system::{ask_for_notifications, download_presses, forget_downloaded, show_downloads, tell_downloaded};

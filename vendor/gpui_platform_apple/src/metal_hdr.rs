@@ -1,5 +1,6 @@
 // Written for FerrisTube. See PATCHES.md.
 use gpui::{DisplayLight, HdrParams, VideoFrame, VideoTransfer};
+use objc2::available;
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceExtendedSRGB, kCGColorSpaceSRGB};
 use objc2_metal::MTLPixelFormat;
 use objc2_quartz_core::CAMetalLayer;
@@ -40,7 +41,10 @@ pub(crate) fn set_hdr(layer: &CAMetalLayer, is_hdr: bool) {
     };
     layer.setPixelFormat(format);
     layer.setColorspace(CGColorSpace::with_name(Some(space)).as_deref());
-    layer.setWantsExtendedDynamicRangeContent(is_hdr);
+    // An iPhone before iOS 16 never gets asked for HDR.
+    if available!(ios = 16.0, macos = 10.11) {
+        layer.setWantsExtendedDynamicRangeContent(is_hdr);
+    }
 }
 
 /// Whether a scene with these videos has to be drawn in HDR.

@@ -14,6 +14,7 @@ with their own colors. Upstream draws one kind of buffer: BT.601 with the full r
   goes on above it. So the window is drawn and blended as before. Without such a display, the video is fitted into SDR.
 - `src/metal_hdr.rs`: a layer always has a color space, sRGB if nothing else is asked for. Without one, displays with more
   colors show everything too colorful, and it would change when HDR starts.
+- `src/metal_renderer.rs`: `from_layer`, which only iOS uses, allows HDR too, from iOS 16 on.
 - `src/metal_glow.rs`: `GlowPipeline`, the same light around a video as in `gpui_renderer_d3d11`. A video source asks for it
   by returning a `VideoGlow` as the `keepalive` of its frame. It's drawn into small textures before the pass for the
   window begins, because that one can't be interrupted without losing its depth buffer.

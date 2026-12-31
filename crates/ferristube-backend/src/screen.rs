@@ -124,7 +124,8 @@ impl Loaded {
 
     // Nothing for a video that can't start right away, or not without an ad.
     pub async fn load_preview(youtube: &YouTube, video_id: &str, rows: u32) -> Result<Option<Self>> {
-        let player = youtube.preview_player(video_id).await?;
+        let mut player = youtube.preview_player(video_id).await?;
+        keep_playable(&mut player).await;
         let is_first = |place: BreakPlace| matches!(place, BreakPlace::During { start, .. } if start <= 0.0);
         let has_ad = !player.ads.is_empty() || player.breaks.iter().any(|planned| is_first(planned.place));
         if has_ad || player.available_at.is_some() {

@@ -14,7 +14,8 @@ mod sphere;
 mod video;
 
 pub use ferristube_video_sys::{
-    CAN_WATCH, Colors, CutCause, CutOut, CutOutSink, HdrCodec, HdrDecoders, Matrix, Transfer, View, Viewer, WatchedArea,
+    CAN_WATCH, Colors, CutCause, CutOut, CutOutSink, GOES_BY_HARDWARE, HdrCodec, HdrDecoders, Matrix, Texture,
+    Transfer, View, Viewer, WatchedArea,
 };
 pub use fetch::{LARGEST_PART, Location, StreamPart, StreamRefused};
 pub use live::{

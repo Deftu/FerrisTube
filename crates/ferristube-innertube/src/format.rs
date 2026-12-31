@@ -48,7 +48,7 @@ pub(crate) struct Videos {
     // These can come once per codec, because few graphics cards decode all of them.
     pub hdr: Vec<VideoFormat>,
     // What `regular` has in another codec.
-    pub av1: Vec<VideoFormat>,
+    pub others: Vec<VideoFormat>,
 }
 
 // Changes that YouTube has made to the sound, for whoever likes them.
@@ -187,16 +187,16 @@ pub(crate) fn videos(streaming: &Value) -> Videos {
     });
     formats.reverse();
     let (mut hdr, mut regular): (Vec<_>, Vec<_>) = formats.into_iter().partition(|format| format.is_hdr);
-    let mut av1 = Vec::new();
+    let mut others = Vec::new();
     regular.dedup_by(|worse, better| {
         let is_same = worse.label == better.label;
-        if is_same && worse.codec == VideoCodec::Av1 {
-            av1.push(worse.clone());
+        if is_same && worse.codec != better.codec {
+            others.push(worse.clone());
         }
         is_same
     });
     hdr.dedup_by(|worse, better| (&worse.label, worse.codec) == (&better.label, better.codec));
-    Videos { regular, hdr, av1 }
+    Videos { regular, hdr, others }
 }
 
 pub(crate) fn audios(response: &Value) -> Vec<AudioFormat> {

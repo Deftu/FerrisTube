@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::downloads::{qualities, quality_name};
 use ferristube_downloads::{ExportKind, VideoId};
+use ferristube_phone_sys::{PLACE_OF_SOUNDS, PLACE_OF_VIDEOS};
 use ferristube_ui::downloads::{Kind, title};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
@@ -37,14 +38,14 @@ impl DownloadList {
                 if self.exports.contains_key(&id) {
                     entries.push(entry(Icon::Close, "Stop saving", Self::stop_export));
                 } else {
+                    let save = |icon, place: &str, kind| {
+                        let save = Self::act(cx, move |this, cx| this.export(id, kind, cx));
+                        Entry::new(icon, format!("Save to {place}"), save)
+                    };
                     if item.quality.is_some() {
-                        entries.push(entry(Icon::Folder, "Save to Movies", |this, id, cx| {
-                            this.export(id, ExportKind::Video, cx);
-                        }));
+                        entries.push(save(Icon::Folder, PLACE_OF_VIDEOS, ExportKind::Video));
                     }
-                    entries.push(entry(Icon::Music, "Save to Music", |this, id, cx| {
-                        this.export(id, ExportKind::Audio, cx);
-                    }));
+                    entries.push(save(Icon::Music, PLACE_OF_SOUNDS, ExportKind::Audio));
                 }
                 if !is_elsewhere {
                     let online = Rc::new(Video { is_download: false, ..video.as_ref().clone() });

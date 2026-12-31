@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::engine::Found;
 
 // A browser that can run on a folder of the app's own, beside the person's everyday one.
@@ -44,7 +44,7 @@ impl Program {
 }
 
 // One that opens web links, whether it's usable or not.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) struct Candidate {
     pub name: String,
     pub path: PathBuf,
@@ -52,7 +52,7 @@ pub(crate) struct Candidate {
     pub engine: Found,
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Candidate {
     fn describe(&self) -> String {
         let Self { name, path, flatpak, engine } = self;
@@ -64,7 +64,7 @@ impl Candidate {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 impl Programs {
     pub(crate) fn sort(default: Option<Candidate>, others: impl IntoIterator<Item = Candidate>) -> Self {
         let unusable_default =

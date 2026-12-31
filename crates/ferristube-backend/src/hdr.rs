@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use ferristube_innertube::{Player, VideoCodec, VideoFormat};
-use ferristube_player::{HdrCodec, HdrDecoders};
+use ferristube_player::{GOES_BY_HARDWARE, HdrCodec, HdrDecoders};
 use tokio::task::spawn_blocking;
 
 // What becomes of a video's qualities in HDR.
@@ -44,17 +44,21 @@ impl Hdr {
 
 // Leaves out what the graphics card can't decode by itself, which is too much work for most processors.
 pub async fn keep_playable(player: &mut Player) {
-    if player.hdr_videos.is_empty() {
+    if player.hdr_videos.is_empty() && !GOES_BY_HARDWARE {
         return;
     }
     let decoders = spawn_blocking(HdrDecoders::find).await.unwrap_or_default();
-    player.hdr_videos.retain(|format| {
+    let can_decode = |format: &VideoFormat| {
         let codec = match format.codec {
             VideoCodec::Vp9 => HdrCodec::Vp9,
             VideoCodec::Av1 => HdrCodec::Av1,
-            VideoCodec::H264 => return false,
+            VideoCodec::H264 => return !format.is_hdr,
         };
         decoders.can_decode(codec, format.width, format.height)
-    });
+    };
+    player.hdr_videos.retain(can_decode);
+    if GOES_BY_HARDWARE {
+        player.go_by_hardware(can_decode);
+    }
     player.hdr_videos.dedup_by(|worse, better| worse.label == better.label);
 }

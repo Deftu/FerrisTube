@@ -32,6 +32,7 @@ use crate::destination::{Destination, PageEvent};
 use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entry};
 use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Feed, Home, HomeEvent};
+use crate::letters;
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::motion::{SHEET, Spring};
 use crate::notice::Notice;
@@ -227,6 +228,12 @@ impl Shell {
             }),
         ];
         cx.subscribe_in(&DownloadList::of(cx), window, Self::on_download).detach();
+        letters::follow(window, cx);
+        let whole = window.window_handle();
+        cx.on_text_scale_factor_change(move |cx| {
+            let _ = whole.update(cx, |_, window, cx| letters::follow(window, cx));
+        })
+        .detach();
         cx.subscribe_in(&computers, window, Self::on_computer_event).detach();
         cx.observe(&computers, |this, _, cx| {
             this.share_playback(cx);

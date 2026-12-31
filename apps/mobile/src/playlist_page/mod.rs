@@ -21,6 +21,7 @@ use gpui::{
 use self::changes::Pending;
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
+use crate::letters::{Grows, are_large};
 use crate::motion::Spring;
 use crate::own_playlists::OwnPlaylists;
 use crate::press::Touchable;
@@ -42,6 +43,8 @@ const SIDE: f32 = 16.0;
 const PICTURE_SHARE: f32 = 0.72;
 const RADIUS: f32 = 12.0;
 const BUTTON: f32 = 40.0;
+// With large letters, so that its words fit.
+const LEAST_BUTTON: f32 = 156.0;
 const OWNER: f32 = 24.0;
 const SORT: f32 = 44.0;
 
@@ -386,8 +389,18 @@ impl PlaylistPage {
             let (icon, name, _) = privacy_words(privacy);
             div().flex_none().flex().items_center().gap_1().child(icon.view(16.0, secondary)).child(name)
         });
-        let facts = header.details.clone().map(|details| div().min_w_0().truncate().child(details));
-        let facts = div().flex().items_center().gap_2().text_color(secondary).children(privacy).children(facts);
+        let facts = header.details.clone().map(|details| {
+            let line = div().min_w_0().child(details);
+            if are_large() { line } else { line.truncate() }
+        });
+        let facts = div()
+            .flex()
+            .when(are_large(), Styled::flex_wrap)
+            .items_center()
+            .gap_2()
+            .text_color(secondary)
+            .children(privacy)
+            .children(facts);
         // On a light page, YouTube's colour for the picture would hide the dark text.
         let color = header.color.filter(|_| theme.background.r < 0.5);
         let filters = (self.filters.len() > 1).then(|| {
@@ -445,7 +458,17 @@ impl PlaylistPage {
                     .children(owner)
                     .child(facts)
                     .children(description)
-                    .child(div().pt_2().flex().gap_2().child(play).children(shuffle).children(edit).children(save)),
+                    .child(
+                        div()
+                            .pt_2()
+                            .flex()
+                            .when(are_large(), Styled::flex_wrap)
+                            .gap_2()
+                            .child(play)
+                            .children(shuffle)
+                            .children(edit)
+                            .children(save),
+                    ),
             )
             .children(filters)
             .children(hidden)
@@ -465,7 +488,7 @@ impl PlaylistPage {
                 .id("sort")
                 .role(Role::Button)
                 .aria_label("Sort")
-                .h(px(SORT))
+                .tall(SORT)
                 .px(px(SIDE))
                 .flex()
                 .items_center()
@@ -555,7 +578,8 @@ fn big_button(id: &'static str, icon: Icon, label: &'static str, background: Rgb
         .role(Role::Button)
         .aria_label(label)
         .flex_1()
-        .h(px(BUTTON))
+        .when(are_large(), |button| button.min_w(px(LEAST_BUTTON)))
+        .tall(BUTTON)
         .flex()
         .items_center()
         .justify_center()

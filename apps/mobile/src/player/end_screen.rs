@@ -15,6 +15,7 @@ use super::controls::SHOW;
 use super::over_video::Over;
 use super::{Player, PlayerEvent};
 use crate::destination::Destination;
+use crate::letters::beside;
 use crate::video::Video;
 use crate::video_row::ASPECT;
 
@@ -136,7 +137,7 @@ impl Player {
 
     fn hide_place(&self, picture: Bounds<Pixels>, window: &Window) -> Bounds<Pixels> {
         let corner = self.upper_corner(picture.size, window);
-        let place = size(px(HIDE.0), px(HIDE.1));
+        let place = size(px(beside(12.0, HIDE.0)), px(beside(12.0, HIDE.1)));
         Bounds::new(picture.top_right() + point(-corner.x - place.width, corner.y), place)
     }
 

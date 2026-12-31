@@ -14,6 +14,7 @@ use gpui::{
 use crate::destination::PageEvent;
 use crate::drafts::{Drafts, Stage, ToChat, Way, Writing};
 use crate::field::{focus, menu_area};
+use crate::letters::beside;
 use crate::sheet::{Entry, Menu};
 use crate::top_bar::icon_button;
 use crate::watch::{Covered, emoji_grid};
@@ -198,7 +199,13 @@ impl Composer {
             None => return None,
         };
         let color = if count > longest { rgb(TOO_LONG) } else { theme.text_secondary };
-        let count = div().flex_none().h(px(LINE + 24.0)).flex().items_center().text_size(px(12.0)).text_color(color);
+        let count = div()
+            .flex_none()
+            .h(px(beside(LETTERS, LINE) + 24.0))
+            .flex()
+            .items_center()
+            .text_size(px(12.0))
+            .text_color(color);
         Some(count.child(text))
     }
 

@@ -9,7 +9,9 @@ final class Native {
 
     static native void start(Context context);
 
-    static native void environment(boolean isDark, float fontScale, float refreshRate, int longPressMillis);
+    /** {@code textSizes} says what becomes of text of each of {@link GpuiView#TEXT_SAMPLES}. */
+    static native void environment(boolean isDark, float fontScale, float[] textSizes, float refreshRate,
+        int longPressMillis);
 
     static native void lifecycle(int phase);
 

@@ -7,6 +7,7 @@ use gpui::{
     TextInputAction, TextInputConfiguration, TouchPhase, Window, actions, canvas, div, px,
 };
 
+use crate::letters::around;
 use crate::top_bar::icon_button;
 
 const HEIGHT: f32 = 32.0;
@@ -49,7 +50,7 @@ pub fn search_field<T: 'static>(
         .on_action(cx.listener(move |page, _: &Submit, window, cx| on_submit(page, window, cx)))
         .flex_1()
         .min_w_0()
-        .h(px(HEIGHT))
+        .h(px(around(HEIGHT, 16.0)))
         .pl_4()
         .flex()
         .items_center()

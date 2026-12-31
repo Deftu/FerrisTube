@@ -8,6 +8,7 @@ use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Div, FontWeight, ImageSource, Role, SharedString, Stateful, Window, div, px, rgb};
 
+use crate::letters::{Grows, TEXT, beside};
 use crate::press::Touchable;
 use crate::video_row::avatar;
 
@@ -178,7 +179,7 @@ impl Comment {
             .child("… ")
             .child(div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child("Read more"));
         let text = rich_text(("comment-text", index).into(), self.shown(), on_open);
-        let text = if self.is_open { text } else { text.shortened_with(px(CLOSED), end) };
+        let text = if self.is_open { text } else { text.shortened_with(px(beside(TEXT, CLOSED)), end) };
         let author = div()
             .min_w_0()
             .truncate()
@@ -299,7 +300,7 @@ impl Comment {
                             .id(("replies", index))
                             .role(Role::Button)
                             .aria_label(SharedString::from(format!("Replies to {}", self.author)))
-                            .h(px(BUTTON))
+                            .tall(BUTTON)
                             .ml(px(-6.0))
                             .px(px(6.0))
                             .flex()

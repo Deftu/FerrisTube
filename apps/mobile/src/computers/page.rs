@@ -15,6 +15,7 @@ use super::words::state;
 use super::{Computers, Help, Pairing, is_connected};
 use crate::destination::PageEvent;
 use crate::field::menu_area;
+use crate::letters::{Grows, around};
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::soon::wide_button;
@@ -212,7 +213,7 @@ impl ComputersPage {
             .key_context(CONTEXT)
             .on_action(cx.listener(|this, _: &Connect, window, cx| this.connect(window, cx)))
             .mx(px(SIDE))
-            .h(px(FIELD))
+            .h(px(around(FIELD, 16.0)))
             .px_4()
             .rounded_full()
             .bg(theme.chip)
@@ -246,7 +247,7 @@ fn quiet_button(id: impl Into<ElementId>, label: &'static str, theme: &Theme) ->
         .role(Role::Button)
         .aria_label(label)
         .flex_none()
-        .h(px(40.0))
+        .tall(40.0)
         .px(px(20.0))
         .flex()
         .items_center()

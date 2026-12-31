@@ -50,6 +50,7 @@ pub use visual_test_context::*;
 use crate::InspectorElementRegistry;
 use crate::asset_cache::CachedLoad;
 use crate::subscription::SingleSubscriberSet;
+use crate::TextSizes;
 use crate::{
     Action, ActionBuildError, ActionRegistry, ActivationPolicy, ActivityGuard, Any, AnyView,
     AnyWindowHandle, AppContext, AppLifecyclePhase, Arena, ArenaBox, Asset, AssetSource,
@@ -2092,6 +2093,12 @@ impl App {
     /// Returns the factor by which text should be scaled, on top of the window's scale factor.
     pub fn text_scale_factor(&self) -> f32 {
         self.platform.text_scale_factor()
+    }
+
+    /// Returns how large the system wants text to be, for [`Window::set_text_sizes`]. The observers of
+    /// [`App::on_text_scale_factor_change`] hear of a change.
+    pub fn text_sizes(&self) -> TextSizes {
+        self.platform.text_sizes()
     }
 
     /// Reads data from the platform clipboard.

@@ -15,6 +15,7 @@ use gpui::{
 use super::controls::{SHOW, button};
 use super::over_video::Over;
 use super::{Player, Stage};
+use crate::letters::Grows;
 use crate::tools::hides;
 use crate::watch::Watch;
 
@@ -99,7 +100,7 @@ impl Player {
             .top(corner.y)
             .right(corner.x)
             .max_w(relative(WIDEST))
-            .h(px(TEASER))
+            .tall(TEASER)
             .pl(px((TEASER - AVATAR) / 2.0))
             .pr_3()
             .flex()

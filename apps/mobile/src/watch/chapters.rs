@@ -8,6 +8,7 @@ use gpui::prelude::*;
 use gpui::{Context, FontWeight, ObjectFit, Role, SharedString, Window, div, img, px, uniform_list};
 
 use super::{Watch, WatchEvent};
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::tools::hides;
 
@@ -28,7 +29,7 @@ impl Watch {
                     .role(Role::Button)
                     .aria_label(SharedString::from(chapter.title.clone()))
                     .w_full()
-                    .h(px(ROW))
+                    .tall(ROW)
                     .px_4()
                     .flex()
                     .items_center()

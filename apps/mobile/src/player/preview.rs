@@ -4,6 +4,7 @@ use gpui::prelude::*;
 use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
 
 use super::Player;
+use crate::letters::Grows;
 
 // The one that shows and its neighbours.
 const MAX_SHEETS: usize = 3;
@@ -87,7 +88,7 @@ impl Player {
         });
         let label = |text: SharedString| {
             div()
-                .h(px(TIME))
+                .tall(TIME)
                 .px_3()
                 .flex()
                 .items_center()

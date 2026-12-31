@@ -9,7 +9,7 @@ use gpui::{
 
 use super::{PlaylistPage, Row};
 use crate::motion::{SHEET, Spring};
-use crate::small_row::{ROW, small_row};
+use crate::small_row::{small_row, small_row_height};
 use crate::tabs::bar_height;
 
 // Rows that go to another place: by a finger that rests on one and then moves it, or because one came or left.
@@ -25,7 +25,7 @@ impl PlaylistPage {
     fn first_top(&self) -> Option<f32> {
         let index = self.list.logical_scroll_top().item_ix.max(1);
         let bounds = self.list.bounds_for_item(index)?;
-        Some(f32::from(bounds.top()) - (index - 1) as f32 * ROW)
+        Some(f32::from(bounds.top()) - (index - 1) as f32 * small_row_height())
     }
 
     // Returns whether there is a row to move.
@@ -37,13 +37,13 @@ impl PlaylistPage {
     )]
     fn lift(&mut self, finger: Point<Pixels>, cx: &mut Context<Self>) -> bool {
         let Some(top) = self.first_top().filter(|_| self.can_reorder()) else { return false };
-        let at = (f32::from(finger.y) - top) / ROW;
+        let at = (f32::from(finger.y) - top) / small_row_height();
         let row = (at >= 0.0)
             .then_some(at as usize)
             .filter(|index| self.rows.get(*index).is_some_and(|row| row.edits.set_id.is_some()));
         let Some(index) = row else { return false };
         haptic(Haptic::LongPress);
-        self.drag = Some(RowDrag::new(index, f32::from(finger.y) - top - index as f32 * ROW, finger));
+        self.drag = Some(RowDrag::new(index, f32::from(finger.y) - top - index as f32 * small_row_height(), finger));
         cx.notify();
         true
     }
@@ -64,7 +64,7 @@ impl PlaylistPage {
     fn aim(&mut self, cx: &mut Context<Self>) {
         let last = self.rows.len().saturating_sub(1);
         let (Some(first), Some(drag)) = (self.first_top(), &mut self.drag) else { return };
-        let to = ((drag.top() - first) / ROW).round().clamp(0.0, last as f32) as usize;
+        let to = ((drag.top() - first) / small_row_height()).round().clamp(0.0, last as f32) as usize;
         if drag.to != to {
             drag.to = to;
             haptic(Haptic::Tick);
@@ -77,7 +77,7 @@ impl PlaylistPage {
     fn make_room(&mut self, cx: &mut Context<Self>) {
         let Some(drag) = &self.drag else { return };
         for (index, row) in self.rows.iter_mut().enumerate().filter(|(index, _)| *index != drag.from) {
-            let shift = (drag.place_of(index) as f32 - index as f32) * ROW;
+            let shift = (drag.place_of(index) as f32 - index as f32) * small_row_height();
             if (row.shift.target() - shift).abs() > 0.5 {
                 row.shift.go(shift, SHEET, cx);
             }
@@ -106,7 +106,7 @@ impl PlaylistPage {
         let (from, to) = (drag.from, drag.to);
         // It glides on from where the finger left it.
         if let (Some(first), Some(row)) = (first, self.rows.get_mut(from)) {
-            row.shift = Spring::at(drag.top() - first - from as f32 * ROW);
+            row.shift = Spring::at(drag.top() - first - from as f32 * small_row_height());
         }
         self.settle(cx);
         if from != to {
@@ -141,7 +141,7 @@ impl PlaylistPage {
         };
         let (first, last) = (from.min(to), from.max(to));
         for (index, row) in self.rows.iter_mut().enumerate().take(last + 1).skip(first) {
-            row.shift = Spring::at((old(index) as f32 - index as f32) * ROW + row.shift.value());
+            row.shift = Spring::at((old(index) as f32 - index as f32) * small_row_height() + row.shift.value());
             row.shift.go(0.0, SHEET, cx);
         }
         cx.notify();
@@ -151,7 +151,7 @@ impl PlaylistPage {
         let row = self.rows.remove(at);
         self.list.splice(at + 1..at + 2, 0);
         self.removed += 1;
-        self.slide_from(at, ROW, cx);
+        self.slide_from(at, small_row_height(), cx);
         row
     }
 
@@ -159,7 +159,7 @@ impl PlaylistPage {
         self.rows.insert(at, Row { shift: Spring::at(0.0), ..row });
         self.list.splice(at + 1..at + 1, 1);
         self.removed = self.removed.saturating_sub(1);
-        self.slide_from(at + 1, -ROW, cx);
+        self.slide_from(at + 1, -small_row_height(), cx);
     }
 
     fn slide_from(&mut self, first: usize, shift: f32, cx: &mut Context<Self>) {
@@ -176,7 +176,7 @@ impl PlaylistPage {
         let shift = point(px(0.0), px(row.shift.follow(window)));
         // The finger has it.
         if self.drag.as_ref().is_some_and(|drag| drag.from == index) {
-            return div().w_full().h(px(ROW)).into_any_element();
+            return div().w_full().h(px(small_row_height())).into_any_element();
         }
         moved(self.render_video(index, row, cx), Move { shift, ..Move::default() }).into_any_element()
     }

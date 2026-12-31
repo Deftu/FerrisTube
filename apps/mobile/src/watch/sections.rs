@@ -19,6 +19,7 @@ use super::Watch;
 use super::description::SIDE;
 use super::details::Creator as Maker;
 use crate::destination::Destination;
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::tools::hides;
 use crate::video_row::avatar;
@@ -311,7 +312,7 @@ impl AlbumView {
             .aria_label(self.title.clone())
             .relative()
             .w_full()
-            .h(px(ALBUM))
+            .tall(ALBUM)
             .overflow_hidden()
             .rounded(px(RADIUS))
             .bg(theme.chip)
@@ -431,7 +432,7 @@ fn person(
         .aria_label(name.clone())
         .mx(px(-SIDE))
         .px(px(SIDE))
-        .h(px(PERSON_ROW))
+        .tall(PERSON_ROW)
         .flex()
         .items_center()
         .gap_3()
@@ -446,7 +447,7 @@ fn button(id: ElementId, label: SharedString, theme: &Theme) -> Stateful<Div> {
         .role(Role::Button)
         .aria_label(label)
         .max_w_full()
-        .h(px(BUTTON))
+        .tall(BUTTON)
         .px(px(14.0))
         .flex()
         .items_center()

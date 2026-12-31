@@ -5,6 +5,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, relative};
 
+use crate::letters::{are_large, are_usual, beside};
 use crate::press::Touchable;
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
@@ -14,7 +15,19 @@ const SIDE: f32 = 12.0;
 const ABOVE: f32 = 6.0;
 const MORE: f32 = 40.0;
 const RADIUS: f32 = 8.0;
-pub const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
+// The letters of the title and of the line below it, and how high their lines are.
+const TITLE: (f32, f32) = (14.0, 20.0);
+const LINE: (f32, f32) = (12.0, 16.0);
+const BETWEEN: f32 = 2.0;
+// With large letters, so that there's more room for the words.
+const NARROW_PICTURE: f32 = 120.0;
+const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
+
+// All of them are as high, whatever is in them.
+pub fn small_row_height() -> f32 {
+    let words = [TITLE, TITLE, LINE, LINE].map(|(letters, line)| beside(letters, line));
+    if are_usual() { ROW } else { ROW.max(words.iter().sum::<f32>() + BETWEEN + 2.0 * ABOVE) }
+}
 
 // The picture and its words beside each other, as in a playlist.
 pub fn small_row(
@@ -30,6 +43,7 @@ pub fn small_row(
     let on_hold = on_more.clone();
     let has_menu = on_more.is_some();
     let (title, picture) = video.look(cx);
+    let width = if are_large() { NARROW_PICTURE } else { PICTURE };
     let more = on_more.map(|on_more| {
         div()
             .id("more")
@@ -53,7 +67,7 @@ pub fn small_row(
         .role(Role::Button)
         .aria_label(title.clone())
         .w_full()
-        .h(px(ROW))
+        .h(px(small_row_height()))
         .pl(px(SIDE))
         .py(px(ABOVE))
         .flex()
@@ -62,7 +76,7 @@ pub fn small_row(
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
         .when_some(on_hold, |row, on_hold| row.holds(move |window, cx| on_hold(&held, window, cx)))
         .child(
-            thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme)
+            thumbnail(video, picture, width, width / ASPECT, RADIUS, theme)
                 .when(video.is_unavailable, |picture| picture.opacity(0.5)),
         )
         .child(
@@ -97,8 +111,8 @@ pub fn small_card(
 }
 
 fn words(title_text: SharedString, video: &Video, theme: &Theme) -> Div {
-    let title = div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM);
-    let line = div().mt(px(2.0)).text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary);
+    let title = div().text_size(px(TITLE.0)).line_height(px(TITLE.1)).font_weight(FontWeight::MEDIUM);
+    let line = div().mt(px(BETWEEN)).text_size(px(LINE.0)).line_height(px(LINE.1)).text_color(theme.text_secondary);
     div()
         .min_w_0()
         .child(title.line_clamp(2).text_ellipsis().child(title_text))

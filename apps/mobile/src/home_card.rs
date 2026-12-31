@@ -8,6 +8,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Change, Div, FontWeight, Hsla, Rgba, Role, Stateful, Window, changing, div, px, rgb};
 
+use crate::letters::{Grows, are_large};
 use crate::motion::{JUMP, JUMP_SWELLS};
 use crate::press::Touchable;
 use crate::tone::is_light;
@@ -63,7 +64,7 @@ pub fn home_card(
     on_deed: impl Fn(Deed, &Rc<Video>, &mut Window, &mut App) + Clone + 'static,
     cx: &App,
 ) -> Stateful<Div> {
-    let theme = cx.global::<Theme>();
+    let (theme, is_large) = (cx.global::<Theme>(), are_large());
     let (title, picture) = video.look(cx);
     let deed = |deed: Deed| {
         let (on_deed, video) = (on_deed.clone(), video.clone());
@@ -97,9 +98,9 @@ pub fn home_card(
         .id("channel")
         .role(Role::Button)
         .aria_label(video.channel.clone().unwrap_or_else(|| "Channel".into()))
-        .flex_1()
         .min_w_0()
-        .h(px(ROW))
+        .tall(ROW)
+        .map(|who| if is_large { who.w_full() } else { who.flex_1() })
         .flex()
         .items_center()
         .gap(px(BESIDE_AVATAR))
@@ -123,13 +124,13 @@ pub fn home_card(
                 )
                 .child(facts(video, theme)),
         );
-    let row = div()
-        .h(px(ROW))
-        .pl(px(SIDE))
-        .pr(px(SIDE))
-        .flex()
-        .items_center()
-        .child(who)
+    let beside = div().tall(ROW).pl(px(SIDE)).pr(px(SIDE)).flex().items_center();
+    let (who, row) = if is_large {
+        (Some(div().px(px(SIDE)).child(who)), beside.justify_between())
+    } else {
+        (None, beside.child(who))
+    };
+    let row = row
         .when(!hides(Part::LikeButtons, cx), |row| row.child(button("like", thumb, "Like", jump, Deed::Like)))
         .when(!hides(Part::Comments, cx), |row| {
             row.child(button("comments", Icon::Comment, "Comments", None, Deed::Comments))
@@ -154,6 +155,7 @@ pub fn home_card(
                 .text_ellipsis()
                 .child(title.clone()),
         )
+        .children(who)
         .child(row);
     let card = div()
         .id(("video", index))

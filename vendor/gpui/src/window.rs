@@ -9,6 +9,7 @@ use crate::frame_pacer::FramePacer;
 use crate::profiler;
 use crate::subscription::SingleSubscriberSet;
 use crate::taffy::TaffyLayoutEngine;
+use crate::text_sizes::TextSizes;
 use crate::ui_scale::UiScale;
 use crate::{
     Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
@@ -1619,6 +1620,7 @@ pub struct Window {
     capslock: Capslock,
     scale_factor: f32,
     pub(crate) ui_scale: UiScale,
+    pub(crate) text_sizes: TextSizes,
     pub(crate) bounds_observers: SingleSubscriberSet<AnyObserver>,
     appearance: WindowAppearance,
     pub(crate) appearance_observers: SingleSubscriberSet<AnyObserver>,
@@ -2840,6 +2842,7 @@ impl Window {
             capslock,
             scale_factor,
             ui_scale: UiScale(1.),
+            text_sizes: TextSizes::USUAL,
             bounds_observers: SingleSubscriberSet::new(),
             appearance,
             appearance_observers: SingleSubscriberSet::new(),
@@ -3205,6 +3208,7 @@ impl Window {
             style.refine(refinement);
         }
         style.direction = self.direction;
+        self.text_sizes.apply(&mut style, self.rem_size());
         style
     }
 

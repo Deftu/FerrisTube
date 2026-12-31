@@ -13,6 +13,7 @@ mod full_screen;
 mod gestures;
 mod jump;
 mod live;
+mod look_around;
 mod menu;
 mod most_replayed;
 mod offline;
@@ -69,6 +70,7 @@ use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
 use self::live::{LiveLook, Slate};
+use self::look_around::LookAround;
 pub use self::menu::{SPEEDS, speed_label};
 use self::most_replayed::MostReplayed;
 use self::over_video::Pressed;
@@ -227,6 +229,7 @@ pub struct Player {
     full: FullScreen,
     jumps: Jumps,
     zoom: Zoom,
+    around: LookAround,
     preview: Preview,
     replays: MostReplayed,
     precise: Precise,
@@ -349,6 +352,7 @@ impl Player {
             full: FullScreen::default(),
             jumps: Jumps::default(),
             zoom: Zoom::default(),
+            around: LookAround::default(),
             preview: Preview::default(),
             replays: MostReplayed::default(),
             precise: Precise::default(),
@@ -586,6 +590,7 @@ impl Player {
         self.cards = Cards::default();
         self.pressed = None;
         self.jumps = Jumps::default();
+        self.around.rest();
         self.load = None;
         self.audio_load = None;
         self.is_held_back = false;
@@ -812,6 +817,7 @@ impl Player {
         } else {
             // The system can end the app at any time from here on.
             self.keep_place();
+            self.around.rest();
             self.up_next = UpNext::default();
             self.leave(cx);
         }

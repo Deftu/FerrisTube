@@ -7,6 +7,7 @@ use gpui::{
     App, ClickEvent, Div, FontWeight, ImageSource, Img, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb,
 };
 
+use crate::letters::are_large;
 use crate::motion::PICTURE;
 use crate::press::Touchable;
 use crate::video::Video;
@@ -88,9 +89,12 @@ pub fn video_row(
                                 .line_height(px(16.0))
                                 .text_color(theme.text_secondary)
                                 .flex()
-                                .gap(px(BETWEEN_FACTS))
+                                .map(|line| if are_large() { line.flex_col() } else { line.gap(px(BETWEEN_FACTS)) })
                                 .children(video.channel.clone().map(|name| div().min_w_0().truncate().child(name)))
-                                .child(facts(video, theme).flex_none()),
+                                .child(
+                                    facts(video, theme)
+                                        .map(|facts| if are_large() { facts.min_w_0() } else { facts.flex_none() }),
+                                ),
                         ),
                 )
                 .child(
@@ -194,7 +198,10 @@ pub fn facts(video: &Video, theme: &Theme) -> Div {
     });
     let age = video.age.clone().map(|age| div().min_w_0().truncate().child(age));
     // Lists of other things have one line of their own.
-    let other = (views.is_none() && age.is_none()).then(|| video.other_line());
+    let other = (views.is_none() && age.is_none()).then(|| {
+        let other = div().child(video.other_line());
+        if are_large() { other.min_w_0().line_clamp(2).text_ellipsis() } else { other }
+    });
     div().flex().gap(px(BETWEEN_FACTS)).children(views).children(age).children(other)
 }
 

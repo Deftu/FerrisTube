@@ -17,6 +17,7 @@ use gpui::{
 use super::DownloadList;
 use super::row::Row;
 use crate::destination::PageEvent;
+use crate::letters::{Grows, grown_row};
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::soon::message;
@@ -222,7 +223,7 @@ impl DownloadsPage {
             .on_click(act)
             .child(icon.view(if kind == Some(Kind::Finished) { 20.0 } else { 24.0 }, theme.text));
         let title = div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM);
-        let line = div().mt(px(2.0)).h(px(FACTS)).text_size(px(12.0)).line_height(px(16.0));
+        let line = div().mt(px(2.0)).tall(FACTS).text_size(px(12.0)).line_height(px(16.0));
         let words = div()
             .flex_1()
             .min_w_0()
@@ -234,7 +235,7 @@ impl DownloadsPage {
                 .role(Role::Button)
                 .aria_label(row.video.title.clone())
                 .w_full()
-                .h(px(ROW))
+                .h(px(grown_row(ROW, 2.0 * ABOVE + 2.0, &[(14.0, 20.0), (14.0, 20.0), (12.0, 16.0), (12.0, 16.0)])))
                 .pl(px(SIDE))
                 .py(px(ABOVE))
                 .flex()

@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use super::{Player, Stage};
+use crate::letters::grown;
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::tools::hides;
@@ -89,6 +90,11 @@ const ON_PAGE: Layout =
 const IN_FULL: Layout =
     Layout { bar: 71.0, bar_height: FULL_BAR, time: 19.0, time_side: 0.0, full: 13.0, full_side: 0.0, top_side: -12.0 };
 
+// Of the row with the time.
+pub fn time_height() -> f32 {
+    grown(TIME, &[(TIME_TEXT, 16.0)])
+}
+
 pub fn layout(is_full: bool) -> &'static Layout {
     if is_full { &IN_FULL } else { &ON_PAGE }
 }
@@ -137,7 +143,7 @@ impl Player {
             .left(room.left + px(place.time_side))
             .right(room.right + px(place.full_side + FULL_BUTTON) + px(8.0))
             .bottom(room.bottom + px(place.bar + place.time))
-            .h(px(TIME))
+            .h(px(time_height()))
             .flex()
             .items_center()
             .gap(px(6.0))

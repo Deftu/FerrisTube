@@ -67,6 +67,7 @@ impl Player {
         }
         let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));
+        entries.extend(self.turning_entry(cx));
         entries.extend(self.picture_entry(cx));
         entries.push(self.ambient_entry(cx));
         entries.extend(self.over_video_entry(cx));

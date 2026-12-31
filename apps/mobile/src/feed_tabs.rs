@@ -7,11 +7,13 @@ use gpui::{
     linear_gradient, px, rgb,
 };
 
+use crate::letters::around;
 use crate::press::Touchable;
 
 // Measured in December 2026: a row of names below the top bar, the chosen one in a pill like glass.
-pub const FEED_TABS: f32 = 48.0;
+const ROW: f32 = 48.0;
 const PILL: f32 = 36.0;
+const LETTERS: f32 = 16.0;
 const SIDE: f32 = 16.0;
 const INSIDE: f32 = 10.0;
 const GLASS: f32 = 0.12;
@@ -24,6 +26,10 @@ const DOT: f32 = 6.0;
 pub struct FeedTab {
     pub name: SharedString,
     pub has_news: bool,
+}
+
+pub fn feed_tabs_height() -> f32 {
+    ROW - PILL + around(PILL, LETTERS)
 }
 
 pub fn feed_tabs(
@@ -45,7 +51,7 @@ pub fn feed_tabs(
             .id("pill")
             .relative()
             .flex_none()
-            .h(px(PILL))
+            .h(px(around(PILL, LETTERS)))
             .px(px(INSIDE))
             .flex()
             .items_center()
@@ -75,12 +81,12 @@ pub fn feed_tabs(
     });
     div()
         .id("feeds")
-        .h(px(FEED_TABS))
+        .h(px(feed_tabs_height()))
         .w_full()
         .px(px(SIDE))
         .flex()
         .items_center()
-        .text_size(px(16.0))
+        .text_size(px(LETTERS))
         .font_weight(FontWeight::MEDIUM)
         .overflow_x_scroll()
         .restrict_scroll_to_axis()

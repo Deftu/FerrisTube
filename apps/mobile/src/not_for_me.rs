@@ -9,12 +9,14 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px};
 
+use crate::letters::{Grows, are_large, around, grown};
 use crate::notice::Notice;
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::video::Video;
 
 // Guessed.
+const BUTTON: f32 = 40.0;
 const HEIGHT: f32 = 112.0;
 const SIDE: f32 = 12.0;
 const BELOW: f32 = 24.0;
@@ -246,8 +248,14 @@ pub fn gone_card(
         .text_size(px(14.0))
         .line_height(px(20.0))
         .child(div().w_full().text_center().line_clamp(2).child(gone.text.clone()))
-        .child(div().flex().children(undo).children(why));
-    Some(div().id(("gone", index)).w_full().h(px(HEIGHT + BELOW)).px(px(SIDE)).pb(px(BELOW)).child(card))
+        .child(div().flex().when(are_large(), |row| row.flex_wrap().justify_center()).children(undo).children(why));
+    Some(div().id(("gone", index)).w_full().h(px(gone_height())).px(px(SIDE)).pb(px(BELOW)).child(card))
+}
+
+fn gone_height() -> f32 {
+    // With large letters, its two buttons don't fit beside each other.
+    let below = if are_large() { around(BUTTON, 14.0) } else { 0.0 };
+    grown(HEIGHT + BELOW, &[(14.0, 20.0), (14.0, 20.0)]) + below
 }
 
 fn button(id: &'static str, label: SharedString, theme: &Theme) -> Stateful<Div> {
@@ -255,7 +263,7 @@ fn button(id: &'static str, label: SharedString, theme: &Theme) -> Stateful<Div>
         .id(id)
         .role(Role::Button)
         .aria_label(label.clone())
-        .h(px(40.0))
+        .tall(BUTTON)
         .px_4()
         .flex()
         .items_center()

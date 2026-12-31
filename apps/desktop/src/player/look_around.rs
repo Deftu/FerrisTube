@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use ferristube_backend::{FASTEST, FIELDS, GLIDE_TIME, SLOWEST};
 use ferristube_gpui_sys::request_present;
 use ferristube_player::View;
 use gpui::prelude::*;
@@ -14,19 +15,13 @@ use crate::key_hint::KeyHint;
 use crate::shortcuts::Shortcut;
 use crate::theme::{black, white};
 
-// Degrees along the longer side, as on the website.
-const FIELDS: [f32; 2] = [30.0, 120.0];
-const STEEPEST: f32 = 90.0;
 // In a second, for a view of 100 degrees. A closer look turns more slowly.
 const TURN: f32 = 70.0;
 const ZOOM: f32 = 50.0;
 const USUAL_FIELD: f32 = 100.0;
 // How long it takes to get most of the way to another speed, in seconds.
 const START_TIME: f32 = 0.08;
-const GLIDE_TIME: f32 = 0.28;
 const WHEEL_TIME: f32 = 0.06;
-const SLOWEST: f32 = 1.0;
-const FASTEST: f32 = 900.0;
 // After a pause, everything goes on from where it is.
 const LONGEST_STEP: f32 = 0.05;
 // A press that moves less than this is a click.
@@ -154,13 +149,9 @@ impl PlayerView {
         matches!(self.stage, Stage::Video) && self.screen().is_some_and(|screen| screen.playback.is_sphere())
     }
 
-    fn turn(&mut self, [right, up, wider]: [f32; 3], window: &Window) {
+    fn turn(&mut self, step: [f32; 3], window: &Window) {
         let Some(screen) = self.screen() else { return };
-        screen.change_view(|view| {
-            view.yaw = (view.yaw + right + 180.0).rem_euclid(360.0) - 180.0;
-            view.pitch = (view.pitch + up).clamp(-STEEPEST, STEEPEST);
-            view.field = (view.field + wider).clamp(FIELDS[0], FIELDS[1]);
-        });
+        screen.turn_view(step);
         // The light around the video follows it, also while the video is paused.
         self.glow.on_picture();
         request_present(window);
@@ -174,10 +165,8 @@ impl PlayerView {
     }
 
     fn drag_view(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
-        let (Some(view), longer) = (self.screen().map(|screen| screen.view()), self.area.width.max(self.area.height))
-        else {
-            return;
-        };
+        let longer = f32::from(self.area.width.max(self.area.height));
+        let Some(scale) = self.screen().map(|screen| screen.view_scale(longer)) else { return };
         let Some(drag) = &mut self.around.drag else { return };
         if !drag.is_moving {
             if (at - drag.start).magnitude() < SLACK {
@@ -191,8 +180,6 @@ impl PlayerView {
             cx.notify();
             return;
         }
-        // What is in the middle stays under the pointer.
-        let scale = (2.0 * view.reach() / f32::from(longer).max(1.0)).to_degrees();
         let moved = at - drag.last;
         let turned = [-f32::from(moved.x) * scale, f32::from(moved.y) * scale, 0.0];
         let seconds = drag.moved_at.elapsed().as_secs_f32().max(0.001);

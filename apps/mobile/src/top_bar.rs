@@ -5,6 +5,7 @@ use gpui::{
     App, Div, FontWeight, Rgba, Role, SharedString, Stateful, Transformation, Window, div, percentage, px, rgb,
 };
 
+use crate::letters::Grows;
 use crate::press::Touchable;
 // Measured on YouTube's app for Android: the middle of the bar. What is drawn of the logo is 19 high, and of search 20.
 pub const TOP_BAR: f32 = 48.0;
@@ -32,7 +33,7 @@ pub fn top_bar(
             .top(px(6.0))
             .left(px(TOP_BAR / 2.0))
             .min_w(px(BADGE))
-            .h(px(BADGE))
+            .tall(BADGE)
             .px(px(4.0))
             .flex()
             .items_center()

@@ -11,6 +11,7 @@ use super::comments::{Comments, CommentsEvent};
 use super::replies::Place;
 use crate::account::Deed;
 use crate::drafts::{DraftEvent, Drafts, Stage, Way, Writing};
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::report::report;
@@ -255,7 +256,7 @@ impl Comments {
             .aria_label("Add a comment")
             .flex_1()
             .min_w_0()
-            .h(px(BOX))
+            .tall(BOX)
             .px(px(SIDE))
             .flex()
             .items_center()

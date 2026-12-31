@@ -1,12 +1,11 @@
-use std::f32::consts::PI;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use directories::UserDirs;
-use ferristube_backend::Screen;
+use ferristube_backend::{Screen, as_seen};
 use ferristube_enhancer::{Light, Still, file_name, save_screenshot};
-use ferristube_gpui_sys::{Picture, PictureSource, Seen};
+use ferristube_gpui_sys::{Picture, PictureSource};
 use ferristube_player::{Matrix, Transfer};
 use gpui::{App, ClipboardItem, Context, Image, ImageFormat, Task};
 use parking_lot::Mutex;
@@ -18,8 +17,6 @@ use crate::settings::Settings;
 use crate::streamer::{is_title_covered, without_handles};
 
 const FOLDER: &str = "FerrisTube";
-// Of what shows of a video that goes all around the person.
-const LONGEST_VIEW: f32 = 3840.0;
 
 // The graphics adapter that the window draws with. Nothing until it has drawn.
 pub type ShownOn = Arc<Mutex<Option<i64>>>;
@@ -129,18 +126,6 @@ impl PlayerView {
             save_screenshot(picture.bytes(), &folder, &name)
         })
     }
-}
-
-// What the person sees, as large as on screen, or as sharp as the video is there if that's more. `rows` is how many
-// pixels tall it is on screen.
-fn as_seen(still: &Still, seen: &Seen, shown: [f32; 2], rows: f32) -> Result<Still> {
-    let shown = shown.map(|side| side * rows / shown[1].max(1.0));
-    let longer = shown[0].max(shown[1]).max(2.0);
-    let around = seen.sphere.eye[2] * still.width as f32;
-    let scale = (seen.view.reach() * around / PI).clamp(longer, LONGEST_VIEW.max(longer)) / longer;
-    let [width, height] = shown.map(|side| ((side * scale / 2.0).round() as u32).max(1) * 2);
-    let places = seen.sphere.trace(seen.view, [width as usize, height as usize]);
-    still.rearranged(width, height, &places)
 }
 
 // Where screenshots go.

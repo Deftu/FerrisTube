@@ -1,6 +1,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod downloads;
+mod facing;
 mod gallery;
 mod local_network;
 mod network;
@@ -13,6 +14,7 @@ pub use downloads::{
     DownloadNotice, DownloadPress, ask_for_notifications, download_presses, forget_downloaded, show_downloads,
     tell_downloaded,
 };
+pub use facing::{Facing, Facings, knows_facing};
 pub use gallery::{save_to_gallery, tidy_gallery};
 #[cfg(target_os = "android")]
 #[doc(hidden)]

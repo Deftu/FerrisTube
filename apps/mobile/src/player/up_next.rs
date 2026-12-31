@@ -6,6 +6,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
 
 use super::Player;
+use crate::letters::{Grows, are_large};
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::video::Video;
@@ -109,6 +110,8 @@ impl Player {
                 video
                     .channel
                     .clone()
+                    // On the page, the video has no room for more with large letters.
+                    .filter(|_| !are_large())
                     .map(|channel| div().truncate().text_size(px(12.0)).text_color(white(0.7)).child(channel)),
             );
         let cancel = button("cancel-up-next", "Cancel", 0.15).on_click(cx.listener(|this, _, _, cx| {
@@ -126,7 +129,7 @@ impl Player {
                     .flex_col()
                     .gap_3()
                     .child(div().text_size(px(14.0)).text_color(white(0.7)).child(self.up_next.text.clone()))
-                    .child(div().flex().gap_3().child(picture).child(about))
+                    .child(div().flex().gap_3().when(!are_large(), |next| next.child(picture)).child(about))
                     .child(div().flex().gap_2().child(cancel).child(play)),
             ),
         )
@@ -139,7 +142,7 @@ fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div>
         .role(Role::Button)
         .aria_label(label)
         .flex_1()
-        .h(px(BUTTON))
+        .tall(BUTTON)
         .flex()
         .items_center()
         .justify_center()

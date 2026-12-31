@@ -15,6 +15,7 @@ use super::details::Details;
 use super::{Watch, WatchEvent};
 use crate::destination::Destination;
 use crate::downloads::{DownloadList, can_download, download_entry};
+use crate::letters::Grows;
 use crate::motion::{JUMP, JUMP_SWELLS};
 use crate::not_for_me::entries as wishes;
 use crate::press::Touchable;
@@ -184,7 +185,7 @@ fn shape(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> 
         .role(Role::Button)
         .aria_label(label)
         .flex_none()
-        .h(px(PILL))
+        .tall(PILL)
         .px(px(12.0))
         .flex()
         .items_center()

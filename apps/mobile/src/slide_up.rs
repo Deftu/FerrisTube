@@ -9,6 +9,7 @@ use gpui::{
     px,
 };
 
+use crate::letters::Grows;
 use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::top_bar::icon_button;
@@ -156,7 +157,7 @@ impl SlideUp {
         let header = div()
             .relative()
             .flex_none()
-            .h(px(TITLE_TOP + TITLE))
+            .tall(TITLE_TOP + TITLE)
             .pt(px(TITLE_TOP))
             .pl(px(12.0))
             .flex()

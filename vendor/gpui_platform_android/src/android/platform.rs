@@ -15,8 +15,8 @@ use gpui::{
     ActivityGuard, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor, ClipboardItem, CursorStyle, DevicePixels,
     DummyKeyboardMapper, ForegroundExecutor, GestureTuning, Keymap, Menu, MenuItem, OperatingSystem, PathPromptOptions,
     Pixels, Platform, PlatformDisplay, PlatformGestures, PlatformInfo, PlatformKeyboardLayout, PlatformKeyboardMapper,
-    PlatformTarget, PlatformTextSystem, PlatformWindow, ScrollPhysics, Size, Task, ThermalState, WindowAppearance,
-    WindowInsets, WindowParams, px,
+    PlatformTarget, PlatformTextSystem, PlatformWindow, ScrollPhysics, Size, Task, TextSizes, ThermalState,
+    WindowAppearance, WindowInsets, WindowParams, px,
 };
 use gpui_renderer_wgpu::{CosmicTextSystem, GpuContext};
 use std::{
@@ -212,7 +212,7 @@ impl PlatformState {
         {
             window.appearance_changed();
         }
-        if before.font_scale != now.font_scale {
+        if before.font_scale != now.font_scale || before.text_sizes != now.text_sizes {
             call_back!(self, text_scale_changed);
         }
         if before.refresh_rate != now.refresh_rate {
@@ -399,6 +399,10 @@ impl Platform for AndroidPlatform {
 
     fn text_scale_factor(&self) -> f32 {
         environment::current().font_scale
+    }
+
+    fn text_sizes(&self) -> TextSizes {
+        environment::current().text_sizes
     }
 
     fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {

@@ -5,6 +5,7 @@ use gpui::{AnyElement, Context, FontWeight, ListAlignment, ListState, Role, Task
 
 use super::comment::Comment;
 use super::comments::{Comments, CommentsEvent};
+use crate::letters::Grows;
 
 const OVERDRAW: f32 = 600.0;
 const LEFT: f32 = 84.0;
@@ -167,7 +168,7 @@ impl Comments {
                     .id(("more-replies", index))
                     .role(Role::Button)
                     .aria_label(label)
-                    .h(px(48.0))
+                    .tall(48.0)
                     .pl(px(LEFT))
                     .flex()
                     .items_center()

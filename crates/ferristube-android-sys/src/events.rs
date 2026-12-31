@@ -30,6 +30,8 @@ pub enum Topic {
     Downloads = 5,
     // The number is 1 on Wi-Fi or a cable, and 0 without either. It comes again for another network.
     LocalNetwork = 6,
+    // Where the back of the phone points to, up to a hundred times a second. The number has both angles.
+    Facing = 7,
 }
 
 #[derive(Clone, Debug)]

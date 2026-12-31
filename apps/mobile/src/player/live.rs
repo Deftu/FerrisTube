@@ -15,14 +15,15 @@ use gpui::{
     px, rgb,
 };
 
+use super::controls::time_height;
 use super::{Player, PlayerEvent, Stage};
 use crate::account::Deed;
+use crate::letters::Grows;
 use crate::press::Touchable;
 
 // All guessed, except for the colors, which are the website's.
 const DOT: f32 = 6.0;
 const BEHIND: u32 = 0x757575;
-const PILL: f32 = 20.0;
 // How tall it is for the finger.
 const PILL_REACH: f32 = 44.0;
 const SLATE_SIDE: f32 = 12.0;
@@ -147,7 +148,7 @@ impl Player {
         let label = if live.is_some_and(|live| live.is_premiere) { "Premiere" } else { "Live" };
         let time = Some(self.times.place.clone()).filter(|time| !is_at_edge && !time.is_empty());
         let pill = div()
-            .h(px(PILL))
+            .h(px(time_height()))
             .px(px(8.0))
             .flex()
             .items_center()
@@ -157,7 +158,7 @@ impl Player {
             .child(div().size(px(DOT)).rounded_full().bg(rgb(if is_at_edge { BRAND } else { BEHIND })))
             .child(label)
             .children(time.map(|time| div().text_color(white(0.7)).child(time)));
-        let area = div().id("live").flex_none().h(px(PILL_REACH)).flex().items_center().child(pill);
+        let area = div().id("live").flex_none().tall(PILL_REACH).flex().items_center().child(pill);
         area.when(!is_at_edge, |area| {
             area.role(Role::Button)
                 .aria_label("Go to the live edge")
@@ -343,7 +344,7 @@ impl Player {
             .aria_label(label)
             .occlude()
             .flex_none()
-            .h(px(REMINDER))
+            .tall(REMINDER)
             .px(px(12.0))
             .flex()
             .items_center()

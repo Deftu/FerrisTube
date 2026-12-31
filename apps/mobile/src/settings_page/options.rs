@@ -9,6 +9,7 @@ use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, 
 use super::SettingsPage;
 use super::rows::{OFF, SIDE, heading, row, switch_row, value};
 use super::words::{Words, note, steps};
+use crate::letters::around;
 use crate::sheet::{Entry, Menu};
 use crate::soon::wide_button;
 use crate::tools::Tools;
@@ -142,7 +143,16 @@ impl SettingsPage {
                         this.submit(id, window, cx);
                     }
                 }))
-                .child(div().flex_1().h(px(40.0)).px_4().rounded_full().bg(theme.chip).text_size(px(16.0)).child(field))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(around(40.0, 16.0)))
+                        .px_4()
+                        .rounded_full()
+                        .bg(theme.chip)
+                        .text_size(px(16.0))
+                        .child(field),
+                )
                 .child(
                     wide_button("add", "Add", theme)
                         .on_click(cx.listener(move |this, _, window, cx| this.submit(id, window, cx))),

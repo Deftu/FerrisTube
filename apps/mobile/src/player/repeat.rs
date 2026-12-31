@@ -10,6 +10,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Pixels, SharedString, div, px, relative};
 
 use super::{Player, Stage};
+use crate::letters::beside;
 use crate::readers::Spoken;
 use crate::sheet::Entry;
 use crate::tools::hides;
@@ -254,14 +255,15 @@ impl Player {
                 .child(look.border_color(black(0.6)))
         });
         let times = self.repeat.is_dragged().then(|| {
-            let middle = width * share(f64::midpoint(range.start, range.end)) - px(TIMES.0 / 2.0);
-            let left = middle.min(width - px(TIMES.0)).max(px(0.0));
+            let wide = px(beside(13.0, TIMES.0)).min(width);
+            let middle = width * share(f64::midpoint(range.start, range.end)) - wide / 2.0;
+            let left = middle.min(width - wide).max(px(0.0));
             div()
                 .absolute()
                 .bottom(px(OVER_BAR))
                 .left(left)
-                .w(px(TIMES.0))
-                .h(px(TIMES.1))
+                .w(wide)
+                .h(px(beside(13.0, TIMES.1)))
                 .flex()
                 .items_center()
                 .justify_center()

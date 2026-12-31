@@ -16,6 +16,7 @@ use gpui::{
 
 use crate::connection::Connection;
 use crate::destination::{Destination, PageEvent};
+use crate::letters::{TEXT, beside};
 use crate::player::{Player, picture_in};
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
@@ -220,7 +221,8 @@ impl Render for Trailer {
                 let go = PageEvent::Go(Destination::of(target));
                 let _ = linker.update(cx, |_, cx| cx.emit(go));
             });
-            rich_text("trailer-text".into(), &self.about, on_open).shortened(px(LINES * LINE), theme.background)
+            rich_text("trailer-text".into(), &self.about, on_open)
+                .shortened(px(beside(TEXT, LINES * LINE)), theme.background)
         });
         div()
             .id("trailer")

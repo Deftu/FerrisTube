@@ -24,8 +24,9 @@ use crate::bell::Unseen;
 use crate::channel_strip::{Followed, channel_strip};
 use crate::destination::PageEvent;
 use crate::downloads::DownloadList;
-use crate::feed_tabs::{FEED_TABS, FeedTab, feed_tabs};
+use crate::feed_tabs::{FeedTab, feed_tabs, feed_tabs_height};
 use crate::home_card::{Deed, ground, home_card, waiting_card};
+use crate::letters::Grows;
 use crate::motion::{CLIMB, HEADER, Spring};
 use crate::not_for_me::{OnChange, entries as wishes, gone_card};
 use crate::over::Over;
@@ -361,7 +362,7 @@ impl Home {
 
     fn header(&self) -> f32 {
         // One name alone says nothing.
-        TOP_BAR + if self.tabs.len() > 1 { FEED_TABS } else { 0.0 }
+        TOP_BAR + if self.tabs.len() > 1 { feed_tabs_height() } else { 0.0 }
     }
 
     // For a press on the tab that is open already.
@@ -806,7 +807,7 @@ impl Home {
                     .id("try-again")
                     .role(Role::Button)
                     .aria_label("Try again")
-                    .h(px(36.0))
+                    .tall(36.0)
                     .px_4()
                     .flex()
                     .items_center()

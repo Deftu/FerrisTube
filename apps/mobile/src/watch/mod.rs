@@ -53,6 +53,7 @@ use crate::account::Deed;
 use crate::destination::{Destination, PageEvent};
 use crate::downloads::DownloadList;
 use crate::drafts::Writing;
+use crate::letters::Grows;
 use crate::not_for_me::{OnChange, gone_card};
 use crate::piece::{Piece, filled};
 use crate::press::Touchable;
@@ -571,7 +572,7 @@ impl Watch {
                     .id("try-again")
                     .role(Role::Button)
                     .aria_label("Try again")
-                    .h(px(36.0))
+                    .tall(36.0)
                     .px_4()
                     .flex()
                     .items_center()

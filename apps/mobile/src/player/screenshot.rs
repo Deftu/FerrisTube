@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use ferristube_backend::as_seen;
 use ferristube_enhancer::{Light, Still, file_name};
 use ferristube_gpui_sys::PictureSource;
 use ferristube_phone_sys::save_picture;
@@ -15,12 +16,17 @@ const DRAW_AGAIN: Duration = Duration::from_millis(60);
 const SMALL: u32 = 2;
 
 impl Player {
-    // The picture as the video has it, without anything that lies over it.
+    // The picture as the video has it, without anything that lies over it. Of one that goes all around the person, only
+    // what shows.
     pub(super) fn take_screenshot(&mut self, cx: &mut Context<Self>) {
         let Some(content) = self.content.as_ref().filter(|_| matches!(self.stage, Stage::Video)) else { return };
         if self.shot.is_some() {
             return;
         }
+        let Some(shown) = self.spot.map(|spot| spot.picture.size) else { return };
+        let shown = [f32::from(shown.width), f32::from(shown.height)];
+        #[expect(clippy::cast_possible_truncation, reason = "a screen isn't that large")]
+        let rows = self.bar_pixels as f32 * shown[1] / shown[0].max(1.0);
         let picture = content.screen.picture(0);
         let name = file_name(&content.found.title, content.screen.playback.position());
         let work = cx.background_executor().spawn(async move {
@@ -41,6 +47,10 @@ impl Player {
                     Transfer::Pq { peak } => Light::Pq { peak },
                     Transfer::Hlg => Light::Hlg,
                 },
+            };
+            let still = match &picture.sphere {
+                Some(seen) => as_seen(&still, seen, shown, rows)?,
+                None => still,
             };
             save_picture(&format!("{name}.png"), &still.develop(SMALL)?.png)
         });

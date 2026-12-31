@@ -10,6 +10,7 @@ use gpui::{
 
 use super::Player;
 use super::page::picture_in;
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::touch::{Pinch, pinch_area};
 
@@ -80,6 +81,9 @@ impl Player {
 
     fn on_pinch(&mut self, pinch: Pinch, window: &Window, cx: &mut Context<Self>) {
         let Some((place, picture)) = self.sizes(window).filter(|_| self.place.is_whole()) else { return };
+        if self.is_sphere() {
+            return self.pinch_view(pinch, window, cx);
+        }
         self.controls_until = None;
         match pinch {
             Pinch::Start(middle) => {
@@ -144,7 +148,7 @@ impl Player {
         }
         let pill = || {
             div()
-                .h(px(32.0))
+                .tall(32.0)
                 .px_4()
                 .flex()
                 .items_center()

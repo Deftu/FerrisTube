@@ -5,6 +5,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px};
 
 use super::super::{PanelKind, Watch};
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::tools::hides;
 
@@ -30,7 +31,7 @@ impl Watch {
         };
         let card = div()
             .id("live-chat")
-            .h(px(HEIGHT))
+            .tall(HEIGHT)
             .px(px(SIDE))
             .rounded(px(RADIUS))
             .bg(theme.chip)

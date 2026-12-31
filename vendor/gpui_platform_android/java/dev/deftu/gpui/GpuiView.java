@@ -14,6 +14,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.KeyEvent;
@@ -44,6 +46,9 @@ import java.util.Collections;
  */
 public final class GpuiView extends SurfaceView
     implements SurfaceHolder.Callback2, Choreographer.FrameCallback, DisplayManager.DisplayListener {
+    /** The same as {@code TextSizes::SAMPLES}. */
+    static final float[] TEXT_SAMPLES = {8, 10, 12, 14, 18, 20, 24, 30, 100};
+
     private static final int TOUCH_STARTED = 0;
     private static final int TOUCH_MOVED = 1;
     private static final int TOUCH_ENDED = 2;
@@ -101,7 +106,18 @@ public final class GpuiView extends SurfaceView
         DisplayManager displays = getContext().getSystemService(DisplayManager.class);
         Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
         float rate = display == null ? 0 : display.getRefreshRate();
-        Native.environment(isDark, configuration.fontScale, rate, ViewConfiguration.getLongPressTimeout());
+        Native.environment(isDark, configuration.fontScale, textSizes(), rate, ViewConfiguration.getLongPressTimeout());
+    }
+
+    /** From Android 14 on, the larger text is, the less it grows. Only the system knows by how much. */
+    private float[] textSizes() {
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        float[] sizes = new float[TEXT_SAMPLES.length];
+        for (int i = 0; i < sizes.length; i++) {
+            sizes[i] =
+                TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SAMPLES[i], metrics) / metrics.density;
+        }
+        return sizes;
     }
 
     @Override

@@ -7,11 +7,14 @@ use gpui::{
 };
 
 use crate::destination::PageEvent;
+use crate::letters::{Grows, are_large};
 use crate::press::Touchable;
 use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::video_row::avatar;
 
 // Guessed.
+// With large letters, the button goes below the words if there's less than this for them.
+const LEAST_WORDS: f32 = 200.0;
 const PICTURE: f32 = 72.0;
 const ROW: f32 = 104.0;
 const SIDE: f32 = 12.0;
@@ -52,7 +55,7 @@ impl ChannelCard {
         let name = div().min_w_0().truncate().text_size(px(16.0)).line_height(px(22.0)).font_weight(FontWeight::MEDIUM);
         let words = div()
             .flex_1()
-            .min_w_0()
+            .map(|words| if are_large() { words.min_w(px(LEAST_WORDS)) } else { words.min_w_0() })
             .flex()
             .flex_col()
             .gap(px(2.0))
@@ -70,9 +73,10 @@ impl ChannelCard {
             .role(Role::Button)
             .aria_label(self.name.clone())
             .w_full()
-            .h(px(ROW))
+            .tall(ROW)
             .px(px(SIDE))
             .flex()
+            .when(are_large(), |row| row.flex_wrap().py_3())
             .items_center()
             .gap(px(SIDE))
             .ripples(theme)

@@ -12,12 +12,13 @@ use gpui::{
     Window, canvas, div, img, linear_color_stop, linear_gradient, point, px, rgb, size,
 };
 
-use super::buttons::{COLUMN, presses};
+use super::buttons::{column, presses};
 use super::panel::{Panel, SHEET};
 use super::short::{Short, ShortEvent, Trouble};
 use super::space;
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::letters::{Grows, are_large};
 use crate::player::Player;
 use crate::video_row::avatar;
 
@@ -102,7 +103,7 @@ impl Short {
             .id(("label", index))
             .role(Role::Button)
             .aria_label(label.text.clone())
-            .h(px(28.0))
+            .tall(28.0)
             .px_2()
             .flex()
             .items_center()
@@ -155,7 +156,7 @@ impl Short {
         div()
             .absolute()
             .left(px(SIDE))
-            .right(px(COLUMN + SIDE))
+            .right(px(column() + SIDE))
             .bottom(px(BELOW))
             .flex()
             .flex_col()
@@ -171,6 +172,7 @@ impl Short {
                     .flex()
                     .items_center()
                     .gap_3()
+                    .when(are_large(), Styled::flex_wrap)
                     .child(channel)
                     .children(self.subscribe.as_ref().map(|(button, _)| button.clone())),
             )
@@ -183,7 +185,7 @@ impl Short {
         let page = div()
             .absolute()
             .inset_0()
-            .px(px(COLUMN))
+            .px(px(column()))
             .flex()
             .flex_col()
             .items_center()
@@ -247,7 +249,7 @@ fn button(id: &'static str, label: SharedString) -> Stateful<Div> {
         .id(id)
         .role(Role::Button)
         .aria_label(label.clone())
-        .h(px(36.0))
+        .tall(36.0)
         .px_4()
         .flex()
         .items_center()

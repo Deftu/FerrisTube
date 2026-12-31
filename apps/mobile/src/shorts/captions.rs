@@ -7,7 +7,7 @@ use ferristube_ui::captions::{CaptionState, Captioned, captions_over};
 use gpui::prelude::*;
 use gpui::{Bounds, Context, Pixels, canvas, div, px};
 
-use super::buttons::COLUMN;
+use super::buttons::column;
 use super::short::Short;
 use crate::settings::Settings;
 
@@ -58,7 +58,7 @@ impl Short {
             if sheet > px(0.0) { sheet + px(ABOVE_ABOUT) } else { about }
         };
         let captions = captions_over(self.captions.overlay.clone(), clip.playback().position(), lift);
-        let right = if sheet > px(0.0) { 0.0 } else { COLUMN };
+        let right = if sheet > px(0.0) { 0.0 } else { column() };
         Some(div().absolute().top_0().left_0().bottom_0().right(px(right)).child(captions))
     }
 }

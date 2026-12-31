@@ -19,6 +19,7 @@ use super::place::{Place, RADIUS, Screen, Spot};
 use super::zoom::enlarged;
 use super::{Player, PlayerEvent, Stage};
 use crate::account::Deed;
+use crate::letters::Grows;
 use crate::piece::{filled, filled_while};
 use crate::press::Touchable;
 use crate::video_row::ASPECT;
@@ -338,7 +339,7 @@ fn trouble_button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .role(Role::Button)
         .aria_label(label)
         .occlude()
-        .h(px(36.0))
+        .tall(36.0)
         .px_4()
         .flex()
         .items_center()
@@ -382,6 +383,7 @@ impl Render for Player {
             self.video = None;
         }
         self.follow_page(cx);
+        self.follow_facing(window, cx);
         if self.video.is_none() {
             if self.kept.take().is_some() {
                 keep_gestures(None);

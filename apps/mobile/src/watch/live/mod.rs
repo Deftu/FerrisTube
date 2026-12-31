@@ -30,6 +30,10 @@ use crate::sheet::Menu;
 
 // How often a batch puts more messages on screen. Each time, the chat is laid out once, however many there are.
 const DRIP: Duration = Duration::from_millis(200);
+// How long the others wait below the person's own new message. Beside a poll, they would push it out of sight at once.
+const OWN_STAYS: Duration = Duration::from_secs(2);
+// In which time they come after that.
+const CATCH_UP: Duration = Duration::from_secs(1);
 const SECOND: Duration = Duration::from_secs(1);
 // After a longer break, the chat starts again with what is new by then.
 const LONG_BREAK: Duration = Duration::from_secs(30);
@@ -60,6 +64,8 @@ pub struct LiveChat {
     waiting: VecDeque<ChatEvent>,
     drip: Option<Task<()>>,
     drip_ends: Instant,
+    // Set while the person's own message is the last one.
+    waits_until: Option<Instant>,
     ticker_clock: Option<Task<()>>,
     views: Vec<ChatView>,
     view_scroll: ScrollHandle,
@@ -127,6 +133,7 @@ impl LiveChat {
             waiting: VecDeque::new(),
             drip: None,
             drip_ends: Instant::now(),
+            waits_until: None,
             ticker_clock: None,
             views: Vec::new(),
             view_scroll: ScrollHandle::new(),
@@ -177,6 +184,7 @@ impl LiveChat {
         self.shown = Shown::default();
         self.waiting.clear();
         self.drip = None;
+        self.waits_until = None;
         self.ticker_clock = None;
         self.follow_list(cx);
     }
@@ -398,6 +406,13 @@ impl LiveChat {
 
     // As on the site, what came at once shows up little by little until the next answer.
     fn drip_some(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = Instant::now();
+        if self.waits_until.is_some_and(|until| until > now) {
+            return true;
+        }
+        if self.waits_until.take().is_some() {
+            self.drip_ends = self.drip_ends.max(now + CATCH_UP);
+        }
         let left = self.drip_ends.saturating_duration_since(Instant::now());
         let steps = usize::try_from(left.as_millis() / DRIP.as_millis()).unwrap_or(1).max(1);
         self.show_waiting(self.waiting.len().div_ceil(steps), cx);
@@ -482,6 +497,7 @@ impl LiveChat {
             let paint = Self::paint(cx);
             self.shown.go_down(&paint);
             self.shown.show(events.iter().cloned(), &paint);
+            self.waits_until = Some(Instant::now() + OWN_STAYS);
             cx.notify();
         }
     }

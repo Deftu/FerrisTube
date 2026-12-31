@@ -3,6 +3,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, Role, SharedString, Stateful, div, px};
 
+use crate::letters::Grows;
 use crate::press::Touchable;
 // In the middle of a page that has nothing to list.
 pub fn message(icon: Option<Icon>, title: SharedString, text: Option<SharedString>, theme: &Theme) -> Div {
@@ -27,7 +28,7 @@ pub fn wide_button(id: &'static str, label: &'static str, theme: &Theme) -> Stat
         .id(id)
         .role(Role::Button)
         .aria_label(label)
-        .h(px(40.0))
+        .tall(40.0)
         .px(px(24.0))
         .flex()
         .items_center()

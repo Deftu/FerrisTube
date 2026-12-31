@@ -17,6 +17,7 @@ use gpui::{
 use crate::channel_card::ChannelCard;
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
+use crate::letters::Grows;
 use crate::post::PostCard;
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
@@ -542,7 +543,7 @@ impl FeedView {
             .id("sort")
             .role(Role::Button)
             .aria_label("Sort by")
-            .h(px(36.0))
+            .tall(36.0)
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -554,7 +555,7 @@ impl FeedView {
             .child(Icon::Sort.view(20.0, theme.text))
             .child(SharedString::from(&order.name))
             .on_click(cx.listener(|this, _, _, cx| this.offer_orders(cx)));
-        div().h(px(HEADING)).flex().items_center().child(button).into_any_element()
+        div().tall(HEADING).flex().items_center().child(button).into_any_element()
     }
 
     fn render_line(&self, line: usize, width: f32, cx: &Context<Self>) -> AnyElement {
@@ -760,7 +761,7 @@ fn render_heading(
             .role(Role::Button)
             .aria_label(label.clone())
             .flex_none()
-            .h(px(36.0))
+            .tall(36.0)
             .px_3()
             .flex()
             .items_center()

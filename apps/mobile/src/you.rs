@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use crate::downloads::DownloadList;
+use crate::letters::{Grows, are_large};
 use crate::list_page::Listing;
 use crate::press::Touchable;
 use crate::small_row::{small_card, waiting_small_row};
@@ -168,7 +169,9 @@ impl You {
         let facts = person.into_iter().flat_map(|person| [&person.handle, &person.detail]).flatten();
         let facts: Vec<&str> = facts.map(AsRef::as_ref).collect();
         let name = div().line_clamp(2).text_ellipsis().text_size(px(NAME.0)).line_height(px(NAME.1));
-        let line = div().truncate().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary);
+        let line = div().text_size(px(12.0)).line_height(px(18.0));
+        let line = if are_large() { line } else { line.truncate() };
+        let line = line.text_color(theme.text_secondary);
         div().px_3().flex().items_center().gap_4().child(avatar_of(photo, PICTURE, theme)).child(
             div()
                 .flex_1()
@@ -203,7 +206,7 @@ impl You {
             .pt_4()
             .child(
                 div()
-                    .h(px(HEADING))
+                    .tall(HEADING)
                     .px_3()
                     .flex()
                     .items_center()
@@ -243,7 +246,7 @@ impl You {
             .aria_label("Downloads")
             .flex_none()
             .w_full()
-            .h(px(DOWNLOADS))
+            .tall(DOWNLOADS)
             .px_3()
             .flex()
             .items_center()
@@ -290,7 +293,7 @@ fn word(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
         .role(Role::Button)
         .aria_label(label)
         .flex_none()
-        .h(px(48.0))
+        .tall(48.0)
         .px_2()
         .flex()
         .items_center()
@@ -307,7 +310,7 @@ fn pill(id: &'static str, icon: Option<Icon>, label: &'static str, theme: &Theme
         .role(Role::Button)
         .aria_label(label)
         .flex_none()
-        .h(px(32.0))
+        .tall(32.0)
         .px_3()
         .flex()
         .items_center()

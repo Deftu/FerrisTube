@@ -23,6 +23,7 @@ use self::pictures::Pictures;
 pub use self::viewer::Viewer;
 use crate::account::Deed;
 use crate::destination::{Destination, PageEvent};
+use crate::letters::{Grows, TEXT, beside};
 use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::small_row::small_row;
@@ -249,7 +250,7 @@ impl PostCard {
         let words = rich_text(id.into(), text, Self::opens_links(cx));
         let more = div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child("Read more");
         let end = div().bg(theme.background).pl_1().flex().child("… ").child(more);
-        let words = if self.is_whole { words } else { words.shortened_with(px(CLOSED), end) };
+        let words = if self.is_whole { words } else { words.shortened_with(px(beside(TEXT, CLOSED)), end) };
         Some(div().px(px(SIDE)).text_size(px(14.0)).line_height(px(LINE)).child(words).into_any_element())
     }
 
@@ -301,7 +302,7 @@ impl PostCard {
                 .id(id)
                 .role(Role::Button)
                 .aria_label(label)
-                .h(px(BUTTON))
+                .tall(BUTTON)
                 .min_w(px(BUTTON))
                 .px(px(10.0))
                 .flex()

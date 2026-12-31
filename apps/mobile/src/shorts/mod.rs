@@ -32,6 +32,7 @@ use self::panel::PanelState;
 use self::short::{Manner, Short, ShortEvent};
 use crate::connection::Connection;
 use crate::destination::PageEvent;
+use crate::letters::Grows;
 use crate::on_air::{OnAir, Source};
 use crate::piece::{Piece, filled, filled_while};
 use crate::player::Player;
@@ -537,7 +538,7 @@ impl ShortsPage {
                     .role(Role::Button)
                     .aria_label("Try again")
                     .occlude()
-                    .h(px(36.0))
+                    .tall(36.0)
                     .px_4()
                     .flex()
                     .items_center()

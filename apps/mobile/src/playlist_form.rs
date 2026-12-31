@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use crate::field::{SUBMITS, Submit, focus, menu_area};
+use crate::letters::{Grows, around};
 use crate::notice::Notice;
 use crate::own_playlists::OwnPlaylists;
 use crate::press::Touchable;
@@ -227,7 +228,7 @@ impl PlaylistForm {
             .aria_label(name)
             .aria_selected(is_chosen)
             .flex_none()
-            .h(px(CHOICE))
+            .tall(CHOICE)
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -254,7 +255,7 @@ fn button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div>
         .id(id)
         .role(Role::Button)
         .aria_label(label)
-        .h(px(BUTTON))
+        .tall(BUTTON)
         .px(px(SIDE))
         .flex()
         .items_center()
@@ -288,7 +289,7 @@ impl Render for PlaylistForm {
             .key_context(SUBMITS)
             .on_action(cx.listener(|this, _: &Submit, window, cx| this.save(window, cx)))
             .mx(px(SIDE))
-            .h(px(FIELD))
+            .h(px(around(FIELD, 16.0)))
             .px_3()
             .rounded(px(8.0))
             .bg(theme.chip)

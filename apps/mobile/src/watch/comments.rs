@@ -14,6 +14,7 @@ use super::replies::{OpenThread, Place};
 use crate::account::Deed;
 use crate::chips::chips;
 use crate::drafts::Writing;
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::sheet::Menu;
@@ -390,7 +391,7 @@ pub(super) fn again(theme: &Theme) -> Stateful<Div> {
         .id("try-again")
         .role(Role::Button)
         .aria_label("Try again")
-        .h(px(36.0))
+        .tall(36.0)
         .px_4()
         .flex()
         .items_center()

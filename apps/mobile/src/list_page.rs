@@ -12,6 +12,7 @@ use gpui::{
     SharedString, Stateful, Subscription, Task, Window, div, list, px,
 };
 
+use crate::letters::Grows;
 use crate::own_playlists::{OwnPlaylists, PlaylistEvent};
 use crate::playlist_form::create_playlist;
 use crate::press::Touchable;
@@ -213,7 +214,7 @@ impl ListPage {
             Some(Line::New) => return render_new(theme).into_any_element(),
             Some(Line::Heading(title)) => {
                 let title = div().truncate().text_size(px(16.0)).font_weight(FontWeight::BOLD).child(title.clone());
-                return div().h(px(HEADING)).px_3().flex().items_center().child(title).into_any_element();
+                return div().tall(HEADING).px_3().flex().items_center().child(title).into_any_element();
             }
             Some(Line::Video(video)) => (video, None),
             Some(Line::Playlist { video, listing }) => (video, Some(listing.clone())),
@@ -254,7 +255,7 @@ fn render_new(theme: &Theme) -> Stateful<Div> {
         .role(Role::Button)
         .aria_label("New playlist")
         .w_full()
-        .h(px(NEW))
+        .tall(NEW)
         .px_3()
         .flex()
         .items_center()

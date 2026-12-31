@@ -13,6 +13,7 @@ use gpui::{
 
 use crate::bell::failed;
 use crate::destination::{Destination, PageEvent};
+use crate::letters::{Grows, are_large};
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::small_row::waiting_small_row;
@@ -234,7 +235,8 @@ impl NotificationsPage {
             let dot = div().absolute().left(px((SIDE - DOT) / 2.0)).top(px(8.0 + (AVATAR - DOT) / 2.0));
             dot.size(px(DOT)).rounded_full().bg(theme.link)
         });
-        let picture = item.picture.clone().map(|picture| {
+        // Large letters need its room.
+        let picture = item.picture.clone().filter(|_| !are_large()).map(|picture| {
             let picture = img(picture).size_full().rounded(px(6.0)).object_fit(ObjectFit::Cover);
             div()
                 .flex_none()
@@ -285,7 +287,7 @@ impl NotificationsPage {
                     .min_w_0()
                     .text_size(px(14.0))
                     .line_height(px(19.0))
-                    .child(div().line_clamp(3).text_ellipsis().child(item.text.clone()))
+                    .child(div().line_clamp(if are_large() { 6 } else { 3 }).text_ellipsis().child(item.text.clone()))
                     .children(item.time.clone().map(|time| {
                         div()
                             .pt_1()
@@ -305,7 +307,7 @@ impl NotificationsPage {
         match self.lines.get(index) {
             Some(Line::Heading(title)) => {
                 let title = div().truncate().text_size(px(16.0)).font_weight(FontWeight::BOLD).child(title.clone());
-                div().h(px(HEADING)).px(px(SIDE)).flex().items_center().child(title).into_any_element()
+                div().tall(HEADING).px(px(SIDE)).flex().items_center().child(title).into_any_element()
             }
             Some(Line::Item(item)) => Self::render_item(index, item, theme, cx),
             None => self.render_end(theme, cx),

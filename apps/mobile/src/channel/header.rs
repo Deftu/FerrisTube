@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use crate::destination::{Destination, PageEvent, emits};
+use crate::letters::{are_large, around};
 use crate::motion::PICTURE as PICTURE_FADES;
 use crate::press::Touchable;
 use crate::subscribe_button::{Shape, SubscribeButton};
@@ -208,7 +209,7 @@ impl ChannelHeader {
         div()
             .id(if is_pinned { "pinned-tabs" } else { "tabs" })
             .w_full()
-            .h(px(TABS))
+            .h(px(around(TABS, 16.0)))
             .flex()
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
@@ -242,8 +243,19 @@ impl ChannelHeader {
             )
             .when(channel.is_verified, |name| name.child(Icon::Verified.view(16.0, theme.text_secondary)));
         let facts = [channel.handle.clone(), channel.numbers.clone()].into_iter().flatten();
-        let facts = facts.map(|fact| div().min_w_0().truncate().child(fact)).collect::<Vec<_>>();
-        let facts = div().px(px(SIDE)).pt_1().flex().justify_center().gap_2().children(facts);
+        let facts = facts.map(|fact| {
+            let line = div().min_w_0();
+            if are_large() { line.text_center().child(fact) } else { line.truncate().child(fact) }
+        });
+        let facts = facts.collect::<Vec<_>>();
+        let facts = div()
+            .px(px(SIDE))
+            .pt_1()
+            .flex()
+            .justify_center()
+            .gap_x_2()
+            .when(are_large(), Styled::flex_wrap)
+            .children(facts);
         let about = div()
             .id("about")
             .role(Role::Button)
@@ -274,7 +286,14 @@ impl ChannelHeader {
             let open = emits(PageEvent::Go(page.clone()), cx);
             let link = div().id("link").role(Role::Link).aria_label(label.clone()).min_w_0().truncate();
             let link = link.text_color(theme.link).on_click(open).child(label.clone());
-            div().px(px(SIDE)).pb_2().flex().justify_center().child(link).children(more)
+            div()
+                .px(px(SIDE))
+                .pb_2()
+                .flex()
+                .justify_center()
+                .when(are_large(), Styled::flex_wrap)
+                .child(link)
+                .children(more)
         });
         let banner = channel.banner.clone().map(|banner| img(banner).on_image(on_tone(channel.tone, Self::tint, cx)));
         div()

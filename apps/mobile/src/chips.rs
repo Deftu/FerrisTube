@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::letters::Grows;
 use crate::press::Touchable;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -25,7 +26,7 @@ pub fn chips(
         let label = name.clone();
         let chip = div()
             .id("chip")
-            .h(px(CHIP))
+            .tall(CHIP)
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -51,7 +52,7 @@ pub fn chips(
     });
     div()
         .id("chips")
-        .h(px(CHIPS))
+        .tall(CHIPS)
         .w_full()
         .flex()
         .items_center()

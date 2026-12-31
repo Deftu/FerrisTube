@@ -11,6 +11,7 @@ use super::course::{Course, Repeat};
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
 use crate::destination::Destination;
+use crate::letters::{are_large, grown_row};
 use crate::press::Touchable;
 use crate::rating::keep_playlist;
 use crate::sheet::{Entry, Menu};
@@ -217,7 +218,13 @@ fn render_row(index: usize, video: &Rc<Video>, is_current: bool, cx: &Context<Wa
     let (title, picture) = video.look(cx);
     let playing = is_current.then(|| {
         let shade = div().absolute().inset_0().rounded(px(RADIUS)).bg(black(0.6));
-        shade.flex().items_center().justify_center().child(Icon::Play.view(24.0, white(1.0)))
+        // The length of the video would be below it.
+        let shade = shade.flex();
+        let shade = match are_large() {
+            true => shade.items_start().pt_1().pl_1(),
+            false => shade.items_center().justify_center(),
+        };
+        shade.child(Icon::Play.view(24.0, white(1.0)))
     });
     let line = div().mt(px(2.0)).truncate().text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary);
     let words = div()
@@ -253,7 +260,7 @@ fn render_row(index: usize, video: &Rc<Video>, is_current: bool, cx: &Context<Wa
         .aria_label(title)
         .aria_selected(is_current)
         .w_full()
-        .h(px(ROW))
+        .h(px(grown_row(ROW, 2.0 * ABOVE + 2.0, &[(14.0, 20.0), (14.0, 20.0), (12.0, 16.0)])))
         .pl(px(SIDE))
         .py(px(ABOVE))
         .flex()

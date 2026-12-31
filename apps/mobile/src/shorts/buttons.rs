@@ -12,9 +12,10 @@ use gpui::{
 use super::panel::Panel;
 use super::short::{Short, ShortEvent};
 use crate::destination::{Destination, PageEvent, SoundLink};
+use crate::letters::{Grows, are_large, beside};
 
 // All guessed.
-pub const COLUMN: f32 = 64.0;
+const COLUMN: (f32, f32) = (64.0, 80.0);
 const BUTTON: f32 = 60.0;
 const ICON: f32 = 28.0;
 const LABEL: f32 = 12.0;
@@ -26,6 +27,11 @@ const BELOW: f32 = 24.0;
 const LOW_PAGE: f32 = 520.0;
 const LOW_BUTTON: f32 = 42.0;
 
+// How wide the buttons are, whose names can have large letters.
+pub fn column() -> f32 {
+    if are_large() { COLUMN.1 } else { COLUMN.0 }
+}
+
 impl Short {
     // The page below takes every finger, so that a swipe can begin on the buttons, and hands them the taps.
     pub(super) fn render_buttons(&self, height: f32, cx: &Context<Self>) -> Div {
@@ -35,7 +41,7 @@ impl Short {
             .absolute()
             .right_0()
             .bottom(px(BELOW))
-            .w(px(COLUMN))
+            .w(px(column()))
             .flex()
             .flex_col()
             .items_center()
@@ -53,7 +59,7 @@ impl Short {
         // YouTube has it behind the dots. Whoever wants the number sees it here.
         let dislikes = self.dislikes.as_ref().map(|count| {
             div()
-                .h(px(LINE))
+                .h(px(beside(LABEL, LINE)))
                 .mt(px(-4.0))
                 .flex()
                 .items_center()
@@ -135,8 +141,8 @@ fn button(
         .role(Role::Button)
         .aria_label(name)
         .flex_none()
-        .w(px(COLUMN))
-        .h(px(if is_low { LOW_BUTTON } else { BUTTON }))
+        .w(px(column()))
+        .tall(if is_low { LOW_BUTTON } else { BUTTON })
         .flex()
         .flex_col()
         .items_center()

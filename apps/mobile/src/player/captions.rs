@@ -11,6 +11,7 @@ use gpui::{App, Bounds, Context, Pixels, div, px};
 
 use super::page::picture_in;
 use super::{Player, Stage};
+use crate::letters::beside;
 use crate::settings::Settings;
 
 // Above the row of controls, on the page and in full screen, and above the bar while there are none.
@@ -62,6 +63,7 @@ impl Player {
         }
         let picture = picture_in(area, &screen.playback.stats());
         let above = if self.is_full() { ABOVE_FULL_CONTROLS } else { ABOVE_CONTROLS };
+        let above = above + beside(12.0, 16.0) - 16.0;
         let lift = ABOVE_BAR + (above - ABOVE_BAR) * self.controls.value();
         // Black bars below the picture have room for the controls.
         let lift = (px(lift) - (area.bottom() - picture.bottom())).max(px(0.0));

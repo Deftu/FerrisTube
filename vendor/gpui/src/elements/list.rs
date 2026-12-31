@@ -9,6 +9,7 @@
 //! If all of your elements are the same height, see [`crate::UniformList`] for a simpler API
 
 use crate::text_selection::ScrollerKind;
+use crate::TextSizes;
 use crate::{
     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
@@ -83,6 +84,7 @@ pub struct ListPlace {
 struct StateInner {
     last_layout_bounds: Option<Bounds<Pixels>>,
     last_padding: Option<Edges<Pixels>>,
+    last_text_sizes: TextSizes,
     items: SumTree<ListItem>,
     scroll_anchor: Option<ScrollAnchor>,
     alignment: ListAlignment,
@@ -334,6 +336,7 @@ impl ListState {
         Self(Rc::new(RefCell::new(StateInner {
             last_layout_bounds: None,
             last_padding: None,
+            last_text_sizes: TextSizes::USUAL,
             items: Self::unmeasured_items(item_count, None),
             scroll_anchor: None,
             alignment,
@@ -1736,7 +1739,7 @@ impl Element for List {
         let insets = content_insets(&style, bounds.size, window.rem_size());
         let padding = window.direction_of(&style).edges(insets);
 
-        // If the width of the list or the list content insets have changed,
+        // If the width of the list, the list content insets or the sizes of text have changed,
         // invalidate all cached item heights
         let last_item_width =
             state
@@ -1747,6 +1750,7 @@ impl Element for List {
                 });
         if last_item_width
             .is_none_or(|width| width != bounds.size.width - padding.along(Axis::Horizontal))
+            || state.last_text_sizes != window.text_sizes()
         {
             let new_items = SumTree::from_iter(
                 state.items.iter().map(|item| ListItem::Unmeasured {
@@ -1819,6 +1823,7 @@ impl Element for List {
         state.glide.painted_by(window.current_view());
         state.last_layout_bounds = Some(bounds);
         state.last_padding = Some(padding);
+        state.last_text_sizes = window.text_sizes();
         ListPrepaintState { hitbox, layout }
     }
 

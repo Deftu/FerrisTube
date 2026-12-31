@@ -5,6 +5,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Div, ImageSource, Role, ScrollHandle, SharedString, Stateful, Window, div, px, rgb};
 
+use crate::letters::{are_large, grown};
 use crate::press::Touchable;
 use crate::video_row::avatar;
 
@@ -12,6 +13,8 @@ use crate::video_row::avatar;
 pub const STRIP: f32 = 96.0;
 const PICTURE: f32 = 56.0;
 const EACH: f32 = 72.0;
+// With large letters.
+const WIDE: f32 = 104.0;
 const ABOVE: f32 = 8.0;
 const ABOVE_NAME: f32 = 4.0;
 const NAME_LINE: f32 = 16.0;
@@ -56,7 +59,7 @@ pub fn channel_strip(
             .role(Role::Button)
             .aria_label(channel.name.clone())
             .flex_none()
-            .w(px(EACH))
+            .w(px(if are_large() { WIDE } else { EACH }))
             .h_full()
             .pt(px(ABOVE))
             .flex()
@@ -81,7 +84,7 @@ pub fn channel_strip(
     });
     div()
         .id("channels")
-        .h(px(STRIP))
+        .h(px(grown(STRIP, &[(12.0, NAME_LINE)])))
         .w_full()
         .px_1()
         .flex()

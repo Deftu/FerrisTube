@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use super::{Player, Stage};
+use crate::letters::Grows;
 
 const SECONDS: u32 = 10;
 // Of the video's width, on each side.
@@ -182,7 +183,7 @@ impl Player {
     pub fn render_hold() -> impl IntoElement {
         div().absolute().top(px(12.0)).left_0().right_0().flex().justify_center().child(
             div()
-                .h(px(32.0))
+                .tall(32.0)
                 .px_4()
                 .flex()
                 .items_center()

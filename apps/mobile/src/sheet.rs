@@ -8,6 +8,7 @@ use gpui::{
     ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
 };
 
+use crate::letters::{TEXT, are_large, are_usual, beside, grown, scaled};
 use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::piece::{Piece, filled};
@@ -24,7 +25,12 @@ const TITLE: f32 = 44.0;
 const NOTE_LINE: f32 = 20.0;
 const MOST_NOTE_LINES: usize = 4;
 // Letters that fit into a line for sure.
-const NOTE_WIDTH: usize = 42;
+const NOTE_WIDTH: f32 = 42.0;
+// Of an entry: its letters, how wide one of them is at most in a usual name, and how high a line is.
+const NAME: f32 = 16.0;
+const NAME_LETTER: f32 = 0.56;
+const NAME_LINE: f32 = 22.0;
+const VALUE_LINE: (f32, f32) = (14.0, 20.0);
 // Shown while it isn't known what there is to choose from.
 const WAITING_ENTRIES: usize = 4;
 const MARGIN: f32 = 8.0;
@@ -107,6 +113,18 @@ impl Entry {
 
     pub fn set_to(self, value: impl Into<SharedString>) -> Self {
         Self { value: Some(value.into()), ..self }
+    }
+
+    // In a sheet of this width. With large letters, a long name gets two lines, and the value goes below it.
+    fn height(&self, width: Pixels) -> f32 {
+        if !are_large() {
+            return grown(ENTRY, &[(NAME, NAME_LINE)]);
+        }
+        #[expect(clippy::cast_precision_loss, reason = "no name is that long")]
+        let wide = self.name.chars().count() as f32 * scaled(NAME) * NAME_LETTER;
+        let lines = if wide > f32::from(width) - WORDS - SIDE { 2.0 } else { 1.0 };
+        let value = if self.value.is_some() { beside(VALUE_LINE.0, VALUE_LINE.1) } else { 0.0 };
+        ENTRY - NAME_LINE + beside(NAME, NAME_LINE) * lines + value
     }
 
     // One of several, with a mark if it's the one.
@@ -241,27 +259,34 @@ impl Sheet {
     }
 
     fn above(&self) -> f32 {
-        HANDLE + if self.menu.title.is_some() { TITLE } else { 0.0 } + self.note_height()
+        HANDLE + if self.menu.title.is_some() { title_height() } else { 0.0 } + self.note_height()
     }
 
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a line has few letters")]
     fn note_lines(&self) -> usize {
-        let lines = self.menu.note.as_ref().map_or(0, |note| note.chars().count().div_ceil(NOTE_WIDTH));
-        lines.min(MOST_NOTE_LINES)
+        // As many letters as before fill more lines.
+        let (width, most) = match are_usual() {
+            true => (NOTE_WIDTH as usize, MOST_NOTE_LINES),
+            false => ((NOTE_WIDTH * TEXT / scaled(TEXT)) as usize, 2 * MOST_NOTE_LINES),
+        };
+        let lines = self.menu.note.as_ref().map_or(0, |note| note.chars().count().div_ceil(width.max(1)));
+        lines.min(most)
     }
 
     #[expect(clippy::cast_precision_loss, reason = "there are few lines")]
     fn note_height(&self) -> f32 {
         let lines = self.note_lines();
-        if lines == 0 { 0.0 } else { NOTE_LINE * lines as f32 + MARGIN }
+        if lines == 0 { 0.0 } else { beside(TEXT, NOTE_LINE) * lines as f32 + MARGIN }
     }
 
     #[expect(clippy::cast_precision_loss, reason = "nobody has that many entries")]
     fn room(&self, window: &Window) -> Room {
         let (safe, space) = (window.insets().safe_area, window.viewport_size());
         let waiting = if self.menu.is_waiting { WAITING_ENTRIES } else { 0 };
-        let rows = self.menu.entries.len() + self.menu.sliders.len() + waiting;
-        let height = px(ENTRY * rows as f32 + MARGIN + self.above()).min(space.height * TALLEST);
         let width = (space.width - safe.left - safe.right - px(2.0 * MARGIN)).min(px(WIDEST));
+        let entries: f32 = self.menu.entries.iter().map(|entry| entry.height(width)).sum();
+        let rows = entries + slider_height() * self.menu.sliders.len() as f32 + ENTRY * waiting as f32;
+        let height = px(rows + MARGIN + self.above()).min(space.height * TALLEST);
         Room { left: (space.width - width) / 2.0, width, height, bottom: safe.bottom + px(MARGIN) }
     }
 
@@ -300,8 +325,11 @@ impl Sheet {
         cx: &Context<Self>,
     ) -> Option<Div> {
         let (slider, finger) = (self.menu.sliders.get(index)?, self.fingers.get(index)?);
-        let track = (width - px(2.0 * SLIDER_SIDE + SLIDER_NAME + SLIDER_NUMBER)).max(px(1.0));
-        let from = left + px(SLIDER_SIDE + SLIDER_NAME);
+        // With large letters, the name and the number are above the track.
+        let is_large = are_large();
+        let words = if is_large { 0.0 } else { SLIDER_NAME + SLIDER_NUMBER };
+        let track = (width - px(2.0 * SLIDER_SIDE + words)).max(px(1.0));
+        let from = left + px(SLIDER_SIDE + if is_large { 0.0 } else { SLIDER_NAME });
         let share = slider.share();
         let (this, reader) = (cx.weak_entity(), cx.weak_entity());
         let percent = |value: f32| f64::from((value * 100.0).round());
@@ -321,7 +349,7 @@ impl Sheet {
             .relative()
             .flex_none()
             .w(track)
-            .h_full()
+            .map(|slide| if is_large { slide.h(px(ENTRY)) } else { slide.h_full() })
             .child(bar.w_full().bg(theme.outline))
             .child(
                 div()
@@ -346,6 +374,12 @@ impl Sheet {
                 let _ = this.update(cx, |this, cx| this.on_slide(index, pull, from, track, cx));
             }));
         let number = div().flex_1().text_right().text_size(px(14.0)).text_color(theme.text_secondary);
+        let number = number.child(SharedString::from(format!("{:.0}%", slider.value * 100.0)));
+        if is_large {
+            let words = div().flex().text_size(px(16.0)).line_height(px(NAME_LINE)).child(slider.name).child(number);
+            let row = div().flex_none().h(px(slider_height())).px(px(SLIDER_SIDE)).pt(px(MARGIN));
+            return Some(row.direction(Direction::LeftToRight).child(words).child(slide));
+        }
         Some(
             div()
                 .flex_none()
@@ -356,18 +390,25 @@ impl Sheet {
                 .direction(Direction::LeftToRight)
                 .child(div().flex_none().w(px(SLIDER_NAME)).text_size(px(16.0)).child(slider.name))
                 .child(slide)
-                .child(number.child(SharedString::from(format!("{:.0}%", slider.value * 100.0)))),
+                .child(number),
         )
     }
 
-    fn render_entry(&self, index: usize, entry: &Entry, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn render_entry(
+        &self,
+        index: usize,
+        entry: &Entry,
+        width: Pixels,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let act = entry.act.clone();
         div()
             .id(index)
             .role(Role::MenuItem)
             .aria_label(entry.name.clone())
             .flex_none()
-            .h(px(ENTRY))
+            .h(px(entry.height(width)))
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -382,11 +423,18 @@ impl Sheet {
                 (Some(icon), _) => icon.view(24.0, theme.text).into_any_element(),
                 (None, None) => div().flex_none().size(px(24.0)).into_any_element(),
             })
-            .child(div().flex_1().min_w_0().truncate().text_size(px(16.0)).child(entry.name.clone()))
-            .children(entry.value.clone().map(|value| {
-                let value = div().max_w(px(180.0)).truncate().text_size(px(14.0)).child(value);
-                value.text_color(theme.text_secondary)
-            }))
+            .map(|row| {
+                let value = entry.value.clone().map(|value| {
+                    let value = div().max_w(px(180.0)).truncate().text_size(px(14.0)).child(value);
+                    value.text_color(theme.text_secondary)
+                });
+                let words = div().flex_1().min_w_0().text_size(px(NAME));
+                if !are_large() {
+                    return row.child(words.truncate().child(entry.name.clone())).children(value);
+                }
+                let name = div().line_height(px(NAME_LINE)).line_clamp(2).text_ellipsis().child(entry.name.clone());
+                row.child(words.child(name).children(value.map(|value| value.line_height(px(VALUE_LINE.1)))))
+            })
     }
 
     fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -402,7 +450,7 @@ impl Sheet {
         let handle = div().w(px(bar_width)).h(px(bar_height)).rounded_full().bg(theme.outline);
         let title = self.menu.title.clone().map(|title| {
             div()
-                .h(px(TITLE))
+                .h(px(title_height()))
                 .px(px(SIDE))
                 .flex()
                 .items_center()
@@ -465,13 +513,23 @@ impl Sheet {
                             .restrict_scroll_to_axis()
                             .track_scroll(&self.scroll)
                             .children(sliders)
-                            .children(entries.map(|(index, entry)| self.render_entry(index, entry, &theme, cx)))
+                            .children(
+                                entries.map(|(index, entry)| self.render_entry(index, entry, room.width, &theme, cx)),
+                            )
                             .children((0..waiting).map(|_| waiting_entry(&theme))),
                     )
                     .child(area),
             )
             .into_any_element()
     }
+}
+
+fn title_height() -> f32 {
+    grown(TITLE, &[(18.0, 26.0)])
+}
+
+fn slider_height() -> f32 {
+    if are_large() { ENTRY + MARGIN + beside(NAME, NAME_LINE) } else { ENTRY }
 }
 
 fn waiting_entry(theme: &Theme) -> impl IntoElement + use<> {

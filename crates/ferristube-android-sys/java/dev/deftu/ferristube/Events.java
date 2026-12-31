@@ -9,6 +9,7 @@ final class Events {
     static final int NETWORK = 4;
     static final int DOWNLOADS = 5;
     static final int LOCAL_NETWORK = 6;
+    static final int FACING = 7;
 
     private Events() {}
 

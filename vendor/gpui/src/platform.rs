@@ -37,6 +37,7 @@ pub(crate) type PlatformScreenCaptureFrame = ();
 pub(crate) type PlatformScreenCaptureFrame =
     objc2_core_foundation::CFRetained<objc2_core_video::CVImageBuffer>;
 
+use crate::TextSizes;
 use crate::{
     Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
     DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, Edges, ExternalDragPayload, Font,
@@ -475,6 +476,12 @@ pub trait Platform: 'static {
     /// Returns the factor by which text should be scaled, on top of the window's scale factor.
     fn text_scale_factor(&self) -> f32 {
         1.0
+    }
+
+    /// Returns how large text gets, for platforms where that's more than a factor. It changes along with
+    /// [`Platform::text_scale_factor`].
+    fn text_sizes(&self) -> TextSizes {
+        TextSizes::linear(self.text_scale_factor())
     }
 
     fn on_text_scale_factor_change(&self, _callback: Box<dyn FnMut()>) {}

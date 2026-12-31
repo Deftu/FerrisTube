@@ -21,6 +21,7 @@ GPUI has no crate for Android yet. This one began as the draft
   stays in the GPUI field, and the keyboard asks for it.
 - The back gesture as GPUI's `BackGestureEvent`: `BackHandler.java`.
 - Bars, cutouts, corners and the keyboard's height while it moves: `InsetsReporter.java`.
+- What becomes of text in each size (`GpuiView.textSizes`), as Android lets large text grow less than small text.
 - Dark and light, font size, display rate, keys, clipboard, links, full screen, lifecycle, low memory.
 - Screen readers: `screen_reader.rs`, with AccessKit's adapter for Android. Its Java class is in the library (`embedded-dex`).
   Its events are dropped once the last reader is off (`GpuiActivity.Frame`), as Android throws at them.

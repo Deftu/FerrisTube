@@ -12,6 +12,7 @@ use gpui::{
 use super::panel::PanelKind;
 use super::{Watch, WatchEvent};
 use crate::field::{menu_area, search_input};
+use crate::letters::{around, beside};
 use crate::press::Touchable;
 use crate::soon::{message, wide_button};
 
@@ -119,7 +120,14 @@ impl Watch {
             .flex()
             .ripples(theme)
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(WatchEvent::Seek(start))))
-            .child(div().flex_none().w(px(TIME)).text_size(px(13.0)).text_color(theme.link).child(row.time.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(beside(13.0, TIME)))
+                    .text_size(px(13.0))
+                    .text_color(theme.link)
+                    .child(row.time.clone()),
+            )
             .child(div().flex_1().min_w_0().text_size(px(14.0)).line_height(px(20.0)).child(text))
             .into_any_element()
     }
@@ -137,8 +145,15 @@ impl Watch {
             }
             State::Ready(_) => {}
         }
-        let field =
-            div().mx(px(SIDE)).mb_2().h(px(FIELD)).px_4().rounded_full().bg(theme.chip).text_size(px(16.0)).child(
+        let field = div()
+            .mx(px(SIDE))
+            .mb_2()
+            .h(px(around(FIELD, 16.0)))
+            .px_4()
+            .rounded_full()
+            .bg(theme.chip)
+            .text_size(px(16.0))
+            .child(
                 div()
                     .relative()
                     .size_full()

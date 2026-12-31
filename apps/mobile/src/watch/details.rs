@@ -11,6 +11,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, ImageSource, Role, ScrollHandle
 
 use super::{PanelKind, Watch};
 use crate::fading_line::fading_line;
+use crate::letters::{Grows, are_large, are_usual};
 use crate::press::Touchable;
 use crate::subscribe_button::{Shape, subscribe_shape};
 use crate::tools::{Tools, hides};
@@ -28,6 +29,8 @@ const LINE_LINE: f32 = 16.0;
 const BETWEEN_FACTS: f32 = 6.0;
 const AVATAR: f32 = 32.0;
 const BESIDE_AVATAR: f32 = 8.0;
+// With other letters, between the line and that row.
+const BELOW_LINE: f32 = 6.0;
 // How tall the row is, so that a finger hits its icons.
 const TOUCH: f32 = 48.0;
 const TEASER: f32 = 83.0;
@@ -147,7 +150,8 @@ impl Watch {
             .id("about")
             .role(Role::Button)
             .aria_label("Description")
-            .h(px(ROW - TOUCH / 2.0))
+            .tall(ROW - TOUCH / 2.0)
+            .when(!are_usual(), |about| about.pb(px(BELOW_LINE)))
             .px(px(SIDE))
             .pt(px(above_title))
             .flex()
@@ -166,7 +170,8 @@ impl Watch {
             .when(details.is_some(), |about| {
                 about.ripples(theme).on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Description, cx)))
             });
-        let row = div().h(px(TOUCH)).pl(px(SIDE)).flex().items_center();
+        // With large letters, the buttons go below the channel if they have to.
+        let row = div().tall(TOUCH).pl(px(SIDE)).flex().items_center().when(are_large(), Styled::flex_wrap);
         let head = div().w_full().pb(px(BELOW)).child(about);
         let Some(details) = details else {
             // The list that the video came from knows this much.
@@ -199,8 +204,14 @@ impl Watch {
         }
         let row = row
             .child(who)
-            .child(div().flex_1().min_w_0().pl(px(BESIDE_AVATAR)).flex().children(self.render_subscribe(theme, cx)))
-            .child(self.render_actions(details, theme, cx));
+            .child(
+                div()
+                    .map(|place| if are_large() { place.flex_none() } else { place.flex_1().min_w_0() })
+                    .pl(px(BESIDE_AVATAR))
+                    .flex()
+                    .children(self.render_subscribe(theme, cx)),
+            )
+            .child(self.render_actions(details, theme, cx).when(are_large(), Styled::ml_auto));
         let between = CARD - ROW - TOUCH / 2.0;
         head.child(row)
             .children(self.render_course(theme, cx).map(|course| course.mt(px(between))))
@@ -227,7 +238,8 @@ impl Watch {
                     .min_w_0()
                     .overflow_hidden()
                     .flex()
-                    .gap(px(BETWEEN_FACTS))
+                    .gap_x(px(BETWEEN_FACTS))
+                    .when(are_large(), Styled::flex_wrap)
                     .child(loud(details.handle.clone()))
                     .children(facts.map(|fact| div().flex_none().child(fact))),
             )
@@ -282,7 +294,8 @@ impl Watch {
 fn teaser_card(theme: &Theme) -> Div {
     div()
         .mx(px(SIDE))
-        .h(px(TEASER))
+        .tall(TEASER)
+        .when(!are_usual(), |card| card.pb(px(10.0)))
         .px(px(SIDE))
         .pt(px(10.0))
         .rounded(px(RADIUS))

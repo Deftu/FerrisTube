@@ -9,6 +9,7 @@ use gpui::prelude::*;
 use gpui::{App, ClickEvent, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px};
 
 use super::{PanelKind, Watch};
+use crate::letters::{Grows, are_large};
 use crate::press::Touchable;
 use crate::tools::hides;
 
@@ -81,7 +82,14 @@ impl Watch {
                         let open = cx.listener(|this, _: &ClickEvent, _, cx| this.show_transcript(cx));
                         way("open-transcript", Icon::Captions, "Transcript", theme).on_click(open)
                     });
-                    page.child(div().flex().gap_2().children(chapters).children(transcript))
+                    page.child(
+                        div()
+                            .flex()
+                            .when(are_large(), Styled::flex_col)
+                            .gap_2()
+                            .children(chapters)
+                            .children(transcript),
+                    )
                 })
                 .when(!details.hashtags.text.is_empty(), |page| {
                     let tags = rich_text("hashtags".into(), &details.hashtags, on_open.clone());
@@ -108,7 +116,7 @@ fn way(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> State
         .aria_label(name)
         .flex_1()
         .min_w_0()
-        .h(px(44.0))
+        .tall(44.0)
         .px_3()
         .flex()
         .items_center()

@@ -44,14 +44,17 @@ impl Player {
             Pull::Down => {
                 self.zoom.from = self.zoom.away;
                 self.pressed = None;
+                self.catch_view();
                 return self.start_hold(cx);
             }
             // Until it's lifted, a finger that made the video faster does nothing else.
             Pull::Start(_) | Pull::Move(_) if self.is_fast() => return,
             Pull::Start(_) => {
                 self.end_hold(cx);
+                self.start_look();
                 self.controls_until = None;
             }
+            Pull::Move(way) if self.looks(way) => return self.look(way, window),
             Pull::Move(way) if self.zoom.is_on() => self.move_zoomed(way, window),
             Pull::Move(way) if self.is_full() => self.place.stretch(past_slop(way.y), screen),
             Pull::Move(way) => {
@@ -61,6 +64,7 @@ impl Player {
             }
             Pull::End { .. } | Pull::Tap(_) | Pull::Lost if self.end_hold(cx) => {}
             Pull::Lost => {}
+            Pull::End { speed, .. } if self.around.is_looking() => self.let_go_of_view(speed, window, cx),
             Pull::End { .. } if self.zoom.is_on() => {}
             Pull::End { speed, .. } if self.is_full() => {
                 if self.place.let_go_of_stretch(speed.y, cx) {

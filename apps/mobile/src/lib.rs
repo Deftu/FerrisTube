@@ -16,6 +16,7 @@ mod feed_view;
 mod field;
 mod home;
 mod home_card;
+mod letters;
 mod list_page;
 mod motion;
 mod not_for_me;

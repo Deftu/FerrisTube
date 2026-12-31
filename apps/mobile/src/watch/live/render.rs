@@ -17,6 +17,7 @@ use super::{Covered, LiveChat, LiveChatEvent, State};
 use crate::account::Deed;
 use crate::chips::chips;
 use crate::drafts::{Drafts, Stage};
+use crate::letters::Grows;
 use crate::press::Touchable;
 
 // All guessed. The box to write in is the one of the comments.
@@ -221,7 +222,7 @@ impl LiveChat {
             .aria_label("Write a message")
             .flex_1()
             .min_w_0()
-            .h(px(BOX))
+            .tall(BOX)
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -259,7 +260,7 @@ impl LiveChat {
                 .role(Role::Button)
                 .aria_label(label)
                 .flex_none()
-                .h(px(BOX))
+                .tall(BOX)
                 .px_4()
                 .flex()
                 .items_center()

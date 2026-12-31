@@ -104,6 +104,13 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/window.rs`: `Window::set_back_enabled` passes on whether the app would take the back gesture, which upstream
   only has on `PlatformWindow`.
 
+## Sizes of text
+
+- `src/text_sizes.rs`: `TextSizes` says how large text gets that asks for a size. `Window::set_text_sizes` lets all text of a
+  window follow it, with the heights of its lines, in `Window::text_style`. `App::text_sizes` is what the system wants, from
+  `Platform::text_sizes`. Upstream only has the factor, and nothing that uses it.
+- `src/elements/list.rs`: a list measures its lines anew once the sizes of text have changed.
+
 ## Text from right to left
 
 - `src/text_system.rs`, `src/text_system/line_layout.rs`, `src/text_system/line.rs`: a paragraph that begins

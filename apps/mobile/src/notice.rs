@@ -5,6 +5,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Context, FontWeight, Global, Role, SharedString, Task, WeakEntity, Window, div, px};
 
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::sheet::Act;
 use crate::tabs::TABS;
@@ -93,7 +94,7 @@ impl Render for Notice {
                     .aria_label(label.clone())
                     .occlude()
                     .flex_none()
-                    .h(px(BUTTON))
+                    .tall(BUTTON)
                     .px_3()
                     .flex()
                     .items_center()

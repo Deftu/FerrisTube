@@ -11,6 +11,7 @@ use gpui::{App, Context, Div, EventEmitter, FontWeight, Hsla, Role, SharedString
 
 use crate::account::Deed;
 use crate::destination::PageEvent;
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::tone::{Tone, is_light};
@@ -212,7 +213,7 @@ pub fn subscribe_shape(is_on: bool, shape: Shape, theme: &Theme) -> Stateful<Div
         .role(Role::Button)
         .aria_label(if is_on { "Subscribed" } else { "Subscribe" })
         .flex_none()
-        .h(px(if is_low { LOW } else { HEIGHT }))
+        .tall(if is_low { LOW } else { HEIGHT })
         .px(px(side))
         .when(shape == Shape::Wide, Styled::w_full)
         .flex()

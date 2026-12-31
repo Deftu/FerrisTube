@@ -60,6 +60,8 @@ pub struct OnPhone {
     pub has_small_window: bool,
     // Whether the videos and links that a channel puts over its video show there.
     pub shows_channel_cards: bool,
+    // Whether turning the phone turns the view in a video that goes all around the person.
+    pub looks_by_turning: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]

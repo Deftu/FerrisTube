@@ -12,6 +12,7 @@ use gpui::{ClickEvent, Context, Div, Edges, FontWeight, Pixels, Point, Role, can
 
 use super::Player;
 use super::controls::{BUTTON, GLASS, PLAY, PLAY_ICON, layout};
+use crate::letters::{Grows, beside};
 use crate::press::Touchable;
 use crate::touch::{Finger, Pull, SLOP};
 
@@ -312,7 +313,7 @@ impl Player {
             self.times.chapter.clone().map(|title| div().min_w_0().truncate().text_color(white(0.7)).child(title));
         let words = div()
             .max_w(px(MOST_TIME))
-            .h(px(TIME))
+            .h(px(beside(13.0, TIME)))
             .px_3()
             .flex()
             .items_center()
@@ -354,7 +355,7 @@ impl Player {
             })
             .child(
                 div()
-                    .h(px(CANCEL))
+                    .tall(CANCEL)
                     .px_4()
                     .flex()
                     .items_center()
@@ -365,7 +366,7 @@ impl Player {
                     .child("Cancel"),
             );
         // On the page, the time would else lie over the button.
-        let below_play = if self.is_full() { px(0.0) } else { bar + px(OVER_BAR + TIME) };
+        let below_play = if self.is_full() { px(0.0) } else { bar + px(OVER_BAR + beside(13.0, TIME)) };
         let dim = black(DIM * (shown / DIMS).min(1.0));
         Some(
             div().absolute().inset_0().child(div().absolute().inset_0().bg(dim)).child(strip).child(

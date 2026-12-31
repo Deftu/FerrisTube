@@ -12,6 +12,7 @@ use url::Url;
 
 use super::{Player, Stage};
 use crate::connection::Connection;
+use crate::letters::Grows;
 use crate::press::Touchable;
 
 impl Player {
@@ -117,7 +118,7 @@ impl Player {
             let button = div()
                 .id("skip-ad")
                 .occlude()
-                .h(px(36.0))
+                .tall(36.0)
                 .px_3()
                 .flex()
                 .items_center()
@@ -143,7 +144,7 @@ impl Player {
                 .id("visit-advertiser")
                 .role(Role::Button)
                 .occlude()
-                .h(px(36.0))
+                .tall(36.0)
                 .px_3()
                 .flex()
                 .items_center()

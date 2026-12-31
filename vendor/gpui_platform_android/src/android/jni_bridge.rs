@@ -14,10 +14,12 @@ use super::{
     touch::Phase,
     window::{KeyInput, WindowInner},
 };
-use gpui::{AppLifecyclePhase, ApplicationHandle, Corners, DevicePixels, Edges, Pixels, WindowInsets, px, size};
+use gpui::{
+    AppLifecyclePhase, ApplicationHandle, Corners, DevicePixels, Edges, Pixels, TextSizes, WindowInsets, px, size,
+};
 use jni::{
     JNIEnv, JavaVM, NativeMethod,
-    objects::{JClass, JIntArray, JObject, JString},
+    objects::{JClass, JFloatArray, JIntArray, JObject, JString},
     sys::{JNI_ERR, JNI_VERSION_1_6, jboolean, jfloat, jint, jintArray, jlong, jstring},
 };
 use std::{
@@ -76,7 +78,7 @@ unsafe fn register(vm: *mut c_void) -> anyhow::Result<()> {
         CLASS,
         &[
             method("start", "(Landroid/content/Context;)V", start as *mut c_void),
-            method("environment", "(ZFFI)V", environment as *mut c_void),
+            method("environment", "(ZF[FFI)V", environment as *mut c_void),
             method("lifecycle", "(I)V", lifecycle as *mut c_void),
             method("headroom", "(IF)V", display_headroom as *mut c_void),
             method("memoryWarning", "()V", memory_warning as *mut c_void),
@@ -151,16 +153,29 @@ fn share_context(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> anyhow::Result<
 }
 
 extern "system" fn environment(
-    _env: JNIEnv<'_>,
+    env: JNIEnv<'_>,
     _class: JClass<'_>,
     is_dark: jboolean,
     font_scale: jfloat,
+    text_sizes: JFloatArray<'_>,
     refresh_rate: jfloat,
     long_press_millis: jint,
 ) {
+    let mut sizes = TextSizes::SAMPLES;
+    let text_sizes = match env.get_float_array_region(&text_sizes, 0, &mut sizes) {
+        // The way through the display's density doesn't bring back quite the same numbers.
+        Ok(()) if font_scale != 1.0 => TextSizes::new(sizes),
+        Ok(()) => TextSizes::USUAL,
+        Err(error) => {
+            log::warn!("the sizes of text: {error}");
+            env.exception_clear().ok();
+            TextSizes::linear(font_scale)
+        }
+    };
     let before = environment::replace(Environment {
         is_dark: is_dark != 0,
         font_scale,
+        text_sizes,
         refresh_rate,
         long_press: Duration::from_millis(long_press_millis.max(0) as u64),
     });

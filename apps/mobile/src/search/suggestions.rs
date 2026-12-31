@@ -13,6 +13,7 @@ use gpui::{
 
 use super::SearchPage;
 use crate::field::focus;
+use crate::letters::{Grows, are_large};
 use crate::press::Touchable;
 use crate::tools::hides;
 use crate::top_bar::icon_button;
@@ -101,7 +102,7 @@ impl SearchPage {
                 .role(Role::Button)
                 .aria_label("Clear all past searches")
                 .flex_none()
-                .h(px(ROW))
+                .tall(ROW)
                 .px_4()
                 .flex()
                 .items_center()
@@ -173,7 +174,7 @@ impl SearchPage {
             .role(Role::Button)
             .aria_label(suggestion.text.clone())
             .flex_none()
-            .h(px(ROW))
+            .tall(ROW)
             .pl_4()
             .pr_1()
             .flex()
@@ -193,6 +194,7 @@ impl SearchPage {
                     .min_w_0()
                     .direction(direction)
                     .when(starts_across, Styled::justify_end)
+                    .when(are_large(), Styled::flex_wrap)
                     .child(div().flex_none().child(suggestion.typed.clone()))
                     .child(div().min_w_0().truncate().font_weight(weight).child(suggestion.added.clone())),
             )

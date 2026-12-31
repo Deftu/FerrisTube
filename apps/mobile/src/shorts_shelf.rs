@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::home_card::card_color;
+use crate::letters::Grows;
 use crate::motion::PICTURE;
 use crate::press::Touchable;
 use crate::video::Video;
@@ -89,7 +90,7 @@ impl Shelf {
         });
         let color = card_color(cx.global());
         let heading = div()
-            .h(px(HEADING))
+            .tall(HEADING)
             .px(px(SIDE))
             .flex()
             .items_center()
@@ -151,7 +152,7 @@ pub fn short_card(
             .left(px(TEXT_SIDE))
             .top(px(TEXT_SIDE))
             .min_w(px(BADGE.0))
-            .h(px(BADGE.1))
+            .tall(BADGE.1)
             .px_1()
             .flex()
             .items_center()

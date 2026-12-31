@@ -8,6 +8,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, SharedStrin
 
 use super::ChannelPage;
 use crate::destination::{Destination, PageEvent};
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::slide_up::{SlideUp, is_up};
 use crate::soon::wide_button;
@@ -108,7 +109,7 @@ impl ChannelPage {
                 .id(("link", index))
                 .role(Role::Link)
                 .aria_label(link.title.clone())
-                .h(px(LINK))
+                .tall(LINK)
                 .flex()
                 .flex_col()
                 .justify_center()

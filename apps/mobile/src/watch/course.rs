@@ -12,6 +12,7 @@ use gpui::{
 
 use super::playing::ROW;
 use super::{PanelKind, Watch};
+use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::video::{InPlaylist, Video};
 
@@ -346,7 +347,7 @@ impl Watch {
                 .role(Role::Button)
                 .aria_label(course.title.clone())
                 .mx(px(SIDE))
-                .h(px(CARD))
+                .tall(CARD)
                 .px(px(SIDE))
                 .flex()
                 .items_center()

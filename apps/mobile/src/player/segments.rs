@@ -6,6 +6,7 @@ use gpui::{Context, Div, FontWeight, Pixels, Role, Task, div, px};
 
 use super::controls::layout;
 use super::{Player, Stage};
+use crate::letters::{around, beside};
 use crate::press::Touchable;
 use crate::tools::Tools;
 
@@ -18,7 +19,7 @@ const IN_ROW: f32 = 10.0;
 const BESIDE_FULL: f32 = 52.0;
 
 fn above(is_full: bool) -> f32 {
-    layout(is_full).bar + IN_ROW
+    layout(is_full).bar + IN_ROW + beside(12.0, 16.0) - 16.0
 }
 
 // What SponsorBlock knows about the video.
@@ -105,7 +106,7 @@ impl Player {
         let (lift, side) = (ABOVE_BAR + (above(self.is_full()) - ABOVE_BAR) * up, SIDE + (BESIDE_FULL - SIDE) * up);
         let row = div()
             .occlude()
-            .h(px(HEIGHT))
+            .h(px(around(HEIGHT, 14.0)))
             .flex()
             .items_center()
             .rounded_full()

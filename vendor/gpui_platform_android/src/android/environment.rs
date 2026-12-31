@@ -1,4 +1,4 @@
-use gpui::WindowAppearance;
+use gpui::{TextSizes, WindowAppearance};
 use std::{cell::Cell, time::Duration};
 
 /// What the device and its settings say. The host reports it before the platform exists.
@@ -6,6 +6,7 @@ use std::{cell::Cell, time::Duration};
 pub(crate) struct Environment {
     pub(crate) is_dark: bool,
     pub(crate) font_scale: f32,
+    pub(crate) text_sizes: TextSizes,
     pub(crate) refresh_rate: f32,
     pub(crate) long_press: Duration,
 }
@@ -21,6 +22,7 @@ thread_local! {
         Cell::new(Environment {
             is_dark: false,
             font_scale: 1.0,
+            text_sizes: TextSizes::USUAL,
             refresh_rate: 0.0,
             long_press: Duration::from_millis(400),
         })

@@ -2,13 +2,13 @@
 
 # FerrisTube
 
-FerrisTube is a YouTube app for Windows, written in Rust. It looks and behaves like youtube.com, and it plays the ads in videos. It draws its own interface with [GPUI](https://github.com/zed-industries/gpui) and only opens a web view when you sign in.
+FerrisTube is a YouTube app for Windows and Android, written in Rust. It looks and behaves like youtube.com, and it plays the ads in videos. It draws its own interface with [GPUI](https://github.com/zed-industries/gpui) and only opens a web view when you sign in.
 
 FerrisTube is not affiliated with YouTube or Google.
 
 ## Status
 
-This is an early version, and there's no release yet. Windows is where it's used and tested. A few people have started to try it on macOS and Linux, so expect faults there. A phone app for Android has just begun.
+This is an early version, and there's no release yet. Windows is where it's used and tested. A few people have started to try it on macOS and Linux, so expect faults there. The [phone app](#on-an-android-phone) is newer and can't do everything yet. So far it was only tried on one phone.
 
 You can use most of it without an account. Live streams and ads during a video were only tested with recorded or made-up data, so they may fail on the real YouTube.
 
@@ -96,9 +96,41 @@ On a phone, downloads are on the "You" page. They wait for Wi-Fi until you turn 
 
 - Films and series with copy protection
 - Other languages for FerrisTube's own buttons and menus, which are in English
-- A phone app
+- A phone app for iPhones
 
 If YouTube asks you to confirm that you're not a bot while you're signed out, FerrisTube shows a sign-in button. It doesn't try to get around the check.
+
+## On an Android phone
+
+The phone app has its own pages, laid out like YouTube's app: Home, Shorts, Subscriptions and You at the bottom, and a video that shrinks into a small player. It plays the ads in videos too.
+
+It can do this:
+
+- Search with filters, and open channels, playlists, hashtags and posts
+- Play videos, live streams and Shorts, with captions, other audio tracks, chapters and the transcript. HDR needs Android 15 or later, and a screen that can show it.
+- Go back or forward 10 seconds with a double tap, play at double speed while you hold a finger on the video, and zoom with two fingers
+- Loop a video, a chapter or a part of it, change the picture, turn the volume up to 300%, remember a speed for each channel, and save screenshots to your pictures. A sleep timer is there too.
+- Use one quality on Wi-Fi and another on mobile data
+- Keep playing when you leave the app or lock the phone, with buttons in a notification, or go on in a small window. Both are off at first.
+- Like, subscribe, vote in polls, save videos to your playlists, and write, edit and delete comments
+- Show YouTube's notifications behind the bell. They don't come up as notifications of your phone.
+- [Download videos](#downloads)
+- SponsorBlock, DeArrow, Return YouTube Dislike, Tidy up and Ambient Light
+
+These are still missing: live chat, voice search, a queue, making and sorting playlists, info cards and end cards, looking around in 360-degree videos, clips, playing on a TV, controlling your computer from the phone, and all other extensions.
+
+### Installing it
+
+You need Android 10 or later and a phone with a 64-bit ARM processor. FerrisTube isn't in the Play Store.
+
+1. There's no release yet, so sign in to GitHub and open the newest run of ["Packages"](https://github.com/Deftu/FerrisTube/actions/workflows/packages.yml?query=branch%3Amain+is%3Asuccess). Download `Android-test-key` at the bottom of the page, under "Artifacts", and unzip it.
+2. Copy the APK to your phone and tap it. The first time, Android asks whether the app you opened it with may install others.
+
+These packages are for testing. Each can have another key, and Android only updates an app if the key is the same. If it refuses to install a newer one, remove FerrisTube first. That also deletes your downloads, your settings and your sign-in on the phone.
+
+FerrisTube doesn't look for new versions by itself.
+
+To open a YouTube link in FerrisTube, share it from any app and pick FerrisTube. It can also open the links that you tap. Android leaves that off until you turn it on in its settings, on FerrisTube's page, under "Open by default".
 
 ## Extensions
 
@@ -335,7 +367,7 @@ The installer doesn't need an administrator. It installs FerrisTube for the curr
 
 ### For Android
 
-This builds an APK for phones with a 64-bit ARM processor and Android 10 or later. The phone app has just begun: Home, search, channels, playlists, the player and a video's page, Shorts, posts, comments, notifications, downloads, signing in, your subscriptions and your lists are there. SponsorBlock, DeArrow, Return YouTube Dislike, Tidy up and Ambient Light work there too. In its player you can loop a part of a video, change the picture, zoom with two fingers, read the transcript and save screenshots to your pictures. Search by voice, live chat and the other extensions are still missing. It works on Windows, and should on Linux and macOS.
+This builds an APK of the [phone app](#on-an-android-phone). It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android
@@ -353,9 +385,11 @@ It needs Rust's `aarch64-linux-android` target, `cargo-about` and these:
 
 ### On GitHub
 
-GitHub Actions builds the packages too, for Windows, Linux and Macs with Apple silicon. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions have hardly been tried so far.
+GitHub Actions builds the packages too, for Windows, Linux, Macs with Apple silicon and Android. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions have hardly been tried so far.
 
 To make a release, set the version in `Cargo.toml` and push a tag with the same number, such as `v0.1.0`. GitHub then builds all packages and puts them into a draft. Nobody sees it until you publish it.
+
+Only a release signs the APK with the real key. The workflow takes it from two secrets of the environment `android-signing`: `ANDROID_KEYSTORE`, the key file as Base64, and `ANDROID_KEYSTORE_PASSWORD`. Without them, the APK keeps a test key and has `test-key` in its name. Don't publish that one, because nobody could update from it.
 
 ## Folder layout
 

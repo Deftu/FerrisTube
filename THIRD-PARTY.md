@@ -134,8 +134,21 @@ SponsorBlock and DeArrow data can't be used commercially.
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp), version 1.8.3. Licence: [MIT](licenses/MIT-whisper.cpp.txt). Copyright (c) 2023-2024 The ggml authors. The `whisper-rs-sys` crate builds it into the program. It isn't in this repository.
 - The "base" [Whisper](https://github.com/openai/whisper) model. Licence: [MIT](licenses/MIT-whisper-openai.txt). Copyright (c) 2022 OpenAI. FerrisTube doesn't include it. It downloads the smaller copy that whisper.cpp's authors [publish on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) when you ask for it.
 
+## FFmpeg and dav1d in the phone app
+
+For Android, both are built from their unchanged sources by [`ffmpeg.sh`](crates/ferristube-build-sys/android/ffmpeg.sh), with only the parts that the app uses. They become a part of the app's own library. They aren't in this repository.
+
+| Library | Version | Licence | Copyright |
+| --- | --- | --- | --- |
+| [FFmpeg](https://ffmpeg.org) | [8.1.4](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) | LGPL-2.1-or-later | The FFmpeg developers |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | [1.5.5](https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz) | BSD-2-Clause | VideoLAN and the dav1d authors |
+
+The APK has both licence texts, as `ffmpeg.txt` and `dav1d.txt`. To use another version of either, change the script and build the app again.
+
 ## Linked libraries
 
-The Rust crates that FerrisTube links to are not copied into this repository. `Cargo.lock` lists them, and their licences allow use in a GPL-3.0-only program. One of them is [Wasmtime](https://github.com/bytecodealliance/wasmtime), which runs the extensions that people install. It's under the Apache License 2.0 with the LLVM exception. FFmpeg is linked as separate DLLs and isn't in this repository either. For Android, FFmpeg and [dav1d](https://code.videolan.org/videolan/dav1d) (BSD 2-Clause) become a part of the app's own library. `crates/ferristube-build-sys/android/ffmpeg.sh` builds them from their sources, and FFmpeg is under the LGPL 2.1 or later in that form.
+The Rust crates that FerrisTube links to are not copied into this repository. `Cargo.lock` lists them, and their licences allow use in a GPL-3.0-only program. One of them is [Wasmtime](https://github.com/bytecodealliance/wasmtime), which runs the extensions that people install. It's under the Apache License 2.0 with the LLVM exception. FFmpeg is linked as separate DLLs and isn't in this repository either. The phone app is the exception, as said above.
 
-The packages include both. In the one for Android they are in `assets/licenses`, and `ffmpeg.sh` puts the licences of FFmpeg and dav1d beside what it builds. There, `licenses/rust-crates.html` has the licences of the crates. On Linux, `rust-crates-sign-in.html` beside it has those of the sign-in window. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.
+The packages include the licences of all of these. `licenses/rust-crates.html` has those of the crates. On Linux, `rust-crates-sign-in.html` beside it has those of the sign-in window. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.
+
+In the APK, all licences are in `assets/licenses`. The phone app shows them in its settings, under "Licences".

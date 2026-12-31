@@ -2,13 +2,16 @@ use std::collections::HashMap;
 use std::mem::take;
 use std::time::Duration;
 
+use ferristube_backend::devices::Ahead;
 use ferristube_cast::{Start, TvId};
 use ferristube_innertube::{Audience, ShortLink};
-use ferristube_link::{Command, Phase, Playback, Queue, VideoId};
+use ferristube_link::{Command, HandoverId, Phase, Playback, Queue, VideoId};
+use gpui::prelude::*;
 use gpui::{App, Context, Window};
 
 use super::tvs::part_of;
 use super::{DeviceEvent, Devices, Target};
+use crate::backend::Backend;
 use crate::navigation::Place;
 use crate::player::DevicePick;
 use crate::queue::{Queued, Spot};
@@ -149,6 +152,7 @@ impl Root {
             DeviceEvent::Help => self.help().clone().update(cx, |help, cx| help.open(window, cx)),
             DeviceEvent::Pair => self.pairing().clone().update(cx, |pairing, cx| pairing.open(window, cx)),
             DeviceEvent::Command(command) => self.obey(command, window, cx),
+            DeviceEvent::Prepare { handover, playback } => self.prepare(*handover, playback, cx),
             DeviceEvent::Stop(handover) => {
                 let playback = self.stop_for_another(cx);
                 self.was_playing = playback.as_ref().is_some_and(|playback| playback.phase.is_active());
@@ -191,6 +195,22 @@ impl Root {
         });
     }
 
+    // Gets what another device plays ready behind what is open here.
+    fn prepare(&mut self, handover: HandoverId, playback: &Playback, cx: &mut Context<Self>) {
+        let id = playback.video.id.as_str();
+        let ahead = if !Ahead::is_worth_it(playback) {
+            None
+        } else if self.has_video() && !self.is_on_short() && self.player().read(cx).has_ready(id) {
+            let screen = self.player().clone().update(cx, |player, cx| player.resting_screen(cx));
+            screen.map(|screen| cx.new(|cx| Ahead::beside(playback.clone(), screen, cx)))
+        } else {
+            let wish = self.player().read(cx).wish(cx);
+            let backend = cx.global::<Backend>().clone();
+            Some(cx.new(|cx| Ahead::load(playback.clone(), wish, &backend, cx)))
+        };
+        Devices::of(cx).update(cx, |devices, cx| devices.prepare(handover, ahead, cx));
+    }
+
     // Goes on with what another device has stopped.
     fn go_on_with(&mut self, playback: &Playback, queue: Option<&Queue>, window: &mut Window, cx: &mut Context<Self>) {
         self.show_hidden_window(window, cx);
@@ -205,14 +225,16 @@ impl Root {
             return;
         }
         let start = playback.length.map_or(0.0, |_| playback.position.as_secs_f64());
+        let prepared = Devices::of(cx).update(cx, |devices, cx| devices.take_prepared(playback, cx));
         let is_ready = self.has_video() && !self.is_on_short() && self.player().read(cx).has_ready(id);
         if !is_ready {
+            self.player().clone().update(cx, |player, _| player.open_next(id, prepared));
             self.open_here(Place::Video { video_id: id.to_owned(), start, playlist: None, comment: None }, cx);
         }
         self.player().clone().update(cx, |player, cx| {
             if is_ready {
                 match playback.length {
-                    Some(_) => player.seek(start, cx),
+                    Some(_) => player.catch_up(playback, cx),
                     // A live stream goes on where it is now.
                     None => player.go_live(cx),
                 }

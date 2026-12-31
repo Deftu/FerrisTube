@@ -148,6 +148,12 @@ impl ComputersPage {
         let stop: Act = |computers, cx| computers.stop_pairing(cx);
         let (title, label): (SharedString, _) = match pairing {
             Pairing::None => return None,
+            Pairing::Compare { name, number } => {
+                let yes = self.step("same-number", "Yes", theme, |it, cx| it.answer_pairing(true, cx), cx);
+                let no = self.step("other-number", "No", theme, |it, cx| it.answer_pairing(false, cx), cx);
+                let title = format!("Does {name} show this code?").into();
+                return Some(state_page(title, None, Some(number.clone()), vec![yes, no], theme));
+            }
             Pairing::Calling => ("Connecting...".into(), "Cancel"),
             Pairing::Await(name) => (format!("Now say yes on {name}").into(), "Cancel"),
             Pairing::Failed(text) => (text.clone(), "OK"),

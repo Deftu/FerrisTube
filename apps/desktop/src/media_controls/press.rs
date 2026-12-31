@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::devices::seconds;
 use ferristube_link::{Command, Phase};
 use ferristube_media_sys::Press;
 use gpui::Context;
@@ -7,7 +8,6 @@ use gpui::Context;
 use super::{Airing, OnAir};
 use crate::devices::{Devices, Elsewhere};
 use crate::navigation::Place;
-use crate::player::seconds;
 use crate::root::Root;
 use crate::shortcuts::Shortcut;
 

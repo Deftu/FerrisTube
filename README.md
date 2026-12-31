@@ -233,11 +233,17 @@ You can pair FerrisTube with FerrisTube on another computer in the same network.
 
 To pair two computers, open Settings, Devices, "Pair a device" on both. Click the other one's name and check that both show the same number. If they don't find each other, type a code instead.
 
-To pair an Android phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any. A phone can't control the computer or take over its video yet.
+To pair an Android phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any.
 
-Paired devices talk to each other directly over an encrypted connection. They tell each other their names, which video plays and where it is, your queue, and the buttons you press for the other one. They never send the account that's signed in on them, and each one plays videos with its own sign-in. The list of paired devices is in Windows Credential Manager.
+A paired phone is in the same list as your computers, so you can move a video to it, bring it back or control it from the computer. The phone app has no buttons for this yet.
+
+A phone is connected while FerrisTube is on its screen, and while it plays with "Play in the background" on. Otherwise it lets go at once. It only does this on Wi-Fi or a cable, never over mobile data, and the two find each other again by themselves when their addresses change. Android doesn't ask you for a permission for that. This was only tested on one computer and with a phone that doesn't exist, not with a real one.
+
+Paired devices talk to each other directly over an encrypted connection. They tell each other their names, which video plays and where it is, your queue, and the buttons you press for the other one. When a video moves, the new device loads it first, and the old one plays until then. They never send the account that's signed in on them, and each one plays videos with its own sign-in. The list of paired devices is in Windows Credential Manager.
 
 FerrisTube doesn't listen for other devices until you open the pairing window. Windows may ask then whether you want to allow it.
+
+After that, a computer tells its network that FerrisTube is there whenever one of your paired devices isn't connected. Everyone on that network can see this, but not your name, what you watch or how many devices you have. Only your paired devices can tell whose computer it is, and it doesn't answer calls from any other. A phone never tells a network that it's there. While it looks for your computer, others on the network can see that something looks for FerrisTube.
 
 ### Signing in on a phone with your computer
 

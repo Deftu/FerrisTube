@@ -27,7 +27,7 @@ pub type Hear = Box<dyn Fn(Heard) + Send>;
 
 // The other devices on the same network.
 pub trait Neighbourhood: Send + Sync + 'static {
-    // Says the notice, and passes on what others say, until the answer is dropped. This device's own notices may be
-    // among them.
-    fn join(&self, notice: Notice, hear: Hear) -> Result<Box<dyn Send + Sync>>;
+    // Says the notice, if there is one, and passes on what others say, until the answer is dropped. This device's own
+    // notices may be among them.
+    fn join(&self, notice: Option<Notice>, hear: Hear) -> Result<Box<dyn Send + Sync>>;
 }

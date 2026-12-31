@@ -147,6 +147,10 @@ impl Comment {
         self.actions.edit.is_some() || self.actions.delete.is_some()
     }
 
+    fn has_menu(&self) -> bool {
+        self.is_yours() || self.actions.report.is_some()
+    }
+
     pub fn text(&self) -> SharedString {
         self.content.text.clone().into()
     }
@@ -201,7 +205,7 @@ impl Comment {
                 .border_l(px(THREAD))
                 .border_b(px(THREAD))
         });
-        let more = self.is_yours().then(|| {
+        let more = self.has_menu().then(|| {
             button(("more-comment", index), Icon::More, "More", theme).mr(px(-12.0)).on_click(press(Press::More))
         });
         // Whoever is signed out is asked to sign in.

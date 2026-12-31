@@ -45,6 +45,11 @@ unsafe extern "C" {
     fn av_mediacodec_release_buffer(buffer: *mut std::ffi::c_void, render: std::ffi::c_int) -> std::ffi::c_int;
 }
 
+// There is just one.
+pub fn usual_adapter() -> Option<i64> {
+    Some(0)
+}
+
 // MediaCodec writes each picture into a buffer that the graphics card can read.
 pub struct Gpu {
     decoded: Option<Decoded>,

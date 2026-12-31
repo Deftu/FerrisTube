@@ -204,6 +204,7 @@ impl Watch {
         let between = CARD - ROW - TOUCH / 2.0;
         head.child(row)
             .children(self.render_course(theme, cx).map(|course| course.mt(px(between))))
+            .children(self.render_notes(theme, cx).map(|note| note.mt(px(between))))
             .children(self.render_chat_card(theme, cx).map(|card| card.mt(px(between))))
             .when(self.has_comment_card(cx), |head| head.child(self.render_teaser(theme, cx).mt(px(between))))
     }

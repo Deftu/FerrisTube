@@ -9,6 +9,7 @@ use super::changes::{PLAYLIST, Step};
 use crate::destination::PageEvent;
 use crate::own_playlists::{Request, Words};
 use crate::playlist_form::edit_playlist;
+use crate::report::report;
 use crate::shared_page::page_entries;
 use crate::sheet::{Act, Entry, Menu};
 
@@ -68,6 +69,11 @@ impl PlaylistPage {
         // Nobody else can open the other two.
         if !["WL", "LL"].contains(&self.id.as_str()) {
             entries.extend(page_entries(&title, format!("https://www.youtube.com/playlist?list={}", self.id), cx));
+        }
+        // Only there where YouTube offers it to this person.
+        if let Some(form) = rights.and_then(|rights| rights.report.as_ref()?.form.clone()) {
+            let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
+            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(act)));
         }
         if rights.is_some_and(|rights| rights.delete.is_some()) && self.who.is_some() {
             let delete = Self::acts(cx, |this, _, cx| {

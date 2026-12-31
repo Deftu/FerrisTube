@@ -5,6 +5,7 @@ mod menu;
 mod overlay;
 mod panel;
 mod quality;
+mod remote;
 mod seek_bar;
 mod short;
 mod swipe;
@@ -103,6 +104,11 @@ struct Slot {
 }
 
 impl EventEmitter<PageEvent> for ShortsPage {}
+
+// Something about the current one, for the computers.
+pub struct ShortChanged;
+
+impl EventEmitter<ShortChanged> for ShortsPage {}
 
 // What a Short has for itself: everything above the tabs.
 fn space(window: &Window) -> Size<Pixels> {

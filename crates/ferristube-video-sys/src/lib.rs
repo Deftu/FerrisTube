@@ -19,21 +19,21 @@ mod watch;
 mod windows;
 
 #[cfg(target_os = "android")]
-pub use android::{Gpu, HdrDecoders, Texture};
+pub use android::{Gpu, HdrDecoders, Texture, usual_adapter};
 pub use colors::{Colors, Matrix, Transfer};
 pub use decoders::hardware_decoder;
 pub use hdr_codec::HdrCodec;
 #[cfg(target_os = "linux")]
-pub use linux::{Buffers, Gpu, HdrDecoders, Plane, Planes, Texture};
+pub use linux::{Buffers, Gpu, HdrDecoders, Plane, Planes, Texture, usual_adapter};
 #[cfg(target_os = "macos")]
-pub use macos::{Gpu, HdrDecoders, Texture};
+pub use macos::{Gpu, HdrDecoders, Texture, usual_adapter};
 #[cfg(not(windows))]
 pub use no_watcher::{CAN_WATCH, Watcher};
 pub use sphere::{Axes, Mesh, Pose, Sphere, Surface, View};
 pub use visible::Visible;
 pub use watch::{CutCause, CutOut, CutOutSink, Looks, MOST_WATCHED_AREAS, Viewer, Watch, WatchedArea};
 #[cfg(windows)]
-pub use windows::{CAN_WATCH, Gpu, HdrDecoders, Texture, Watcher};
+pub use windows::{CAN_WATCH, Gpu, HdrDecoders, Texture, Watcher, usual_adapter};
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
 compile_error!("video isn't supported on this platform yet");

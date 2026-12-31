@@ -27,12 +27,17 @@ pub struct Abilities {
     pub plays: bool,
     // Signs in for a device that asks for it.
     pub signs_in: bool,
+    // Can be called. One that can't says nothing on the network either: it only listens, and calls the others itself.
+    // That's for devices that come into the networks of strangers.
+    pub answers: bool,
+    // Its volume can be changed from elsewhere.
+    pub has_volume: bool,
 }
 
 // What older versions can do.
 impl Default for Abilities {
     fn default() -> Self {
-        Self { plays: true, signs_in: false }
+        Self { plays: true, signs_in: false, answers: true, has_volume: true }
     }
 }
 

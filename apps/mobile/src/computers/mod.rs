@@ -1,46 +1,44 @@
 mod page;
+mod presence;
+#[allow(dead_code, reason = "for the screens that show what plays on a computer")]
+mod remote;
 mod words;
 
-use std::net::Ipv4Addr;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Result;
 use ferristube_backend::Backend;
 use ferristube_backend::accounts::Accounts;
+use ferristube_backend::devices::{Ahead, Choice, JustTold, Titles, start_link};
+pub use ferristube_backend::devices::{Setup, is_connected};
 use ferristube_link::{
-    Abilities, Cookies, Device, DeviceId, Event, Hear, Link, Neighbourhood, Notice, PairingCode,
-    Settings as LinkSettings, SignInId, SignInProblem, Status, Store, SystemStore,
+    Abilities, Cookies, Device, DeviceId, Event, Hear, Link, Mdns, Nearby, Neighbourhood, Notice, PairingCode,
+    SignInId, SignInProblem, SystemStore,
 };
-use ferristube_phone_sys::device_name;
-use gpui::{App, Context, Entity, Global, SharedString, Task};
-use tokio::sync::mpsc::Receiver;
+use ferristube_phone_sys::{Hearing, device_name};
+use gpui::{App, Context, Entity, SharedString, Subscription, Task};
 
 pub use self::page::{ComputersPage, bind_keys};
+use self::presence::Presence;
+use self::remote::Moving;
+#[allow(unused_imports, reason = "for the screens that show what plays on a computer")]
+pub use self::remote::{ComputerEvent, Elsewhere, Way};
 use self::words::{explain_pairing, explain_sign_in, spaced};
+use crate::video::Video;
 
-// What the link stands on.
-#[derive(Clone)]
-pub struct Setup {
-    pub store: Arc<dyn Store>,
-    pub only_on: Option<Ipv4Addr>,
-}
+// The phone's Wi-Fi passes over what is meant for all devices, unless somebody listens.
+struct AroundPhone;
 
-impl Global for Setup {}
-
-impl Default for Setup {
-    fn default() -> Self {
-        Self { store: Arc::new(SystemStore), only_on: None }
+impl Neighbourhood for AroundPhone {
+    fn join(&self, notice: Option<Notice>, hear: Hear) -> Result<Box<dyn Send + Sync>> {
+        let hearing = Hearing::start();
+        Ok(Box::new((Mdns.join(notice, hear)?, hearing)))
     }
 }
 
-// Android only lets apps hear others on the network with a permission of its own. A code has the address in it, and
-// after that each side knows where the other one was.
-struct Alone;
-
-impl Neighbourhood for Alone {
-    fn join(&self, _: Notice, _: Hear) -> Result<Box<dyn Send + Sync>> {
-        Ok(Box::new(()))
-    }
+pub fn usual_setup() -> Setup {
+    Setup { store: Arc::new(SystemStore), neighbourhood: Arc::new(AroundPhone), only_on: None }
 }
 
 // Adding a computer.
@@ -49,6 +47,11 @@ pub enum Pairing {
     #[default]
     None,
     Calling,
+    // The same number is on the computer that was picked from those nearby, if it's the right one.
+    Compare {
+        name: SharedString,
+        number: SharedString,
+    },
     // Somebody has to say yes over there.
     Await(SharedString),
     Failed(SharedString),
@@ -80,12 +83,21 @@ pub struct Computers {
     pub is_damaged: bool,
     all: Arc<[Device]>,
     pub pairing: Pairing,
+    // Those that wait to be paired on this network, while the person looks for one.
+    nearby: Arc<[Nearby]>,
     pub help: Help,
     // Whom the sign-in is asked of.
     helper: Option<DeviceId>,
     id: Option<SignInId>,
     // The screen stays on, or the phone would leave the network before the sign-in arrives.
     awake: Option<Task<()>>,
+    presence: Presence,
+    choice: Choice,
+    titles: Titles<Rc<Video>>,
+    #[allow(dead_code, reason = "for the screens that show what plays on a computer")]
+    just_told: JustTold<DeviceId>,
+    moving: Option<Moving>,
+    ahead: Option<(Entity<Ahead>, Subscription)>,
     run: Task<()>,
 }
 
@@ -94,15 +106,22 @@ impl Computers {
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
             accounts,
-            setup: cx.default_global::<Setup>().clone(),
+            setup: cx.try_global::<Setup>().cloned().unwrap_or_else(usual_setup),
             link: None,
             is_damaged: false,
             all: Arc::new([]),
             pairing: Pairing::None,
+            nearby: Arc::new([]),
             help: Help::None,
             helper: None,
             id: None,
             awake: None,
+            presence: Presence::new(cx),
+            choice: Choice::default(),
+            titles: Titles::default(),
+            just_told: JustTold::default(),
+            moving: None,
+            ahead: None,
             run: Task::ready(()),
         };
         this.connect(cx);
@@ -110,47 +129,29 @@ impl Computers {
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
-        let settings = LinkSettings {
-            name: device_name(),
-            // Videos can't be sent here yet, and nobody signs in on a phone for others.
-            abilities: Abilities { plays: false, signs_in: false },
-            relays: Vec::new(),
-            only_on: self.setup.only_on,
-            neighbourhood: Arc::new(Alone),
+        // It comes into the networks of strangers, so it never says that it's there. Nobody signs in here for others, and
+        // the volume belongs to the phone's own buttons.
+        let abilities = Abilities { plays: true, signs_in: false, answers: false, has_volume: false };
+        let on_start = |this: &mut Self, link: Option<Link>, cx: &mut Context<Self>| {
+            this.is_damaged = link.is_none();
+            this.link = link;
+            this.settle_presence();
+            cx.notify();
         };
-        let store = self.setup.store.clone();
-        let link = self.backend.run(async move { Link::start(store, settings).await });
-        self.run = cx.spawn(async move |this, cx| {
-            let link: Result<(Link, Receiver<Event>)> = link.await;
-            let mut events = match link {
-                Ok((link, events)) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.link = Some(link);
-                        cx.notify();
-                    });
-                    events
-                }
-                Err(error) => {
-                    log::error!("the paired computers didn't load: {error:#}");
-                    let _ = this.update(cx, |this, cx| {
-                        this.is_damaged = true;
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            while let Some(event) = events.recv().await {
-                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
-                    break;
-                }
-            }
-        });
+        self.run = start_link(&self.backend, &self.setup, device_name(), abilities, on_start, Self::on_event, cx);
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         let is_ours = |id: &SignInId| self.id == Some(*id);
         match event {
-            Event::Devices(all) => self.all = all,
+            Event::Devices(all) => {
+                self.all = all;
+                self.follow_devices(cx);
+            }
+            Event::Nearby { devices, .. } => self.nearby = devices,
+            Event::ComparePairing { name, number } if self.pairing != Pairing::None => {
+                self.pairing = Pairing::Compare { name: name.to_string().into(), number: spaced(number) };
+            }
             Event::AwaitPairing { name } if self.pairing != Pairing::None => {
                 self.pairing = Pairing::Await(name.to_string().into());
             }
@@ -170,8 +171,9 @@ impl Computers {
                     self.end(explain_sign_in(problem, &self.helper_name()));
                 }
             }
-            _ => {}
+            event => self.on_playing_event(event, cx),
         }
+        self.settle_presence();
         cx.notify();
     }
 
@@ -220,12 +222,46 @@ impl Computers {
         cx.notify();
         true
     }
+}
+
+#[allow(dead_code, reason = "for pairing without typing a code")]
+impl Computers {
+    // Computers whose window for it is open appear in `nearby` from now on, until `stop_pairing`.
+    pub fn look_around(&self) {
+        if let Some(link) = &self.link {
+            link.open_pairing();
+        }
+    }
+
+    pub fn nearby(&self) -> &[Nearby] {
+        &self.nearby
+    }
+
+    pub fn pair_with(&mut self, nearby: DeviceId, cx: &mut Context<Self>) {
+        if let Some(link) = &self.link {
+            link.pair_with(nearby);
+            self.pairing = Pairing::Calling;
+            cx.notify();
+        }
+    }
+}
+
+impl Computers {
+    // Whether the computer shows the same number.
+    pub fn answer_pairing(&mut self, is_same_number: bool, cx: &mut Context<Self>) {
+        let (Pairing::Compare { name, .. }, Some(link)) = (&self.pairing, &self.link) else { return };
+        link.answer_pairing(is_same_number);
+        self.pairing = if is_same_number { Pairing::Await(name.clone()) } else { Pairing::None };
+        cx.notify();
+    }
 
     pub fn stop_pairing(&mut self, cx: &mut Context<Self>) {
-        if let Some(link) = self.link.as_ref().filter(|_| self.pairing != Pairing::None) {
+        if let Some(link) = &self.link {
             link.stop_pairing();
         }
         self.pairing = Pairing::None;
+        self.nearby = Arc::new([]);
+        self.settle_presence();
         cx.notify();
     }
 
@@ -268,14 +304,8 @@ impl Computers {
         self.help = Help::None;
         self.helper = None;
         self.awake = None;
+        self.settle_presence();
         cx.notify();
-    }
-
-    // The app is on the screen again, perhaps in another network.
-    pub fn wake(&self) {
-        if let Some(link) = self.link.as_ref().filter(|_| !self.all.is_empty()) {
-            link.wake();
-        }
     }
 
     // For a list that can't be read any more.
@@ -295,8 +325,4 @@ impl Computers {
             });
         });
     }
-}
-
-pub fn is_connected(device: &Device) -> bool {
-    device.status == Status::Connected
 }

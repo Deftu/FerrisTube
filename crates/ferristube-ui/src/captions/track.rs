@@ -214,6 +214,24 @@ pub trait Captioned: Sized + 'static {
         self.follow_captions(cx);
     }
 
+    // For this video only. Does nothing if it has no such track.
+    fn show_captions(&mut self, wanted: Option<(&str, Option<&str>)>, cx: &mut Context<Self>) {
+        let Some((player, audio)) = self.captioned() else { return };
+        let tracks = &player.captions;
+        let choice = match wanted {
+            None => None,
+            Some((id, translation)) => {
+                let track = tracks.for_audio(audio).find(|track| track.id == id);
+                let translation = translation.map(|code| tracks.translations.iter().find(|it| it.code == code));
+                let (Some(track), None | Some(Some(_))) = (track, translation) else { return };
+                let translation = translation.flatten().map(|language| (language.code.clone(), language.name.clone()));
+                Some(CaptionChoice { track: track.clone(), translation })
+            }
+        };
+        self.captions_mut().show_once(choice);
+        self.follow_captions(cx);
+    }
+
     // Another audio track can have other captions.
     fn follow_audio_track(&mut self, cx: &mut Context<Self>) {
         if !self.shows_captions() {

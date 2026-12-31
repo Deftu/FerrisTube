@@ -17,6 +17,7 @@ ferristube-enhancer.workspace = true
 ferristube-extension.workspace = true
 ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
+ferristube-link.workspace = true
 ferristube-links-sys.workspace = true
 ferristube-player.workspace = true
 ferristube-tidy.workspace = true

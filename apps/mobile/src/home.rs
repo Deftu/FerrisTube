@@ -27,6 +27,7 @@ use crate::downloads::DownloadList;
 use crate::feed_tabs::{FEED_TABS, FeedTab, feed_tabs};
 use crate::home_card::{Deed, ground, home_card, waiting_card};
 use crate::motion::{CLIMB, HEADER, Spring};
+use crate::not_for_me::{OnChange, entries as wishes, gone_card};
 use crate::over::Over;
 use crate::post::PostCard;
 use crate::press::Touchable;
@@ -640,6 +641,9 @@ impl Home {
         let videos = items.iter().enumerate().filter_map(|(column, item)| {
             let Item::Video(video) = item else { return None };
             let index = line * self.columns + column;
+            if let Some(card) = gone_card(index, video, || Self::follows_wishes(cx), cx.global()) {
+                return Some(div().flex_none().w(px(width)).child(card));
+            }
             let this = cx.weak_entity();
             let card = if self.kind == FeedKind::Home {
                 let liked = self.liked.get(&video.id);
@@ -663,7 +667,7 @@ impl Home {
                         let _ = opener.update(cx, |_, cx| cx.emit(HomeEvent::Open(video.clone())));
                     },
                     move |video, _, cx| {
-                        let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(video.clone())));
+                        let _ = asker.update(cx, |this, cx| this.ask(video, cx));
                     },
                     channel,
                     cx,
@@ -672,6 +676,22 @@ impl Home {
             Some(div().flex_none().w(px(width)).child(card))
         });
         div().w_full().flex().children(videos).into_any_element()
+    }
+
+    fn ask(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
+        let wishes = wishes(video, &Self::follows_wishes(cx), cx);
+        cx.emit(HomeEvent::Page(PageEvent::OfferWith(video.clone(), wishes)));
+    }
+
+    // For when a video goes, or comes back.
+    fn follows_wishes(cx: &Context<Self>) -> OnChange {
+        let this = cx.weak_entity();
+        Rc::new(move |cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.list.remeasure_items(1..this.lines.len() + 1);
+                cx.notify();
+            });
+        })
     }
 
     fn on_deed(&mut self, deed: Deed, video: &Rc<Video>, cx: &mut Context<Self>) {
@@ -686,7 +706,7 @@ impl Home {
             Deed::Like => self.like(&video, cx),
             Deed::Comments => cx.emit(HomeEvent::Comments(video)),
             Deed::Save => cx.emit(HomeEvent::Save(video)),
-            Deed::More => cx.emit(HomeEvent::Menu(video)),
+            Deed::More => self.ask(&video, cx),
         }
     }
 

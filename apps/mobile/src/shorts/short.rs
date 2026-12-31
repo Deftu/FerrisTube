@@ -102,6 +102,8 @@ pub struct Short {
     is_held_back: bool,
     // Where the next clip begins.
     start: f64,
+    // Where a computer has stopped it, and whether it played there. It counts once this is the current one.
+    goes_on: Option<(f64, bool)>,
     // From the first picture on, the poster isn't needed.
     pub(super) has_picture: bool,
     waits_since: Option<Instant>,
@@ -164,6 +166,7 @@ impl Short {
             is_current: false,
             is_held_back: false,
             start: 0.0,
+            goes_on: None,
             has_picture: false,
             waits_since: None,
             fast: None,
@@ -320,8 +323,12 @@ impl Short {
     // From now on it plays.
     pub fn enter(&mut self, cx: &mut Context<Self>) {
         self.is_current = true;
-        self.is_held_back = false;
-        self.start = 0.0;
+        let (start, is_playing) = self.goes_on.take().unwrap_or((0.0, true));
+        self.is_held_back = !is_playing;
+        self.start = start;
+        if let Some(clip) = self.clip.as_ref().filter(|_| start > 0.0) {
+            clip.playback().seek(start);
+        }
         self.begin(cx);
         self.load_votes(cx);
         self.wake(cx);
@@ -348,6 +355,26 @@ impl Short {
             clip.leave(speed, &self.backend);
         }
         cx.notify();
+    }
+
+    // Another device goes on with it. If it's played here again, that's a new view.
+    pub fn end_view(&mut self, cx: &mut Context<Self>) {
+        self.end_fast(cx);
+        self.is_held_back = true;
+        let speed = self.speed();
+        if let Some(clip) = &mut self.clip {
+            clip.leave(speed, &self.backend);
+        }
+        self.wake(cx);
+    }
+
+    pub fn go_on_at(&mut self, position: f64, is_playing: bool, cx: &mut Context<Self>) {
+        if self.is_current {
+            self.seek(position, cx);
+            self.set_playing(is_playing, cx);
+        } else {
+            self.goes_on = Some((position, is_playing));
+        }
     }
 
     // Ready to be shown again, from its start.

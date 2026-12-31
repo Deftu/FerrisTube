@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Error, Result, bail};
-use ferristube_video_sys::{Colors, Gpu, Looks, Sphere, Texture, Visible, Watch, hardware_decoder};
+use ferristube_video_sys::{Colors, Gpu, Looks, Sphere, Texture, Visible, Watch, hardware_decoder, usual_adapter};
 use ffmpeg_next::codec::decoder::Video as Decoder;
 use ffmpeg_next::codec::threading::{Config as Threading, Type as ThreadingType};
 use ffmpeg_next::codec::{Context as CodecContext, Flags as CodecFlags, Id};
@@ -68,11 +68,23 @@ pub struct Adapter {
     known: Condvar,
 }
 
+// The one that any video was drawn with last.
+static LAST_ADAPTER: Mutex<Option<i64>> = Mutex::new(None);
+
 impl Adapter {
+    // For a video that nothing draws yet.
+    pub fn guess(&self) {
+        let last = *LAST_ADAPTER.lock();
+        if let Some(luid) = last.or_else(usual_adapter) {
+            self.report(luid);
+        }
+    }
+
     pub fn report(&self, luid: i64) {
         let mut current = self.luid.lock();
         if *current != Some(luid) {
             *current = Some(luid);
+            *LAST_ADAPTER.lock() = Some(luid);
             self.known.notify_all();
         }
     }

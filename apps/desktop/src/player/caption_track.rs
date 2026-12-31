@@ -102,24 +102,6 @@ impl PlayerView {
         Some(CaptionChoice::suggest(tracks, self.audio_track(), &cx.global::<Settings>().captions, true)?.track)
     }
 
-    // For this video only. Does nothing if it has no such track.
-    pub(super) fn show_captions(&mut self, wanted: Option<(&str, Option<&str>)>, cx: &mut Context<Self>) {
-        let Some(content) = &self.content else { return };
-        let tracks = &content.player.captions;
-        let choice = match wanted {
-            None => None,
-            Some((id, translation)) => {
-                let track = tracks.for_audio(self.audio_track()).find(|track| track.id == id);
-                let translation = translation.map(|code| tracks.translations.iter().find(|it| it.code == code));
-                let (Some(track), None | Some(Some(_))) = (track, translation) else { return };
-                let translation = translation.flatten().map(|language| (language.code.clone(), language.name.clone()));
-                Some(CaptionChoice { track: track.clone(), translation })
-            }
-        };
-        self.captions.show_once(choice);
-        self.follow_captions(cx);
-    }
-
     pub(super) fn caption_look(cx: &App) -> &CaptionLook {
         &cx.global::<Settings>().captions.look
     }

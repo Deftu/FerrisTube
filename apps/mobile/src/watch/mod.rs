@@ -8,6 +8,7 @@ mod description;
 mod details;
 mod info_cards;
 mod live;
+mod notes;
 mod panel;
 mod playing;
 mod related;
@@ -43,6 +44,7 @@ use self::details::Details;
 use self::info_cards::InfoCards;
 pub use self::live::{Covered, emoji_grid};
 use self::live::{LiveChat, LiveClock};
+use self::notes::Note;
 use self::panel::{Panel, PanelKind};
 use self::related::Filters;
 use self::sections::Sections;
@@ -51,6 +53,7 @@ use crate::account::Deed;
 use crate::destination::{Destination, PageEvent};
 use crate::downloads::DownloadList;
 use crate::drafts::Writing;
+use crate::not_for_me::{OnChange, gone_card};
 use crate::piece::{Piece, filled};
 use crate::press::Touchable;
 use crate::rating::count_dislikes;
@@ -124,6 +127,9 @@ pub struct Watch {
     transcript: Transcript,
     sections: Sections,
     info_cards: InfoCards,
+    notes: Vec<Note>,
+    // YouTube only has the form for it on its website.
+    can_report: bool,
     // The start of the chapter that the player repeats.
     repeated: Option<f64>,
     // Whether a light behind it shows.
@@ -193,6 +199,8 @@ impl Watch {
             transcript: Transcript::new(cx),
             sections: Sections::default(),
             info_cards: InfoCards::default(),
+            notes: Vec::new(),
+            can_report: false,
             repeated: None,
             is_seen_through: false,
             load: None,
@@ -236,6 +244,8 @@ impl Watch {
         self.filters = Filters::default();
         self.sections = Sections::default();
         self.info_cards = InfoCards::default();
+        self.notes.clear();
+        self.can_report = false;
         self.next = None;
         self.more = None;
         self.has_more_failed = false;
@@ -305,6 +315,8 @@ impl Watch {
         self.add(take(&mut page.related));
         self.sections = Sections::new(take(&mut page.sections), page.making.take());
         self.info_cards = take(&mut page.cards).into();
+        self.notes = take(&mut page.info_panels).into_iter().map(Note::from).collect();
+        self.can_report = page.on_website.report.is_some();
         let next = page.up_next.take().filter(|next| {
             let listed = Listed { title: &next.title, channel: next.channel.as_deref(), ..Listed::default() };
             let is_hidden = self.related.hidden().any(|video| *video.id == *next.video_id);
@@ -485,6 +497,28 @@ impl Watch {
         cx.emit(WatchEvent::Go(Destination::channel(id)));
     }
 
+    // For when a related video goes, or comes back.
+    pub(super) fn follows_wishes(cx: &Context<Self>) -> OnChange {
+        let this = cx.weak_entity();
+        Rc::new(move |cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.skip_unwanted();
+                this.list.remeasure_items(1..this.related.len() + 1);
+                cx.notify();
+            });
+        })
+    }
+
+    // What nobody wants to see doesn't play next either.
+    fn skip_unwanted(&mut self) {
+        let is_gone = |video: &Rc<Video>| video.unwanted.as_ref().is_some_and(|unwanted| unwanted.is_gone());
+        let Some((next, _)) = &self.up_next else { return };
+        if self.related.iter().any(|video| video.id == next.id && is_gone(video)) {
+            let other = self.related.iter().find(|video| !is_gone(video) && video.id != next.id);
+            self.up_next = other.cloned().map(|video| (video, None));
+        }
+    }
+
     fn render_line(&self, index: usize, width: f32, height: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let Some(place) = index.checked_sub(1) else {
             let filters = self.render_filters(cx.global::<Theme>(), cx);
@@ -501,6 +535,9 @@ impl Watch {
                 .child(self.render_end(width, cx))
                 .into_any_element();
         };
+        if let Some(card) = gone_card(place, video, || Self::follows_wishes(cx), cx.global()) {
+            return card.into_any_element();
+        }
         let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
         let channel = video.channel_id.clone().map(|id| {
             let goer = cx.weak_entity();

@@ -11,6 +11,8 @@ use crate::playback::{Playback, Queue};
 // The taking side waits longest, so that it hears of it when the other side gave up.
 const STOPPING: Duration = Duration::from_secs(5);
 const ANSWERING: Duration = Duration::from_secs(8);
+// Has to end before the device that offered it gives up.
+const PREPARING: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandoverProblem {
@@ -22,6 +24,8 @@ pub enum HandoverProblem {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
+    // The app gets the video ready here, while it still plays over there.
+    Preparing,
     // This device plays and offered it.
     Offered,
     // This device asked the other one to stop.
@@ -37,6 +41,12 @@ struct Handover {
     peer: EndpointId,
     stage: Stage,
     deadline: Instant,
+}
+
+impl Handover {
+    fn is_taking(&self) -> bool {
+        matches!(self.stage, Stage::Preparing | Stage::Asked)
+    }
 }
 
 // What has to happen next.
@@ -61,8 +71,32 @@ impl Handovers {
         self.current.as_ref().map(|it| it.deadline)
     }
 
-    pub fn take(&mut self, peer: EndpointId) -> Vec<Step> {
-        self.start(peer, rand::random(), Stage::Asked)
+    // `playback` is what the other device has open, as far as this one knows.
+    pub fn take(&mut self, peer: EndpointId, playback: Option<Playback>) -> Vec<Step> {
+        if self.current.is_some() {
+            return vec![failed(peer, HandoverProblem::Refused, true)];
+        }
+        self.prepare(peer, rand::random(), playback)
+    }
+
+    fn prepare(&mut self, peer: EndpointId, id: u64, playback: Option<Playback>) -> Vec<Step> {
+        let Some(playback) = playback else { return self.start(peer, id, Stage::Asked) };
+        self.current = Some(Handover { id, peer, stage: Stage::Preparing, deadline: Instant::now() + PREPARING });
+        vec![Step::Tell(Event::Prepare { handover: HandoverId(id), from: DeviceId(peer), playback })]
+    }
+
+    // The app has the video ready.
+    pub fn on_ready(&mut self, id: HandoverId) -> Vec<Step> {
+        match self.current.take_if(|it| it.id == id.0 && it.stage == Stage::Preparing) {
+            Some(it) => self.start(it.peer, it.id, Stage::Asked),
+            None => Vec::new(),
+        }
+    }
+
+    // The person doesn't want it any more. If the other device stops all the same, it hears so again and goes on.
+    pub fn give_up(&mut self, id: HandoverId) -> Vec<Step> {
+        let given_up = self.current.take_if(|it| it.id == id.0 && it.is_taking());
+        given_up.map(|it| Step::Send(it.peer, Message::Decline { handover: it.id })).into_iter().collect()
     }
 
     pub fn offer(&mut self, peer: EndpointId) -> Vec<Step> {
@@ -79,18 +113,18 @@ impl Handovers {
         vec![Step::Send(peer, message)]
     }
 
-    pub fn on_offer(&mut self, peer: EndpointId, id: u64) -> Vec<Step> {
+    pub fn on_offer(&mut self, peer: EndpointId, id: u64, playback: Option<Playback>) -> Vec<Step> {
         match &self.current {
             None => {}
             // Already on the way in the same direction.
-            Some(it) if it.peer == peer && it.stage == Stage::Asked => return Vec::new(),
+            Some(it) if it.peer == peer && it.is_taking() => return Vec::new(),
             // Both offered at once. The device with the lower ID gets its way.
             Some(it) if it.peer == peer && it.stage == Stage::Offered && peer < self.own => {}
             Some(it) if it.peer == peer && it.stage == Stage::Offered => return Vec::new(),
             Some(_) => return vec![Step::Send(peer, Message::Decline { handover: id })],
         }
         self.current = None;
-        self.start(peer, id, Stage::Asked)
+        self.prepare(peer, id, playback)
     }
 
     pub fn on_ask(&mut self, peer: EndpointId, id: u64, has_video: bool) -> Vec<Step> {
@@ -100,7 +134,7 @@ impl Handovers {
             None => {}
             Some(it) if it.peer == peer && it.stage == Stage::Offered => {}
             // Both asked at once.
-            Some(it) if it.peer == peer && it.stage == Stage::Asked && peer < self.own => {
+            Some(it) if it.peer == peer && it.is_taking() && peer < self.own => {
                 steps.push(failed(peer, HandoverProblem::Refused, true));
             }
             Some(_) => return vec![decline()],
@@ -167,6 +201,10 @@ impl Handovers {
 
     pub fn on_time(&mut self, now: Instant) -> Vec<Step> {
         let Some(it) = self.current.take_if(|it| it.deadline <= now) else { return Vec::new() };
+        if it.stage == Stage::Preparing {
+            // It loads on over here, and the person has waited long enough for a sign of that.
+            return self.start(it.peer, it.id, Stage::Asked);
+        }
         let failed = failed(it.peer, HandoverProblem::TimedOut, it.stage != Stage::Given);
         match it.stage {
             Stage::Given => vec![failed],

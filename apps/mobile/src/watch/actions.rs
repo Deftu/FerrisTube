@@ -13,8 +13,10 @@ use gpui::{
 
 use super::details::Details;
 use super::{Watch, WatchEvent};
+use crate::destination::Destination;
 use crate::downloads::{DownloadList, can_download, download_entry};
 use crate::motion::{JUMP, JUMP_SWELLS};
+use crate::not_for_me::entries as wishes;
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::tools::hides;
@@ -72,7 +74,7 @@ impl Watch {
 
     fn offer_more(&mut self, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone() else { return };
-        let mut entries = Vec::with_capacity(2);
+        let mut entries = Vec::with_capacity(3);
         if !hides(Part::SaveButton, cx) {
             let (this, id) = (cx.weak_entity(), video.id.clone());
             let save = move |_: &mut Window, cx: &mut App| {
@@ -86,6 +88,14 @@ impl Watch {
             let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
         };
         entries.push(Entry::new(Icon::Copy, "Copy link", Rc::new(copy)));
+        if self.can_report {
+            let this = cx.weak_entity();
+            let to = Destination::Outside(format!("https://www.youtube.com/watch?v={}", video.id));
+            let report = move |_: &mut Window, cx: &mut App| {
+                let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Go(to.clone())));
+            };
+            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(report)).set_to("On the website"));
+        }
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 
@@ -155,6 +165,7 @@ impl Watch {
         entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
         entries.extend(download_entry(video, cx));
         entries.push(Entry::new(Icon::Copy, "Copy link", copy));
+        entries.extend(wishes(video, &Self::follows_wishes(cx), cx));
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 }

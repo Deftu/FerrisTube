@@ -191,6 +191,16 @@ fn look(looks: Option<Looks<'_>>, picture: &Arc<Texture>) {
     }
 }
 
+// The one that a window takes that hasn't drawn yet, which is the first one.
+pub fn usual_adapter() -> Option<i64> {
+    // SAFETY: both interfaces are owned by locals.
+    let id = unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        factory.EnumAdapters1(0).ok()?.GetDesc1().ok()?.AdapterLuid
+    };
+    Some((i64::from(id.HighPart) << 32) | i64::from(id.LowPart))
+}
+
 fn create_device(luid: Option<i64>) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
     // SAFETY: every interface is owned by a local, and the out pointers live through the call.
     unsafe {

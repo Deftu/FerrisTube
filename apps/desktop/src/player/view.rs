@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ferristube_backend::devices::{Prepared, Wishes};
 use ferristube_backend::{
     AdBreak, AudioWish, Breaks, ChapterLoop, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, SectionLoop,
     Settled, UsualSpeed, explain, normalization, video_track,
@@ -41,7 +42,6 @@ use super::pip::PipState;
 use super::premiere::Slate;
 use super::preview::Preview;
 use super::progress::Progress;
-use super::remote::Wishes;
 use super::screenshot_card::Shots;
 use super::segments::{Prompt, SegmentMarks};
 use super::sleep::SleepTimer;
@@ -155,6 +155,8 @@ pub struct PlayerView {
     pub(super) video_id: Option<String>,
     pub(super) start: f64,
     pub(super) wishes: Wishes,
+    // What another device hands over, once it has loaded here.
+    pub(super) prepared: Option<(String, Prepared)>,
     pub(super) left_off: LeftOff,
     keeps_place: bool,
     // Whoever opened the video.
@@ -273,6 +275,7 @@ impl PlayerView {
             video_id: None,
             start: 0.0,
             wishes: Wishes::default(),
+            prepared: None,
             left_off: left_off(cx),
             keeps_place: false,
             place_owner: Arc::default(),
@@ -364,12 +367,21 @@ impl PlayerView {
     pub fn open(&mut self, video_id: String, start: f64, cx: &mut Context<Self>) {
         self.close();
         self.prepare(video_id.clone(), start, cx);
+        let prepared = self.prepared.take().filter(|(id, _)| *id == video_id).map(|(_, prepared)| prepared);
         let youtube = self.backend.youtube.clone();
         let rows = cx.global::<Settings>().playback.quality.map_or(Rows::Shown(self.rows), Rows::Chosen);
         let hdr = self.hdr;
         let audio = self.audio_wish(cx);
         let av1 = cx.global::<Settings>().playback.av1;
-        let load = self.backend.run(async move { Loaded::load(&youtube, &video_id, rows, hdr, av1, &audio).await });
+        let load = self.backend.run(async move {
+            match prepared {
+                Some(prepared) => Ok(prepared),
+                None => {
+                    let loaded = Loaded::load(&youtube, &video_id, rows, hdr, av1, &audio).await?;
+                    Ok(Prepared { loaded, screen: None })
+                }
+            }
+        });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
@@ -511,7 +523,8 @@ impl PlayerView {
         self.left_off.keep(&self.place_owner, &player.video_id, position, player.duration, &self.backend);
     }
 
-    fn start(&mut self, loaded: Loaded, start: f64, cx: &mut Context<Self>) -> Result<()> {
+    fn start(&mut self, prepared: Prepared, start: f64, cx: &mut Context<Self>) -> Result<()> {
+        let Prepared { loaded, screen } = prepared;
         let start = self.place_to_start(&loaded.player, start, cx);
         if loaded.player.is_live() && self.speed != 1.0 {
             self.play_at(1.0, cx);
@@ -522,7 +535,15 @@ impl PlayerView {
             gain: Self::volume(cx) * normalization(loaded.audio.loudness_db),
             speed: self.speed,
         };
-        let screen = loaded.open(&self.backend, &options, None)?;
+        let screen = match screen {
+            Some(screen) => {
+                // It has loaded as it was elsewhere, and may be told something else meanwhile.
+                screen.playback.set_gain(options.gain);
+                screen.playback.set_speed(options.speed);
+                screen
+            }
+            None => loaded.open(&self.backend, &options, None)?,
+        };
         self.ads = AdBreak::new(loaded.player.ads.clone());
         self.breaks = Breaks::new(&loaded.player, start);
         self.end_screen = EndScreen::new(&loaded.player);
@@ -945,13 +966,17 @@ impl PlayerView {
         let Some(position) = self.reachable(position) else { return };
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
             content.screen.playback.seek(position);
-            self.leave_chapter(position);
-            self.breaks.on_seek(position);
-            if position < self.duration() {
-                self.leave_end(cx);
-            }
-            self.wake(cx);
+            self.on_jump(position, cx);
         }
+    }
+
+    pub(super) fn on_jump(&mut self, position: f64, cx: &mut Context<Self>) {
+        self.leave_chapter(position);
+        self.breaks.on_seek(position);
+        if position < self.duration() {
+            self.leave_end(cx);
+        }
+        self.wake(cx);
     }
 
     pub(super) fn duration(&self) -> f64 {

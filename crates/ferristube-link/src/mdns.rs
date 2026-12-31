@@ -14,20 +14,24 @@ pub struct Mdns;
 
 struct Presence {
     daemon: ServiceDaemon,
-    name: String,
+    name: Option<String>,
 }
 
 impl Neighbourhood for Mdns {
-    fn join(&self, notice: Notice, hear: Hear) -> Result<Box<dyn Send + Sync>> {
+    fn join(&self, notice: Option<Notice>, hear: Hear) -> Result<Box<dyn Send + Sync>> {
         let daemon = ServiceDaemon::new()?;
         daemon.disable_interface(vec![IfKind::LoopbackV4, IfKind::LoopbackV6])?;
-        // It also stands where the computer's name usually does.
-        let name = format!("{:016x}", rand::random::<u64>());
-        let host = format!("{name}.local.");
-        let service = ServiceInfo::new(SERVICE, &name, &host, "", notice.port, &notice.facts[..])?.enable_addr_auto();
-        let presence = Presence { name: service.get_fullname().to_owned(), daemon };
+        let mut presence = Presence { name: None, daemon };
         let events = presence.daemon.browse(SERVICE)?;
-        presence.daemon.register(service)?;
+        if let Some(notice) = notice {
+            // It also stands where the computer's name usually does.
+            let name = format!("{:016x}", rand::random::<u64>());
+            let host = format!("{name}.local.");
+            let service = ServiceInfo::new(SERVICE, &name, &host, "", notice.port, &notice.facts[..])?;
+            let service = service.enable_addr_auto();
+            presence.name = Some(service.get_fullname().to_owned());
+            presence.daemon.register(service)?;
+        }
         thread::Builder::new().name("nearby devices".into()).spawn(move || {
             for event in events {
                 match event {
@@ -55,7 +59,9 @@ impl Neighbourhood for Mdns {
 impl Drop for Presence {
     fn drop(&mut self) {
         // Takes the notice back, so that the others don't have to wait until it's too old.
-        let _ = self.daemon.unregister(&self.name);
+        if let Some(name) = &self.name {
+            let _ = self.daemon.unregister(name);
+        }
         let _ = self.daemon.shutdown();
     }
 }

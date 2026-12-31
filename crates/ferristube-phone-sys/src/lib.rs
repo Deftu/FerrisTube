@@ -2,6 +2,7 @@
 mod android;
 mod downloads;
 mod gallery;
+mod local_network;
 mod network;
 
 use std::path::PathBuf;
@@ -18,6 +19,7 @@ pub use gallery::{save_to_gallery, tidy_gallery};
 pub use gpui_platform_android::android_main;
 #[cfg(target_os = "android")]
 pub use gpui_platform_android::keep_gestures;
+pub use local_network::{Hearing, local_networks};
 pub use network::{Network, networks};
 
 // What only this app can read.

@@ -7,14 +7,18 @@ use iroh::address_lookup::AddrFilter;
 use iroh::dns::{DnsResolver, FallbackMode};
 use iroh::endpoint::presets::Minimal;
 use iroh::endpoint::{Connection, IdleTimeout, NetReportConfig, PortmapperConfig, QuicTransportConfig, VarInt};
+use iroh::tls::default_provider;
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, SecretKey, TransportAddr, Watcher};
+use rustls::NamedGroup;
 use tokio::sync::Semaphore;
 use tokio::sync::mpsc::Sender;
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 use crate::code::{MAX_ADDRESSES, is_local};
+use crate::door::Door;
 use crate::engine::Inner;
+use crate::places::Network as Place;
 
 pub const LINK: &[u8] = b"ferristube/link";
 pub const PAIR: &[u8] = b"ferristube/pair";
@@ -42,23 +46,25 @@ pub struct Network {
 
 impl Network {
     // No lookup service is told that this device exists. Others find it at the addresses they know and through the
-    // relays, which are the same on every device. `report` is what a new connection is, for the engine.
+    // relays, which are the same on every device. `report` is what a new connection is, for the engine. Without a door,
+    // everybody who calls is let in.
     pub async fn open(
         key: SecretKey,
         port: u16,
         route: &Route,
         alpn: &[u8],
+        door: Option<Arc<Door>>,
         report: impl Fn(Connection) -> Inner + Send + Sync + 'static,
         inner: Sender<Inner>,
     ) -> Result<Self> {
-        let endpoint = match bind(key.clone(), port, route, alpn).await {
+        let endpoint = match bind(key.clone(), port, route, alpn, door.is_some()).await {
             Err(error) if port != 0 => {
                 log::info!("the port from last time is taken: {error:#}");
-                bind(key, 0, route, alpn).await?
+                bind(key, 0, route, alpn, door.is_some()).await?
             }
             bound => bound?,
         };
-        let accepting = tokio::spawn(accept(endpoint.clone(), Arc::new(report), inner.clone())).abort_handle();
+        let accepting = tokio::spawn(accept(endpoint.clone(), door, Arc::new(report), inner.clone())).abort_handle();
         let watching = tokio::spawn(watch(endpoint.clone(), inner)).abort_handle();
         Ok(Self { endpoint, only_on: route.only_on, tasks: [accepting, watching] })
     }
@@ -74,6 +80,14 @@ impl Network {
         local.sort_by_key(|address| (Some(address.ip()) != usual, address.is_ipv6()));
         local.truncate(MAX_ADDRESSES);
         local
+    }
+
+    // Which network this is, as well as that can be told without asking for the person's location.
+    pub fn place(&self) -> Option<Place> {
+        match self.usual_address()? {
+            IpAddr::V4(ip) if is_local(ip.into()) => ip.octets().first_chunk().copied(),
+            _ => None,
+        }
     }
 
     // The one that this device uses for everything else. Virtual machines and the like bring networks of their own.
@@ -106,7 +120,7 @@ pub fn address(id: EndpointId, known: &[SocketAddr], relays: &[RelayUrl]) -> End
     EndpointAddr::from_parts(id, known.chain(relays.iter().cloned().map(TransportAddr::Relay)))
 }
 
-async fn bind(key: SecretKey, port: u16, route: &Route, alpn: &[u8]) -> Result<Endpoint> {
+async fn bind(key: SecretKey, port: u16, route: &Route, alpn: &[u8], has_door: bool) -> Result<Endpoint> {
     let transport = QuicTransportConfig::builder()
         .max_idle_timeout(Some(IdleTimeout::try_from(SILENCE)?))
         .max_concurrent_bidi_streams(VarInt::from_u32(1))
@@ -131,6 +145,13 @@ async fn bind(key: SecretKey, port: u16, route: &Route, alpn: &[u8]) -> Result<E
         .net_report_config(report)
         .portmapper_config(PortmapperConfig::Disabled)
         .transport_config(transport);
+    if has_door {
+        // The door only reads the first packet of a call. If iroh is built with the key exchange that also withstands
+        // quantum computers, a call needs two.
+        let mut provider = (*default_provider()).clone();
+        provider.kx_groups.retain(|group| group.name() == NamedGroup::X25519);
+        builder = builder.crypto_provider(Arc::new(provider));
+    }
     if route.only_on.is_some() {
         builder = builder.clear_ip_transports();
     }
@@ -139,11 +160,16 @@ async fn bind(key: SecretKey, port: u16, route: &Route, alpn: &[u8]) -> Result<E
 
 async fn accept(
     endpoint: Endpoint,
+    door: Option<Arc<Door>>,
     report: Arc<impl Fn(Connection) -> Inner + Send + Sync + 'static>,
     inner: Sender<Inner>,
 ) {
     let free = Arc::new(Semaphore::new(MAX_HANDSHAKES));
     while let Some(incoming) = endpoint.accept().await {
+        if door.as_ref().is_some_and(|door| !door.lets_in(&incoming)) {
+            incoming.ignore();
+            continue;
+        }
         let Ok(place) = free.clone().try_acquire_owned() else {
             incoming.refuse();
             continue;

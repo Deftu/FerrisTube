@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::devices::has_volume;
 use ferristube_cast::{
     Cast, Command, Connection, Event, Finder, MAX_LINKED, Problem, Search, Settings, Stage, Start, Tv, TvCode, TvId,
 };
@@ -61,7 +62,7 @@ impl Elsewhere {
             target: Target::Device(device.id),
             playback: Some(device.playback.clone()?),
             is_connecting: false,
-            has_volume: true,
+            has_volume: has_volume(device),
             can_skip_ad: false,
         })
     }

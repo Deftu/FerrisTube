@@ -7,6 +7,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::seconds;
 use gpui::{App, ImageSource, SharedString};
 
+use crate::not_for_me::Unwanted;
 use crate::tools::Tools;
 
 // Between the parts, as YouTube sends them, and as its phone app writes them.
@@ -46,6 +47,8 @@ pub struct Video {
     pub is_download: bool,
     // What it plays as a part of.
     pub playlist: Option<Rc<InPlaylist>>,
+    // Nothing where YouTube takes no such wishes.
+    pub unwanted: Option<Rc<Unwanted>>,
 }
 
 // By which it can be hidden, beside what its card says.
@@ -175,6 +178,7 @@ impl From<FoundVideo> for Video {
             is_unavailable: video.is_unavailable,
             progress: video.progress,
             short: video.short.map(Rc::new),
+            unwanted: Unwanted::new(video.dismissals),
             ..Self::default()
         }
     }
@@ -227,6 +231,7 @@ impl From<FoundPlaylist> for Video {
                 is_podcast: playlist.kind == PlaylistKind::Podcast,
                 ..Facts::default()
             },
+            unwanted: Unwanted::new(playlist.dismissals),
             id: playlist.first_video.unwrap_or_default().into(),
             title: playlist.title.into(),
             line: line(playlist.channel.as_deref(), playlist.details.as_deref()),

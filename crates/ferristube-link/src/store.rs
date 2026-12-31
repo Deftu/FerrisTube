@@ -5,6 +5,7 @@ use iroh::{EndpointId, SecretKey};
 use serde::{Deserialize, Serialize};
 
 use crate::message::Abilities;
+use crate::places::Places;
 
 const KEY: &str = "device link key";
 const DEVICES: &str = "device link devices";
@@ -40,7 +41,7 @@ impl Store for SystemStore {
 pub struct SavedDevice {
     pub id: EndpointId,
     pub name: String,
-    // Where it was on the home network, newest first.
+    // Where it was when it was paired. `Places` knows where it has been since.
     pub addresses: Vec<SocketAddr>,
     // Nothing if it wasn't connected yet, or has an older version.
     #[serde(default)]
@@ -55,16 +56,25 @@ pub struct SavedDevices {
     // Asked for again on the next start, so that the others find this device where it was.
     pub port: u16,
     pub devices: Vec<SavedDevice>,
+    // Those that may not know yet that they were removed here. They're let in to be told, the newest first.
+    #[serde(default)]
+    pub removed: Vec<Removed>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Removed {
+    pub id: EndpointId,
+    pub finding: [u8; 32],
 }
 
 impl SavedDevices {
-    pub fn new(port: u16, devices: Vec<SavedDevice>) -> Self {
-        Self { format: FORMAT, port, devices }
+    pub fn new(port: u16, devices: Vec<SavedDevice>, removed: Vec<Removed>) -> Self {
+        Self { format: FORMAT, port, devices, removed }
     }
 }
 
 pub fn load_devices(store: &dyn Store) -> Result<SavedDevices> {
-    let Some(saved) = store.load(DEVICES)? else { return Ok(SavedDevices::new(0, Vec::new())) };
+    let Some(saved) = store.load(DEVICES)? else { return Ok(SavedDevices::new(0, Vec::new(), Vec::new())) };
     let saved: SavedDevices = serde_json::from_slice(&saved).context("the list of paired devices is damaged")?;
     if saved.format != FORMAT {
         bail!("the list of paired devices is from another version");
@@ -89,6 +99,7 @@ pub fn key(store: &dyn Store) -> Result<SecretKey> {
 
 // Gives this device a new identity, so all others have to be paired again.
 pub fn forget(store: &dyn Store) -> Result<()> {
+    Places::delete(store)?;
     store.delete(DEVICES)?;
     store.delete(KEY)
 }

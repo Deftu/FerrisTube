@@ -4,8 +4,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Direction, Div, Entity, FontWeight, ImageSource, Move, Pixels, Role, ScrollHandle,
-    SharedString, Window, div, moved, point, px,
+    AnyElement, App, Context, Direction, Div, Entity, FontWeight, Global, ImageSource, Move, Pixels, Role,
+    ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
 };
 
 use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
@@ -115,6 +115,10 @@ impl Entry {
     }
 }
 
+struct TheSheet(WeakEntity<Sheet>);
+
+impl Global for TheSheet {}
+
 // Comes up from below, over everything else.
 pub struct Sheet {
     menu: Menu,
@@ -143,6 +147,7 @@ struct Room {
 
 impl Sheet {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        cx.set_global(TheSheet(cx.weak_entity()));
         Self {
             menu: Menu::default(),
             place: Spring::at(0.0),
@@ -155,6 +160,20 @@ impl Sheet {
             scroll: ScrollHandle::new(),
             body: Piece::new(Self::render_body, cx),
         }
+    }
+
+    // From wherever in the app something is asked. One that was just pressed is still busy, so it comes right after.
+    pub fn ask(menu: Menu, cx: &mut App) {
+        cx.defer(move |cx| {
+            let Some(TheSheet(sheet)) = cx.try_global() else { return };
+            let _ = sheet.clone().update(cx, |sheet, cx| sheet.open(menu, cx));
+        });
+    }
+
+    // In place of the one with the same id. Nothing comes up any more if the person has closed that meanwhile.
+    pub fn renew_open(menu: Menu, cx: &mut App) {
+        let Some(TheSheet(sheet)) = cx.try_global() else { return };
+        let _ = sheet.clone().update(cx, |sheet, cx| sheet.renew(menu, cx));
     }
 
     pub fn open(&mut self, menu: Menu, cx: &mut Context<Self>) {

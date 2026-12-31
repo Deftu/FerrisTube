@@ -17,6 +17,7 @@ use crate::nearby::Nearby;
 use crate::neighbourhood::Neighbourhood;
 use crate::network::Route;
 use crate::pairing::PairingProblem;
+use crate::places::Places;
 use crate::playback::{LOUDEST, MAX_QUEUE, Playback, Queue, SPEEDS};
 use crate::sign_in::{Cookies, SignInId, SignInProblem};
 use crate::store::{Store, forget, load_devices};
@@ -59,6 +60,9 @@ pub enum Event {
     // A change to the paired devices is lost when the app is closed. After a removal the person has to know.
     NotSaved,
     Command { from: DeviceId, command: Command },
+    // This device is about to go on with that. The app gets it ready without a sound and calls `ready`, and only then the
+    // other device stops. After some seconds it stops in any case. `GoOn` follows, or `HandoverFailed`.
+    Prepare { handover: HandoverId, from: DeviceId, playback: Playback },
     // Another device takes over: stop, end the report of this view, then call `stopped`.
     Stop { handover: HandoverId, to: DeviceId },
     HandedOver { to: DeviceId },
@@ -93,13 +97,15 @@ impl Link {
         let relays = settings.relays.iter().map(|relay| relay.parse()).collect::<Result<_, _>>();
         let route = Route { relays: relays.context("not the address of a relay")?, only_on: settings.only_on };
         let from = store.clone();
-        let saved = spawn_blocking(move || load_devices(&*from)).await??;
+        let (saved, places) =
+            spawn_blocking(move || anyhow::Ok((load_devices(&*from)?, Places::load(&*from)))).await??;
         let (local, local_receiver) = watch::channel(Local::default());
         let (requests, request_receiver) = channel(MAX_WAITING);
         let (events, event_receiver) = channel(MAX_WAITING);
         let engine = Engine::new(
             store,
             saved,
+            places,
             settings.name,
             settings.abilities,
             route,
@@ -180,6 +186,16 @@ impl Link {
         self.request(Request::Offer(device.0));
     }
 
+    // The answer to `Event::Prepare`.
+    pub fn ready(&self, handover: HandoverId) {
+        self.request(Request::Ready(handover));
+    }
+
+    // Also an answer to it. The video stays where it is, and no event follows.
+    pub fn give_up(&self, handover: HandoverId) {
+        self.request(Request::GiveUp(handover));
+    }
+
     // The answer to `Event::Stop`: where it stopped, or None if nothing was open any more.
     pub fn stopped(&self, handover: HandoverId, playback: Option<Playback>) {
         self.request(Request::Stopped(handover, playback));
@@ -210,6 +226,12 @@ impl Link {
     // To call after sleep or when the network changed, on systems where only the app hears of it.
     pub fn wake(&self) {
         self.request(Request::Wake);
+    }
+
+    // While it rests, nothing is open and nothing is sent, and all other devices count as away. Pairing a new one is
+    // still possible.
+    pub fn set_resting(&self, is_resting: bool) {
+        self.request(Request::Rest(is_resting));
     }
 
     // Tells the others. Just dropping the link does too, but nobody can wait for it.

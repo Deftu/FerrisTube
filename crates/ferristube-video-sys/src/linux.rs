@@ -28,6 +28,11 @@ static KEEPS_ITS_PICTURES: AtomicBool = AtomicBool::new(false);
 // The graphics cards that don't decode at all. Each video would ask them again, and wait for the answer.
 static WITHOUT_DECODER: Mutex<Vec<Option<i64>>> = Mutex::new(Vec::new());
 
+// Only the window knows which one it draws with.
+pub fn usual_adapter() -> Option<i64> {
+    None
+}
+
 pub struct Gpu {
     // None where the processor has to decode.
     device: Option<Device>,

@@ -376,6 +376,16 @@ impl Playback {
         self.adapter.wake();
     }
 
+    // Whether it would play at once, with picture and sound.
+    pub fn is_ready(&self) -> bool {
+        self.clock.control.is_ready()
+    }
+
+    // Begins to decode before anything draws it, on the graphics card that the window most likely has.
+    pub fn prepare_unseen(&self) {
+        self.adapter.guess();
+    }
+
     // Lets a video that isn't on screen yet decode on the right graphics card.
     pub fn prepare_for(&self, adapter: i64) {
         self.adapter.report(adapter);

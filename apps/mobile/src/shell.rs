@@ -1,3 +1,5 @@
+mod remote;
+
 use std::mem::replace;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
@@ -46,7 +48,7 @@ use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
 use crate::settings_page::{SettingsEvent, SettingsPage};
 use crate::sheet::{Entry, Menu, Sheet};
-use crate::shorts::ShortsPage;
+use crate::shorts::{ShortChanged, ShortsPage};
 use crate::sound_page::SoundPage;
 use crate::tabs::{Marks, Tab, bar_height, tab_bar};
 use crate::tools::{Tools, hides};
@@ -83,6 +85,8 @@ pub struct Shell {
     pages: Pages,
     accounts: Entity<Accounts>,
     computers: Entity<Computers>,
+    // Before a computer took it over.
+    was_playing: bool,
     player: Entity<Player>,
     air: Entity<OnAir>,
     // The bars over and under a Short are dark in every theme.
@@ -185,6 +189,9 @@ impl Shell {
             }),
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
                 DownloadList::of(cx).update(cx, |list, cx| list.set_away(!visibility.is_visible(), cx));
+                // In this order, one that plays on without the screen stays connected.
+                this.share_playback(cx);
+                this.computers.update(cx, |computers, _| computers.set_on_screen(visibility.is_visible()));
                 if visibility.is_visible() {
                     this.wake(cx);
                 } else {
@@ -220,6 +227,16 @@ impl Shell {
             }),
         ];
         cx.subscribe_in(&DownloadList::of(cx), window, Self::on_download).detach();
+        cx.subscribe_in(&computers, window, Self::on_computer_event).detach();
+        cx.observe(&computers, |this, _, cx| {
+            this.share_playback(cx);
+            cx.notify();
+        })
+        .detach();
+        cx.observe(&player, |this, _, cx| this.share_playback(cx)).detach();
+        cx.subscribe(&shorts, |this, _, _: &ShortChanged, cx| this.share_playback(cx)).detach();
+        let queue = player.read(cx).queue().clone();
+        cx.observe(&queue, |this, _, cx| this.share_queue(cx)).detach();
         let links = links.map(|mut links| {
             cx.spawn_in(window, async move |this, cx| {
                 while let Some(link) = links.next().await {
@@ -251,6 +268,7 @@ impl Shell {
             pages: Pages::default(),
             accounts,
             computers,
+            was_playing: false,
             player,
             air,
             dark: Theme::new(WindowAppearance::Dark, cx),
@@ -349,7 +367,6 @@ impl Shell {
     // The app was put aside, and the phone may have slept.
     fn wake(&mut self, cx: &mut Context<Self>) {
         self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
-        self.computers.read(cx).wake();
         self.bell.update(cx, Bell::ask);
         let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
         if is_old && self.tab != Tab::Subscriptions && self.accounts.read(cx).is_signed_in() {
@@ -712,6 +729,7 @@ impl Shell {
         self.close_player(cx);
         if !self.pages.is_at(self.tab, &from) {
             let page = cx.new(|cx| ShortsPage::new(Some(link), self.air.clone(), window, cx));
+            cx.subscribe(&page, |this, _, _: &ShortChanged, cx| this.share_playback(cx)).detach();
             let events = cx.subscribe_in(&page, window, Self::on_page);
             self.open_page(Page::Shorts(page), Some(from), [events], cx);
         }
@@ -759,6 +777,7 @@ impl Shell {
             self.close_player(cx);
             let _ = now.update(cx, ShortsPage::show);
         }
+        self.share_playback(cx);
         cx.notify();
     }
 
@@ -782,11 +801,15 @@ impl Shell {
     }
 
     fn play(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
-        // Some phones can't decode more videos at once than the player needs.
+        self.rest_shorts(cx);
+        self.player.update(cx, |player, cx| player.open(video, start, cx));
+    }
+
+    // Some phones can't decode more videos at once than the player needs.
+    fn rest_shorts(&mut self, cx: &mut Context<Self>) {
         if let Some(resting) = self.resting.take() {
             let _ = resting.update(cx, ShortsPage::close_video);
         }
-        self.player.update(cx, |player, cx| player.open(video, start, cx));
     }
 
     // Signing in begins here, wherever in the app someone needs it.

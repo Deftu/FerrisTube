@@ -19,7 +19,7 @@ use crate::code::{SECRET, is_local};
 use crate::device::clean_name;
 use crate::engine::Inner;
 use crate::message::{OLDEST_VERSION, VERSION};
-use crate::store::SavedDevice;
+use crate::store::{Removed, SavedDevice};
 use crate::wire;
 
 // How long a code can be scanned.
@@ -269,7 +269,12 @@ impl Talk {
         self.compare(&mut send, &mut recv, clean_name(&shown.name), question).await?;
         let finding = finding(&session, &shown.random, &random);
         let device = self.introduce(&mut send, &mut recv, &session, Side::Scanner, finding).await?;
-        self.read::<Saved>(&mut recv).await?;
+        if let Err(problem) = self.read::<Saved>(&mut recv).await {
+            // The other side may have saved this device all the same. When it calls, it has to hear that it's in vain.
+            let stray = Inner::Stray(Removed { id: device.id, finding: device.finding });
+            let _ = self.inner.send(stray).await;
+            return Err(problem);
+        }
         self.save(device).await
     }
 

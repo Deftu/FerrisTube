@@ -82,7 +82,6 @@ pub use mini_frame::{MiniFrame, Pull};
 pub use offline::Offline;
 pub use on_video::OpenExtensionCards;
 pub use pip::PipView;
-pub use remote::seconds;
 pub use still::screenshots;
 pub use text_shadow::{AROUND, shadowed};
 pub use theater::{is_theater, start_video, toggle_theater};

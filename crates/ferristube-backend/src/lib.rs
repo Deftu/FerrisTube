@@ -8,6 +8,7 @@ pub mod chat;
 mod clicks;
 mod clip;
 mod comment_pages;
+pub mod devices;
 mod dislikes;
 pub mod downloads;
 mod files;

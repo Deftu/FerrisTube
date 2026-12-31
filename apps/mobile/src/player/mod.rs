@@ -24,6 +24,7 @@ mod place;
 mod precise;
 mod preview;
 mod quality;
+mod remote;
 mod repeat;
 mod screenshot;
 mod segments;
@@ -44,6 +45,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use ferristube_backend::devices::{Prepared, Wishes};
 use ferristube_backend::{
     AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Screen as Picture, UsualSpeed,
     explain, normalization,
@@ -57,7 +59,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Transition;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
+use gpui::{App, Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
 
 use self::allowed::Allowed;
 pub use self::captions::caption_state;
@@ -88,6 +90,7 @@ use crate::destination::Destination;
 use crate::drafts::Writing;
 use crate::on_air::{OnAir, Source};
 use crate::piece::Piece;
+use crate::queue::Queue;
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::tools::Tools;
@@ -168,7 +171,11 @@ pub struct Player {
     video: Option<Rc<Video>>,
     // The ones that played before it, the newest last.
     before: Vec<Rc<Video>>,
+    queue: Entity<Queue>,
     watch: Entity<Watch>,
+    // What a computer hands over, once it has loaded here.
+    prepared: Option<(String, Prepared)>,
+    wishes: Wishes,
     of_page: OfPage,
     // The video with all that lies on it. It stays as it was drawn while only the page below it changes.
     over: Entity<Piece<Self>>,
@@ -286,6 +293,8 @@ impl Player {
             cx.observe_global::<Settings>(Self::follow_settings),
         ];
         cx.observe(&watch, |this, _, cx| this.look_at_page(cx)).detach();
+        let queue = cx.new(|_| Queue::default());
+        cx.observe(&queue, |this, _, cx| this.look_at_page(cx)).detach();
         // Autoplay and the like can also be changed elsewhere.
         cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         cx.set_reduce_motion(!are_animations_on());
@@ -295,7 +304,10 @@ impl Player {
             backend: cx.global::<Backend>().clone(),
             video: None,
             before: Vec::new(),
+            queue,
             watch,
+            prepared: None,
+            wishes: Wishes::default(),
             of_page: OfPage::default(),
             over: Piece::new(Self::render_over, cx),
             spot: None,
@@ -420,6 +432,8 @@ impl Player {
         self.boost = 100;
         self.reset_picture(cx);
         self.start_speed(cx);
+        self.wishes = Wishes::default();
+        self.queue.update(cx, |queue, cx| queue.on_open(&video, cx));
         self.watch.update(cx, |watch, cx| watch.open(&video, cx));
         self.video = Some(video);
         self.start = start;
@@ -437,16 +451,19 @@ impl Player {
 
     fn go_back(&mut self, cx: &mut Context<Self>) {
         let in_playlist = self.watch.read(cx).course().and_then(|course| course.previous.clone());
-        if let Some(video) = in_playlist.or_else(|| self.before.pop()) {
+        let in_queue = self.queue.read(cx).previous();
+        if let Some(video) = in_queue.or(in_playlist).or_else(|| self.before.pop()) {
             self.show_video(video, 0.0, cx);
         }
     }
 
     fn has_previous(&self, cx: &Context<Self>) -> bool {
-        !self.before.is_empty() || self.watch.read(cx).course().is_some_and(|course| course.previous.is_some())
+        !self.before.is_empty()
+            || self.queue.read(cx).previous().is_some()
+            || self.watch.read(cx).course().is_some_and(|course| course.previous.is_some())
     }
 
-    fn audio_wish(&self, cx: &Context<Self>) -> AudioWish {
+    fn audio_wish(&self, cx: &App) -> AudioWish {
         AudioWish {
             taste: cx.global::<Settings>().taste(),
             prefers_original: cx.global::<Settings>().playback.prefers_original_audio,
@@ -468,12 +485,22 @@ impl Player {
         let rows = self.allowed_rows(cx);
         let (youtube, id, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.hdr);
         let audio = self.audio_wish(cx);
-        let load = self.backend.run(async move { Loaded::load(&youtube, &id, rows, hdr, Av1::Auto, &audio).await });
+        let prepared = self.prepared.take().filter(|(prepared, _)| **prepared == *id).map(|(_, prepared)| prepared);
+        let load = self.backend.run(async move {
+            match prepared {
+                Some(prepared) => Ok(prepared),
+                None => {
+                    let loaded = Loaded::load(&youtube, &id, rows, hdr, Av1::Auto, &audio).await?;
+                    Ok(Prepared { loaded, screen: None })
+                }
+            }
+        });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx))
                     && !this.load_saved_instead(&error, cx)
+                    && !this.skip_refused(cx)
                 {
                     let (message, needs_sign_in) = explain(&error, this.backend.youtube.account().is_signed_in());
                     this.stage = Stage::Failed { message, needs_sign_in };
@@ -485,7 +512,8 @@ impl Player {
         self.wake(cx);
     }
 
-    fn begin(&mut self, loaded: Loaded, cx: &mut Context<Self>) -> Result<()> {
+    fn begin(&mut self, prepared: Prepared, cx: &mut Context<Self>) -> Result<()> {
+        let Prepared { loaded, screen } = prepared;
         let found = &loaded.player;
         self.place_owner = self.left_off.owner();
         // A link with a time knows better.
@@ -501,7 +529,14 @@ impl Player {
             gain: normalization(loaded.audio.loudness_db),
             speed: self.speed,
         };
-        let screen = loaded.open(&self.backend, &options, None)?;
+        let screen = match screen {
+            Some(screen) => {
+                screen.playback.set_speed(options.speed);
+                screen
+            }
+            None => loaded.open(&self.backend, &options, None)?,
+        };
+        self.queue.update(cx, |queue, _| queue.on_loaded());
         let found = Arc::new(loaded.player);
         self.ads = AdBreak::new(found.ads.clone());
         self.breaks = Breaks::new(&found, self.start);
@@ -524,6 +559,7 @@ impl Player {
         self.turn_with_video();
         self.mark_bar();
         self.load_segments(cx);
+        self.grant_quality(cx);
         self.next_ad(cx);
         Ok(())
     }
@@ -719,17 +755,22 @@ impl Player {
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
             let position = position.clamp(span.start, span.end);
             content.screen.playback.seek(position);
-            self.breaks.on_seek(position);
-            if self.repeat.chapter.take_if(|chapter| chapter.is_left_at(position)).is_some() {
-                self.mark_bar();
-                self.tell_repeated(cx);
-            }
-            if position < span.end {
-                self.leave_end();
-            }
-            self.tell_again(cx);
-            self.wake(cx);
+            self.on_jump(position, cx);
         }
+    }
+
+    fn on_jump(&mut self, position: f64, cx: &mut Context<Self>) {
+        let end = self.span().end;
+        self.breaks.on_seek(position);
+        if self.repeat.chapter.take_if(|chapter| chapter.is_left_at(position)).is_some() {
+            self.mark_bar();
+            self.tell_repeated(cx);
+        }
+        if position < end {
+            self.leave_end();
+        }
+        self.tell_again(cx);
+        self.wake(cx);
     }
 
     fn leave_end(&mut self) {
@@ -904,8 +945,7 @@ impl Player {
         if self.falls_asleep_at_end(cx) {
             return;
         }
-        // A playlist goes on by itself.
-        if self.is_visible && self.watch.read(cx).course().is_some_and(|course| course.next.is_some()) {
+        if self.goes_on_by_itself(cx) {
             let this = cx.weak_entity();
             cx.defer(move |cx| {
                 let _ = this.update(cx, Self::play_next);

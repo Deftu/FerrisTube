@@ -138,7 +138,7 @@ use tokio::runtime::Builder;
 use crate::backend::{Backend, Images, shut_down};
 use crate::background::{Background, IS_SUPPORTED as CAN_RUN_IN_BACKGROUND};
 use crate::browser::{Links, first_link, link_to_show, package_path};
-use crate::devices::{Devices, Setup, profile_for_others};
+use crate::devices::{Devices, profile_for_others, usual_setup};
 use crate::downloads::DownloadList;
 use crate::extensions::Extensions;
 use crate::feel::{Feel, SMALLEST_WINDOW, START_FLAG};
@@ -215,7 +215,7 @@ fn main() -> Result<()> {
         Extensions::start(&client, &direct, cx);
         Links::start(Registry::SYSTEM, cx);
         DownloadList::start(Disk::default(), cx);
-        Devices::start(Setup::default(), cx);
+        Devices::start(usual_setup(), cx);
         Devices::start_tvs(vec![Arc::new(Mdns), Arc::new(Ssdp { only: None })], cx);
         VoiceModel::start(&client, cx);
         // Only what is beside the clock shows then.

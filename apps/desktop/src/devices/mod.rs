@@ -8,23 +8,22 @@ mod tv_window;
 mod tvs;
 mod window;
 
-use std::collections::HashMap;
-use std::net::Ipv4Addr;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
-use anyhow::Result;
+pub use ferristube_backend::devices::Setup;
+use ferristube_backend::devices::{
+    Ahead, AheadEvent, Choice, JustTold, Prepared, Titles, can_play, is_connected, start_link,
+};
 use ferristube_cast::{Command as TvCommand, Start, TvId};
 use ferristube_link::{
-    Abilities, Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Link, Mdns, Neighbourhood, Playback,
-    Queue, Settings as LinkSettings, Status, Store, SystemStore, Video, VideoId,
+    Abilities, Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Link, Mdns, Playback, Queue, Status,
+    SystemStore, Video,
 };
 use ferristube_streamer::Cover;
 use gethostname::gethostname;
 use gpui::prelude::*;
-use gpui::{App, Context, Entity, EventEmitter, Global, ImageSource, SharedString, Task};
-use tokio::sync::mpsc::Receiver;
+use gpui::{App, Context, Entity, EventEmitter, Global, ImageSource, SharedString, Subscription, Task};
 
 pub use self::bar::DeviceBar;
 use self::help::Help;
@@ -41,8 +40,6 @@ use crate::queue::Facts;
 use crate::settings::Settings;
 use crate::streamer::{covers, is_title_covered, without_handles};
 
-const MAX_TITLES: usize = 64;
-const ANSWER_TIME: Duration = Duration::from_millis(1500);
 const NO_NAME: &str = "The other device";
 const HIDDEN_NAME: &str = "the other device";
 
@@ -50,18 +47,8 @@ struct Shared(Entity<Devices>);
 
 impl Global for Shared {}
 
-// What the link stands on. Tests put something else in its place.
-#[derive(Clone)]
-pub struct Setup {
-    pub store: Arc<dyn Store>,
-    pub neighbourhood: Arc<dyn Neighbourhood>,
-    pub only_on: Option<Ipv4Addr>,
-}
-
-impl Default for Setup {
-    fn default() -> Self {
-        Self { store: Arc::new(SystemStore), neighbourhood: Arc::new(Mdns), only_on: None }
-    }
+pub fn usual_setup() -> Setup {
+    Setup { store: Arc::new(SystemStore), neighbourhood: Arc::new(Mdns), only_on: None }
 }
 
 pub enum DeviceEvent {
@@ -71,6 +58,8 @@ pub enum DeviceEvent {
     // Another device wants to be signed in from here.
     Help,
     Command(Command),
+    // It plays on another device, and is about to go on here.
+    Prepare { handover: HandoverId, playback: Playback },
     Stop(HandoverId),
     // Without a queue, the one here stays.
     GoOn { playback: Playback, queue: Option<Queue> },
@@ -104,16 +93,13 @@ pub struct Devices {
     all: Arc<[Device]>,
     stage: Stage,
     help: Help,
-    // Where the person moved their video, or what they control.
-    chosen: Option<DeviceId>,
-    // What the bar was closed for.
-    dismissed: Option<(DeviceId, VideoId)>,
-    titles: HashMap<VideoId, Option<Rc<Facts>>>,
-    told: Option<Playback>,
+    choice: Choice,
+    titles: Titles<Rc<Facts>>,
+    ahead: Option<(Entity<Ahead>, Subscription)>,
     tvs: Tvs,
     // The person last did something with what plays there, and nothing has played here since.
     has_keys: bool,
-    last_command: Option<(Target, Command, Instant)>,
+    just_told: JustTold<Target>,
 }
 
 impl EventEmitter<DeviceEvent> for Devices {}
@@ -130,13 +116,12 @@ impl Devices {
                 all: Arc::new([]),
                 stage: Stage::Closed,
                 help: Help::default(),
-                chosen: None,
-                dismissed: None,
-                titles: HashMap::new(),
-                told: None,
+                choice: Choice::default(),
+                titles: Titles::default(),
+                ahead: None,
                 tvs: Tvs::default(),
                 has_keys: false,
-                last_command: None,
+                just_told: JustTold::default(),
             };
             this.connect(cx);
             this
@@ -167,43 +152,23 @@ impl Devices {
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
-        let settings = LinkSettings {
-            name: Self::own_name(cx).to_string(),
-            abilities: Abilities { plays: true, signs_in: true },
-            relays: Vec::new(),
-            only_on: self.setup.only_on,
-            neighbourhood: self.setup.neighbourhood.clone(),
-        };
-        let store = self.setup.store.clone();
-        let link = self.backend.run(async move { Link::start(store, settings).await });
-        self.start = cx.spawn(async move |this, cx| {
-            let link: Result<(Link, Receiver<Event>)> = link.await;
-            let mut events = match link {
-                Ok((link, events)) => {
-                    let _ = this.update(cx, |this, _| this.link = Some(link));
-                    events
-                }
-                Err(error) => {
-                    log::error!("the paired devices didn't load: {error:#}");
-                    let _ = this.update(cx, |this, cx| {
-                        this.is_damaged = true;
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            while let Some(event) = events.recv().await {
-                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
-                    break;
-                }
+        let abilities = Abilities { signs_in: true, ..Abilities::default() };
+        let on_start = |this: &mut Self, link: Option<Link>, cx: &mut Context<Self>| {
+            this.is_damaged = link.is_none();
+            this.link = link;
+            if this.is_damaged {
+                cx.notify();
             }
-        });
+        };
+        let name = Self::own_name(cx).to_string();
+        self.start = start_link(&self.backend, &self.setup, name, abilities, on_start, Self::on_event, cx);
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Devices(all) => {
                 self.all = all;
+                self.follow_ahead(cx);
                 self.look_up_titles(cx);
             }
             Event::RemovedBy { name, .. } => {
@@ -214,6 +179,7 @@ impl Devices {
                 "The list of your devices wasn't saved, so this change is gone after a restart.".into(),
             )),
             Event::Command { command, .. } => cx.emit(DeviceEvent::Command(command)),
+            Event::Prepare { handover, playback, .. } => cx.emit(DeviceEvent::Prepare { handover, playback }),
             Event::Stop { handover, .. } => cx.emit(DeviceEvent::Stop(handover)),
             Event::HandedOver { to } => {
                 self.choose(Some(to));
@@ -224,6 +190,7 @@ impl Devices {
                 cx.emit(DeviceEvent::GoOn { playback, queue: Some(queue) });
             }
             Event::HandoverFailed { with, problem, may_resume } => {
+                self.ahead = None;
                 let name = self.name_of(Target::Device(with), cx);
                 let text = match problem {
                     _ if !may_resume => "Couldn't move the video. It's paused here.".into(),
@@ -254,10 +221,6 @@ impl Devices {
         self.all.iter().any(can_play)
     }
 
-    fn device(&self, id: DeviceId) -> Option<&Device> {
-        self.all.iter().find(|device| device.id == id)
-    }
-
     pub fn name_of(&self, id: Target, cx: &App) -> SharedString {
         let id = match id {
             Target::Device(id) => id,
@@ -275,7 +238,7 @@ impl Devices {
             id: Target::Device(device.id),
             name: self.name_of(Target::Device(device.id), cx),
             state: self.state(device, cx),
-            is_connected: device.status == Status::Connected,
+            is_connected: is_connected(device),
             can_play: can_play(device),
         };
         self.all.iter().map(row).collect()
@@ -310,13 +273,12 @@ impl Devices {
 
     // While its video is on this computer's bar.
     pub fn chosen(&self) -> Option<&Device> {
-        self.device(self.chosen?).filter(|device| device.playback.is_some())
+        self.choice.chosen(&self.all)
     }
 
     fn choose(&mut self, device: Option<DeviceId>) {
         self.has_keys = device.is_some();
-        self.chosen = device;
-        self.dismissed = None;
+        self.choice.choose(device);
     }
 
     // Where the keys for playing and pausing go instead of to the player here.
@@ -343,12 +305,7 @@ impl Devices {
         if let Some(tv) = self.tv_on_bar() {
             return Some(tv);
         }
-        let is_playing = |device: &&Device| {
-            device.playback.as_ref().is_some_and(|playback| {
-                playback.phase.is_active() && self.dismissed != Some((device.id, playback.video.id))
-            })
-        };
-        self.chosen().or_else(|| self.all.iter().find(is_playing).filter(|_| !has_own_video)).and_then(Elsewhere::on)
+        self.choice.shown(&self.all, has_own_video).and_then(Elsewhere::on)
     }
 
     pub fn dismiss(&mut self, id: Target, cx: &mut Context<Self>) {
@@ -356,9 +313,7 @@ impl Devices {
             Target::Device(id) => id,
             Target::Tv(_) => return self.leave_tv(cx),
         };
-        self.chosen = None;
-        self.dismissed =
-            self.device(id).and_then(|device| device.playback.as_ref()).map(|playback| (id, playback.video.id));
+        self.choice.dismiss(&self.all, id);
         cx.notify();
     }
 
@@ -367,7 +322,7 @@ impl Devices {
         let (title, picture, is_public) = match &playback.download {
             Some(download) => (download.title.as_ref()?.as_str().to_owned().into(), None, false),
             None => {
-                let facts = self.titles.get(&playback.video.id)?.as_ref()?;
+                let facts = self.titles.get(playback.video.id)?;
                 (facts.title.clone(), facts.thumbnail.clone(), facts.is_public)
             }
         };
@@ -377,33 +332,17 @@ impl Devices {
     // The devices only say IDs, so this one asks YouTube what they are. Not for a download, which YouTube shouldn't
     // hear of.
     fn look_up_titles(&mut self, cx: &mut Context<Self>) {
-        let playing = self.all.iter().filter_map(|device| device.playback.as_ref());
-        let playing = playing.filter(|playback| playback.download.is_none()).map(|playback| (playback.video.id, false));
         // On a TV, anyone in the room can have started it, so the account isn't told.
-        let on_tv = self.tv_playback().map(|playback| (playback.video.id, true));
-        let playing: Vec<_> = playing.chain(on_tv).collect();
-        if self.titles.len() > MAX_TITLES {
-            self.titles.retain(|id, _| playing.iter().any(|(playing, _)| playing == id));
-        }
-        for (id, is_signed_out) in playing {
-            if self.titles.contains_key(&id) {
-                continue;
-            }
-            self.titles.insert(id, None);
-            let youtube = self.backend.youtube.clone();
-            let card = self.backend.run(async move {
-                match is_signed_out {
-                    true => youtube.video_card_signed_out(id.as_str()).await,
-                    false => youtube.video_card(id.as_str()).await,
-                }
-            });
+        let on_tv = self.tv_playback().map(|playback| playback.video.id);
+        let on_devices: Vec<_> = Titles::<Rc<Facts>>::playing_on(&self.all).collect();
+        let playing: Vec<_> = on_devices.iter().copied().chain(on_tv).collect();
+        for id in self.titles.missing(&playing) {
+            let card = Titles::<Rc<Facts>>::ask(&self.backend, id, !on_devices.contains(&id));
             cx.spawn(async move |this, cx| {
                 let card = card.await;
                 let _ = this.update(cx, |this, cx| {
                     match card {
-                        Ok(card) => {
-                            this.titles.insert(id, Some(VideoCard::from(card).facts.clone()));
-                        }
+                        Ok(card) => this.titles.learn(id, VideoCard::from(card).facts.clone()),
                         Err(error) => log::warn!("the title of another device's video didn't load: {error:#}"),
                     }
                     cx.notify();
@@ -413,20 +352,48 @@ impl Devices {
         }
     }
 
+    // What another device plays gets ready here. Nothing if it can't be.
+    pub fn prepare(&mut self, handover: HandoverId, ahead: Option<Entity<Ahead>>, cx: &mut Context<Self>) {
+        self.ahead = ahead.map(|ahead| {
+            let ready = cx.subscribe(&ahead, move |this, _, _: &AheadEvent, _| this.say_ready(handover));
+            (ahead, ready)
+        });
+        if self.ahead.is_none() {
+            self.say_ready(handover);
+        }
+        cx.notify();
+    }
+
+    fn say_ready(&self, handover: HandoverId) {
+        if let Some(link) = &self.link {
+            link.ready(handover);
+        }
+    }
+
+    fn follow_ahead(&self, cx: &mut Context<Self>) {
+        let Some((ahead, _)) = &self.ahead else { return };
+        let playing = self.all.iter().filter_map(|device| device.playback.as_ref());
+        for playback in playing {
+            ahead.update(cx, |ahead, _| {
+                if ahead.is_for(playback) {
+                    ahead.follow(playback);
+                }
+            });
+        }
+    }
+
+    // The other device has stopped there, so it goes on here.
+    pub fn take_prepared(&mut self, playback: &Playback, cx: &mut Context<Self>) -> Option<Prepared> {
+        let (ahead, _) = self.ahead.take()?;
+        ahead.update(cx, |ahead, _| ahead.take(playback))
+    }
+
     // To call whenever something about the video may have changed. Cheap while there's nobody to tell.
     pub fn tell(&mut self, playback: Option<Playback>, cx: &mut Context<Self>) {
         let Some(link) = &self.link else { return };
-        if Playback::is_expected(self.told.as_ref(), playback.as_ref()) {
-            return;
-        }
-        let playing = |playback: &Option<Playback>| {
-            playback.as_ref().filter(|playback| playback.phase.is_active()).map(|playback| playback.video.id)
-        };
-        // Whoever starts a video here is done with the other device's one.
-        let has_started = playing(&playback).is_some() && playing(&playback) != playing(&self.told);
-        self.told.clone_from(&playback);
+        let Some(is_done_with_other) = self.choice.tell(playback.as_ref()) else { return };
         link.set_playback(playback);
-        if has_started && self.chosen.is_some() {
+        if is_done_with_other {
             self.choose(None);
             cx.notify();
         }
@@ -440,12 +407,11 @@ impl Devices {
 
     // What this device was last told, while its answer may still be on the way.
     pub fn just_told(&self, target: Target) -> Option<&Command> {
-        let (told, command, at) = self.last_command.as_ref()?;
-        (*told == target && at.elapsed() < ANSWER_TIME).then_some(command)
+        self.just_told.of(&target)
     }
 
     pub fn command(&mut self, target: Target, command: Command, cx: &mut Context<Self>) {
-        self.last_command = Some((target, command.clone(), Instant::now()));
+        self.just_told.note(target, command.clone());
         let device = match target {
             Target::Device(device) => device,
             Target::Tv(_) => {
@@ -569,10 +535,6 @@ impl Devices {
         }
         cx.notify();
     }
-}
-
-fn can_play(device: &Device) -> bool {
-    device.abilities.unwrap_or_default().plays
 }
 
 // For a device that isn't on the list.

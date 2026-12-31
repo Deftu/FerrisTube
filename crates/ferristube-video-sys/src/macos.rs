@@ -27,6 +27,11 @@ use self::decoder::{VideoToolbox, decoded, has_ten_bits};
 use crate::software::{Shape, next_id, rows};
 use crate::watch::Looks;
 
+// There is just one to choose from.
+pub fn usual_adapter() -> Option<i64> {
+    Some(0)
+}
+
 pub struct Gpu {
     decoder: Option<VideoToolbox>,
     pool: Option<Pool>,

@@ -34,7 +34,7 @@ impl Player {
         if !cx.global::<Settings>().autoplay || !self.is_visible {
             return;
         }
-        let Some((video, seconds)) = self.watch.read(cx).up_next() else { return };
+        let Some((video, seconds)) = self.next_video(cx) else { return };
         let countdown = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
@@ -73,7 +73,7 @@ impl Player {
 
     // In the place where the video is, which can be the small player.
     pub(super) fn play_next(&mut self, cx: &mut Context<Self>) {
-        let next = self.up_next.video.take().or_else(|| Some(self.watch.read(cx).up_next()?.0));
+        let next = self.up_next.video.take().or_else(|| Some(self.next_video(cx)?.0));
         let Some(next) = next else { return };
         if let Some(last) = self.video.take() {
             self.remember(last);
@@ -83,7 +83,7 @@ impl Player {
     }
 
     pub(super) fn has_next(&self, cx: &Context<Self>) -> bool {
-        self.watch.read(cx).up_next().is_some()
+        self.next_video(cx).is_some()
     }
 
     pub(super) fn render_up_next(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {

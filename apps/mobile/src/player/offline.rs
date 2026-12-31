@@ -7,6 +7,7 @@ use ferristube_backend::downloads::{Offline, is_unreachable, open_files};
 use ferristube_backend::{AdBreak, Breaks, Qualities, Screen as Picture, normalization};
 use ferristube_downloads::Saved;
 use ferristube_innertube::{Captions, Reports};
+use ferristube_link::{Download, Title};
 use ferristube_player::Options;
 use futures::FutureExt;
 use futures::future::{BoxFuture, OptionFuture};
@@ -119,6 +120,12 @@ impl Player {
 
     pub(super) fn is_saved(&self) -> bool {
         self.saved().is_some()
+    }
+
+    // The computer never asks YouTube what it is, so it has to be told.
+    pub(super) fn shared_download(&self) -> Option<Download> {
+        self.saved()?;
+        Some(Download { title: self.video.as_ref().map(|video| Title::new(&video.title)) })
     }
 
     pub(super) fn saved_captions(&self, id: &str, cx: &App) -> Option<BoxFuture<'static, Result<Captions>>> {

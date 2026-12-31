@@ -4,6 +4,7 @@ mod press;
 
 use std::time::Instant;
 
+use ferristube_backend::devices::seconds;
 use ferristube_media_sys::{Buttons, Controls, Media};
 use futures::StreamExt;
 use gpui::{Context, Entity, SharedString, Subscription, Task, WeakEntity, Window};
@@ -13,7 +14,7 @@ pub use self::picture::Cover;
 pub use self::press::Key;
 use crate::devices::{Devices, Elsewhere};
 use crate::extensions::Extensions;
-use crate::player::{PlayerView, seconds};
+use crate::player::PlayerView;
 use crate::root::Root;
 use crate::settings::{Folders, Settings};
 use crate::shorts_page::{ShortChanged, ShortsPage};

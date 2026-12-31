@@ -25,6 +25,7 @@ impl Player {
             }
             if place.is_none() {
                 self.start_captions(cx);
+                self.grant_captions(cx);
             }
             self.wake(cx);
             return;

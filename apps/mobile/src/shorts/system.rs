@@ -3,12 +3,13 @@ use std::time::Duration;
 use ferristube_media_sys::{Buttons, Media, Press};
 use gpui::{Context, Entity};
 
-use super::ShortsPage;
 use super::short::Short;
+use super::{ShortChanged, ShortsPage};
 use crate::on_air::{OnAir, Pressed, Source, Told};
 
 impl ShortsPage {
     pub(super) fn tell_system(&mut self, cx: &mut Context<Self>) {
+        cx.emit(ShortChanged);
         let (Some(short), Some(order)) = (self.current().cloned().filter(|_| self.is_shown), &self.order) else {
             return;
         };

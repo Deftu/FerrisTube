@@ -28,6 +28,8 @@ pub enum Topic {
     Network = 4,
     // From the notification of the downloads. The text says what was pressed, or that Android has ended it.
     Downloads = 5,
+    // The number is 1 on Wi-Fi or a cable, and 0 without either. It comes again for another network.
+    LocalNetwork = 6,
 }
 
 #[derive(Clone, Debug)]

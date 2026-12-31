@@ -1,8 +1,9 @@
 use std::mem::{replace, take};
 use std::rc::Rc;
 
+use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
 use ferristube_innertube::{Audience, FoundVideo, KnownVideo};
-use ferristube_link::{Queue as SharedQueue, Video, VideoId};
+use ferristube_link::Queue as SharedQueue;
 use gpui::{Context, EventEmitter, ImageSource, SharedString};
 use tokio::sync::Semaphore;
 
@@ -10,7 +11,6 @@ use crate::backend::Backend;
 use crate::cards::VideoCard;
 use crate::navigation::Place;
 
-const MAX: usize = 200;
 // Videos that can't be played, one right after the other, before it gives up.
 const MAX_SKIPS: usize = 5;
 // Another device can hand over a whole queue at once.
@@ -76,13 +76,17 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Default)]
-struct List {
-    entries: Vec<Entry>,
-    // The entry that plays or, while a video from elsewhere does, the one that follows it.
-    at: usize,
-    is_playing: bool,
+impl Listed for Entry {
+    fn id(&self) -> &str {
+        &self.video.video_id
+    }
+
+    fn is_broken(&self) -> bool {
+        self.is_broken
+    }
 }
+
+type List = QueueList<Entry>;
 
 // Something was taken out, which `Queue::undo` puts back.
 pub struct Removed(pub &'static str);
@@ -98,37 +102,6 @@ pub struct Queue {
 }
 
 impl EventEmitter<Removed> for Queue {}
-
-impl List {
-    fn index_of(&self, video_id: &str) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.id() == video_id)
-    }
-
-    fn next_index(&self) -> usize {
-        self.at + usize::from(self.is_playing)
-    }
-
-    // What plays goes on, also when its entry is gone.
-    fn take(&mut self, index: usize) -> Entry {
-        if index < self.at {
-            self.at -= 1;
-        } else if index == self.at {
-            self.is_playing = false;
-        }
-        self.entries.remove(index)
-    }
-
-    fn move_entry(&mut self, from: usize, to: usize) {
-        let was_playing = self.is_playing && from == self.at;
-        let entry = self.take(from);
-        self.entries.insert(to, entry);
-        if was_playing {
-            (self.at, self.is_playing) = (to, true);
-        } else if to < self.next_index() {
-            self.at += 1;
-        }
-    }
-}
 
 impl Queue {
     pub fn new(cx: &Context<Self>) -> Self {
@@ -155,7 +128,7 @@ impl Queue {
     }
 
     pub fn current(&self) -> Option<usize> {
-        self.list.is_playing.then_some(self.list.at)
+        self.list.current()
     }
 
     // "2 / 5", or how many there are while another video plays.
@@ -164,7 +137,7 @@ impl Queue {
     }
 
     pub fn next(&self) -> Option<&Entry> {
-        self.list.entries.get(self.list.next_index()..)?.iter().find(|entry| !entry.is_broken)
+        self.list.next()
     }
 
     pub fn next_place(&self) -> Option<Place> {
@@ -172,7 +145,7 @@ impl Queue {
     }
 
     pub fn previous_place(&self) -> Option<Place> {
-        self.list.entries.get(..self.list.at)?.iter().rev().find(|entry| !entry.is_broken).map(Entry::place)
+        self.list.previous().map(Entry::place)
     }
 
     // `playing` becomes the first entry of a new queue. Returns what to tell the person.
@@ -181,7 +154,7 @@ impl Queue {
             return "This video is already playing";
         }
         let known = self.list.index_of(&video.video_id);
-        if known.is_none() && self.list.entries.len() >= MAX {
+        if known.is_none() && self.list.entries.len() >= MAX_QUEUED {
             return "The queue is full. Remove a video first.";
         }
         if self.is_empty()
@@ -252,30 +225,22 @@ impl Queue {
 
     // What the paired devices see of it.
     pub fn shared(&self) -> SharedQueue {
-        let videos = self.entries().iter().filter_map(|entry| VideoId::new(entry.id()));
-        let videos: Vec<_> = videos.map(|id| Video { id, is_short: false }).collect();
-        // Every video has such an ID, and otherwise the places would be wrong.
-        let is_whole = videos.len() == self.entries().len();
-        let current = self.current().filter(|_| is_whole);
-        let next = if is_whole { self.list.next_index() } else { 0 };
-        SharedQueue { videos, current, next }
+        self.list.shared()
     }
 
     // With the queue of another device, which hands its video over.
     pub fn take_over(&mut self, queue: &SharedQueue, cx: &mut Context<Self>) {
-        let entries = queue.videos.iter().take(MAX).map(|video| {
+        let list = List::from_shared(queue, |video| {
             let video_id = SharedString::from(video.id.as_str().to_owned());
             let known = self.list.index_of(&video_id).map(|index| self.list.entries[index].clone());
             known.unwrap_or_else(|| self.entry(Queued { video_id, facts: None }, cx))
         });
-        let entries = entries.collect();
-        let at = queue.current.unwrap_or(queue.next);
-        self.replace(List { entries, at, is_playing: queue.current.is_some() }, cx);
+        self.replace(list, cx);
     }
 
     // Plays them from the first one on, in place of what was there.
     pub fn play_all(&mut self, videos: &[Queued], cx: &mut Context<Self>) {
-        let entries = videos.iter().take(MAX).map(|video| self.entry(video.clone(), cx)).collect();
+        let entries = videos.iter().take(MAX_QUEUED).map(|video| self.entry(video.clone(), cx)).collect();
         self.replace(List { entries, at: 0, is_playing: true }, cx);
     }
 
@@ -302,19 +267,15 @@ impl Queue {
             return;
         }
         // The same video can also be opened as a part of a playlist.
-        match index.filter(|_| playlist.is_none() || index == self.current()) {
+        let index = index.filter(|_| playlist.is_none() || index == self.current());
+        self.list.follow(index);
+        self.resume = match index {
             Some(index) => {
-                self.list.at = index;
-                self.list.is_playing = true;
                 self.list.entries[index].is_broken = false;
-                self.resume = resume.or(self.resume.take());
+                resume.or(self.resume.take())
             }
-            None => {
-                self.list.at = self.list.next_index();
-                self.list.is_playing = false;
-                self.resume = None;
-            }
-        }
+            None => None,
+        };
         self.change(cx);
     }
 

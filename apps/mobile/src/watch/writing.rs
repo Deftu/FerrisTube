@@ -13,6 +13,7 @@ use crate::account::Deed;
 use crate::drafts::{DraftEvent, Drafts, Stage, Way, Writing};
 use crate::press::Touchable;
 use crate::rating::trouble;
+use crate::report::report;
 use crate::sheet::{Entry, Menu};
 use crate::video_row::avatar;
 
@@ -132,7 +133,7 @@ impl Comments {
         cx.emit(CommentsEvent::Write(Box::new(writing)));
     }
 
-    // For one of the person's own.
+    // What can be done with one of the person's own, or against somebody else's.
     pub(super) fn offer(&mut self, place: Place, cx: &mut Context<Self>) {
         let Some(comment) = self.comment_mut(place).filter(|comment| !comment.is_leaving) else { return };
         let mut entries = Vec::with_capacity(2);
@@ -160,6 +161,10 @@ impl Comments {
                 });
             };
             entries.push(Entry::new(Icon::Delete, "Delete", Rc::new(ask)));
+        }
+        if let Some(form) = comment.actions.report.clone() {
+            let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
+            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(act)));
         }
         cx.emit(CommentsEvent::Menu(Menu { entries, ..Menu::default() }));
     }

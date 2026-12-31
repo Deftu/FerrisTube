@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use ferristube_backend::devices::seconds;
 use ferristube_innertube::ShortLink;
 use ferristube_link::{Phase as SharedPhase, Playback, Video, VideoId};
 use ferristube_player::Phase;
@@ -7,7 +8,6 @@ use gpui::{App, Context, Entity};
 
 use super::ShortsPage;
 use super::short_view::{ShortView, Stage};
-use crate::player::seconds;
 use crate::settings::Settings;
 
 impl ShortsPage {

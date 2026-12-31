@@ -8,6 +8,7 @@ final class Events {
     static final int PICTURE_IN_PICTURE = 3;
     static final int NETWORK = 4;
     static final int DOWNLOADS = 5;
+    static final int LOCAL_NETWORK = 6;
 
     private Events() {}
 

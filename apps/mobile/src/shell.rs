@@ -1099,6 +1099,9 @@ impl Shell {
             // Says that the app takes it. Otherwise the system leaves the app.
             if self.back.is_some() {
                 window.prevent_default();
+            } else {
+                // An earlier gesture without an end can have kept it on.
+                cx.notify();
             }
         }
         let Some(back) = self.back else { return };
@@ -1270,8 +1273,9 @@ fn back_area(cx: &Context<Shell>) -> impl IntoElement + use<> {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Otherwise the system leaves the app.
-        window.set_back_enabled(self.way_back(cx).is_some());
+        // Otherwise the system leaves the app. A gesture keeps it on until its end, as Android cancels the gesture as soon as
+        // it's off, and a video that leans with the finger doesn't count as whole.
+        window.set_back_enabled(self.back.is_some() || self.way_back(cx).is_some());
         let shorts = self.visible_shorts(cx).map(Entity::downgrade);
         if shorts != self.showing {
             cx.defer_in(window, |this, _, cx| this.follow_shorts(cx));

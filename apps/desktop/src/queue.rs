@@ -97,6 +97,8 @@ pub struct Queue {
     position: SharedString,
     // Where the playlist goes on that the queue interrupted.
     resume: Option<Place>,
+    // The video that is about to play in the place of another one.
+    stand_in: Option<String>,
     before: Option<List>,
     skips: usize,
 }
@@ -110,6 +112,7 @@ impl Queue {
             list: List::default(),
             position: SharedString::default(),
             resume: None,
+            stand_in: None,
             before: None,
             skips: 0,
         }
@@ -142,6 +145,19 @@ impl Queue {
 
     pub fn next_place(&self) -> Option<Place> {
         self.next().map(Entry::place).or_else(|| self.resume.clone())
+    }
+
+    // Whether a playlist goes on after the videos that play now.
+    pub fn will_resume(&self) -> bool {
+        self.resume.is_some()
+    }
+
+    // `place` opens next, and what would have followed the video before it follows this one.
+    pub fn on_replaced(&mut self, place: &Place) {
+        self.stand_in = match place {
+            Place::Video { video_id, .. } => Some(video_id.clone()),
+            _ => None,
+        };
     }
 
     pub fn previous_place(&self) -> Option<Place> {
@@ -263,19 +279,19 @@ impl Queue {
             Place::Saved(_) => (None, &None),
             _ => return,
         };
+        let stand_in = self.stand_in.take();
+        let stands_in = matches!(place, Place::Video { video_id, .. } if stand_in.as_ref() == Some(video_id));
         if self.is_empty() {
+            self.resume = if stands_in { resume.or(self.resume.take()) } else { None };
             return;
         }
         // The same video can also be opened as a part of a playlist.
         let index = index.filter(|_| playlist.is_none() || index == self.current());
         self.list.follow(index);
-        self.resume = match index {
-            Some(index) => {
-                self.list.entries[index].is_broken = false;
-                resume.or(self.resume.take())
-            }
-            None => None,
-        };
+        if let Some(index) = index {
+            self.list.entries[index].is_broken = false;
+        }
+        self.resume = if index.is_some() || stands_in { resume.or(self.resume.take()) } else { None };
         self.change(cx);
     }
 

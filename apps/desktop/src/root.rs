@@ -46,8 +46,9 @@ use crate::explore_page::ExploreView;
 use crate::extensions::{Extensions, hides};
 use crate::feed_page::FeedPage;
 use crate::feel::{FrameMeter, SavedFeel};
+use crate::find::{FindBar, Room as FindRoom, Target};
 use crate::focus_scroll::FocusScroll;
-use crate::guide::Guide;
+use crate::guide::{Guide, page_width};
 use crate::images::RecentImages;
 use crate::left_off::left_off;
 use crate::media_controls::{Key, MediaControls};
@@ -118,6 +119,7 @@ pub struct Root {
     queue: Entity<Queue>,
     search: Entity<SearchPage>,
     field: Entity<SearchField>,
+    find: Entity<FindBar>,
     accounts: Entity<Accounts>,
     account_menu: Entity<AccountMenu>,
     notifications: Entity<NotificationsPanel>,
@@ -276,7 +278,7 @@ impl Root {
                 PlayerEvent::Loaded => this.queue.update(cx, |queue, _| queue.on_loaded()),
                 PlayerEvent::Refused => this.skip_refused(cx),
                 PlayerEvent::PassedOver => this.pass_over(cx),
-                PlayerEvent::Instead(video_id) => this.play_instead(Place::video(video_id.clone()), cx),
+                PlayerEvent::Instead(video_id) => this.replace_video(Place::video(video_id.clone()), cx),
                 PlayerEvent::FocusSearch => this.focus_search(window, cx),
                 PlayerEvent::SignIn => {
                     this.leave_pip(window, cx);
@@ -442,6 +444,7 @@ impl Root {
             queue,
             search,
             field,
+            find: cx.new(FindBar::new),
             accounts,
             account_menu,
             notifications,
@@ -767,7 +770,7 @@ impl Root {
         let page = self.page.read(cx);
         let place = if is_next { page.next_place(cx) } else { page.previous_place(cx) };
         match place {
-            Some(place) if is_next => self.play_next(place, cx),
+            Some(place) if is_next => self.play_next(place, true, cx),
             Some(place) => self.play(place, cx),
             None => {}
         }
@@ -821,21 +824,32 @@ impl Root {
     fn skip_refused(&mut self, cx: &mut Context<Self>) {
         if let Some((title, place)) = self.queue.update(cx, Queue::on_refused) {
             self.show_notice(format!("Skipped a video that can't be played: {title}").into(), cx);
-            self.play_next(place, cx);
+            let is_called = self.player.read(cx).is_next_called();
+            self.play_next(place, is_called, cx);
         }
     }
 
     // As if the video hadn't been there. If nothing follows it, it plays.
     fn pass_over(&mut self, cx: &mut Context<Self>) {
-        match self.page.read(cx).next_place(cx) {
+        let page = self.page.read(cx);
+        let open = page.video_id();
+        let is_open = |place: &Place| matches!(place, Place::Video { video_id, .. } if *video_id == *open);
+        let next = if self.player.read(cx).is_next_called() { page.next_place(cx) } else { page.next_by_itself(cx) };
+        match next.filter(|place| !is_open(place)) {
             Some(place) => self.play_instead(place, cx),
             None => self.player.update(cx, PlayerView::play_held),
         }
     }
 
+    // What would have followed the other video follows this one.
+    fn replace_video(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.queue.update(cx, |queue, _| queue.on_replaced(&place));
+        self.play_instead(place, cx);
+    }
+
     // Takes the place of the video that was about to play, also in the history of pages.
     fn play_instead(&mut self, place: Place, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, _| player.expect(Some(&place)));
+        self.player.update(cx, |player, _| player.expect(&place, player.is_next_called()));
         if self.mini.is_some() {
             self.play(place, cx);
         } else {
@@ -844,8 +858,8 @@ impl Root {
     }
 
     // It comes by itself, or after a press on "Next", and nobody has picked this very video.
-    fn play_next(&mut self, place: Place, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, _| player.expect(Some(&place)));
+    fn play_next(&mut self, place: Place, is_called: bool, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, _| player.expect(&place, is_called));
         self.play(place, cx);
     }
 
@@ -1077,6 +1091,12 @@ impl Root {
         // The player is closed by now, which the Short's sound waits for.
         if let Place::Short(link) = &place {
             self.shorts.update(cx, |shorts, cx| shorts.open(link.clone(), cx));
+        }
+        if self.place != place && self.find.read(cx).is_open() {
+            let (window, find) = (self.window, self.find.clone());
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| find.update(cx, |find, cx| find.close(window, cx)));
+            });
         }
         self.guide.update(cx, |guide, cx| guide.set_place(place.clone(), cx));
         self.place = place;
@@ -1621,6 +1641,15 @@ impl Root {
         if matches!(shortcut, Some(Shortcut::GoBack | Shortcut::GoForward | Shortcut::Reload)) {
             return cx.stop_propagation();
         }
+        // From a field too, unless the person gave it a key that writes something there.
+        if let Some(shortcut @ (Shortcut::Find | Shortcut::FindNext | Shortcut::FindPrevious)) =
+            Shortcut::of(&event.keystroke)
+            && (writes_nothing || event.keystroke.key_char.is_none())
+        {
+            self.find_on_page(shortcut, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if writes_nothing && Shortcut::of(&event.keystroke) == Some(Shortcut::StreamerMode) {
             Streamer::toggle(cx);
             cx.stop_propagation();
@@ -1742,6 +1771,56 @@ impl Root {
         }
         if is_used || has_scrolled {
             cx.stop_propagation();
+        }
+    }
+
+    // What Ctrl+F searches now, and where its bar can be.
+    fn find_target(&self, mini: Option<Bounds<Pixels>>, window: &Window, cx: &App) -> Option<(Target, FindRoom)> {
+        if self.cover(cx).is_some() || window.is_fullscreen() {
+            return None;
+        }
+        let view = window.viewport_size();
+        let below_top_bar = |width: Pixels| {
+            let left = if cx.direction().is_rtl() { px(0.0) } else { view.width - width };
+            Bounds::new(point(left, px(TOP_BAR)), size(width, view.height - px(TOP_BAR)))
+        };
+        let beside_guide = below_top_bar(px(page_width(window, cx)));
+        let mut player = None;
+        let (target, page) = match self.place {
+            Place::Feed(_) => (Target::of(&self.feed), beside_guide),
+            Place::Channel { .. } | Place::ChannelSearch { .. } => (Target::of(&self.channel), beside_guide),
+            Place::Post(_) => (Target::of(&self.post), beside_guide),
+            Place::Playlist(_) => (Target::of(&self.playlist), beside_guide),
+            Place::Search(_) => (Target::of(&self.search), beside_guide),
+            Place::Video { .. } if self.page.read(cx).can_find(cx) => {
+                player = self.page.read(cx).player_place.get();
+                (Target::of(&self.page), below_top_bar(view.width))
+            }
+            _ => return None,
+        };
+        Some((target, FindRoom { page, player, miniplayer: mini }))
+    }
+
+    fn find_on_page(&mut self, shortcut: Shortcut, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((target, room)) = self.find_target(None, window, cx) else { return };
+        // A dialog or a menu lies over the page.
+        if window.is_covered(room.page) {
+            return;
+        }
+        self.find.update(cx, |find, cx| {
+            if shortcut == Shortcut::Find || !find.is_open() {
+                find.open(target, window, cx);
+            }
+            if shortcut != Shortcut::Find {
+                find.step(shortcut == Shortcut::FindNext, window, cx);
+            }
+        });
+    }
+
+    fn follow_find(&self, mini: Option<Bounds<Pixels>>, window: &Window, cx: &mut Context<Self>) {
+        if self.find.read(cx).is_open() {
+            let target = self.find_target(mini, window, cx);
+            self.find.update(cx, |find, cx| find.follow(target, window, cx));
         }
     }
 
@@ -1990,9 +2069,11 @@ impl Render for Root {
             return root.child(div().size_full().opacity(0.0).child(self.player.clone()));
         }
         if window.is_fullscreen() && self.place.has_player() {
+            self.follow_find(None, window, cx);
             let page = div().size_full().opacity(opacity).child(self.page.clone());
             return root
                 .child(page)
+                .child(self.find.clone())
                 .children(self.context_menu.as_ref().map(|menu| menu.view(window, cx)))
                 .children(self.render_save_menu(cx))
                 .child(self.share.clone())
@@ -2016,6 +2097,7 @@ impl Render for Root {
             point(mini_left, view.height - px(MINI_MARGIN + bar + queue_height + mini_height)),
             size(px(mini_width), px(mini_height)),
         );
+        self.follow_find(has_mini.then_some(corner), window, cx);
         let mini_flight = if has_mini { self.change.player(Some(corner), window, cx) } else { None };
         let is_on_page = self.stand() == Stand::Page;
         let flying = if is_on_page { self.change.player(self.page.read(cx).slot.get(), window, cx) } else { None };
@@ -2113,6 +2195,7 @@ impl Render for Root {
                     let _ = root.update(cx, |root, _| root.returning = None);
                 })
             }))
+            .child(self.find.clone())
             .children(autoscroll)
             .children(self.context_menu.as_ref().map(|menu| menu.view(window, cx)))
             .children(save_menu)

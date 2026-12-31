@@ -2,6 +2,7 @@ mod context;
 mod details;
 mod dislikes;
 mod extension_cards;
+mod find;
 mod full_screen;
 mod info_panels;
 mod live_chat;
@@ -40,6 +41,7 @@ use self::context::ContextPanel;
 pub use self::details::rating;
 use self::details::{Details, placeholder as details_placeholder};
 use self::extension_cards::ExtensionCards;
+use self::find::CONTEXT;
 use self::full_screen::{FullScreen, Offer, Panel};
 use self::live_chat::{ChatPanel, ChatPanelEvent, ChatWindow};
 use self::live_facts::LiveFactsClock;
@@ -64,6 +66,7 @@ use crate::discord::{Shareable, Source, show as show_on_discord};
 use crate::downloads::DownloadList;
 use crate::exact_dates::ExactDates;
 use crate::extensions::Extensions;
+use crate::find::drawn;
 use crate::info_cards::InfoCards;
 use crate::library::Subscriptions;
 use crate::navigation::{PageEvent, Place};
@@ -98,6 +101,13 @@ const MAX_BESIDE: f32 = 0.5;
 // Set right before a playlist opens to start it with shuffle on.
 pub struct StartShuffled(pub Step);
 
+// To a playlist that other videos interrupt.
+struct WayBack {
+    step: Step,
+    repeat: Repeat,
+    is_shuffled: bool,
+}
+
 impl Global for StartShuffled {}
 
 pub struct WatchPage {
@@ -124,6 +134,7 @@ pub struct WatchPage {
     live_facts: LiveFactsClock,
     save: Entity<SaveMenu>,
     up_next: Entity<UpNextView>,
+    way_back: Option<WayBack>,
     context: Entity<ContextPanel>,
     subscribe: Entity<SubscribeButton>,
     video_id: SharedString,
@@ -151,6 +162,8 @@ pub struct WatchPage {
     // While the player is on its way, it's drawn above the page, and this is where it goes.
     pub is_player_away: bool,
     pub slot: Rc<Cell<Option<Bounds<Pixels>>>>,
+    // Where the player was in the last frame of the page.
+    pub player_place: Rc<Cell<Option<Bounds<Pixels>>>>,
     scroll: ScrollHandle,
     // Of the cards at the end of the video.
     other_channels: HashMap<SharedString, Clicks<bool>>,
@@ -222,7 +235,15 @@ impl WatchPage {
             cx.subscribe(&queue_panel, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&playlist, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&save, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
-            cx.subscribe(&up_next, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
+            cx.subscribe(&up_next, |this, up_next, event: &PageEvent, cx| {
+                // Otherwise the person has picked this very video.
+                if let PageEvent::Go(place) = event
+                    && up_next.read(cx).has_run_out()
+                {
+                    this.player.update(cx, |player, _| player.expect(place, false));
+                }
+                cx.emit(event.clone());
+            }),
             cx.subscribe(&context, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&player, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&player, |this, _, event: &Subscribe, cx| {
@@ -267,6 +288,7 @@ impl WatchPage {
             live_facts: LiveFactsClock::default(),
             save,
             up_next,
+            way_back: None,
             context,
             subscribe,
             video_id: SharedString::default(),
@@ -289,6 +311,7 @@ impl WatchPage {
             has_failed: false,
             is_player_away: false,
             slot: Rc::default(),
+            player_place: Rc::default(),
             scroll: ScrollHandle::new(),
             other_channels: HashMap::new(),
             _subscriptions: subscriptions,
@@ -299,12 +322,18 @@ impl WatchPage {
         let is_it = |step: &&Step| step.playlist.is_some() && step.playlist == playlist && step.video_id == video_id;
         let shuffled = cx.has_global::<StartShuffled>().then(|| cx.remove_global::<StartShuffled>().0);
         let shuffled = shuffled.filter(|step| is_it(&step));
-        let step = shuffled.as_ref().or_else(|| self.steps.iter().find(is_it));
+        let way_back = self.way_back.take_if(|way| is_it(&&way.step));
+        self.keep_way_back(playlist.as_ref(), cx);
+        let step = shuffled.as_ref().or_else(|| way_back.as_ref().map(|way| &way.step));
+        let step = step.or_else(|| self.steps.iter().find(is_it));
         let comment = cx.has_global::<OpenComment>().then(|| cx.remove_global::<OpenComment>());
         let comment = comment.filter(|comment| comment.video_id == video_id).map(|comment| comment.params);
         self.is_comment_wanted = comment.is_some();
         let params = comment.or_else(|| step.and_then(|step| step.params.clone()));
         self.clear(video_id.clone(), playlist.clone(), cx);
+        if let Some(WayBack { repeat, is_shuffled, .. }) = way_back {
+            self.playlist.update(cx, |panel, _| panel.set_order(repeat, is_shuffled));
+        }
         if shuffled.is_some() {
             self.playlist.update(cx, |panel, _| panel.shuffle());
         }
@@ -453,6 +482,10 @@ impl WatchPage {
         self.playlist.update(cx, |panel, _| panel.is_uncovered = false);
     }
 
+    pub fn video_id(&self) -> &str {
+        &self.video_id
+    }
+
     // Whether the page says that everyone can see this video.
     pub fn is_public(&self, video_id: &str) -> bool {
         self.shareable.as_ref().is_some_and(|video| video.video_id == video_id)
@@ -527,6 +560,13 @@ impl WatchPage {
         self.queue.read(cx).next_place().or_else(|| self.next_on_page(cx))
     }
 
+    // What follows although nobody presses anything.
+    pub fn next_by_itself(&self, cx: &App) -> Option<Place> {
+        let suggested = || self.suggested(cx).filter(|_| cx.global::<Settings>().autoplay);
+        let place = self.queue.read(cx).next_place().or_else(|| self.next_in_playlist(cx));
+        place.or_else(|| suggested().map(|video| Place::video(video.video_id)))
+    }
+
     // Where the playlist goes on that this video plays in.
     pub fn next_in_playlist(&self, cx: &App) -> Option<Place> {
         self.next_on_page(cx).filter(|place| matches!(place, Place::Video { playlist: Some(_), .. }))
@@ -534,16 +574,32 @@ impl WatchPage {
 
     fn next_on_page(&self, cx: &App) -> Option<Place> {
         let playlist = self.playlist.read(cx);
-        let is_looped = playlist.repeat() != Repeat::Off;
-        let step =
-            self.steps.iter().find(|step| step.is_looped == is_looped && step.is_shuffled == playlist.is_shuffled());
-        if let Some(step) = step.filter(|step| !self.is_hidden(step, cx)) {
+        if let Some(step) = self.step(cx).filter(|step| !self.is_hidden(step, cx)) {
             let (video_id, playlist) = (step.video_id.clone(), step.playlist.clone());
             return Some(Place::Video { video_id, start: 0.0, playlist, comment: None });
         }
         let first = || Some(self.related.read(cx).first_video()?.video_id.to_string());
         let suggested = || self.suggested(cx).map(|video| video.video_id).or_else(first).map(Place::video);
         playlist.following().or_else(suggested)
+    }
+
+    fn step(&self, cx: &App) -> Option<&Step> {
+        let playlist = self.playlist.read(cx);
+        let is_looped = playlist.repeat() != Repeat::Off;
+        self.steps.iter().find(|step| step.is_looped == is_looped && step.is_shuffled == playlist.is_shuffled())
+    }
+
+    // How the playlist goes on once the videos have played that come in between.
+    fn keep_way_back(&mut self, playlist: Option<&String>, cx: &App) {
+        if !self.queue.read(cx).will_resume() {
+            self.way_back = None;
+        } else if let Some(step) =
+            self.step(cx).filter(|step| step.playlist.is_some() && step.playlist.as_ref() != playlist)
+        {
+            let order = self.playlist.read(cx);
+            self.way_back =
+                Some(WayBack { step: step.clone(), repeat: order.repeat(), is_shuffled: order.is_shuffled() });
+        }
     }
 
     // A playlist goes on whatever is in it.
@@ -585,14 +641,12 @@ impl WatchPage {
             return;
         }
         if let Some(next) = self.queue.read(cx).next_place().or_else(|| self.next_in_playlist(cx)) {
-            self.player.update(cx, |player, _| player.expect(Some(&next)));
+            self.player.update(cx, |player, _| player.expect(&next, false));
             cx.emit(PageEvent::Go(next));
         } else if cx.global::<Settings>().autoplay
             && let Some(video) = self.suggested(cx)
         {
             let length = self.related.read(cx).length_of(&video.video_id);
-            let place = Place::video(video.video_id.clone());
-            self.player.update(cx, |player, _| player.expect(Some(&place)));
             self.up_next.update(cx, |up_next, cx| up_next.start(&video, length, cx));
             cx.notify();
         }
@@ -600,7 +654,6 @@ impl WatchPage {
 
     // For when the video plays again after it ended.
     pub fn cancel_up_next(&mut self, cx: &mut Context<Self>) {
-        self.player.update(cx, |player, _| player.expect(None));
         self.up_next.update(cx, UpNextView::close);
     }
 
@@ -792,7 +845,12 @@ impl Render for WatchPage {
                 up_next.radius = if is_theater { 0.0 } else { PLAYER_RADIUS };
             });
         }
-        let player = div().relative().w_full().h(px(player_height));
+        let place = self.player_place.clone();
+        let player = div()
+            .relative()
+            .w_full()
+            .h(px(player_height))
+            .child(canvas(move |bounds, _, _| place.set(Some(bounds)), |_, (), _, _| ()).absolute().inset_0());
         // A busy chat redraws the page many times a second, and the controls don't change with it.
         let player = if self.is_player_away {
             let slot = self.slot.clone();
@@ -864,7 +922,7 @@ impl Render for WatchPage {
         let has_context = self.details.is_some() && self.origin == Origin::YouTube && !self.is_title_covered(cx);
         let context = has_context.then(|| {
             let panel = shade.flat(div().rounded(px(PLAYER_RADIUS))).child(self.context.clone());
-            div().pt_3().child(panel)
+            div().pt_3().text_spot(drawn(CONTEXT)).child(panel)
         });
         let shop = self.details.as_ref().filter(|_| !hides_shop);
         let shop = shop.and_then(|details| self.render_shop(details, primary, window, cx)).map(|shop| shade.soft(shop));

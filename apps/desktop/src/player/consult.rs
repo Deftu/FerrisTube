@@ -6,7 +6,7 @@ use anyhow::Result;
 use ferristube_backend::devices::Prepared;
 use ferristube_innertube::Ad;
 use ferristube_wasm::{Decision, Upcoming, Verdict, Video};
-use gpui::{AsyncApp, Context, Task, WeakEntity};
+use gpui::{App, AsyncApp, Context, Task, WeakEntity};
 
 use super::view::{PlayerEvent, PlayerView};
 use crate::navigation::Place;
@@ -14,6 +14,10 @@ use crate::user_extensions::{Deciders, UserExtensions};
 
 // Only the page says whether a video is public, and it loads at the same time.
 const PAGE_PATIENCE: Duration = Duration::from_millis(500);
+// Nobody waits for a video that comes by itself.
+const LONG_PAGE_PATIENCE: Duration = Duration::from_secs(2);
+// For what comes after a video that doesn't play, which often only its page says.
+const NEXT_PATIENCE: Duration = Duration::from_secs(5);
 const START_PATIENCE: Duration = Duration::from_secs(2);
 const CHECK: Duration = Duration::from_millis(20);
 // Extensions could send the player around in circles.
@@ -24,6 +28,8 @@ const MOST_DETOURS: usize = 10;
 pub struct Coming {
     // The id of a video that opens by itself, and not because the person picked it.
     expected: Option<String>,
+    // The person asked for the next video, whichever it is. Then anything can follow, also without autoplay.
+    is_called: bool,
     // How many didn't play since the last one that did.
     detours: usize,
     // Waits to hear whether anything follows it.
@@ -61,11 +67,17 @@ impl Coming {
 }
 
 impl PlayerView {
-    pub fn expect(&mut self, place: Option<&Place>) {
+    // This video comes next without being picked, by itself or because the person asked for the next one.
+    pub fn expect(&mut self, place: &Place, is_called: bool) {
+        self.coming.is_called = is_called;
         self.coming.expected = match place {
-            Some(Place::Video { video_id, .. }) => Some(video_id.clone()),
+            Place::Video { video_id, .. } => Some(video_id.clone()),
             _ => None,
         };
+    }
+
+    pub fn is_next_called(&self) -> bool {
+        self.coming.is_called
     }
 
     // Starts the video, or goes on without it. What the person has picked always plays.
@@ -124,8 +136,13 @@ impl PlayerView {
 }
 
 // Before anything of a video plays. Without an extension that has a say, it costs one look.
-pub async fn consult(this: &WeakEntity<PlayerView>, mut prepared: Prepared, cx: &mut AsyncApp) -> (Prepared, Decision) {
-    if !can_ask(this, cx).await {
+pub async fn consult(
+    this: &WeakEntity<PlayerView>,
+    mut prepared: Prepared,
+    is_expected: bool,
+    cx: &mut AsyncApp,
+) -> (Prepared, Decision) {
+    if !can_ask(this, if is_expected { LONG_PAGE_PATIENCE } else { PAGE_PATIENCE }, cx).await {
         return (prepared, Decision::default());
     }
     let ads = take(&mut prepared.loaded.player.ads);
@@ -144,6 +161,9 @@ pub async fn consult(this: &WeakEntity<PlayerView>, mut prepared: Prepared, cx: 
         is_advert: false,
     };
     let decision = ask(this, video, cx).await;
+    if is_expected && decision.verdict != Verdict::Play {
+        wait_for_page(this, cx).await;
+    }
     (prepared, decision)
 }
 
@@ -168,18 +188,26 @@ pub async fn permitted(this: &WeakEntity<PlayerView>, ads: Vec<Ad>, cx: &mut Asy
 }
 
 // Waits for extensions that are still starting, and for the page.
-async fn can_ask(this: &WeakEntity<PlayerView>, cx: &mut AsyncApp) -> bool {
+async fn can_ask(this: &WeakEntity<PlayerView>, page_patience: Duration, cx: &mut AsyncApp) -> bool {
     let started = Instant::now();
     loop {
         let now = this.read_with(cx, |this, cx| (UserExtensions::get(cx).deciders(), this.facts.is_public.is_some()));
         let is_due = match now {
             Err(_) | Ok((Deciders::Nobody, _)) => return false,
             Ok((Deciders::Starting, _)) => started.elapsed() >= START_PATIENCE,
-            Ok((Deciders::Ready, knows_page)) => knows_page || started.elapsed() >= PAGE_PATIENCE,
+            Ok((Deciders::Ready, knows_page)) => knows_page || started.elapsed() >= page_patience,
         };
         if is_due {
             return true;
         }
+        cx.background_executor().timer(CHECK).await;
+    }
+}
+
+async fn wait_for_page(this: &WeakEntity<PlayerView>, cx: &mut AsyncApp) {
+    let started = Instant::now();
+    let is_missing = |this: &PlayerView, _: &App| this.facts.is_public.is_none();
+    while started.elapsed() < NEXT_PATIENCE && this.read_with(cx, is_missing).unwrap_or(false) {
         cx.background_executor().timer(CHECK).await;
     }
 }

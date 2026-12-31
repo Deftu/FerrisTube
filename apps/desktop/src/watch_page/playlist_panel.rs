@@ -6,12 +6,15 @@ use ferristube_streamer::Cover;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, EventEmitter, FontWeight, KeyDownEvent, MouseButton, Pixels,
-    ScrollStrategy, SharedString, Stateful, Subscription, UniformListScrollHandle, Window, div, px, uniform_list,
+    ScrollStrategy, SharedString, Stateful, Subscription, TextSpot, UniformListScrollHandle, Window, div, px,
+    uniform_list,
 };
 
 use super::hold_page;
+use crate::autoscroll::Scroller;
 use crate::cards::{Subject, VIDEO_ASPECT, VideoCard, card_frame, channel_name, more_button};
 use crate::extensions::Extensions;
+use crate::find::{Texts, tell_video};
 use crate::fonts::Headline;
 use crate::form::focusable;
 use crate::icons::Icon;
@@ -26,6 +29,7 @@ pub(super) const HEADER: f32 = 108.0;
 const HEADER_WITHOUT_BUTTONS: f32 = 72.0;
 pub(super) const LIST_PADDING: f32 = 6.0;
 const CLOSE: Pixels = px(40.0);
+pub(super) const ROWS: &str = "playing-playlist";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Repeat {
@@ -107,6 +111,22 @@ impl PlaylistView {
         self.is_open || self.is_in_full_screen
     }
 
+    pub fn tell(&self, texts: &mut Texts, cx: &App) {
+        let shown = self.shown.as_ref().filter(|shown| self.has_rows() && !self.is_covered(shown, cx));
+        for (index, row) in shown.iter().flat_map(|shown| shown.rows.iter().enumerate()) {
+            tell_video(&row.video, row_spot(index), texts, cx);
+        }
+    }
+
+    pub fn find_scroller(&self) -> Scroller {
+        Scroller::Page(self.scroll.0.borrow().base_handle.clone())
+    }
+
+    pub fn show_row(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.scroll.scroll_to_item(row, ScrollStrategy::Center);
+        cx.notify();
+    }
+
     pub fn reveal_current(&mut self, cx: &mut Context<Self>) {
         if let Some(current) = self.current {
             self.scroll.scroll_to_item(current, ScrollStrategy::Nearest);
@@ -153,6 +173,10 @@ impl PlaylistView {
 
     pub fn is_shuffled(&self) -> bool {
         self.is_shuffled
+    }
+
+    pub fn set_order(&mut self, repeat: Repeat, is_shuffled: bool) {
+        (self.repeat, self.is_shuffled) = (repeat, is_shuffled);
     }
 
     pub fn shuffle(&mut self) {
@@ -428,13 +452,17 @@ impl Render for PlaylistView {
     }
 }
 
+fn row_spot(index: usize) -> TextSpot {
+    TextSpot { part: ROWS, row: index as u64 }
+}
+
 fn render_row(index: usize, row: &Row, is_current: bool, theme: &Theme, cx: &Context<PlaylistView>) -> Div {
     let number = if is_current {
         Icon::Play.view(14.0, theme.text_secondary).into_any_element()
     } else {
         row.number.clone().into_any_element()
     };
-    let card = card_frame(("playlist-video", index), &row.subject, theme, cx);
+    let card = card_frame(("playlist-video", index), &row.subject, theme, cx).text_spot(row_spot(index));
     let card = fill_row(card, number, &row.video, theme, cx).child(more_button(&row.subject, theme, cx));
     div().w_full().h(px(ROW)).px_2().py(px(6.0)).when(is_current, |row| row.bg(theme.chip)).child(card)
 }

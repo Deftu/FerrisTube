@@ -239,6 +239,9 @@ What you can answer:
 - You have a tenth of a second. After that it plays, so don't do anything slow here.
 - The question can come long before something is due, and for several things in a row. Something without an `id` can come again once FerrisTube knows more about it.
 - A video that somebody has picked themselves always plays, and so does one that nothing follows. `skip` and `replace` are for videos that come by themselves, such as the next one of a playlist. `start` and `is-muted` always count.
+- After a `replace`, the playlist or the queue goes on as it would have without it.
+- Autoplay announces a video before you're asked about it. If you skip it, the next suggestion plays right away. If somebody presses "Play now", they have picked it.
+- A video that repeats isn't a new one, so you aren't asked again.
 - If several extensions want something, the first one that doesn't just say `play` gets its way.
 - After a `skip`, the video can take a few seconds to load. YouTube decides how soon it can be fetched, and FerrisTube keeps to that.
 - After 10 videos in a row that were skipped or replaced, the next one plays.

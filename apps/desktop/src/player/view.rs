@@ -398,7 +398,7 @@ impl PlayerView {
         });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = match load.await {
-                Ok(prepared) => Ok(consult(&this, prepared, cx).await),
+                Ok(prepared) => Ok(consult(&this, prepared, is_expected, cx).await),
                 Err(error) => Err(error),
             };
             let _ = this.update(cx, |this, cx| {
@@ -699,6 +699,19 @@ impl PlayerView {
 
     pub(super) fn status(&self) -> Option<Status> {
         self.screen().map(|screen| screen.playback.status())
+    }
+
+    // Playing, and not stuck on a stream that broke.
+    pub fn is_running(&self) -> bool {
+        self.is_playing() && self.status().is_none_or(|status| status.error.is_none())
+    }
+
+    // When YouTube answered for the video that plays from there.
+    pub fn answered_at(&self) -> Option<Instant> {
+        let content = self.content.as_ref().filter(|_| matches!(self.stage, Stage::Video))?;
+        let playback = &content.screen.playback;
+        let plays = playback.status().phase == Phase::Playing && playback.stats().shown > 0;
+        content.player.answered_at.filter(|_| plays)
     }
 
     // Where the video is, for as long as it plays.

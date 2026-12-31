@@ -67,6 +67,11 @@ impl UpNextView {
         self.video.is_some()
     }
 
+    // Nobody pressed anything until its time was over.
+    pub fn has_run_out(&self) -> bool {
+        self.seconds == 0
+    }
+
     pub fn start(&mut self, video: &UpNext, length: Option<SharedString>, cx: &mut Context<Self>) {
         let frame = cx.global::<Extensions>().tidy().frame.map(|frame| frame.address(&video.video_id));
         self.video = Some(Shown {

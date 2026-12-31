@@ -2,7 +2,7 @@
 
 ## Options
 
-List your options under `settings` in the manifest. FerrisTube draws them on the settings page of your extension and saves what people choose.
+List your options under `settings` in the manifest. FerrisTube draws them on your extension's settings page and saves what the user chooses.
 
 ![Options of an extension](images/options.webp)
 
@@ -50,12 +50,12 @@ List your options under `settings` in the manifest. FerrisTube draws them on the
 | `list` | `hint` if you want one | `words`, up to 200 entries with 100 characters each. Empty at first. |
 | `secret` | `label` and `address` of a link to where people get one | `text`, or nothing until there is one |
 
-- You can have 50 options. The `id` of each has up to 40 small letters, digits and hyphens, starting with a letter. So do the IDs of choices.
-- A name can have 200 characters, and a description 2000.
-- A number is always between `min` and `max`.
-- If an update drops a choice or changes a kind, people get your default again.
+- You can have up to 50 options. An `id` can have up to 40 small letters, digits and hyphens and has to start with a letter. The same goes for the IDs of choices.
+- A name can have 200 characters and a description 2000.
+- Numbers always stay between `min` and `max`.
+- If an update removes a choice or changes an option's kind, users who had set it get your default again.
 
-Reading an option:
+To read an option:
 
 ```rust
 let minutes = match settings::get("minutes") {
@@ -64,17 +64,17 @@ let minutes = match settings::get("minutes") {
 };
 ```
 
-After a change, `settings-changed` comes. It doesn't say which option it was, so read the ones you use again.
+When the user changes something, you get `settings-changed`. The event doesn't say which option it was, so read the ones you use again.
 
 ## Secrets
 
-Use the kind `secret` for keys and passwords. FerrisTube keeps them where it keeps the sign-in, such as Windows Credential Manager, and not in the settings file. They're not in backups either. People can't enter them on a phone yet, so there the option stays empty.
+Use the kind `secret` for keys and passwords. FerrisTube stores them where it keeps the sign-in, for example in Windows Credential Manager. They never go into the settings file or a backup. Phones have no way to enter them yet, so there the option stays empty.
 
-Your code gets the secret in plain text, and can send it to the sites in your manifest. Don't write it to the log or the store.
+Your code gets the secret as plain text and can send it to the sites in your manifest. Keep it out of the log and the store.
 
 ## The store
 
-The store keeps text under a key:
+The store saves text under a key:
 
 ```rust
 if let Err(refusal) = store::set("last-video", &now.video.id) {
@@ -83,10 +83,10 @@ if let Err(refusal) = store::set("last-video", &now.video.id) {
 let last = store::get("last-video");
 ```
 
-- It holds 1000 keys and 1 MB, counting keys and values. A key can have 200 bytes.
-- FerrisTube writes changes to disk within about 5 seconds, and when the extension stops. If the computer or the phone loses power, the last seconds can be gone.
-- An update keeps the store, and so does turning the extension off. Removing the extension deletes it.
-- It's a plain file on the device, so don't put secrets in it.
-- It isn't in backups, and it isn't shared with other devices.
+- It holds up to 1000 keys and 1 MB, with keys and values both counted. A key can have 200 bytes.
+- FerrisTube writes changes to disk within about 5 seconds, and when the extension stops. If the device loses power, the last few seconds can be lost.
+- The store survives updates and turning the extension off. Removing the extension deletes it.
+- It's an ordinary file on the device, so don't put secrets in it.
+- FerrisTube doesn't back it up or copy it to other devices.
 
-For anything larger than a number or a word, `serde_json` is an easy way to turn it into text. [One of the recipes](recipes.md#ask-a-website) uses it.
+To save more than a number or a word, turn it into text with `serde_json`. [Ask a website](recipes.md#ask-a-website) has an example of that crate.

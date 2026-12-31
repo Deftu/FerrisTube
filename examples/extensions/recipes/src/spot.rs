@@ -11,8 +11,7 @@ pub fn place() {
         id: "ferry".to_owned(),
         title: "The ferry".to_owned(),
         parts: vec![Part::Text(Text { text, style: TextStyle::Normal })],
-        // The whole way at once. FerrisTube moves the spot evenly from each place to the next, and changes its
-        // size on the way. The ferry gets bigger, as it comes closer.
+        // The whole path at once. FerrisTube moves and resizes the spot evenly from each place to the next.
         path: vec![
             at(104.0, 0.595, 0.425, 0.115, 0.155),
             at(120.0, 0.535, 0.41, 0.145, 0.19),

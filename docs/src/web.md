@@ -1,16 +1,16 @@
 # The web
 
-An extension can ask the sites that its manifest names, and no others:
+An extension can only contact the sites listed in its manifest:
 
 ```json
 "permissions": { "sites": ["api.example.org"] }
 ```
 
-Write whole names in small letters, without `https://`, `*`, a path or a port. You can name 10. Names from a local network, such as `localhost` or `nas.local`, don't work.
+Write full names in small letters, without `https://`, `*`, a path or a port. You can list up to 10. Names on a local network, such as `localhost` or `nas.local`, don't work.
 
-## Asking
+## Sending a request
 
-`web::send` never waits. It returns a number, and the answer comes later as a `response` event with the same number:
+`web::send` returns a number right away. The answer arrives later in a `response` event with the same number:
 
 ```rust
 let request = Request {
@@ -25,21 +25,21 @@ match web::send(&request) {
 }
 ```
 
-Keep the number. By the time the answer comes, another video may be playing. The recipe [Ask a website](recipes.md#ask-a-website) is a complete example.
+Keep the number, because another video may be playing by the time the answer arrives. [Ask a website](recipes.md#ask-a-website) is a complete example.
 
-## What comes back
+## What you get back
 
-An answer has a `status` and a `body`. You don't get its headers. A status such as 404 or 500 is an answer too, so check it.
+An answer has a `status` and a `body`, but no headers. Errors such as 404 or 500 count as answers too, so check the status.
 
-Otherwise you get a `web-problem`:
+If there's no answer, you get a `web-problem`:
 
 | Problem | Why |
 | --- | --- |
 | `unreachable` | No connection, a wrong certificate, or no complete answer within 15 seconds |
-| `left-the-site` | The site sent the request on to a site that isn't in your manifest, or more than 5 times |
+| `left-the-site` | The site redirected the request to one that isn't in your manifest, or redirected it more than 5 times |
 | `too-big` | The answer has more than 4 MB |
 
-FerrisTube doesn't try again by itself.
+FerrisTube doesn't retry failed requests.
 
 ## Limits
 
@@ -51,17 +51,17 @@ FerrisTube doesn't try again by itself.
 | Headers that you send | 20 |
 | Address | 4096 bytes |
 
-Beyond that, `web::send` returns `too-often` or `too-big`.
+If you go over a limit, `web::send` returns `too-often` or `too-big`.
 
-## What FerrisTube does by itself
+## What FerrisTube takes care of
 
-- It only uses HTTPS on the usual port. Addresses with a user name, a password or a port are refused.
-- It sends `user-agent: FerrisTube/` with its version. You can send your own instead.
-- It has no cookies and sends no referrer. You can't set `host`, `cookie`, `content-length`, `connection`, `expect`, `te`, `trailer`, `transfer-encoding`, `upgrade` or a header that starts with `proxy-`.
-- It refuses names that lead to an address in a local network.
+- It only uses HTTPS on the standard port. It refuses addresses with a user name, a password or a port.
+- It sends `user-agent: FerrisTube/` followed by its version, unless you set your own.
+- It stores no cookies and sends no referrer. You can't set `host`, `cookie`, `content-length`, `connection`, `expect`, `te`, `trailer`, `transfer-encoding`, `upgrade` or any header that starts with `proxy-`.
+- It refuses names that resolve to an address on a local network.
 
-## Being a good guest
+## Privacy and server load
 
-Every site sees the person's IP address and whatever you send. If you send the ID of the video, the site learns what they watch, and FerrisTube says so before installing. Send only what you need, and ask once for each video instead of once a second.
+Every site sees the user's IP address and whatever you send it. If you send a video's ID, the site learns what the user is watching, and FerrisTube warns about that before the extension is installed. Send only what you need.
 
-You can keep answers in the [store](data.md#the-store), so the same video doesn't ask twice.
+Ask once for each video instead of once a second. You can save answers in the [store](data.md#the-store) so that the same video doesn't need a second request.

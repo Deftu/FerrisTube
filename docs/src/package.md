@@ -1,6 +1,6 @@
 # The package
 
-A `.ferristube` file is a zip file with exactly these files in it:
+A `.ferristube` file is a zip file with these files in it:
 
 | File | What | Limit |
 | --- | --- | --- |
@@ -9,13 +9,13 @@ A `.ferristube` file is a zip file with exactly these files in it:
 | `icon.png` | A square PNG, 64 to 512 pixels on a side | 256 KB |
 | `licenses/` | At least one text file | 256 KB each |
 
-The file can have 16 MB and 40 entries. FerrisTube refuses it if there's anything else inside, so a stray `README.md` or `.DS_Store` is enough. The names in `licenses` can have letters, digits, dots, hyphens and underscores.
+The whole file can have up to 16 MB and 40 entries. FerrisTube refuses a package that contains anything else, even a stray `README.md` or `.DS_Store`. File names in `licenses` can use letters, digits, dots, hyphens and underscores.
 
-`ferristube-pack` makes this file. It builds the Rust code in the current folder, takes everything else from the folder `package`, and writes `<id>.ferristube`. With `--code FILE` it packs a `.wasm` file that something else has built. It doesn't check the rules on this page. FerrisTube does that when you install the file, and says what's wrong.
+`ferristube-pack` creates the file for you. It compiles the Rust code in the current folder, adds everything from the `package` folder and writes `<id>.ferristube`. If you built the code some other way, `--code FILE` packs an existing `.wasm` file instead. The packer doesn't check the rules on this page. FerrisTube checks them when you install the file and tells you what's wrong.
 
 ## The manifest
 
-This one uses every field:
+This example uses every field:
 
 ```json
 {
@@ -42,9 +42,9 @@ This one uses every field:
 | Field | Type | Rules |
 | --- | --- | --- |
 | `api` | Number | The version of the interface. Always `1`. |
-| `app` | Version | The oldest FerrisTube that it works with, such as `"0.1.0"`. An older one refuses to install it. |
-| `id` | Text | 3 to 40 small letters, digits and hyphens, starting with a letter. Never change it: an update with another ID is another extension. |
-| `name` | Text | Up to 200 characters. Cards show it in small print, so keep it short. |
+| `app` | Version | The oldest FerrisTube it works with, such as `"0.1.0"`. Older versions refuse to install it. |
+| `id` | Text | 3 to 40 small letters, digits and hyphens, starting with a letter. Never change it, or FerrisTube treats your update as a different extension. |
+| `name` | Text | Up to 200 characters. Cards show it in small letters, so keep it short. |
 | `author` | Text | Up to 200 characters |
 | `version` | Version | Three numbers, such as `"1.2.0"`. `"1.2"` doesn't work. |
 | `description` | Text | Up to 2000 characters. People read it before they install. |
@@ -53,25 +53,25 @@ This one uses every field:
 | `permissions` | Object | Optional. See below. |
 | `settings` | List | Optional, up to 50. See [Options and saved data](data.md#options). |
 
-Any other field is an error, so a typo shows up right away.
+FerrisTube treats any other field as an error, so it catches typos.
 
 ### Permissions
 
 | Field | Type | Default | What it's for |
 | --- | --- | --- | --- |
-| `playing` | `true` or `false` | `false` | Hearing what plays |
+| `playing` | `true` or `false` | `false` | Knowing what plays |
 | `picture` | `true` or `false` | `false` | Seeing parts of the video. Needs `playing` too. |
-| `slots` | List of `"beside"`, `"video"` and `"bar"` | `["beside"]` | Where it shows things |
-| `sites` | List of up to 10 names | `[]` | The sites that it can ask |
+| `slots` | List of `"beside"`, `"video"` and `"bar"` | `["beside"]` | Where it can show things |
+| `sites` | List of up to 10 names | `[]` | The sites it can contact |
 | `control` | `true` or `false` | `false` | [Controlling what plays](events.md#controlling-what-plays) |
 | `pages` | `true` or `false` | `false` | Nothing yet. FerrisTube refuses an extension with `true`. |
 
-Of `beside` and `video`, the first one in your list is where cards go until the person moves them. If you write `slots` yourself, the default is gone. Name `beside` too if you want it.
+If `slots` has both `beside` and `video`, cards go to whichever comes first until the user moves them. Setting `slots` replaces the default, so include `beside` if you still want it.
 
-[Permissions](permissions.md) says what the person sees for each.
+[Permissions](permissions.md) shows how each one is worded for the user.
 
 ## Licences
 
-Put the text of your own licence into `licenses`, and the texts of everything that ends up in your code. For Rust that's at least the standard library and `wit-bindgen`. The template has a file for those two. If you add crates, [cargo-about](https://github.com/EmbarkStudios/cargo-about) can list theirs.
+Put the text of your own licence into `licenses`, along with the licences of everything that's compiled into your code. In Rust that's at least the standard library and `wit-bindgen`, and the template already has a file for those two. If you add crates, [cargo-about](https://github.com/EmbarkStudios/cargo-about) can collect their licences.
 
-People can read all of these in the settings, under "Licenses".
+Users can read all of them in the settings, under "Licenses".

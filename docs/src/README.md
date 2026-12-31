@@ -1,64 +1,68 @@
 # What extensions can do
 
-An extension adds something to the video page of FerrisTube. It's one `.ferristube` file with a small WebAssembly program inside. The program says what to show, and FerrisTube draws it.
+An extension adds something to FerrisTube's video page. It's a single `.ferristube` file with a small WebAssembly program inside. The program decides what to show, and FerrisTube draws it.
 
-Want to try it? [Your first extension](first-extension.md) takes about 15 minutes. You need Rust and nothing else. [Other languages](languages.md) says what works besides Rust.
+[Your first extension](first-extension.md) walks you through building one in Rust in about 15 minutes. If you'd rather use something else, [Other languages](languages.md) lists what we've tried.
 
-## Show things
+## What they can show
 
-Cards go beside the video, below it in a narrow window, or in a corner of the picture. They hold text, pictures, lists, progress bars, buttons and links.
+Cards sit beside the video, below it if the window is narrow, or in a corner of the picture. A card can hold text, pictures, lists, progress bars, buttons and links.
 
 ![A card with two bookmarks beside a video](images/card.webp)
 
-Spots are areas of the picture that say something when you point at them. They can move along with what's in the video.
+Spots are areas of the picture that show a note when you point at them. A spot can follow something that moves in the video.
 
-![A spot around a balloon, with a short text beside it](images/spot.webp)
+![A spot around a ferry, with a short text beside it](images/spot.webp)
 
-Marks point out moments and spans on the progress bar.
+Marks highlight moments or longer stretches on the progress bar.
 
 ![Purple marks on the progress bar, with a label over one of them](images/marks.webp)
 
-The settings show the options that an extension asks for. FerrisTube draws those too.
+If your extension has options, FerrisTube puts them on its settings page.
 
 ![The options of an extension in the settings](images/options.webp)
 
-[Showing things](showing.md) has the details.
+[Showing things](showing.md) covers all four.
 
-## Know things
+## What they can find out
 
-An extension can know which video plays and where it is, with its chapters, captions and description. It can also [see parts of the video](events.md#seeing-parts-of-the-video), on Windows for now. It can ask websites that it named beforehand, and keep data on the person's device. The person sees all of this before they install it.
+With permission, an extension knows which video is playing and how far along it is. It can read the video's chapters, captions and description, and on Windows it can also [see parts of the picture](events.md#seeing-parts-of-the-video). It can contact the websites listed in its manifest and save data on the device. FerrisTube lists the permissions and the websites before anyone installs it.
 
-## Control what plays
+## Controlling playback
 
-An extension can pause, seek, mute and go on to the next video. It can also decide what happens with something that is about to play. What the person does always goes first. [Controlling what plays](events.md#controlling-what-plays) has the details.
+An extension can pause, seek, mute or skip to the next video. It can also decide what happens to a video or an ad that's about to play. The user's own actions always take priority. See [Controlling what plays](events.md#controlling-what-plays).
 
 ## What they can't do
 
-- See the account, the cookies, the history, comments, or what somebody types.
+- See the account, cookies, watch history, comments or anything the user types.
 - Draw their own interface. There's no HTML and no canvas.
-- Read files, start programs, or reach the local network.
-- Change the home page, the search results or any other page.
-- Hear the sound of the video. The picture is another matter: with the [permission](permissions.md#can-see-parts-of-the-video) for it, an extension sees enough to follow the whole video.
-- Hear about Shorts and downloads. They hear and see nothing of private and unlisted videos either, unless the person allows it.
+- Read files, start programs or reach the local network.
+- Change the home page, search results or any page other than the video page.
+- Hear the video's sound. They can see its picture, though: the [permission](permissions.md#can-see-parts-of-the-video) for that gives an extension enough to follow the whole video.
+- Get any information about Shorts or downloads. Private and unlisted videos are hidden from them too, unless the user allows it.
 
-The interface already has a part for changing lists of videos. No version of FerrisTube connects it yet, and it refuses to install extensions that ask for it.
+The interface already defines functions for changing lists of videos, but no version of FerrisTube supports them yet. It refuses to install an extension that asks for them.
 
-## On each system
+## What works on each system
 
-The same file works on computers and phones. This is what you can count on:
+The same file works on computers and phones, with a few differences:
 
 | | Windows | macOS and Linux | Android | iPhone |
 | --- | --- | --- | --- | --- |
 | Cards | Beside the video or on it | Beside the video or on it | Below the video | Below the video |
 | Spots | Yes | Yes | No | No |
 | Marks on the progress bar | Yes | Yes | Yes | Yes |
-| Hearing and controlling what plays | Yes | Yes | Yes | Yes |
+| Following and controlling playback | Yes | Yes | Yes | Yes |
 | Websites, options and the store | Yes | Yes | Yes | Yes |
-| Options of the kind `secret` | Yes | Yes | Stay empty | Stay empty |
+| Options of the kind `secret` | Yes | Yes | Always empty | Always empty |
 | Seeing parts of the video | Yes, with Direct3D 11 | No | No | No |
 
-Where an extension can't see the video, `picture::now()` says `unsupported`. On a phone, FerrisTube tells people what won't work before they install the extension. They can still install it, so handle what's missing.
+Where an extension can't see the video, `picture::now()` returns `unsupported`. On a phone, FerrisTube tells people what won't work before they install the extension, but they can still install it. Your code has to cope with the missing parts.
 
-If a card only has a look for the corner of the video, a phone shows that one below the video.
+If a card only has a look for the corner of the video, phones show that look below the video.
 
-Your code runs slower on a phone, most of all on an iPhone. Apple doesn't let apps make machine code, so FerrisTube interprets yours there. The [time limits](limits.md#all-limits) are longer for that.
+Code runs slower on phones, and slowest on iPhones. Apple doesn't let apps generate machine code, so FerrisTube has to interpret your extension there. Phones get longer [time limits](limits.md#all-limits) to make up for it.
+
+---
+
+The video in the pictures is [Stegeborgsleden](https://commons.wikimedia.org/wiki/File:Stegeborgsleden.webm) by Jan Ainali, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [`THIRD-PARTY.md`](https://github.com/Deftu/FerrisTube/blob/main/THIRD-PARTY.md#videos-in-the-pictures-of-the-documentation) lists the others.

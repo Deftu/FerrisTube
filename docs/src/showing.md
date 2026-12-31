@@ -1,20 +1,20 @@
 # Showing things
 
-An extension describes what to show, and FerrisTube draws it in its own look. There are three places, called slots. Name the ones you use in the [manifest](package.md#permissions).
+An extension describes what it wants to show, and FerrisTube draws it to match the rest of the app. There are three places for it, called slots. List the ones you use in the [manifest](package.md#permissions).
 
-| Slot | What goes there | Where the person sees it |
+| Slot | What goes there | Where it appears |
 | --- | --- | --- |
 | `beside` | Cards with the look `beside` | At the top of the right column, or below the video in a narrow window and in theater mode. In full screen, a button in the player opens them. |
-| `video` | Cards with the look `corner`, and spots | On the picture, also in theater mode and full screen |
+| `video` | Cards with the look `corner`, and spots | On the picture, including in theater mode and full screen |
 | `bar` | Marks | On the progress bar |
 
-On a phone, cards for both slots show below the video, and spots don't show.
+On a phone, cards from both slots appear below the video, and spots don't appear at all.
 
-Nothing shows on the video during ads, in the miniplayer, in picture-in-picture, or once the video has ended.
+Nothing shows on the video during ads, in the miniplayer, in picture-in-picture or after the video has ended.
 
 ## Cards
 
-A card has an `id`, a title and one look for each place that it can go to:
+A card has an `id`, a title and one look for each place it can go:
 
 ```rust
 let card = Card {
@@ -25,34 +25,34 @@ let card = Card {
 cards::show(&card)
 ```
 
-Calling `cards::show` with the same `id` replaces the card. `cards::hide` takes it away. You can have three at once.
+If you call `cards::show` again with the same `id`, it replaces the card. `cards::hide` removes it. You can have up to three cards at once.
 
-People can move your cards between the slots in your manifest. If a card has no look for the place where they are, it isn't there. So send both looks each time if you name both slots, unless you leave one out on purpose. `break-reminder` does that: its card only comes to the corner of the video when it's time for a break.
+Users can move your cards between the slots in your manifest. A card without a look for its current place doesn't show, so if you list both slots, send both looks every time. You can also leave one out on purpose. `break-reminder` does this to keep its card off the video until it's time for a break.
 
-Each card can also have a place of its own. `cards::show_in(&card, CardPlace::Corner)` puts one on the video, and `CardPlace::Beside` puts one beside it, whatever comes first in your manifest. The card needs a look for that place. Once somebody has moved your cards, all of them go where that person wants them.
+To give a single card its own place, use `cards::show_in(&card, CardPlace::Corner)` or `CardPlace::Beside`. This overrides the order in your manifest, and the card needs a look for that place. Once a user has moved your cards, all of them go where the user put them.
 
-A card stays when the next video starts. It's hidden while your extension has `playing` but nothing plays that it may hear about.
+Cards stay when the next video starts. If your extension has `playing`, FerrisTube hides them while no video is playing, or while a video is playing that you aren't allowed to know about.
 
 ### Parts
 
-Each look is a list of parts, from top to bottom:
+A look is a list of parts, shown from top to bottom:
 
 | Part | What it is |
 | --- | --- |
 | `text` | A paragraph, in one of three styles: `normal`, `strong` or `quiet`. It wraps, and `\n` starts a new line. |
-| `picture` | A PNG, JPEG or WebP. It's in the middle of the card, 160 pixels high, or 64 on the video. A very wide one is lower, because it has to fit. |
+| `picture` | A PNG, JPEG or WebP. It's centered and 160 pixels high, or 64 on the video. Very wide pictures are scaled down further to fit. |
 | `rows` | A list. Each row has a title, and can have a detail at its end and an action. More than 12 rows scroll. |
-| `progress` | A bar from 0 to 1, with an optional label. Without a value, it's empty. |
+| `progress` | A bar from 0 to 1 with an optional label. It's empty if you don't give it a value. |
 | `button` | A button with an action |
-| `link` | A link, with the name of its site beside it |
+| `link` | A link with the name of its site next to it |
 
 ### Actions
 
-Only a press runs an action. None of them needs a permission.
+An action only runs when the user presses something. None of them needs a permission.
 
 | Action | What it does |
 | --- | --- |
-| `tell` | Sends your extension `pressed`, with the text that you chose and the `id` of the card or spot |
+| `tell` | Sends your extension a `pressed` event with a text you chose and the `id` of the card or spot |
 | `go-to` | Jumps to a time in the video, in seconds |
 | `open` | Opens an `https://` address in the browser |
 
@@ -65,66 +65,66 @@ Only a press runs an action. None of them needs a permission.
 | Characters in a text | 2000 | 300 |
 | Characters in a title, label or row | 200 | 200 |
 
-The pictures of a card can have 512 KB and about 4 million pixels together, and 2048 pixels on a side. Animated ones don't work.
+The pictures in one card can have 512 KB and about 4 million pixels in total, and each can be up to 2048 pixels on a side. Animated pictures don't work.
 
-If something is too big, FerrisTube refuses the whole card and doesn't cut it. So shorten texts that come from somewhere else.
+FerrisTube never shortens content to make it fit. If anything is over the limit, it refuses the whole card, so shorten text that comes from somewhere else before you show it.
 
 ### On the video
 
-All cards on the video together get 15% of the picture. Each extension has one corner for all its cards, so there's room for four extensions. Cards make way for captions, controls and end cards. If there isn't enough room, a card folds to your icon, and people can unfold it.
+All cards on the video together can cover 15% of the picture. Each extension gets one corner for all its cards, so at most four extensions fit. Cards move out of the way of captions, controls and end cards. When there isn't enough room, a card folds into your icon, and the user can unfold it.
 
-Keep a corner look to a line or two. People can always move the card beside the video for more.
+Keep a corner look to a line or two. Anyone who wants more can move the card beside the video.
 
 ## Spots
 
-A spot is an area of the picture. Its outline shows together with the controls. What it says shows when somebody points at it, and stays after a click.
+A spot is an area of the picture. Its outline appears together with the player's controls. Pointing at it shows the text, and clicking keeps the text open.
 
-You need `playing` and the slot `video`. Places are shares of the picture, from 0 to 1, and `x` and `y` are the top left corner. Black bars don't count, so the numbers fit any window:
+Spots need `playing` and the slot `video`. Positions are fractions of the picture from 0 to 1, and `x` and `y` give the top left corner. Black bars don't count, so the same numbers work at any window size:
 
 ```rust
 Area { x: 0.25, y: 0.5, width: 0.1, height: 0.2 }
 ```
 
-A spot that moves has a path: places with their times. Send the whole path at once. FerrisTube moves the spot evenly from each place to the next, also at double speed and after a jump. [One of the recipes](recipes.md#a-spot-that-follows-something) follows a balloon that way.
+To make a spot move, give it a path, which is a list of areas with times. Send the whole path at once. FerrisTube moves the spot evenly from one to the next, and it stays in step at double speed and after a jump. The recipe [A spot that follows something](recipes.md#a-spot-that-follows-something) does this with a ferry.
 
-- With one place, the spot is there from that time until the end of the video.
-- With more, it's there from the first until the last.
-- A spot can cover a quarter of the picture. All spots at one moment share another limit of a quarter, and the small ones go first.
-- You can have 50 spots, with 5000 places together. `spots::set` replaces all of them.
+- A spot with one place appears at that time and stays until the end of the video.
+- A spot with several places is there from the first one until the last.
+- One spot can cover up to a quarter of the picture. All spots visible at the same time share another quarter, and smaller ones go first.
+- You can have 50 spots with 5000 places between them. `spots::set` replaces them all.
 
 ## Marks
 
 ```rust
 markers::set(&[
-    Marker { start: 14.0, end: None, label: "Take-off".to_owned(), colour: 0xffb74d },
-    Marker { start: 58.0, end: Some(83.0), label: "The mill".to_owned(), colour: 0x81c784 },
+    Marker { start: 30.0, end: None, label: "Crossing the water".to_owned(), colour: 0xffb74d },
+    Marker { start: 90.0, end: Some(132.0), label: "The near shore".to_owned(), colour: 0x81c784 },
 ])
 ```
 
-A mark without an end is a moment, as high as the bar. One with an end fills the lower half of the bar, so SponsorBlock's segments stay visible above it. The label shows over the bar when somebody points there, or holds a finger on it. There's only room for a few words.
+A mark without an end is a single moment and is as tall as the bar. A mark with an end fills only the lower half of the bar, so that SponsorBlock's segments stay visible above it. The label appears when someone points at the mark or holds a finger on it. It only has room for a few words.
 
-You need `playing` and the slot `bar`. You can have 200 marks, and `markers::set` replaces all of them. Live streams have none.
+Marks need `playing` and the slot `bar`. You can have up to 200, and `markers::set` replaces them all. Live streams don't show marks.
 
-Marks and spots belong to a video. They go away when another one starts, so set them again after `playing-changed`. Setting them in `start` does nothing.
+Marks and spots belong to one video and disappear when another starts. Set them again after `playing-changed`. Setting them in `start` does nothing.
 
 ## Colors
 
-Only marks have a color of yours, written as `0xRRGGBB`. Everything else follows the person's light or dark theme. The bar is dark and see-through in both themes, and what has played is red. Light, strong colors are easy to see there.
+Only marks have a color that you choose, written as `0xRRGGBB`. Everything else follows the user's light or dark theme. The progress bar is dark and see-through in both themes, and the played part is red. Light, strong colors are easiest to see on it.
 
-Your icon shows at 18 pixels on cards and at 40 in the settings. It should work with one simple shape.
+Your icon is 18 pixels wide on cards and 40 in the settings, so a single simple shape works best.
 
-## Right-to-left pages
+## Right-to-left languages
 
-In Arabic, Hebrew, Persian and Urdu, FerrisTube turns its pages around, and your cards with them. You don't have to do anything. The details of rows go to the left, and text aligns to the right.
+In Arabic, Hebrew, Persian and Urdu, FerrisTube mirrors its pages and your cards with them. Text aligns to the right, and the details of rows move to the left. You don't have to do anything for this.
 
 ![A card on a page that goes from right to left](images/right-to-left.webp)
 
-Three things stay as they are: the picture, the places of spots, and the progress bar.
+The video, the positions of spots and the progress bar aren't mirrored.
 
-FerrisTube takes characters out of your text that change its direction, such as U+200F and U+202E. It also takes out control characters. Don't build a line from pieces in two languages if the order matters. Put them into the title and the detail of a row.
+FerrisTube removes control characters from your text, including ones that change its direction, such as U+200F and U+202E. If a row combines two languages, put them into the title and the detail separately. In a single line, their order can change.
 
-## How often
+## How often you can update
 
-Cards, spots and marks can change 10 times a second together, or 20 times at once after a pause. After that you get `too-often`, and the change is lost. The window draws all extensions at most 10 times a second.
+Cards, spots and marks share a limit of 10 changes a second, or 20 at once after a pause. Beyond that you get `too-often` and the change is lost. The window redraws extensions at most 10 times a second.
 
-Showing the same card again costs one of those changes, but nothing is drawn.
+Showing an identical card counts toward the limit, but FerrisTube doesn't redraw it.

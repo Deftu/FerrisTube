@@ -1,6 +1,6 @@
 # Other languages
 
-FerrisTube takes any WebAssembly component that fits [the interface](reference.md) and imports nothing else. We built the same small extension in several languages and ran it in FerrisTube:
+FerrisTube runs any WebAssembly component that matches [the interface](reference.md) and imports nothing else. We built the same small extension in several languages and ran it in FerrisTube:
 
 | Language | Result | Size of the file |
 | --- | --- | --- |
@@ -10,23 +10,23 @@ FerrisTube takes any WebAssembly component that fits [the interface](reference.m
 | JavaScript, with componentize-js 0.25.1 | Doesn't work. The code has 11 MB, and FerrisTube takes 4. | |
 | Go, with TinyGo 0.45 and wit-bindgen-go 0.7.0 | Doesn't work. The Go code that it makes from the interface doesn't compile. | |
 
-We haven't tried any others. If you get one to work, tell us in an issue.
+We haven't tried any others. If you get one to work, please open an issue and tell us.
 
-You always need the folder `package` and `ferristube-pack` from [Your first extension](first-extension.md), and the file `extension.wit`. Pack your code with:
+Whichever language you use, you need the `package` folder and `ferristube-pack` from [Your first extension](first-extension.md), and the file `extension.wit`. Pack your code with:
 
 ```sh
 ferristube-pack --code hello.wasm
 ```
 
-It takes a component, or a plain module with the interface's description inside, such as the ones that `wit-bindgen` makes.
+It accepts a component, or a plain module that contains the interface's description, like the ones `wit-bindgen` produces.
 
 ## No WASI
 
-WASI is what lets a WebAssembly program read files, the time or random numbers. Extensions don't have it. Many compilers use it without asking, and FerrisTube then says "It needs something that extensions can't have: wasi:...". Look for an option that leaves it out, as in the example below.
+WASI lets a WebAssembly program read files, the time or random numbers. Extensions don't have access to it. Many compilers use it without telling you, and FerrisTube then refuses the file with "It needs something that extensions can't have: wasi:...". Look for a compiler option that leaves it out, as in the C example below.
 
 ## C
 
-You need [Zig](https://ziglang.org/download/), which contains a C compiler for WebAssembly, and `wit-bindgen`:
+You need [Zig](https://ziglang.org/download/), which includes a C compiler for WebAssembly, and `wit-bindgen`:
 
 ```sh
 cargo install --locked wit-bindgen-cli@0.64.1
@@ -70,18 +70,18 @@ void exports_ferristube_extension_events_handle(exports_ferristube_extension_eve
 }
 ```
 
-Then build and pack it:
+Build and pack it:
 
 ```sh
 zig cc -target wasm32-wasi -mexec-model=reactor -Os -s -o hello.wasm hello.c extension.c extension_component_type.o
 ferristube-pack --code hello.wasm
 ```
 
-The target has WASI in its name, but as long as you don't use files, `printf` or the like, none of it ends up in your code. We used Zig 0.17.1.
+The target is called WASI, but none of it ends up in your code as long as you avoid files, `printf` and similar functions. We used Zig 0.17.1.
 
 ## JavaScript
 
-It doesn't work yet, for two different reasons:
+JavaScript doesn't work yet. We tried two tools, and each has its own problem:
 
-- componentize-js puts a large JavaScript engine into the component, which makes it bigger than FerrisTube allows.
-- componentize-qjs has a small engine, but its component uses several memories. FerrisTube has that part of WebAssembly turned off, and says "Its code is damaged, or isn't a WebAssembly component."
+- componentize-js includes a large JavaScript engine, which puts the component over FerrisTube's size limit.
+- componentize-qjs has a small engine, but its component uses several memories. FerrisTube doesn't enable that WebAssembly feature and says "Its code is damaged, or isn't a WebAssembly component."

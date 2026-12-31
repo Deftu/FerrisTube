@@ -12,9 +12,9 @@ const INTRO: &str = "\
 
 <!-- Written by examples/extensions/docs from crates/ferristube-wasm/wit/extension.wit. Change it there. -->
 
-This page is made from [`extension.wit`](https://github.com/Deftu/FerrisTube/blob/main/crates/ferristube-wasm/wit/extension.wit), the file that defines the \
-interface. The names are the ones in that file. In Rust, `playing-changed` is `Event::PlayingChanged` and `is-live` is \
-`is_live`.
+This page is generated from [`extension.wit`](https://github.com/Deftu/FerrisTube/blob/main/crates/ferristube-wasm/wit/extension.wit), the file that defines the \
+interface, and uses its names. Rust writes them differently: `playing-changed` is `Event::PlayingChanged`, and \
+`is-live` is `is_live`.
 ";
 
 pub fn page(wit: &Path) -> Result<String> {
@@ -23,7 +23,7 @@ pub fn page(wit: &Path) -> Result<String> {
     let package = &resolve.packages[id];
     let mut page = String::from(INTRO);
     writeln!(page, "\nPackage `{}`.\n", package.name)?;
-    write_docs(&mut page, &package.docs, "")?;
+    write_docs(&mut page, &without_licence(&package.docs), "")?;
 
     let types = *package.interfaces.get("types").context("the interface has no types")?;
     let (exported, imported): (Vec<_>, Vec<_>) =
@@ -45,6 +45,14 @@ pub fn page(wit: &Path) -> Result<String> {
         write_world(&mut page, &resolve, name, &resolve.worlds[*id])?;
     }
     Ok(tidy(&page))
+}
+
+// The parser takes the licence at the top of the file for a part of the package's description.
+fn without_licence(docs: &Docs) -> Docs {
+    let is_licence = |line: &&str| line.starts_with("SPDX-") || line.starts_with("Copyright");
+    let lines = docs.contents.iter().flat_map(|text| text.lines());
+    let text: Vec<_> = lines.skip_while(|line| is_licence(&line.trim_start()) || line.is_empty()).collect();
+    Docs { contents: Some(text.join("\n")) }
 }
 
 // At most one empty line, and no spaces at the end of any.

@@ -1,10 +1,10 @@
 # Recipes
 
-Each one is a file of [`examples/extensions/recipes`](https://github.com/Deftu/FerrisTube/tree/main/examples/extensions/recipes), an extension that tries them all. To use one, copy its file into your `src` folder, add `mod` with its name to your `lib.rs`, and call its functions where the text says.
+Each recipe is one file in [`examples/extensions/recipes`](https://github.com/Deftu/FerrisTube/tree/main/examples/extensions/recipes), an extension that uses all of them. To use one, copy its file into your `src` folder, add a `mod` line for it to `lib.rs` and call its functions where the text says.
 
 ## Do something once for each video
 
-`playing-changed` also comes when somebody pauses or when chapters load. This keeps the ID of the last video, and `is_new` is only `true` the first time.
+`playing-changed` also arrives when someone pauses or when chapters load. This code remembers the ID of the last video, so `is_new` only returns `true` the first time.
 
 <!-- from examples/extensions/recipes/src/new_video.rs -->
 ```rust
@@ -34,7 +34,7 @@ Event::PlayingChanged => {
 
 ## Find out why it crashed
 
-Rust knows where your code panicked, but its message has nowhere to go. This writes it to the log, and also to the store, because the log is empty once FerrisTube turns the extension off.
+Rust knows where your code panicked, but by default the message isn't shown anywhere. This code writes it to the log. It also saves it in the store, because the log is empty after FerrisTube turns the extension off.
 
 <!-- from examples/extensions/recipes/src/last_words.rs -->
 ```rust
@@ -59,18 +59,18 @@ pub fn remember_panics() {
 }
 ```
 
-Call `last_words::remember_panics()` first in `start`. The log then has the file and the line:
+Call `last_words::remember_panics()` at the top of `start`. The log then shows the file and the line:
 
 ```text
 panicked at src\lib.rs:37:112:
 index out of bounds: the len is 0 but the index is 3
 ```
 
-If FerrisTube has turned your extension off, turn it on again and open the log. It begins with "Before the restart:" and the last words.
+If FerrisTube has turned your extension off, turn it on again and open the log. The message from the last crash is at the top, after "Before the restart:".
 
 ## Notice when a corner of the video changes
 
-This watches the upper left corner and writes its brightness to the log each time it changes. The manifest needs `"playing": true` and `"picture": true`. [Seeing parts of the video](events.md#seeing-parts-of-the-video) explains the numbers.
+This code watches the upper left corner and logs its brightness whenever it changes. The manifest needs `"playing": true` and `"picture": true`. [Seeing parts of the video](events.md#seeing-parts-of-the-video) explains the numbers.
 
 <!-- from examples/extensions/recipes/src/corner.rs -->
 ```rust
@@ -107,7 +107,7 @@ pub fn see(cut_out: CutOut, pixels: &[u8]) {
 }
 ```
 
-Call `corner::watch()` once, in `start`. The cut-outs come to a function of their own, so your `lib.rs` needs another world and one more `impl`, with the name of your own type instead of `MyExtension`:
+Call `corner::watch()` once, in `start`. Cut-outs arrive in a separate function, so `lib.rs` needs a different world and one more `impl`. Replace `MyExtension` with the name of your own type:
 
 ```rust
 use exports::ferristube::extension::picture_hooks::Guest as PictureGuest;
@@ -124,7 +124,7 @@ impl PictureGuest for MyExtension {
 
 ## A spot that follows something
 
-This one follows a balloon that crosses the picture in 30 seconds and comes back. Call `spot::place()` for every `playing-changed`. Your extension needs `"slots": ["video"]`.
+This code follows a ferry that comes toward the camera, from 1:44 to 2:48 in the video. The spot gets bigger along with it. Call `spot::place()` on every `playing-changed`. Your extension needs `"playing": true` and `"slots": ["video"]`.
 
 <!-- from examples/extensions/recipes/src/spot.rs -->
 ```rust
@@ -141,8 +141,7 @@ pub fn place() {
         id: "ferry".to_owned(),
         title: "The ferry".to_owned(),
         parts: vec![Part::Text(Text { text, style: TextStyle::Normal })],
-        // The whole way at once. FerrisTube moves the spot evenly from each place to the next, and changes its
-        // size on the way. The ferry gets bigger, as it comes closer.
+        // The whole path at once. FerrisTube moves and resizes the spot evenly from each place to the next.
         path: vec![
             at(104.0, 0.595, 0.425, 0.115, 0.155),
             at(120.0, 0.535, 0.41, 0.145, 0.19),
@@ -157,18 +156,18 @@ pub fn place() {
 }
 ```
 
-To find the numbers, pause the video, and measure how far the thing is from the left and from the top. Divide by the width and the height of the picture. Something that changes its speed needs more places.
+To find the numbers for your own video, pause it and measure how far the object is from the left and top edges of the picture. Divide those by the picture's width and height. If the object changes speed, add more places.
 
 ## Ask a website
 
-This asks for notes about the video, reads JSON and shows a row for each note. Add these to `Cargo.toml`:
+This code asks a website for notes about the video, reads the JSON it returns and shows a row for each note. Add these to `Cargo.toml`:
 
 ```toml
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
 
-And the site to the permissions: `"sites": ["api.example.org"]`. That one is made up, so replace it here and in the code.
+Add the site to your permissions: `"sites": ["api.example.org"]`. That address is made up, so replace it here and in the code.
 
 <!-- from examples/extensions/recipes/src/notes.rs -->
 ```rust
@@ -237,11 +236,11 @@ pub fn receive(response: Response) {
 }
 ```
 
-Call `notes::ask()` once for each video, and `notes::receive(response)` for `response`.
+Call `notes::ask()` once for each video, and `notes::receive(response)` when you get `response`.
 
 ### With a key
 
-Many sites want a key. The code above already sends one if there is one. Let people type it into the settings:
+Many sites require a key. The code above already sends one if it's set. To let users enter it, add this option:
 
 ```json
 {
@@ -252,11 +251,11 @@ Many sites want a key. The code above already sends one if there is one. Let peo
 }
 ```
 
-Call `notes::ask()` for `settings-changed` too, so it works right after somebody has added the key.
+Call `notes::ask()` on `settings-changed` too, so that the notes appear as soon as someone adds the key.
 
 ## Show a picture
 
-A picture can come with your extension or from a website. This shows its own at first, and then the one from the website.
+A picture can be part of your extension or come from a website. This code shows a built-in one first and replaces it when the one from the website arrives.
 
 <!-- from examples/extensions/recipes/src/picture.rs -->
 ```rust
@@ -301,11 +300,11 @@ fn show(data: Vec<u8>, description: &str) {
 }
 ```
 
-A picture can have 512 KB, so ask for a small one. The description is for people who can't see it.
+A picture can have up to 512 KB, so request a small one. Screen readers use the description.
 
 ## Pick something at random
 
-Extensions have no random numbers. These start from the clock, which is good enough to pick a chapter and not good enough for anything secret.
+Extensions have no source of random numbers. This code derives them from the clock. They're fine for picking a chapter, but never use them for anything secret.
 
 <!-- from examples/extensions/recipes/src/random.rs -->
 ```rust
@@ -340,7 +339,7 @@ pub fn press(text: &str) {
 
 ## Do long work in small steps
 
-One event can take a second at most, and a slow extension also waits longer for its next event. This counts the words in the captions, a few captions at a time, and shows how far it is.
+An event can take a second at most, and the slower your extension is, the longer it waits for the next one. This code counts the words in the captions a few at a time and shows its progress.
 
 <!-- from examples/extensions/recipes/src/small_steps.rs -->
 ```rust
@@ -392,4 +391,4 @@ pub fn go_on() {
 }
 ```
 
-Call `small_steps::begin()` for each new video, and `small_steps::go_on()` for `playing-changed` and `position-changed`. The work goes on while the video plays.
+Call `small_steps::begin()` for each new video, and `small_steps::go_on()` on both `playing-changed` and `position-changed`. The counting continues while the video plays.

@@ -2,35 +2,33 @@
 
 <!-- Written by examples/extensions/docs from crates/ferristube-wasm/wit/extension.wit. Change it there. -->
 
-This page is made from [`extension.wit`](https://github.com/Deftu/FerrisTube/blob/main/crates/ferristube-wasm/wit/extension.wit), the file that defines the interface. The names are the ones in that file. In Rust, `playing-changed` is `Event::PlayingChanged` and `is-live` is `is_live`.
+This page is generated from [`extension.wit`](https://github.com/Deftu/FerrisTube/blob/main/crates/ferristube-wasm/wit/extension.wit), the file that defines the interface, and uses its names. Rust writes them differently: `playing-changed` is `Event::PlayingChanged`, and `is-live` is `is_live`.
 
 Package `ferristube:extension@1.0.0`.
 
-SPDX-License-Identifier: MIT
-Copyright (c) 2026 Deftu
 What a FerrisTube extension can see and do.
 
-Within version 1, functions and interfaces can be added. Records and variants never change.
+We can add functions and interfaces within version 1. Records and variants never change.
 
-All text is UTF-8. FerrisTube takes out control characters and the ones that turn the direction of text.
+All text is UTF-8. FerrisTube removes control characters, including the ones that change the direction of text.
 
 ## What you can call
 
 ### `cards`
 
-What an extension shows beside the video or in a corner of it. Needs no permission.
+Cards beside the video or in a corner of it. Needs no permission.
 
 - `show(card: card) -> result<_, refusal>`
 
-  Up to 3 at once. They stay until `hide`, also when another video starts.
+  Shows a card. An extension can have 3 at once. They stay until `hide`, even when another video starts.
 
-  Together with `spots.set` and `markers.set`, this works 10 times a second, and 20 times at once after a pause.
+  This shares a limit with `spots.set` and `markers.set`: 10 calls a second, or 20 at once after a pause.
 
 - `show-in(card: card, place: card-place) -> result<_, refusal>`
 
-  The same, for a card with a place of its own. With `show`, it goes to the first slot of the manifest.
+  Shows a card in a certain place. With `show`, it goes to the first slot in the manifest.
 
-  Once the person has moved the cards of the extension, all of them go where the person wants them.
+  Once the user has moved the extension's cards, all of them go where the user put them.
 
 - `hide(id: string)`
 
@@ -38,7 +36,7 @@ What an extension shows beside the video or in a corner of it. Needs no permissi
 
 #### enum `card-place`
 
-Where a card goes, each with a look of its own.
+Where a card goes. Each place has its own look.
 
 - `beside`
 
@@ -50,35 +48,37 @@ Where a card goes, each with a look of its own.
 
 ### `spots`
 
-Needs the permission "playing" and the slot "video". For the video that plays now. They go away with it.
+Spots on the current video, which disappear with it. Needs the permission "playing" and the slot "video".
 
 - `set(spots: list<spot>) -> result<_, refusal>`
 
-  Replaces all of them. Up to 50, with 5000 places in their paths together. An empty list takes them away.
+  Replaces all spots. Up to 50, with 5000 waypoints in total. An empty list removes them.
 
-  Before the first `playing-changed` of a video, this does nothing.
+  Does nothing before the first `playing-changed` of a video.
 
 ### `markers`
 
-Needs the permission "playing" and the slot "bar". For the video that plays now. They go away with it.
+Marks on the progress bar of the current video, which disappear with it. Needs the permission "playing" and the
+slot "bar".
 
 - `set(markers: list<marker>) -> result<_, refusal>`
 
-  Replaces all of them. Up to 200. An empty list takes them away.
+  Replaces all marks. Up to 200. An empty list removes them.
 
-  Before the first `playing-changed` of a video, this does nothing.
+  Does nothing before the first `playing-changed` of a video.
 
 ### `settings`
 
-What the person chose for the settings in the manifest.
+What the user chose for the options in the manifest.
 
 - `get(id: string) -> option<setting>`
 
-  The default until the person changes it. Nothing for an unknown id, a heading, and a secret without a value.
+  Returns the default until the user changes it. Returns nothing for an unknown id, a heading, or a secret
+  without a value.
 
 ### `store`
 
-Stays on this computer until the extension is removed. Holds 1000 keys and 1 MB.
+Saves text on the device until the extension is removed. Holds 1000 keys and 1 MB.
 
 - `get(key: string) -> option<string>`
 - `set(key: string, value: string) -> result<_, refusal>`
@@ -92,7 +92,7 @@ Stays on this computer until the extension is removed. Holds 1000 keys and 1 MB.
 
 ### `clock`
 
-There is nothing that waits or repeats. Use the events for that.
+The current time. There are no timers, so use the events for anything that repeats.
 
 - `now() -> u64`
 
@@ -100,11 +100,11 @@ There is nothing that waits or repeats. Use the events for that.
 
 ### `log`
 
-Lines for the person who writes the extension. They're in the settings, under "Log".
+Messages for the developer of the extension. Users can find them in the settings, under "Log".
 
 - `write(line: string)`
 
-  Keeps the last 200 lines, with 500 characters each.
+  Adds a line. The log keeps the last 200, with 500 characters each.
 
 ### `playing`
 
@@ -112,69 +112,71 @@ Needs the permission "playing".
 
 - `now() -> option<now-playing>`
 
-  Nothing without a video, and while one plays that the extension may not hear about.
+  Returns nothing if no video is playing, or if the extension isn't allowed to know about it.
 
 - `chapters() -> list<chapter>`
 
-  Empty if the video has none, and until they have loaded.
+  Empty if the video has none, or until they have loaded.
 
 - `captions() -> option<list<caption>>`
 
-  Asking for the first time loads them. `playing-changed` follows when they're here. An empty list says that
-  there are none.
+  The first call loads the captions and returns nothing. `playing-changed` follows when they arrive. An empty
+  list means there are none.
 
 - `description() -> option<string>`
 
-  What stands below the video, as plain text. Nothing without a video, and until the page has loaded. Empty if the
-  video has none.
+  The text below the video, without formatting. Returns nothing without a video or until the page has loaded.
+  Empty if the video has no description.
 
 - `published() -> option<string>`
 
-  The day it was published or streamed, such as `2026-03-05`. Nothing if YouTube doesn't say it.
+  The day the video was published or streamed, such as `2026-03-05`. Returns nothing if YouTube doesn't give a
+  date.
 
 ### `picture`
 
-Shows parts of the video that plays. Needs the permissions "playing" and "picture", and `picture-hooks`, where the
-cut-outs arrive.
+Lets an extension see parts of the current video. Needs the permissions "playing" and "picture", and
+`picture-hooks`, which receives the cut-outs.
 
-FerrisTube looks at the areas in every frame, and only sends the ones that have changed. Never during adverts
-or for videos that go all around the person, and for private and unlisted videos only if the person allows it.
-Nothing comes while the video is paused or the window is minimized.
+FerrisTube checks the areas in every frame and only sends the ones that have changed. It never does so during
+adverts or for 360° videos. For private and unlisted videos, the user has to allow it. Nothing arrives while the
+video is paused or the window is minimized.
 
 - `now() -> availability`
 
-  `playing-changed` follows when this changes.
+  `playing-changed` follows when the answer changes.
 
 - `watch(areas: list<watched-area>) -> result<_, refusal>`
 
-  Watches these areas instead of the ones before, in this video and all that follow. Up to 16. An empty list stops
-  it, and the same list again changes nothing.
+  Replaces the list of watched areas, for this video and all later ones. Up to 16. An empty list stops watching,
+  and sending the same list again changes nothing.
 
-  Works 5 times a second, and 10 times at once after a pause. Cut-outs of the areas before don't come any more.
+  Works 5 times a second, or 10 times at once after a pause. Cut-outs of areas that are no longer in the list
+  stop arriving.
 
 #### enum `availability`
 
 - `ready`
 
-  Cut-outs come as soon as the video goes on.
+  Cut-outs arrive while the video plays.
 
 - `nothing`
 
-  There is nothing to see right now: no video, or one that the extension may not see.
+  There is nothing to see right now, because no video is playing or the extension isn't allowed to see it.
 
 - `unsupported`
 
-  This FerrisTube can't do it on this computer. For now, only Windows can.
+  This device can't do it. It currently only works on Windows.
 
 #### record `watched-area`
 
 - `id`: `u32`
 
-  Comes back with each cut-out. Every area needs another one.
+  Arrives with each cut-out. Every area needs a different one.
 
 - `area`: `area`
 
-  It can be larger than the one of a spot. All areas together can be as large as the picture.
+  Can be larger than the area of a spot. The areas can add up to the size of the whole picture.
 
 - `columns`: `u32`
 
@@ -183,26 +185,26 @@ Nothing comes while the video is paused or the window is minimized.
 - `rows`: `u32`
 - `threshold`: `f64`
 
-  How much the area has to change, from 0 to 255. 24 is a good start. FerrisTube compares small squares, about
-  10 by 10 pixels in a picture with 1080 rows, and one that differs by this much from the last cut-out is
-  enough. With 0, there is a cut-out after every pause. In an area larger than about a twentieth of the
-  picture, the squares are larger too, so it can miss small changes.
+  How much the area has to change, from 0 to 255. Start with 24. FerrisTube compares small squares, about 10
+  by 10 pixels in a picture with 1080 rows. If one of them differs by this much from the last cut-out, it
+  sends a new one. With 0, it sends one after every pause. Areas larger than about a twentieth of the picture
+  have larger squares and can miss small changes.
 
 - `pause`: `f64`
 
-  The least time between two cut-outs, from 0.2 to 60 seconds of the video.
+  The shortest time between two cut-outs, from 0.2 to 60 seconds of the video.
 
 - `again`: `option<f64>`
 
-  Asks for a second cut-out so many seconds after a change, from 0 to 1, for something that fades or slides
-  in. It comes even if nothing has changed since then, and is followed by a pause of its own.
+  Asks for a second cut-out this many seconds after a change, from 0 to 1, for something that fades or slides
+  in. It arrives even if nothing has changed since, and another pause follows it.
 
 #### enum `cause`
 
 - `first`
 
-  There is nothing to compare it with: after `watch` with another list, after a jump, when another quality
-  begins, and when the window is back after it was minimized. Then it comes for every area.
+  There is nothing to compare it with. This happens after `watch` with a different list, after a jump, when
+  the quality changes, and when the window comes back from being minimized. Every area gets one.
 
 - `changed`
 - `again`
@@ -211,47 +213,47 @@ Nothing comes while the video is paused or the window is minimized.
 
 - `asked`
 
-  The extension has asked for it, which no FerrisTube can do yet.
+  The extension asked for it. No version of FerrisTube supports this yet.
 
 #### record `cut-out`
 
 - `id`: `u32`
 
-  The one of the area.
+  The id of the area.
 
 - `cause`: `cause`
 - `time`: `f64`
 
-  Of the frame that it's from, in seconds. The screen is about six frames behind that one.
+  The time of the frame in seconds. The screen is about six frames behind it.
 
 - `area`: `area`
 
-  What was cut out.
+  The part of the picture that was cut out.
 
 - `columns`: `u32`
 - `rows`: `u32`
 
 ### `web`
 
-Needs a site in the manifest.
+Requests to websites. Needs a site in the manifest.
 
 - `send(request: request) -> result<u32, refusal>`
 
-  Never waits. The answer comes as `response`, with the number that this returns.
+  Returns a number right away. The answer arrives later in `response`, with the same number.
 
-  One request a second, 10 at once after a pause, and 4 that wait for their answer.
+  Allows one request a second, or 10 at once after a pause. Up to 4 can wait for an answer.
 
 ### `control`
 
 Changes what plays now. Needs the permission "control".
 
-What the person does goes first. For 10 seconds after they have used the player, `pause`, `seek` and `skip` do
-nothing. They return no error then, and neither for something that isn't possible right now. All of them together
-work twice a second, and 5 times at once after a pause. They do nothing for Shorts and downloads.
+The user's actions take priority. For 10 seconds after they have used the player, `pause`, `seek` and `skip` do
+nothing. They don't return an error then, or when something isn't possible right now. All of these functions share
+a limit of 2 calls a second, or 5 at once after a pause. They do nothing for Shorts and downloads.
 
 - `play() -> result<_, refusal>`
 
-  Goes on after a `pause` of an extension. It doesn't start what the person has paused.
+  Resumes after an extension's `pause`. It doesn't resume a video that the user paused.
 
 - `pause() -> result<_, refusal>`
 - `seek(position: f64) -> result<_, refusal>`
@@ -260,66 +262,66 @@ work twice a second, and 5 times at once after a pause. They do nothing for Shor
 
 - `skip() -> result<_, refusal>`
 
-  Goes on to the next video, like the button in the player. Only works in a video, and not in an advert.
+  Goes to the next video, like the button in the player. Only works in a video, and not in an advert.
 
 - `set-muted(is-muted: bool) -> result<_, refusal>`
 
-  Takes the sound away until another video opens, or brings it back. It doesn't change what the person has chosen:
-  what they have muted stays muted, and once they turn the sound on again, it stays on for this video.
+  Mutes the video until another one opens, or unmutes it. It doesn't change the user's own choice. If they muted
+  the sound, it stays muted, and if they turn it back on, it stays on for this video.
 
 ### `pages`
 
-Needs the permission "pages", which no FerrisTube gives yet.
+Needs the permission "pages", which no version of FerrisTube supports yet.
 
 - `refresh() -> result<_, refusal>`
 
-  Asks `page-hooks` again for everything on the page, because its answers have changed.
+  Asks `page-hooks` about everything on the page again, because its answers have changed.
 
 ## What FerrisTube calls
 
 ### `events`
 
-What every extension has.
+Every extension has to export this.
 
 - `start()`
 
-  Once, before anything else, and again after a crash. It can take 5 seconds.
+  Called once before anything else, and again after a crash. It can take 5 seconds.
 
 - `handle(event: event)`
 
-  For every event, one after the other. It can take a second.
+  Called for each event, one at a time. It can take a second.
 
 ### `playback-hooks`
 
-Has a say in what comes next. Needs the permission "control".
+Decides what plays next. Needs the permission "control".
 
 - `before-play(upcoming: upcoming) -> decision`
 
-  Comes once for everything that is about to play, as soon as FerrisTube knows of it and before anything of it
-  loads. That can be long before it's due.
+  Called once for everything that is about to play, as soon as FerrisTube knows about it and before it loads
+  anything. That can be long before it's due.
 
-  FerrisTube waits for a tenth of a second at most, and then plays it. A video that the person has picked
-  themselves always plays, and so does one that nothing follows. For those, only `start` and `is-muted` count.
+  FerrisTube waits up to a tenth of a second for the answer and then plays the video. A video that the user
+  picked always plays, and so does one that nothing follows. For those, only `start` and `is-muted` count.
 
 ### `page-hooks`
 
-Needs the permission "pages", which no FerrisTube gives yet.
+Needs the permission "pages", which no version of FerrisTube supports yet.
 
 - `look-at(place: place, items: list<page-item>) -> list<item-change>`
 
-  Items that aren't in the answer stay as they are.
+  Items that aren't in the answer stay the same.
 
 ### `picture-hooks`
 
-Needs the permission "picture".
+Receives the cut-outs. Needs the permission "picture".
 
 - `see(cut-out: cut-out, pixels: list<u8>)`
 
-  One area has changed. It can take a second, but the extension then rests for four times as long. Changes of an
-  area become one while the extension is busy, with the newest picture.
+  Called when an area has changed. It can take a second, but the extension then rests for four times as long as
+  it took. While the extension is busy, changes to the same area merge, and it gets the newest picture.
 
-  The pixels go row by row from the top left. Each has three bytes, for red, green and blue. HDR videos come in
-  the colors that a display without HDR shows.
+  The pixels go row by row from the top left. Each has three bytes for red, green and blue. HDR videos arrive in
+  the colors that a display without HDR would show.
 
 ## Types
 
@@ -329,12 +331,12 @@ What the player is doing.
 
 - `loading`
 
-  It has to load more before it can go on.
+  More of the video has to load before it can continue.
 
 - `playing`
 - `paused`
 
-  Also during an advert, and after a failure.
+  Also used during an advert and after an error.
 
 - `ended`
 
@@ -342,8 +344,8 @@ What the player is doing.
 
 - `id`: `string`
 
-  The 11 characters after `watch?v=`. Empty in `upcoming` if it isn't known yet, or if the extension may not
-  know it.
+  The 11 characters after `watch?v=`. Empty in `upcoming` if FerrisTube doesn't know it yet or the extension
+  isn't allowed to.
 
 - `title`: `string`
 - `channel-id`: `string`
@@ -353,16 +355,16 @@ What the player is doing.
 - `channel-name`: `string`
 - `length`: `option<f64>`
 
-  In seconds. Unknown for a live stream, and until the video has loaded.
+  In seconds. Not set for a live stream, or until the video has loaded.
 
 - `is-live`: `bool`
 - `is-short`: `bool`
 
-  Always false in `playing.now`, because extensions don't hear about Shorts.
+  Always false in `playing.now`, because extensions don't get events for Shorts.
 
 - `is-advert`: `bool`
 
-  Always false in `playing.now`, because extensions don't hear about adverts there.
+  Always false in `playing.now`, because it never reports adverts.
 
 ### record `now-playing`
 
@@ -374,11 +376,11 @@ What the player is doing.
 
 - `speed`: `f64`
 
-  1 is the usual speed.
+  1 is normal speed.
 
 ### record `chapter`
 
-It ends where the next one starts, and the last one at the end of the video.
+A chapter ends where the next one starts. The last one ends with the video.
 
 - `title`: `string`
 - `start`: `f64`
@@ -387,7 +389,7 @@ It ends where the next one starts, and the last one at the end of the video.
 
 ### record `caption`
 
-What is said between two moments of the video, in seconds.
+What is said between `start` and `end`, both in seconds.
 
 - `start`: `f64`
 - `end`: `f64`
@@ -400,7 +402,7 @@ What is said between two moments of the video, in seconds.
 - `normal`
 - `strong`
 
-  A little bolder.
+  Slightly bolder.
 
 - `quiet`
 
@@ -410,7 +412,7 @@ What is said between two moments of the video, in seconds.
 
 - `text`: `string`
 
-  Up to 2000 characters, or 300 in a corner and for a spot. It wraps, and can have several lines.
+  Up to 2000 characters, or 300 in a corner or a spot. Long text wraps, and it can have several lines.
 
 - `style`: `text-style`
 
@@ -418,12 +420,13 @@ What is said between two moments of the video, in seconds.
 
 PNG, JPEG or WebP, not animated, and at most 2048 pixels on a side.
 
-All pictures of a card can have 512 KB and 4 million pixels together, and so can all pictures of the spots.
+All pictures in a card can have 512 KB and 4 million pixels in total. The same limit applies to the pictures of
+all spots.
 
 - `data`: `list<u8>`
 - `description`: `string`
 
-  For people who can't see it.
+  For people who can't see the picture.
 
 ### record `progress`
 
@@ -433,7 +436,7 @@ All pictures of a card can have 512 KB and 4 million pixels together, and so can
 
 - `value`: `option<f64>`
 
-  From 0 to 1. Nothing while it's unknown.
+  From 0 to 1. Leave it out while the value is unknown.
 
 ### record `link`
 
@@ -444,23 +447,23 @@ All pictures of a card can have 512 KB and 4 million pixels together, and so can
 
 ### variant `action`
 
-What happens when a person presses something. Only a press can do it.
+What happens when the user presses something. Only a press can trigger it.
 
 - `tell`: `string`
 
-  Sends `pressed` with this text, which nobody sees. Up to 2000 bytes.
+  Sends `pressed` with this text. The user doesn't see it. Up to 2000 bytes.
 
 - `go-to`: `f64`
 
-  Goes to a time in the video, in seconds.
+  Jumps to a time in the video, in seconds.
 
 - `open`: `string`
 
-  Opens an https:// address in the browser. FerrisTube shows the name of the site beside it.
+  Opens an https:// address in the browser. FerrisTube shows the name of the site next to it.
 
 ### record `row`
 
-One line of a list. What doesn't fit is cut off. The texts can have 200 characters.
+One line of a list. Text that doesn't fit is cut off. Each text can have 200 characters.
 
 - `title`: `string`
 - `detail`: `option<string>`
@@ -469,11 +472,11 @@ One line of a list. What doesn't fit is cut off. The texts can have 200 characte
 
 - `action`: `option<action>`
 
-  What pressing the row does.
+  What happens when the user presses the row.
 
 - `is-current`: `bool`
 
-  Whether it stands out from the others.
+  Whether to highlight the row.
 
 ### record `button`
 
@@ -482,7 +485,7 @@ One line of a list. What doesn't fit is cut off. The texts can have 200 characte
 
 ### variant `part`
 
-One piece of a card or a spot. They go below each other.
+One piece of a card or a spot. FerrisTube shows them from top to bottom.
 
 - `text`: `text`
 - `picture`: `picture`
@@ -503,7 +506,7 @@ One piece of a card or a spot. They go below each other.
 
 ### record `card`
 
-FerrisTube draws it, in its own look.
+FerrisTube draws it in its own style.
 
 - `id`: `string`
 
@@ -515,11 +518,11 @@ FerrisTube draws it, in its own look.
 
 - `looks`: `list<look>`
 
-  What it shows in each place it can go to, each of them once. The person picks the place.
+  What the card shows in each place it can go to, with at most one look for each. The user picks the place.
 
 ### record `marker`
 
-Something to point out on the progress bar.
+A moment or a span on the progress bar.
 
 - `start`: `f64`
 
@@ -527,11 +530,11 @@ Something to point out on the progress bar.
 
 - `end`: `option<f64>`
 
-  Nothing for a single moment.
+  Leave it out for a single moment.
 
 - `label`: `string`
 
-  Shows when someone points at that place of the bar. Without one, only the color shows.
+  Appears when someone points at the mark. Without a label, only the color shows.
 
 - `colour`: `u32`
 
@@ -539,8 +542,8 @@ Something to point out on the progress bar.
 
 ### record `area`
 
-In shares of the picture without its black bars, from 0 to 1, from its top left corner. A quarter of the
-picture is the most that a spot can cover.
+In fractions of the picture, from 0 to 1, measured from its top left corner without the black bars. A spot can
+cover at most a quarter of the picture.
 
 - `x`: `f64`
 - `y`: `f64`
@@ -551,37 +554,37 @@ picture is the most that a spot can cover.
 
 - `time`: `f64`
 
-  Of the video, in seconds.
+  A time in the video, in seconds.
 
 - `area`: `area`
 
 ### record `spot`
 
-An area of the picture that says something when someone points at it.
+An area of the picture that shows a note when someone points at it.
 
 - `id`: `string`
 
-  Comes back as the `source` of a press.
+  Arrives as the `source` of a press.
 
 - `title`: `string`
 - `parts`: `list<part>`
 
-  What it says, up to 6 parts with 8 rows.
+  The content of the note, up to 6 parts with 8 rows.
 
 - `path`: `list<waypoint>`
 
-  Where it is, in order of time. FerrisTube moves it evenly from one to the next. It's there from the
-  first until the last, and until the end of the video if there is only one.
+  Where the spot is, in order of time. FerrisTube moves it evenly from one place to the next. It's visible
+  from the first until the last, or until the end of the video if there is only one.
 
 ### variant `setting`
 
-What the person chose for one of the settings.
+What the user chose for an option.
 
 - `switch`: `bool`
 - `number`: `f64`
 - `text`: `string`
 
-  The id of a choice, or what the person typed.
+  The id of a choice, or the text the user typed.
 
 - `words`: `list<string>`
 
@@ -597,12 +600,12 @@ What the person chose for one of the settings.
 - `method`: `method`
 - `address`: `string`
 
-  Has to start with https://, and has to be on a site that the manifest names.
+  Has to start with https:// and belong to a site in the manifest.
 
 - `headers`: `list<tuple<string, string>>`
 
-  Up to 20, each with its name and its value. FerrisTube sets `host`, `cookie`, `content-length` and some
-  others itself, and refuses them here.
+  Up to 20, each with a name and a value. FerrisTube sets `host`, `cookie`, `content-length` and some others
+  itself and refuses them here.
 
 - `body`: `list<u8>`
 
@@ -612,21 +615,21 @@ What the person chose for one of the settings.
 
 - `status`: `u16`
 
-  Such as 200. One like 404 is an answer too, and not a `web-problem`.
+  For example 200. An error such as 404 is an answer too, and not a `web-problem`.
 
 - `body`: `list<u8>`
 
-  Up to 4 MB, already unpacked.
+  Up to 4 MB, already decompressed.
 
 ### enum `web-problem`
 
 - `unreachable`
 
-  No connection, or the site didn't answer in time.
+  There was no connection, or the site didn't answer in time.
 
 - `left-the-site`
 
-  It sent the request on to a site that the manifest doesn't name, or more than 5 times.
+  The site redirected to one that isn't in the manifest, or redirected more than 5 times.
 
 - `too-big`
 
@@ -636,7 +639,7 @@ What the person chose for one of the settings.
 
 - `request`: `u32`
 
-  What `web.send` returned.
+  The number that `web.send` returned.
 
 - `outcome`: `result<answer, web-problem>`
 
@@ -652,7 +655,7 @@ What the person chose for one of the settings.
 
 ### variant `refusal`
 
-Why FerrisTube didn't do something.
+Why FerrisTube refused a call.
 
 - `invalid`: `string`
 
@@ -664,23 +667,23 @@ Why FerrisTube didn't do something.
 
 - `too-often`
 
-  Try again later. FerrisTube doesn't do it by itself.
+  Try again later. FerrisTube doesn't retry by itself.
 
 - `unknown-site`: `string`
 
-  The manifest doesn't name this site.
+  The manifest doesn't list this site.
 
 ### variant `event`
 
-Several of the same kind become one while the extension is busy, but every `pressed` counts, up to 8 at once.
+While the extension is busy, events of the same kind merge into one. Presses don't merge, and up to 8 can wait.
 
 - `playing-changed`
 
-  Another video, no video, another state, or chapters or captions that have loaded.
+  The video or its state has changed, or chapters or captions have loaded.
 
 - `position-changed`: `f64`
 
-  About once for every second of the video, and after a jump.
+  Comes about once for every second of the video, and after a jump. Contains the position in seconds.
 
 - `settings-changed`
 - `pressed`: `press`
@@ -688,34 +691,35 @@ Several of the same kind become one while the extension is busy, but every `pres
 
 ### record `upcoming`
 
-Something that is about to play, a video or an advert. What isn't known yet is empty.
+A video or an advert that is about to play. Fields that aren't known yet are empty.
 
 - `video`: `video`
 - `advert-for`: `option<string>`
 
-  The video that an advert belongs to. Nothing if the extension may not know which one that is.
+  The video that an advert belongs to. Not set if the extension isn't allowed to know it.
 
 ### variant `verdict`
 
 - `play`
 - `skip`
 
-  As if it had never been there: nothing of it loads, and what comes after it plays.
+  Leaves it out. FerrisTube doesn't load it and plays what comes after it.
 
 - `replace`: `string`
 
-  Plays the video with this id instead. Only for a video, and `play` for anything else.
+  Plays the video with this id instead. Only works for a video. For an advert, it means the same as `play`.
 
 ### record `decision`
 
 - `verdict`: `verdict`
 - `start`: `option<f64>`
 
-  Where to start, in seconds. Only for a video. If the person opened it at a certain time, that counts.
+  Where to start, in seconds. Only for a video. If the user opened it at a certain time, that time counts
+  instead.
 
 - `is-muted`: `bool`
 
-  Starts it without sound. The person can turn that on again.
+  Starts it without sound. The user can turn the sound back on.
 
 ### enum `place`
 
@@ -734,7 +738,7 @@ The page that a list of videos is on.
 
 - `video-id`: `option<string>`
 
-  Nothing for something that isn't a video.
+  Not set for anything that isn't a video.
 
 - `title`: `string`
 - `channel-id`: `option<string>`
@@ -748,17 +752,17 @@ The page that a list of videos is on.
 - `hide`
 - `rename`: `string`
 
-  Another title.
+  Shows a different title.
 
 - `label`: `string`
 
-  A short word on the item.
+  Adds a short word to the item.
 
 ### record `item-change`
 
 - `item`: `u32`
 
-  Where the item is in the list that FerrisTube sent.
+  The item's position in the list that FerrisTube sent.
 
 - `change`: `change`
 
@@ -766,42 +770,42 @@ The page that a list of videos is on.
 
 ### `extension`
 
-For every extension. It only has to use the imports that it needs.
+For every extension. Only import what you need.
 
 - Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
 - Exports: `events`
 
 ### `with-picture-hooks`
 
-Include it beside `extension` to see parts of the video.
+Include it with `extension` to see parts of the video.
 
 - Imports: `types`, `picture`
 - Exports: `picture-hooks`
 
 ### `extension-with-picture`
 
-For an extension that sees parts of the video. It's `extension` and `with-picture-hooks` in one.
+For an extension that sees parts of the video. Combines `extension` and `with-picture-hooks`.
 
 - Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
 - Exports: `events`, `picture-hooks`
 
 ### `with-playback-hooks`
 
-Include it beside `extension` to decide what plays.
+Include it with `extension` to decide what plays.
 
 - Imports: `types`
 - Exports: `playback-hooks`
 
 ### `extension-with-playback`
 
-For an extension that decides what plays. It's `extension` and `with-playback-hooks` in one.
+For an extension that decides what plays. Combines `extension` and `with-playback-hooks`.
 
 - Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
 - Exports: `events`, `playback-hooks`
 
 ### `with-page-hooks`
 
-Include it beside `extension` to change lists of videos.
+Include it with `extension` to change lists of videos.
 
 - Imports: `types`
 - Exports: `page-hooks`

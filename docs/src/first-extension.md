@@ -1,6 +1,6 @@
 # Your first extension
 
-You'll build an extension that shows the title of the video in a card, and then change it. It takes about 15 minutes, and most of that is waiting for Rust.
+In this guide you build an extension that shows the title of the current video in a card, and then you change it. Plan about 15 minutes, most of it waiting for Rust to compile.
 
 The commands work in PowerShell on Windows and in a terminal on macOS and Linux.
 
@@ -10,9 +10,9 @@ You need:
 
 - FerrisTube on your computer. [Install it](https://github.com/Deftu/FerrisTube#installing) from its [newest release](https://github.com/Deftu/FerrisTube/releases/latest).
 - [Git](https://git-scm.com)
-- Rust, from [rustup.rs](https://rustup.rs). On Windows, it also asks you to install Visual Studio's C++ build tools. Accept that.
+- Rust, from [rustup.rs](https://rustup.rs). On Windows, its installer also asks for Visual Studio's C++ build tools. Accept that.
 
-Then add the part of Rust that builds WebAssembly:
+Then add Rust's WebAssembly target:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -25,7 +25,7 @@ git clone --depth 1 https://github.com/Deftu/FerrisTube
 cargo install --locked --path FerrisTube/examples/extensions/pack
 ```
 
-The second command builds `ferristube-pack`, a small program that builds extensions and packs them into one file. It ends with a line like this:
+The second command builds `ferristube-pack`, which compiles an extension and packs it into one file. It ends with a line like this:
 
 ```text
    Installed package `ferristube-pack v0.1.0 (...)` (executable `ferristube-pack`)
@@ -44,7 +44,7 @@ cd my-extension
 ferristube-pack
 ```
 
-The first time takes up to a minute, because Cargo downloads and builds what the extension needs. The last line says:
+The first build takes up to a minute, because Cargo has to download and compile the dependencies. The last line says:
 
 ```text
 my-extension.ferristube is ready: 22 KB, with 36 KB of code
@@ -52,19 +52,19 @@ my-extension.ferristube is ready: 22 KB, with 36 KB of code
 
 ## 4. Install it
 
-1. Open FerrisTube, click the gear at the top, and choose "Your extensions" on the left.
+1. Open FerrisTube, click the gear at the top and choose "Your extensions" on the left.
 2. Drag `my-extension.ferristube` from your folder onto the page, or click "Install from file" and pick it.
-3. FerrisTube shows what the extension may do. Click "Install".
+3. FerrisTube shows what the extension is allowed to do. Click "Install".
 
 ![The window that asks before an extension is installed](images/install.webp)
 
-Now open any public video. There's a new card in the right column:
+Now open any public video. The right column has a new card:
 
-![A card that says "You're watching A balloon over the lake"](images/first-card.webp)
+![A card that says "You're watching Stegeborgsleden"](images/first-card.webp)
 
 ## 5. Change it
 
-Open `src/lib.rs`. This is all of it:
+This is all of `src/lib.rs`:
 
 <!-- from examples/extensions/template/src/lib.rs -->
 ```rust
@@ -106,9 +106,9 @@ fn draw() {
 }
 ```
 
-FerrisTube calls `start` once, and then `handle` for everything that happens. This one waits for `PlayingChanged`, asks what plays now, and shows a card.
+FerrisTube calls `start` once and then calls `handle` for every event. This extension only reacts to `PlayingChanged`. It asks what's playing and shows a card with the title.
 
-Let it also say how many chapters the video has. Replace the `looks` line with these:
+Now make it show the number of chapters too. Replace the `looks` line with this:
 
 ```rust
         looks: vec![Look::Beside(vec![
@@ -120,47 +120,49 @@ Let it also say how many chapters the video has. Replace the `looks` line with t
         ])],
 ```
 
-Run `ferristube-pack` again and install the file again, the same way as before. The window now says "Install My extension again?". After you agree, the card has a second line.
+Run `ferristube-pack` again and install the file the same way as before. FerrisTube now asks "Install My extension again?". Once you agree, the card has a second line.
 
-You don't have to change the version for that. FerrisTube takes the new file whenever you install it.
+You can reinstall as often as you like without changing the version.
 
 ## 6. Look at the log
 
-Open "Your extensions", click the arrow next to your extension, and then "Log". The template wrote a line there when it started:
+Open "Your extensions", click the arrow next to your extension and then "Log". The template wrote a line there when it started:
 
 ```text
 Hello from my extension
 ```
 
-`log::write` puts a line there from anywhere in your code. `println!` doesn't, because extensions have no terminal. [Limits, faults and the log](limits.md) says what else ends up there, and what to do when an extension crashes.
+`log::write` adds a line from anywhere in your code. `println!` doesn't work, because extensions have no terminal. [Limits, faults and the log](limits.md) describes what else shows up there and how to track down a crash.
 
-## 7. Make it yours
+## 7. Make it your own
 
-Before you give it to anyone, change these in `package/manifest.json`:
+Before you give the extension to anyone, change these fields in `package/manifest.json`:
 
-- `id`, which never changes after that. FerrisTube uses it to tell your extension from others.
-- `name`, `author` and `description`, which people see before they install it.
-- `license`, if you don't want MIT. Put the text of yours into `package/licenses` too, and leave the two files there. [Publishing](publishing.md#licences) says why.
+- `id`: FerrisTube tells extensions apart by this, so pick one and never change it again.
+- `name`, `author` and `description`: people see these before they install it.
+- `license`: only if you don't want MIT. In that case, add your licence's text to `package/licenses` as well, and leave the two files that are already there. [Publishing](publishing.md#licences) explains why.
 
-Put your own square picture in `package/icon.png`. [The package](package.md) has all the rules.
+Replace `package/icon.png` with a square picture of your own. [The package](package.md) lists the rules for it.
 
-## What's in the folder
+## Files in the template
 
 | File | What it is |
 | --- | --- |
 | `src/lib.rs` | The code |
 | `Cargo.toml` | What Rust needs to build it |
-| `wit/extension.wit` | The interface: everything FerrisTube and an extension can say to each other |
+| `wit/extension.wit` | The interface between FerrisTube and extensions |
 | `package/manifest.json` | The name, the version, the permissions and the options |
 | `package/icon.png` | The icon |
-| `package/licenses/` | The licences of your code and of what's in it |
+| `package/licenses/` | The licences of your code and its dependencies |
 
-## Where to go from here
+## More examples
 
-The folder [`examples/extensions`](https://github.com/Deftu/FerrisTube/tree/main/examples/extensions) has three complete extensions. To try one, run `ferristube-pack` in its folder.
+[`examples/extensions`](https://github.com/Deftu/FerrisTube/tree/main/examples/extensions) has complete extensions to learn from. To try one, run `ferristube-pack` in its folder.
 
-- `bookmarks` saves moments of a video, with rows, marks and saved data.
-- `caption-finder` finds your words in the captions, with a list in the settings.
-- `break-reminder` counts how long you've watched, with a card on the video.
+- `bookmarks` saves moments of a video. It uses rows, marks and saved data.
+- `caption-finder` searches the captions for words from a list in its settings.
+- `break-reminder` counts how long you've been watching and shows a card on the video.
+- `playback-rules` can skip short videos in a playlist, start videos muted and pause after each chapter.
+- `slide-finder` watches the picture of a talk and finds its slides.
 
-The [recipes](recipes.md) are shorter, and each does one thing.
+The [recipes](recipes.md) are shorter and each solve one problem.

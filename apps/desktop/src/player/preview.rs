@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ferristube_innertube::StoryboardTile;
 pub use ferristube_ui::Picture;
-use ferristube_ui::Sheets;
+use ferristube_ui::{FilmPicture, Sheets};
 use gpui::prelude::*;
 use gpui::{App, Context, Corners, Div, FontWeight, SharedString, Size, Window, canvas, div, px, size};
 
@@ -48,19 +48,13 @@ pub struct Preview {
     sheets: Sheets,
     // Where the pointer is, or in the middle of the strip.
     pub picture: Option<Picture>,
-    pub strip: Rc<RefCell<Vec<Cell>>>,
+    pub strip: Rc<RefCell<Vec<FilmPicture>>>,
     pill_width: f32,
     // What an extension says about that time.
     marker: Option<SharedString>,
     is_active: bool,
     // Whether the large one was drawn the last time.
     pub is_large: bool,
-}
-
-// One of the pictures in the strip. Without one, its place stays dark.
-pub struct Cell {
-    pub time: f64,
-    pub picture: Option<Picture>,
 }
 
 impl Preview {
@@ -115,7 +109,7 @@ impl PlayerView {
             for time in scale.times(middle, layout.width).take_while(|&time| time < player.duration) {
                 let tile = storyboard.tile(time, width);
                 let picture = tile.and_then(|tile| self.preview.load(&tile, window, cx)).flatten();
-                strip.push(Cell { time, picture });
+                strip.push(FilmPicture { time, picture });
             }
         }
         if is_settled {

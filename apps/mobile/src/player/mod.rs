@@ -12,12 +12,14 @@ mod full_screen;
 mod gestures;
 mod jump;
 mod menu;
+mod most_replayed;
 mod offline;
 mod over_video;
 mod page;
 mod phone;
 mod picture;
 mod place;
+mod precise;
 mod preview;
 mod quality;
 mod repeat;
@@ -27,10 +29,12 @@ mod sleep;
 mod small;
 mod sound;
 mod system;
+mod tall;
 mod times;
 mod up_next;
 mod zoom;
 
+use std::cell::Cell;
 use std::mem::take;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -50,7 +54,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Transition;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance};
+use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
 
 pub use self::captions::caption_state;
 use self::cards::Cards;
@@ -59,11 +63,13 @@ use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
 pub use self::menu::{SPEEDS, speed_label};
+use self::most_replayed::MostReplayed;
 use self::over_video::Pressed;
 pub use self::page::picture_in;
 use self::phone::Outside;
 use self::picture::PictureLook;
 use self::place::{Place, Screen, Spot};
+use self::precise::Precise;
 use self::preview::Preview;
 use self::repeat::Repeat;
 use self::segments::Segments;
@@ -201,10 +207,14 @@ pub struct Player {
     jumps: Jumps,
     zoom: Zoom,
     preview: Preview,
+    replays: MostReplayed,
+    precise: Precise,
     // The one that is being saved.
     shot: Option<Task<()>>,
     page: Finger,
     small: Finger,
+    // Whether two fingers are on the small player.
+    small_pinch: Rc<Cell<bool>>,
     bar: Finger,
     // How much of the bar shows that a finger holds it.
     grip: Transition,
@@ -228,6 +238,9 @@ pub struct Player {
     waits_since: Option<Instant>,
     controls: Transition,
     controls_until: Option<Instant>,
+    // Whether what they need was drawn already, on the page and in full screen, and whether that's done with this frame.
+    are_prepared: [bool; 2],
+    prepares: bool,
     times: Times,
     air: Entity<OnAir>,
     shown: Option<Shown>,
@@ -308,9 +321,12 @@ impl Player {
             jumps: Jumps::default(),
             zoom: Zoom::default(),
             preview: Preview::default(),
+            replays: MostReplayed::default(),
+            precise: Precise::default(),
             shot: None,
             page: Finger::default(),
             small: Finger::default(),
+            small_pinch: Rc::default(),
             bar: Finger::default(),
             grip: Transition::at(0.0),
             sought: None,
@@ -326,6 +342,8 @@ impl Player {
             waits_since: None,
             controls: Transition::at(0.0),
             controls_until: None,
+            are_prepared: [false; 2],
+            prepares: false,
             times: Times::default(),
             air,
             shown: None,
@@ -347,6 +365,9 @@ impl Player {
                 .as_ref()
                 .is_some_and(|open| open.id == video.id && is_part(open) && (!video.is_download || self.is_saved()));
         self.place.open(is_there, cx);
+        if !is_there {
+            self.watch.update(cx, |watch, cx| watch.make_room(px(0.0), cx));
+        }
         if is_same && !matches!(self.stage, Stage::Failed { .. }) {
             if start > 0.0 {
                 self.seek(start, cx);
@@ -486,6 +507,7 @@ impl Player {
         {
             content.qualities.shown.choice = Some(content.qualities.shown.format.label.clone());
         }
+        self.turn_with_video();
         self.mark_bar();
         self.load_segments(cx);
         self.next_ad(cx);
@@ -519,6 +541,8 @@ impl Player {
         self.goes_on = false;
         self.has_ended = false;
         self.sought = None;
+        self.precise.stop();
+        self.replays.stop();
         self.grip = Transition::at(0.0);
         self.shown = None;
         self.times = Times::default();
@@ -567,6 +591,7 @@ impl Player {
     }
 
     fn set_whole(&mut self, is_whole: bool, cx: &mut Context<Self>) {
+        self.leave_precise(cx);
         self.place.show(is_whole, cx);
         self.stop_zoom();
         self.controls_until = None;
@@ -609,6 +634,7 @@ impl Player {
     fn learn(&mut self, cx: &mut Context<Self>) {
         let watch = self.watch.read(cx);
         self.chapters = Chapters::new(watch.chapters());
+        self.replays.graph = watch.replays().cloned();
         if let (Some(title), Some(video)) = (watch.title(), self.video.as_mut()) {
             Rc::make_mut(video).title = title;
         }
@@ -776,6 +802,7 @@ impl Player {
         self.has_picture |= self
             .screen()
             .is_some_and(|screen| screen.playback.stats().width > 0 && !screen.playback.is_picture_pending());
+        self.scrub(false);
         self.tell_system(cx);
         self.prepare_to_leave(cx);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]

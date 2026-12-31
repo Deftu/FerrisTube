@@ -15,7 +15,7 @@ use gpui::{
 };
 
 use super::controls::{HIDE, REACH, REACH_BELOW, SHOW, TURNS, layout};
-use super::place::{RADIUS, Spot};
+use super::place::{Place, RADIUS, Screen, Spot};
 use super::zoom::enlarged;
 use super::{Player, PlayerEvent, Stage};
 use crate::account::Deed;
@@ -29,6 +29,8 @@ const TROUBLE_DIM: f32 = 0.7;
 const SMALL_BUTTONS: f32 = 0.15;
 // Of the controls to the edges of the screen, in full screen.
 pub const FULL_EDGE: f32 = 12.0;
+// While the page scrolls over an upright video, the system only hears of the bar's place every now and then.
+const BAR_STEP: f32 = 16.0;
 
 impl Player {
     fn render_trouble(&self, message: SharedString, is_small: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -103,6 +105,9 @@ impl Player {
         let has_bar = trouble.is_none()
             && (is_small || is_whole && (is_ad || self.is_full() && (opacity > 0.0 || self.is_jumping())));
         let captions = is_plain.then(|| self.render_captions(bounds)).flatten();
+        // Precise seeking has buttons of its own.
+        let controls = if self.is_precise() { 0.0 } else { opacity * (1.0 - self.precise.shown()) };
+        let around = Edges { left: room.left + edge, right: room.right + edge, ..room };
         div()
             .id("playing")
             .absolute()
@@ -138,17 +143,23 @@ impl Player {
             .when(is_plain, |video| video.children(self.render_jump()))
             .when(is_plain && self.is_fast(), |video| video.child(Self::render_hold()))
             .when(waits, |video| video.child(Self::render_spinner(f32::from(bounds.size.height) / 3.0)))
-            .when(opacity > 0.0 && !is_ad && trouble.is_none() && !self.is_counting_down(), |video| {
-                video.child(self.render_controls(
-                    status.as_ref(),
-                    opacity,
-                    Edges { left: room.left + edge, right: room.right + edge, ..room },
-                    cx,
-                ))
+            .when(controls > 0.0 && !is_ad && trouble.is_none() && !self.is_counting_down(), |video| {
+                video.child(self.render_controls(status.as_ref(), controls, around, cx))
+            })
+            .when(self.prepares && is_plain, |video| {
+                // Far away, where nobody sees or touches them.
+                let away = Move { shift: point(px(0.0), -bounds.size.height * 4.0), ..Move::default() };
+                let controls = self.render_controls(status.as_ref(), 0.0, around, cx);
+                video.child(moved(div().absolute().size_full().child(controls), away))
             })
             .when(is_plain && self.may_jump(), |video| video.child(self.page_area(cx)))
             .children(captions)
-            .children(is_plain.then(|| self.render_prompt(room.right + edge, room.bottom, cx)).flatten())
+            .children(is_plain.then(|| self.render_precise(around, cx)).flatten())
+            .children(
+                (is_plain && !self.is_precise())
+                    .then(|| self.render_prompt(room.right + edge, room.bottom, cx))
+                    .flatten(),
+            )
             .when(spot.shown < SMALL_BUTTONS && self.place.aside().is_none(), |video| {
                 let opacity = 1.0 - spot.shown / SMALL_BUTTONS;
                 video.child(div().absolute().inset_0().opacity(opacity).child(self.render_small(status.as_ref(), cx)))
@@ -169,11 +180,11 @@ impl Player {
                     .when(self.is_full() && !is_ad && !self.is_jumping(), |bar| bar.opacity(opacity))
             }))
             .children(
-                (is_plain && self.is_full() && opacity > 0.0)
+                (is_plain && self.is_full() && controls > 0.0)
                     .then(|| {
                         let width = bounds.size.width - room.left - room.right - edge * 2.0;
                         let handles = self.render_handles(width, cx)?;
-                        Some(handles.left(room.left + edge).w(width).bottom(room.bottom + low).opacity(opacity))
+                        Some(handles.left(room.left + edge).w(width).bottom(room.bottom + low).opacity(controls))
                     })
                     .flatten(),
             )
@@ -198,11 +209,13 @@ impl Player {
         }
         let picture = spot.picture;
         let (width, opacity) = (picture.size.width, self.controls.value());
+        let above_film = 1.0 - self.precise.shown();
         let bar = self.render_bar(&self.status()?, opacity, picture.left(), width, cx);
-        let handles = (opacity > 0.0).then(|| self.render_handles(width, cx)).flatten();
-        let place = div().absolute().left(picture.left()).top(picture.top()).w(width).h(picture.size.height);
+        let handles = (opacity > 0.0 && !self.is_precise()).then(|| self.render_handles(width, cx)).flatten();
+        let height = picture.size.height - self.film_below_bar();
+        let place = div().absolute().left(picture.left()).top(picture.top()).w(width).h(height);
         let place = place.direction(Direction::LeftToRight).text_color(white(1.0)).child(bar);
-        Some(place.children(handles.map(|handles| handles.opacity(opacity))))
+        Some(place.children(handles.map(|handles| handles.opacity(opacity * above_film))))
     }
 
     // The bar goes from edge to edge, where a finger would else begin the system's way back.
@@ -213,9 +226,11 @@ impl Player {
             let (safe, scale) = (window.insets().safe_area, window.scale_factor());
             let picture = spot.picture;
             let bar = picture.bottom() - if self.is_full() { safe.bottom + px(layout(true).bar) } else { px(0.0) };
+            let bar = if self.place.tall.is_between() { px((bar / px(BAR_STEP)).round() * BAR_STEP) } else { bar };
+            let (above, below) = self.reach_of_film();
             #[expect(clippy::cast_possible_truncation, reason = "a screen isn't that large")]
             let pixels = |side: Pixels| (f32::from(side) * scale).round() as i32;
-            [picture.left(), bar - px(REACH), picture.right(), bar + px(REACH_BELOW)].map(pixels)
+            [picture.left(), bar - px(REACH + above), picture.right(), bar + px(REACH_BELOW + below)].map(pixels)
         });
         if self.kept != area {
             self.kept = area;
@@ -232,10 +247,51 @@ impl Player {
         }
     }
 
+    // YouTube counts the shorter side of the picture.
+    fn rows_in(&self, place: Bounds<Pixels>) -> f32 {
+        let (width, height) = (f32::from(place.size.width), f32::from(place.size.height));
+        match self.upright_aspect() {
+            Some(aspect) => width.min(height * aspect),
+            None => height.min(width / ASPECT),
+        }
+    }
+
+    // Upright and square videos get a taller place. Until the next one is known, that stays as it is.
+    fn follow_shape(&mut self, space: Screen, cx: &mut Context<Self>) {
+        let extra = match self.stage {
+            Stage::Loading => self.place.tall.extra(),
+            Stage::Video => self.upright_aspect().map_or(px(0.0), |aspect| Place::extra(aspect, space)),
+            Stage::Ad | Stage::Failed { .. } => px(0.0),
+        };
+        if extra != self.place.tall.extra() {
+            // The page can't be laid out again within the same frame, and both have to change at once.
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.place.unfold(extra, cx);
+                    this.watch.update(cx, |watch, cx| watch.make_room(extra, cx));
+                    cx.notify();
+                });
+            });
+        }
+        let watch = self.watch.read(cx);
+        self.place.tall.follow(watch.room_left(), watch.covered());
+    }
+
+    // The first time that the controls come up, all of their icons and letters have to be drawn, which takes longer than a
+    // frame has. So that happens before, while nothing moves.
+    fn prepare_controls(&mut self) {
+        let is_shown = self.controls.value() > 0.0;
+        let can = self.has_picture && matches!(self.stage, Stage::Video) && self.place.is_whole();
+        let place = usize::from(self.is_full());
+        let is_known = &mut self.are_prepared[place];
+        self.prepares = can && !is_shown && !*is_known && !self.place.is_moving();
+        *is_known |= self.prepares || is_shown;
+    }
+
     // An enlarged picture can use more pixels than the screen has.
     pub(super) fn want_sharper(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let whole = self.place.whole(Self::space(window));
-        let rows = f32::from(whole.size.height.min(whole.size.width / ASPECT)) * window.scale_factor();
+        let rows = self.rows_in(self.place.whole(Self::space(window))) * window.scale_factor();
         self.want_rows(rows * self.zoom.scale);
         self.wake(cx);
     }
@@ -253,12 +309,13 @@ impl Player {
             self.turned.go(1.0, TURNS, APPEAR);
         }
         self.place.settle();
-        let is_moving =
-            self.controls.is_running() || self.turned.is_running() || self.grip.is_running() || self.place.is_moving();
+        let values = [&self.controls, &self.turned, &self.grip, self.precise.value(), self.replays.value()];
+        let is_moving = values.into_iter().any(Transition::is_running) || self.place.is_moving();
         if is_moving {
             window.request_motion_frame();
         }
-        is_moving
+        self.prepare_controls();
+        is_moving || self.prepares
     }
 
     pub(super) fn render_over(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -343,8 +400,9 @@ impl Render for Player {
             }));
         }
         let space = Self::space(window);
+        self.follow_shape(space, cx);
         let whole = self.place.whole(space);
-        self.want_rows(f32::from(whole.size.height.min(whole.size.width / ASPECT)) * window.scale_factor());
+        self.want_rows(self.rows_in(whole) * window.scale_factor());
         let spot = self.place.spot(space);
         self.keep_bar(spot, window);
         let is_same = self.spot.replace(spot) == Some(spot) && !is_moving;
@@ -361,14 +419,16 @@ impl Render for Player {
             // It's laid out in its place, and only shown elsewhere on the way. So it isn't drawn again for the video's clock,
             // and not for a step of that way either.
             let watch = filled(&self.watch);
+            let top = Place::page_top(space);
             let below = div()
                 .absolute()
-                .top(whole.bottom())
-                .h(space.size.height - whole.bottom())
+                .top(top)
+                .h(space.size.height - top)
                 .left(space.safe.left)
                 .right(space.safe.right)
                 .child(watch);
-            let shift = point(px(0.0), spot.picture.bottom().max(whole.bottom()) - whole.bottom());
+            let pulled = spot.picture.bottom().max(whole.bottom()) - whole.bottom();
+            let shift = point(px(0.0), pulled + self.place.page_shift(space));
             div()
                 .absolute()
                 .top(spot.below)

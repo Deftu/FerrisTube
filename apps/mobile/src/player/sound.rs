@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ferristube_backend::{location, normalization};
-use ferristube_innertube::AudioTrack;
+use ferristube_innertube::{AudioFormat, AudioTaste, AudioTrack};
 use ferristube_ui::captions::Captioned;
 use gpui::Context;
 
@@ -10,6 +10,10 @@ use crate::settings::Settings;
 
 // In percent. More only makes the limiter work harder, without sounding louder.
 pub const BOOSTS: [u32; 5] = [100, 125, 150, 200, 300];
+
+// What a setting goes back to, if the sound that it asked for didn't load.
+type Undo = fn(&mut Settings, AudioTaste);
+const NOTHING: Undo = |_, _| {};
 
 impl Player {
     // The one that was picked, even if it's still loading.
@@ -27,7 +31,7 @@ impl Player {
     pub(super) fn pick_audio_track(&mut self, track: Arc<str>, cx: &mut Context<Self>) {
         if self.audio_track() != Some(&*track) {
             self.picked_audio = Some(track);
-            self.load_audio("The audio track couldn't be changed. Try again.", cx);
+            self.load_audio("The audio track couldn't be changed. Try again.", NOTHING, cx);
             self.follow_audio_track(cx);
         }
     }
@@ -43,23 +47,38 @@ impl Player {
         let track = |content: &Content| wish.choose(&content.found).map(|format| format.track.clone());
         let is_new = self.content.as_ref().is_some_and(|content| track(content) != Some(content.audio.track.clone()));
         if is_new {
-            self.load_audio("The audio track couldn't be changed. Try again.", cx);
+            self.load_audio("The audio track couldn't be changed. Try again.", NOTHING, cx);
             self.follow_audio_track(cx);
         }
     }
 
+    fn has_both(&self, is_one: fn(&AudioFormat) -> bool) -> bool {
+        self.content.as_ref().is_some_and(|content| AudioFormat::has_both(&content.found.audios, is_one))
+    }
+
     pub(super) fn has_stable_volume(&self) -> bool {
-        let audios = self.content.as_ref().map_or(&[][..], |content| &content.found.audios);
-        audios.iter().any(|format| format.is_stable_volume) && audios.iter().any(|format| !format.is_stable_volume)
+        self.has_both(|format| format.is_stable_volume)
     }
 
     pub(super) fn toggle_stable_volume(&mut self, cx: &mut Context<Self>) {
         Settings::change(|settings| settings.stable_volume = !settings.stable_volume, cx);
-        self.load_audio("Stable volume couldn't be changed. Try again.", cx);
+        let undo: Undo = |settings, kept| settings.stable_volume = kept.stable_volume;
+        self.load_audio("Stable volume couldn't be changed. Try again.", undo, cx);
+    }
+
+    // Only some videos come with it.
+    pub(super) fn has_voice_boost(&self) -> bool {
+        self.has_both(|format| format.is_voice_boost)
+    }
+
+    pub(super) fn toggle_voice_boost(&mut self, cx: &mut Context<Self>) {
+        Settings::change(|settings| settings.voice_boost = !settings.voice_boost, cx);
+        let undo: Undo = |settings, kept| settings.voice_boost = kept.voice_boost;
+        self.load_audio("Voice boost couldn't be changed. Try again.", undo, cx);
     }
 
     // The position, the speed and whether it's paused belong to the playback, which stays.
-    fn load_audio(&mut self, trouble: &'static str, cx: &mut Context<Self>) {
+    fn load_audio(&mut self, trouble: &'static str, undo: Undo, cx: &mut Context<Self>) {
         let wish = self.audio_wish(cx);
         let Some(content) = &self.content else { return };
         let Some(format) = wish.choose(&content.found).cloned() else { return };
@@ -75,11 +94,9 @@ impl Player {
                     }
                     (Err(error), Some(content)) => {
                         log::warn!("the sound didn't change: {error:#}");
-                        let kept = content.audio.taste().stable_volume;
+                        let kept = content.audio.taste();
                         this.picked_audio.clone_from(&content.audio.track);
-                        if this.has_stable_volume() {
-                            Settings::change(|settings| settings.stable_volume = kept, cx);
-                        }
+                        Settings::change(|settings| undo(settings, kept), cx);
                         this.follow_audio_track(cx);
                         cx.emit(PlayerEvent::Say(trouble.into()));
                     }

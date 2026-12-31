@@ -1,5 +1,5 @@
 use ferristube_ui::theme::{black, white};
-use ferristube_ui::{Picture, Sheets};
+use ferristube_ui::{FilmPicture, Picture, Sheets};
 use gpui::prelude::*;
 use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
 
@@ -7,6 +7,8 @@ use super::Player;
 
 // The one that shows and its neighbours.
 const MAX_SHEETS: usize = 3;
+// The ones of a whole row of pictures, and their neighbours.
+const MAX_FILM_SHEETS: usize = 6;
 // All guessed, like where it is over the bar.
 const WIDTH: f32 = 160.0;
 const RADIUS: f32 = 8.0;
@@ -34,6 +36,21 @@ impl Player {
             return;
         };
         let Some(storyboard) = &found.storyboard else { return };
+        if let Some(film) = self.film().filter(|_| self.is_precise()) {
+            self.preview.sheets.begin();
+            let mut pictures = self.precise.pictures.borrow_mut();
+            pictures.clear();
+            let width = f32::from(window.viewport_size().width);
+            for time in film.times(time, width).take_while(|time| *time < found.duration) {
+                let tile = storyboard.tile(time, u32::MAX);
+                let picture = tile.and_then(|tile| self.preview.sheets.picture(&tile, window, cx)).flatten();
+                pictures.push(FilmPicture { time, picture });
+            }
+            for address in storyboard.neighbours(time, u32::MAX).into_iter().flatten() {
+                self.preview.sheets.get(address, window, cx);
+            }
+            return self.preview.sheets.trim(MAX_FILM_SHEETS, window, cx);
+        }
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small number")]
         let width = (WIDTH * window.scale_factor()) as u32;
         let Some(tile) = storyboard.tile(time, width) else { return };
@@ -52,7 +69,8 @@ impl Player {
 
     // Over the finger, within the bar's `width`. The time is below it.
     pub(super) fn render_preview(&self, width: Pixels) -> Option<Div> {
-        let time = self.sought?;
+        // The row of pictures takes its place.
+        let time = self.sought.filter(|_| !self.is_precise())?;
         #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
         let share = (time / self.duration().max(0.001)).clamp(0.0, 1.0) as f32;
         let left = (width * share - px(WIDTH / 2.0)).min(width - px(WIDTH)).max(px(0.0));

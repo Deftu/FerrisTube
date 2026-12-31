@@ -38,6 +38,11 @@ impl Watch {
         self.panel.sheet.is_open()
     }
 
+    // How much of the page a panel covers. It begins right below a video of the usual height.
+    pub fn covered(&self) -> f32 {
+        if self.panel.sheet.is_there() { self.panel.sheet.shown() } else { 0.0 }
+    }
+
     pub fn show_chapters(&mut self, cx: &mut Context<Self>) {
         self.show_panel(PanelKind::Chapters, cx);
     }

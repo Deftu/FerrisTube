@@ -119,6 +119,7 @@ enum Back {
     Composer,
     Viewer,
     Panel,
+    Precise,
     FullScreen,
     Player,
     Page,
@@ -885,6 +886,8 @@ impl Shell {
             Some(Back::Composer)
         } else if self.viewer.read(cx).is_open() {
             Some(Back::Viewer)
+        } else if self.player.read(cx).is_precise() {
+            Some(Back::Precise)
         } else if self.player.read(cx).is_full() {
             Some(Back::FullScreen)
         } else if self.player.read(cx).is_whole() {
@@ -927,7 +930,8 @@ impl Shell {
                 watch.update(cx, |watch, cx| if leaves { watch.go_back(cx) } else { watch.lean_panel(share, cx) });
             }
             Back::FullScreen if leaves => self.player.update(cx, |player, cx| player.set_full(false, cx)),
-            Back::FullScreen => {}
+            Back::Precise if leaves => self.player.update(cx, Player::leave_precise),
+            Back::FullScreen | Back::Precise => {}
             Back::Player if leaves => self.player.update(cx, Player::shrink),
             Back::Player if is_over => self.player.update(cx, Player::grow),
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),

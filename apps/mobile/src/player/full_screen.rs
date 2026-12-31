@@ -7,7 +7,7 @@ use super::place::FILL;
 use super::{Player, PlayerEvent};
 
 // A screen whose shorter side has less than this is a phone's. On its side, it has no room for more than the video.
-const PHONE: f32 = 600.0;
+pub const PHONE: f32 = 600.0;
 
 #[derive(Default)]
 pub struct FullScreen {
@@ -34,10 +34,34 @@ impl Player {
         self.full.is_on
     }
 
-    // Taller than wide, so that turning the phone would only make it smaller.
+    // How many times as wide as high an upright or square video is. Turning the phone would only make it smaller.
+    pub(super) fn upright_aspect(&self) -> Option<f32> {
+        let content = self.content.as_ref()?;
+        let format = &content.qualities.shown.format;
+        if format.sphere.is_some() {
+            return None;
+        }
+        // Nobody wrote down the size of a download.
+        let (width, height) = match (format.width, format.height) {
+            (0, _) | (_, 0) => {
+                let stats = content.screen.playback.stats();
+                (stats.width, stats.height)
+            }
+            known => known,
+        };
+        #[expect(clippy::cast_precision_loss, reason = "no video is that large")]
+        (width > 0 && height >= width).then(|| width as f32 / height as f32)
+    }
+
     fn is_upright(&self) -> bool {
-        let format = self.content.as_ref().map(|content| &content.qualities.shown.format);
-        format.is_some_and(|format| format.height > format.width)
+        self.upright_aspect().is_some()
+    }
+
+    // For the next video, which can have another shape.
+    pub(super) fn turn_with_video(&self) {
+        if self.full.is_on && self.full.was_sideways == Some(false) && !self.is_upright() {
+            turn(Turn::Sideways);
+        }
     }
 
     pub fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {

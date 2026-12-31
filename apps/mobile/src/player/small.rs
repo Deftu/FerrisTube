@@ -8,6 +8,7 @@ use super::controls::BUTTON;
 use super::place::{HANDLE, Side};
 use super::{Player, Stage};
 use crate::press::Touchable;
+use crate::touch::pinch_area;
 
 // Measured in YouTube's app, except for the icon.
 const CIRCLE: f32 = 37.0;
@@ -36,10 +37,15 @@ impl Player {
     // Over the small player: play at its top left, close at its top right.
     pub(super) fn render_small(&self, status: Option<&Status>, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (icon, label) = self.play_icon(status);
+        let this = cx.weak_entity();
+        let pinch = pinch_area(&self.small_pinch, move |pinch, window, cx| {
+            let _ = this.update(cx, |this, cx| this.on_small_pinch(pinch, window, cx));
+        });
         div()
             .absolute()
             .inset_0()
             .child(self.small_area(cx))
+            .child(pinch)
             .when(!matches!(self.stage, Stage::Failed { .. }), |small| {
                 let play = corner("small-play", icon, label).left_0().on_click(cx.listener(|this, _, _, cx| {
                     let is_playing = this.is_playing();

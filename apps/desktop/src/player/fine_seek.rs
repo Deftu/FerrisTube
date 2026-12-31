@@ -1,10 +1,8 @@
 use std::time::Duration;
 
+use ferristube_ui::Film;
 use gpui::prelude::*;
-use gpui::{
-    Bounds, ContentMask, Context, Corners, Div, FontWeight, Pixels, Size, Window, canvas, div, point, px, relative,
-    rgb, size,
-};
+use gpui::{Bounds, Context, Corners, Div, FontWeight, Pixels, Window, canvas, div, px, relative, rgb};
 
 use super::controls::clock;
 use super::layout::Layout;
@@ -47,39 +45,14 @@ impl Default for FineSeek {
     }
 }
 
-pub struct Scale {
-    interval: f64,
-    pub tile: Size<f32>,
-}
-
-impl Scale {
-    pub fn seconds(&self, distance: f32) -> f64 {
-        f64::from(distance / self.tile.width) * self.interval
-    }
-
-    fn distance(&self, seconds: f64) -> f32 {
-        (seconds / self.interval) as f32 * self.tile.width
-    }
-
-    // What the pictures in a strip around this time are of.
-    pub fn times(&self, time: f64, width: f32) -> impl Iterator<Item = f64> + use<> {
-        let (middle, interval) = ((time / self.interval).round() as i64, self.interval);
-        let half = (width / self.tile.width / 2.0).ceil() as i64 + 1;
-        ((middle - half).max(0)..=middle + half).map(move |index| index as f64 * interval)
-    }
-}
-
 impl PlayerView {
     pub(super) fn is_fine(&self) -> bool {
         self.progress.fine.is_open
     }
 
     // Nothing for a video without pictures.
-    pub(super) fn fine_scale(&self) -> Option<Scale> {
-        let storyboard = self.content.as_ref()?.player.storyboard.as_ref().filter(|_| !self.is_small())?;
-        let tile = storyboard.tile(0.0, u32::MAX)?;
-        let width = TALL * tile.width as f32 / tile.height as f32;
-        Some(Scale { interval: storyboard.interval(u32::MAX)?, tile: size(width, TALL) })
+    pub(super) fn fine_scale(&self) -> Option<Film> {
+        Film::new(self.content.as_ref()?.player.storyboard.as_ref().filter(|_| !self.is_small())?, TALL)
     }
 
     // Of the buttons under the progress bar, or of the strip in their place.
@@ -136,7 +109,7 @@ impl PlayerView {
     }
 
     // Where chapters start, the strip has their titles.
-    fn render_chapter_titles(&self, position: f64, scale: &Scale, width: f32) -> Vec<Div> {
+    fn render_chapter_titles(&self, position: f64, scale: &Film, width: f32) -> Vec<Div> {
         let starts = self.facts.chapters.iter().map(|chapter| {
             let time = (chapter.start / scale.interval).round() * scale.interval;
             (width / 2.0 + scale.distance(time - position) - scale.tile.width / 2.0, chapter.title.clone())
@@ -162,17 +135,9 @@ impl PlayerView {
 
     pub(super) fn render_strip(&self, position: f64, layout: &Layout, cx: &Context<Self>) -> Option<Div> {
         let scale = self.fine_scale()?;
-        let (cells, tile, interval) = (self.preview.strip.clone(), scale.tile, scale.interval);
+        let (pictures, tile) = (self.preview.strip.clone(), scale.tile);
         let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut _| {
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                for cell in cells.borrow().iter() {
-                    let Some(picture) = &cell.picture else { continue };
-                    let distance = ((cell.time - position) / interval) as f32 * tile.width;
-                    let left = bounds.center().x + px(distance - tile.width / 2.0);
-                    let area = Bounds::new(point(left, bounds.top()), size(px(tile.width), px(tile.height)));
-                    picture.paint(area, Corners::default(), window);
-                }
-            });
+            scale.paint(&pictures.borrow(), position, bounds, window);
         };
         let (this, width) = (cx.weak_entity(), layout.width - 2.0 * layout.side);
         let is_held = self.progress.holds_strip();

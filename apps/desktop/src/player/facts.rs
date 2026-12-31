@@ -3,9 +3,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ferristube_innertube::Watch;
+use ferristube_ui::Replays;
 use gpui::{Context, SharedString};
 
-use super::replays::Replays;
 use super::view::PlayerView;
 use crate::cards::CardView;
 use crate::exact_dates::plain_date;

@@ -108,6 +108,7 @@ pub fn tidy(id: &str) -> Option<Words> {
         "player" => words("Hide in the player"),
         "info-cards" => words("Cards"),
         "autoplay-switch" => words("Autoplay switch"),
+        "replay-graph" => words("Most replayed graph"),
         "screenshot-button" => words("Screenshot"),
         "section-loop" => words("Looping a part"),
         "channel-speed" => words("Speed for channels"),

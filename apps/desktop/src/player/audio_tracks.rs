@@ -53,9 +53,12 @@ impl PlayerView {
         }
     }
 
+    fn has_both(&self, is_one: fn(&AudioFormat) -> bool) -> bool {
+        self.content.as_ref().is_some_and(|content| AudioFormat::has_both(&content.player.audios, is_one))
+    }
+
     pub(super) fn has_stable_volume(&self) -> bool {
-        let audios = self.content.as_ref().map_or(&[][..], |content| &content.player.audios);
-        audios.iter().any(|format| format.is_stable_volume) && audios.iter().any(|format| !format.is_stable_volume)
+        self.has_both(|format| format.is_stable_volume)
     }
 
     pub(super) fn toggle_stable_volume(&mut self, cx: &mut Context<Self>) {
@@ -67,8 +70,7 @@ impl PlayerView {
 
     // Only some videos come with it.
     pub(super) fn has_voice_boost(&self) -> bool {
-        let audios = self.content.as_ref().map_or(&[][..], |content| &content.player.audios);
-        audios.iter().any(|format| format.is_voice_boost) && audios.iter().any(|format| !format.is_voice_boost)
+        self.has_both(|format| format.is_voice_boost)
     }
 
     pub(super) fn toggle_voice_boost(&mut self, cx: &mut Context<Self>) {

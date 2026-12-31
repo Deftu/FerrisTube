@@ -44,7 +44,6 @@ mod premiere;
 mod preview;
 mod progress;
 mod remote;
-mod replays;
 mod restored;
 mod screenshot_card;
 mod section_loop;

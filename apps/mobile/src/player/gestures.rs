@@ -8,7 +8,7 @@ use gpui::{Context, Pixels, Point, Window, px};
 
 use super::controls::{GRIP, PLAY};
 use super::{Player, PlayerEvent, Stage};
-use crate::touch::{Pull, SLOP};
+use crate::touch::{Pinch, Pull, SLOP};
 
 // How long the small player waits for a second tap.
 const SECOND_TAP: Duration = Duration::from_millis(250);
@@ -30,6 +30,12 @@ impl Player {
     }
 
     fn on_page_pull(&mut self, pull: Pull, window: &Window, cx: &mut Context<Self>) {
+        if self.is_precise() {
+            if let Pull::Tap(_) = pull {
+                self.take_precise(false, cx);
+            }
+            return;
+        }
         let screen = Self::space(window);
         match pull {
             Pull::Down => {
@@ -120,6 +126,16 @@ impl Player {
         cx.notify();
     }
 
+    pub(super) fn on_small_pinch(&mut self, pinch: Pinch, window: &Window, cx: &mut Context<Self>) {
+        self.press = None;
+        if let Pinch::Move(_, times) = pinch
+            && !self.place.is_aside()
+        {
+            self.place.scale_small(times, Self::space(window));
+        }
+        cx.notify();
+    }
+
     pub(super) fn bring_back(&mut self, cx: &mut Context<Self>) {
         self.place.put_aside(None, cx);
         self.resume(cx);
@@ -133,7 +149,7 @@ impl Player {
         })
     }
 
-    fn hold_bar(&mut self, is_held: bool, cx: &Context<Self>) {
+    pub(super) fn hold_bar(&mut self, is_held: bool, cx: &Context<Self>) {
         let to = f32::from(u8::from(is_held));
         if cx.reduce_motion() {
             self.grip = Transition::at(to);
@@ -148,6 +164,9 @@ impl Player {
             return;
         }
         let width = width.max(px(1.0));
+        if self.is_precise() {
+            return self.on_precise_bar(pull, left, width, cx);
+        }
         match pull {
             Pull::Down => {
                 self.hold_bar(true, cx);
@@ -160,6 +179,8 @@ impl Player {
                 self.bar_from = self.status().map_or(0.0, |status| status.position);
                 (self.has_left, self.is_back) = (false, false);
                 self.sought = Some(self.bar_from);
+                self.precise.begin();
+                self.show_replays(true, cx);
                 self.bar_start = f64::from((at.x - left) / width) * duration;
             }
             Pull::Move(way) => {
@@ -173,9 +194,11 @@ impl Player {
                 }
                 self.is_back = is_back;
                 self.sought = Some(if is_back { self.bar_from } else { time.clamp(0.0, duration) });
+                self.follow_rise(way, cx);
             }
             Pull::End { .. } => {
                 self.hold_bar(false, cx);
+                self.show_replays(false, cx);
                 // The system took the finger for itself, or the person did, so nobody chose this place.
                 if self.bar.was_taken() || take(&mut self.is_back) {
                     self.sought = None;

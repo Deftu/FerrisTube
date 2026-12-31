@@ -30,7 +30,7 @@ impl Player {
         }
         let settings = cx.global::<Settings>();
         let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
-        let is_stable = settings.stable_volume;
+        let (is_stable, is_voice_boosted) = (settings.stable_volume, settings.voice_boost);
         let mut entries = Vec::with_capacity(12);
         // A download only has the one it was saved with.
         if !self.is_saved() {
@@ -60,6 +60,10 @@ impl Player {
         if self.has_stable_volume() {
             let stable = Entry::new(Icon::StableVolume, "Stable volume", Self::act(cx, Self::toggle_stable_volume));
             entries.push(stable.set_to(on_off(is_stable)));
+        }
+        if self.has_voice_boost() {
+            let voice = Entry::new(Icon::Microphone, "Voice boost", Self::act(cx, Self::toggle_voice_boost));
+            entries.push(voice.set_to(on_off(is_voice_boosted)));
         }
         let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));

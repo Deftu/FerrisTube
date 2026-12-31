@@ -144,6 +144,11 @@ impl AudioFormat {
         left.clone().find(|format| format.is_stable_volume == taste.stable_volume).or_else(|| left.next())
     }
 
+    // Whether there's a choice, as many videos only come with one of both kinds.
+    pub fn has_both(formats: &[Self], is_one: fn(&Self) -> bool) -> bool {
+        formats.iter().any(is_one) && !formats.iter().all(is_one)
+    }
+
     pub fn taste(&self) -> AudioTaste {
         AudioTaste { stable_volume: self.is_stable_volume, voice_boost: self.is_voice_boost }
     }

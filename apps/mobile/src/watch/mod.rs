@@ -11,11 +11,13 @@ mod panel;
 mod playing;
 mod related;
 mod replies;
+mod room;
 mod saved;
 mod sections;
 mod transcript;
 mod writing;
 
+use std::cell::Cell;
 use std::mem::take;
 use std::rc::Rc;
 use std::time::Duration;
@@ -25,6 +27,7 @@ use ferristube_backend::downloads::is_unreachable;
 use ferristube_backend::{Backend, DislikeCount};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
+use ferristube_ui::Replays;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -104,6 +107,10 @@ pub struct Watch {
     has_more_failed: bool,
     // Its first line is everything about the video, and its last one is what comes after the related videos.
     list: ListState,
+    // Above that first line, for a video that is taller than usual.
+    room: Pixels,
+    // Whether the finger that scrolls came down on the page.
+    is_scrolled: Rc<Cell<bool>>,
     comments: Entity<Comments>,
     panel: Panel,
     // Both stay as they were drawn while the panel moves.
@@ -168,6 +175,8 @@ impl Watch {
             next: None,
             has_more_failed: false,
             list,
+            room: px(0.0),
+            is_scrolled: Rc::default(),
             comments,
             panel: Panel::default(),
             page_part: Piece::new(Self::render_list, cx),
@@ -424,6 +433,10 @@ impl Watch {
         self.details.as_ref().map_or(&[], |details| &details.chapters)
     }
 
+    pub fn replays(&self) -> Option<&Rc<Replays>> {
+        self.details.as_ref()?.replays.as_ref()
+    }
+
     // With the seconds that YouTube wants to wait before it.
     pub fn up_next(&self) -> Option<(Rc<Video>, Option<u32>)> {
         let in_playlist = self.course.as_ref().and_then(|course| course.next.clone());
@@ -461,7 +474,7 @@ impl Watch {
     fn render_line(&self, index: usize, width: f32, height: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let Some(place) = index.checked_sub(1) else {
             let filters = self.render_filters(cx.global::<Theme>(), cx);
-            return div().w_full().child(self.render_details(cx)).children(filters).into_any_element();
+            return div().w_full().pt(self.room).child(self.render_details(cx)).children(filters).into_any_element();
         };
         if hides(Part::Related, cx) {
             return if place == 0 { div().w_full().pb(px(LAST_SPACE)) } else { div() }.into_any_element();
@@ -575,7 +588,8 @@ impl Render for Watch {
             .relative()
             .size_full()
             .overflow_hidden()
-            .child(filled(&self.page_part))
+            .child(self.under_panel(filled(&self.page_part)))
+            .children(self.keep_scrolling())
             .children(self.render_panel(window, cx))
     }
 }

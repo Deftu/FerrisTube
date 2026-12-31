@@ -30,9 +30,9 @@ const STEP: f32 = 40.0;
 const TO_STEP: f32 = 112.0;
 const FULL_BUTTON: f32 = 36.0;
 // Behind a button or a word on the picture.
-const GLASS: f32 = 0.35;
+pub const GLASS: f32 = 0.35;
 // Icons are larger than what they show, as each one has some room around it.
-const PLAY_ICON: f32 = 58.0;
+pub const PLAY_ICON: f32 = 58.0;
 const PAUSE_ICON: f32 = 50.0;
 // How small one of them is while the other one takes its place.
 const LEAST_ICON: f32 = 0.6;
@@ -378,7 +378,8 @@ impl Player {
         let is_full = self.is_full();
         let height = layout(is_full).bar_height + GRIPPED_BAR * grip;
         let has_reach = !is_ad && self.place.is_whole();
-        let below = if has_reach { REACH_BELOW } else { 0.0 };
+        // The pictures of precise seeking begin right below it.
+        let below = if has_reach && !self.is_precise() { REACH_BELOW } else { 0.0 };
         let round = px(if is_full { height / 2.0 } else { 0.0 });
         let part = |share: f32| div().absolute().left_0().top_0().h_full().w(relative(share)).rounded(round);
         let color = rgb(if is_ad { AD_PROGRESS } else { BRAND });
@@ -412,6 +413,9 @@ impl Player {
                 let reach = div().absolute().top_0().h_full().left(ends).right(ends).occlude();
                 bar.child(reach.child(self.bar_area(left, width, cx)))
             })
+            .children(
+                (!is_ad).then(|| self.render_replays(below + layout(is_full).bar_height + GRIPPED_BAR, cx)).flatten(),
+            )
             .child(line)
             .children(knob)
     }

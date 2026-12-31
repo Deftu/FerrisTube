@@ -1,8 +1,10 @@
 use std::mem::take;
+use std::rc::Rc;
 
 use ferristube_backend::Clicks;
 use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as Found};
 use ferristube_tidy::Part;
+use ferristube_ui::Replays;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, ImageSource, Role, ScrollHandle, SharedString, Stateful, div, px};
@@ -52,6 +54,7 @@ pub struct Details {
     pub description: RichText,
     pub description_scroll: ScrollHandle,
     pub chapters: Vec<Chapter>,
+    pub replays: Option<Rc<Replays>>,
     channel: SharedString,
     avatar: Option<ImageSource>,
     pub bell: ChannelBell,
@@ -111,6 +114,7 @@ impl Details {
             description: found.description,
             description_scroll: ScrollHandle::new(),
             chapters: found.chapters,
+            replays: found.most_replayed.map(|data| Rc::new(Replays::new(data))),
             channel: channel.credit.unwrap_or(channel.name).into(),
             avatar: channel.avatar.map(Into::into),
             bell: channel.bell,

@@ -103,6 +103,9 @@ pub(crate) struct PlatformState {
     /// Of the last surface, with its density.
     last_size: Cell<Option<(Size<DevicePixels>, f32)>>,
     appearance_override: Cell<Option<WindowAppearance>>,
+    // What the mouse looks like.
+    pointer: Cell<i32>,
+    has_mouse: Cell<bool>,
     callbacks: RefCell<Callbacks>,
 }
 
@@ -139,6 +142,8 @@ impl PlatformState {
             insets: RefCell::new(WindowInsets::default()),
             last_size: Cell::new(None),
             appearance_override: Cell::new(None),
+            pointer: Cell::new(ARROW),
+            has_mouse: Cell::new(false),
             callbacks: RefCell::new(Callbacks::default()),
         })
     }
@@ -248,6 +253,19 @@ impl PlatformState {
         }
     }
 
+    pub(crate) fn scroll(&self, view: ViewId, position: Position, notches: (f32, f32), notch: f32) {
+        if let Some(window) = self.window_of(view) {
+            window.scroll(position, notches, notch);
+        }
+    }
+
+    pub(crate) fn hover(&self, view: ViewId, is_inside: bool, position: Position) {
+        self.has_mouse.set(is_inside);
+        if let Some(window) = self.window_of(view) {
+            window.hover(is_inside, position);
+        }
+    }
+
     pub(crate) fn key(&self, view: ViewId, key: KeyInput) -> bool {
         self.window_of(view).is_some_and(|window| window.key(key))
     }
@@ -258,6 +276,17 @@ impl PlatformState {
 pub fn keep_gestures(area: Option<[i32; 4]>) {
     if let Some(host) = with_current(|state| state.host()).flatten() {
         host.keep_gestures(area.unwrap_or_default());
+    }
+}
+
+const ARROW: i32 = 1000;
+
+// One of `android.view.PointerIcon`.
+fn pointer(style: CursorStyle) -> i32 {
+    match style {
+        CursorStyle::PointingHand => 1002,
+        CursorStyle::IBeam => 1008,
+        _ => ARROW,
     }
 }
 
@@ -504,7 +533,16 @@ impl Platform for AndroidPlatform {
         Err(anyhow!("an Android app can't bring {name} along"))
     }
 
-    fn set_cursor_style(&self, _style: CursorStyle) {}
+    fn set_cursor_style(&self, style: CursorStyle) {
+        // A finger moves GPUI's mouse as well, and the system needn't hear of that.
+        let kind = pointer(style);
+        if self.0.has_mouse.get()
+            && self.0.pointer.replace(kind) != kind
+            && let Some(host) = self.0.host()
+        {
+            host.set_pointer(kind);
+        }
+    }
 
     fn hide_cursor_until_mouse_moves(&self) {}
 

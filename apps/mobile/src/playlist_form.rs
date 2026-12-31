@@ -19,6 +19,7 @@ use crate::letters::{Grows, around};
 use crate::notice::Notice;
 use crate::own_playlists::OwnPlaylists;
 use crate::press::Touchable;
+use crate::wide::{READ, margin};
 
 // All guessed.
 const OPEN: Duration = Duration::from_millis(200);
@@ -278,6 +279,7 @@ impl Render for PlaylistForm {
         let theme = cx.global::<Theme>().clone();
         let safe = window.insets().safe_area;
         let below = window.keyboard().bottom.max(safe.bottom);
+        let side = margin(READ, window);
         let can_save = !open.is_sending && self.name(cx).is_some();
         let (heading, verb) = match &open.purpose {
             Purpose::Create(_) if open.is_sending => ("New playlist", "Creating..."),
@@ -344,8 +346,8 @@ impl Render for PlaylistForm {
                 .occlude()
                 .overflow_hidden()
                 .rounded_t(px(RADIUS))
-                .pl(safe.left)
-                .pr(safe.right)
+                .pl(safe.left + side)
+                .pr(safe.right + side)
                 .bg(theme.menu)
                 .child(body),
         )

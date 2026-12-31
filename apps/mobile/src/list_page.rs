@@ -21,6 +21,7 @@ use crate::soon::{message, wide_button};
 use crate::tabs::bar_height;
 use crate::top_bar::title_bar;
 use crate::video::Video;
+use crate::wide::{ROWS, margin, page_insets};
 
 const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
@@ -269,7 +270,7 @@ fn render_new(theme: &Theme) -> Stateful<Div> {
 
 impl Render for ListPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar(self.listing.title(), &theme, move |_, cx| {
@@ -280,7 +281,11 @@ impl Render for ListPage {
             message(None, "There's nothing here yet".into(), None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));
-            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
+            list(self.list.clone(), lines)
+                .size_full()
+                .px(margin(ROWS, window))
+                .pb(bar_height(window))
+                .into_any_element()
         };
         div()
             .size_full()

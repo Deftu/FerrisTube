@@ -19,6 +19,8 @@ GPUI has no crate for Android yet. This one began as the draft
   next picture of a video waits until that is due (`GpuiView.requestFrameAfter`).
 - The keyboard with composition: `GpuiInputConnection.java`, `text_session.rs`, `text_edits.rs`, `input_settings.rs`. The text
   stays in the GPUI field, and the keyboard asks for it.
+- The wheel, a trackpad and the pointer of a mouse (`GpuiView.onGenericMotionEvent`, `onHoverEvent`, `setPointer`). Its
+  buttons come as touches, as Android sends them.
 - The back gesture as GPUI's `BackGestureEvent`: `BackHandler.java`.
 - Bars, cutouts, corners and the keyboard's height while it moves: `InsetsReporter.java`.
 - What becomes of text in each size (`GpuiView.textSizes`), as Android lets large text grow less than small text.

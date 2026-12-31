@@ -142,7 +142,7 @@ impl Player {
     }
 
     pub(super) fn end_screen_at(&self, at: Point<Pixels>, window: &Window, cx: &Context<Self>) -> Option<Over> {
-        let picture = self.place.whole(Self::space(window));
+        let picture = self.place.whole(self.space(window));
         let mut cards = self.end_cards_on(picture, cx).rev().peekable();
         // Whoever taps before the cards are drawn never saw them.
         if self.end_screen.shown == 0 || cards.peek().is_none() {

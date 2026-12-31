@@ -305,8 +305,10 @@ impl Player {
             )
             .when(is_open, |strip| {
                 strip.occlude().child(self.precise.finger.area(move |pull, window, cx| {
-                    let middle = window.viewport_size().width / 2.0;
-                    let _ = this.update(cx, |this, cx| this.on_film(pull, middle, cx));
+                    let _ = this.update(cx, |this, cx| {
+                        let middle = this.place.whole(this.space(window)).center().x;
+                        this.on_film(pull, middle, cx);
+                    });
                 }))
             });
         let words =

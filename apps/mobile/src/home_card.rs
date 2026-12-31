@@ -6,15 +6,15 @@ use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Change, Div, FontWeight, Hsla, Rgba, Role, Stateful, Window, changing, div, px, rgb};
+use gpui::{App, Change, Corners, Div, FontWeight, Hsla, Rgba, Role, Stateful, Window, changing, div, px, rgb};
 
-use crate::letters::{Grows, are_large};
+use crate::letters::{Grows, are_large, beside};
 use crate::motion::{JUMP, JUMP_SWELLS};
 use crate::press::Touchable;
 use crate::tone::is_light;
 use crate::tools::hides;
 use crate::video::Video;
-use crate::video_row::{ASPECT, avatar, facts, thumbnail, waiting_bar};
+use crate::video_row::{ASPECT, avatar, facts, thumbnail_in, waiting_bar};
 
 // Measured on a card of December 2026, from the lower edge of the picture.
 const SIDE: f32 = 16.0;
@@ -58,7 +58,8 @@ pub fn ground(theme: &Theme) -> Rgba {
 pub fn home_card(
     index: usize,
     video: &Rc<Video>,
-    width: f32,
+    // How wide it is, and how round the corners of its picture are.
+    (width, radius): (f32, f32),
     rating: LikeStatus,
     liked: Option<Duration>,
     on_deed: impl Fn(Deed, &Rc<Video>, &mut Window, &mut App) + Clone + 'static,
@@ -124,12 +125,9 @@ pub fn home_card(
                 )
                 .child(facts(video, theme)),
         );
-    let beside = div().tall(ROW).pl(px(SIDE)).pr(px(SIDE)).flex().items_center();
-    let (who, row) = if is_large {
-        (Some(div().px(px(SIDE)).child(who)), beside.justify_between())
-    } else {
-        (None, beside.child(who))
-    };
+    let bare = div().tall(ROW).pl(px(SIDE)).pr(px(SIDE)).flex().items_center();
+    let (who, row) =
+        if is_large { (Some(div().px(px(SIDE)).child(who)), bare.justify_between()) } else { (None, bare.child(who)) };
     let row = row
         .when(!hides(Part::LikeButtons, cx), |row| row.child(button("like", thumb, "Like", jump, Deed::Like)))
         .when(!hides(Part::Comments, cx), |row| {
@@ -153,20 +151,24 @@ pub fn home_card(
                 .font_weight(FontWeight::MEDIUM)
                 .line_clamp(2)
                 .text_ellipsis()
+                // So that all cards beside each other are as high.
+                .when(radius > 0.0, |words| words.h(px(2.0 * beside(16.0, TITLE_LINE))))
                 .child(title.clone()),
         )
         .children(who)
         .child(row);
+    let top = Corners { top_left: px(radius), top_right: px(radius), ..Corners::default() };
     let card = div()
         .id(("video", index))
         .role(Role::Button)
         .aria_label(title)
         .w_full()
+        .rounded_t(px(radius))
         .rounded_b(px(RADIUS))
         .ripples(theme)
         .on_click(move |_, window, cx| open(window, cx))
         .holds(move |window, cx| hold(window, cx))
-        .child(thumbnail(video, picture, width, width / ASPECT, 0.0, theme))
+        .child(thumbnail_in(video, picture, (width, width / ASPECT), top, theme))
         .child(words);
     div().id(("card", index)).w_full().pb(px(GAP)).child(card)
 }

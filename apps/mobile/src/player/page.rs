@@ -297,7 +297,7 @@ impl Player {
 
     // An enlarged picture can use more pixels than the screen has.
     pub(super) fn want_sharper(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let rows = self.rows_in(self.place.whole(Self::space(window))) * window.scale_factor();
+        let rows = self.rows_in(self.place.whole(self.space(window))) * window.scale_factor();
         self.want_rows(rows * self.zoom.scale);
         self.wake(cx);
     }
@@ -407,7 +407,7 @@ impl Render for Player {
                 .size_full()
             }));
         }
-        let space = Self::space(window);
+        let space = self.space(window);
         self.follow_shape(space, cx);
         let whole = self.place.whole(space);
         self.want_rows(self.rows_in(whole) * window.scale_factor());
@@ -416,7 +416,10 @@ impl Render for Player {
         let is_same = self.spot.replace(spot) == Some(spot) && !is_moving;
         self.bar_pixels = f64::from(spot.picture.size.width) * f64::from(window.scale_factor());
         let theme = cx.global::<Theme>().clone();
-        let has_page = spot.page > 0.0 && whole.bottom() + px(1.0) < space.size.height;
+        let beside = self.beside(window);
+        self.watch.update(cx, |watch, _| watch.stand_beside(beside));
+        let is_covered = whole.right() + px(1.0) > space.size.width && whole.bottom() + px(1.0) >= space.size.height;
+        let has_page = spot.page > 0.0 && !is_covered;
         let is_lit = has_page && spot.shown == 1.0 && self.has_glow(cx);
         if self.watch.read(cx).is_seen_through() != is_lit {
             // Nobody would hear of a change while this is drawn.
@@ -427,7 +430,7 @@ impl Render for Player {
             // It's laid out in its place, and only shown elsewhere on the way. So it isn't drawn again for the video's clock,
             // and not for a step of that way either.
             let watch = filled(&self.watch);
-            let top = Place::page_top(space);
+            let top = if beside.is_some() { space.safe.top } else { Place::page_top(space) };
             let below = div()
                 .absolute()
                 .top(top)

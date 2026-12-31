@@ -3,12 +3,11 @@ use std::time::Duration;
 use ferristube_ui::motion::{APPEAR, Curve, Transition, VANISH};
 use gpui::{App, Bounds, Edges, Pixels, Point, Size, point, px, size};
 
-use super::full_screen::PHONE;
 use super::tall::Tall;
 use crate::motion::{RISE, RISE_CURVE, Spring};
-use crate::tabs::TABS;
 use crate::top_bar::TOP_BAR;
 use crate::video_row::ASPECT;
+use crate::wide::PHONE;
 
 // Measured in YouTube's app.
 const SHRINK: Duration = Duration::from_millis(275);
@@ -29,6 +28,8 @@ const TO_CORNER: f32 = 18.0;
 const MARGIN: f32 = 8.0;
 // Of the screen's shorter side.
 const SMALL: f32 = 0.5;
+// Guessed, for large screens.
+const MOST_SMALL: f32 = 340.0;
 pub const RADIUS: f32 = 12.0;
 // What stays on the screen of a small player that is put aside.
 pub const HANDLE: f32 = 32.0;
@@ -83,6 +84,13 @@ pub enum Side {
 pub struct Screen {
     pub size: Size<Pixels>,
     pub safe: Edges<Pixels>,
+    // From where to where the video goes on its page, which can have others beside it.
+    pub left: Pixels,
+    pub across: Pixels,
+    pub is_beside: bool,
+    // What the tabs take, beside a page and below it.
+    pub rail: Pixels,
+    pub bar: Pixels,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -165,28 +173,28 @@ impl Place {
 
     // How wide the small player is at least and at most.
     fn widths(screen: Screen) -> (Pixels, Pixels) {
-        let Screen { size: whole, safe } = screen;
-        let room = whole.width - safe.left - safe.right - px(2.0 * MARGIN);
-        let least = whole.width.min(whole.height) * SMALL;
+        let Screen { size: whole, safe, rail, .. } = screen;
+        let room = whole.width - safe.left - safe.right - rail - px(2.0 * MARGIN);
+        let least = (whole.width.min(whole.height) * SMALL).min(px(MOST_SMALL));
         (least, room.min(whole.height * 0.5 * ASPECT).max(least))
     }
 
     fn small(&self, screen: Screen) -> Bounds<Pixels> {
-        let Screen { size: whole, safe } = screen;
+        let Screen { size: whole, safe, rail, bar, .. } = screen;
         let (least, most) = Self::widths(screen);
         let width = least + (most - least) * self.width.value();
         let shape = size(width, width / ASPECT);
-        let first = point(safe.left + px(MARGIN), safe.top + px(TOP_BAR + MARGIN));
+        let first = point(safe.left + rail + px(MARGIN), safe.top + px(TOP_BAR + MARGIN));
         let last = point(
             whole.width - safe.right - px(MARGIN) - shape.width,
-            whole.height - safe.bottom - px(TABS + MARGIN) - shape.height,
+            whole.height - safe.bottom - bar - px(MARGIN) - shape.height,
         );
         let corner = point(
             first.x + (last.x - first.x) * self.left.value(),
             first.y + (last.y - first.y).max(px(0.0)) * self.top.value(),
         );
         let away = match self.aside {
-            Some(Side::Left) => px(HANDLE) - corner.x - shape.width,
+            Some(Side::Left) => rail + px(HANDLE) - corner.x - shape.width,
             Some(Side::Right) | None => whole.width - px(HANDLE) - corner.x,
         };
         Bounds { origin: corner + self.held + point(away * self.away.value(), px(0.0)), size: shape }
@@ -198,18 +206,19 @@ impl Place {
 
     // That much taller than a usual one.
     fn across(&self, extra: Pixels, screen: Screen) -> Bounds<Pixels> {
-        let Screen { size: whole, safe } = screen;
-        let height = (whole.width / ASPECT + extra).min(whole.height - safe.top);
+        let Screen { size: whole, safe, left, across, .. } = screen;
+        let height = (across / ASPECT + extra).min(whole.height - safe.top);
         let filled = self.filled.value();
         let top = safe.top * (1.0 - filled);
         let height = height + (whole.height - height) * filled;
-        Bounds { origin: point(px(0.0), top), size: size(whole.width, height) }
+        let width = across + (whole.width - across) * filled;
+        Bounds { origin: point(left * (1.0 - filled), top), size: size(width, height) }
     }
 
     // The page is laid out once, right below a video of the usual height, and only shown elsewhere.
     pub fn page_top(screen: Screen) -> Pixels {
-        let Screen { size: whole, safe } = screen;
-        safe.top + (whole.width / ASPECT).min(whole.height - safe.top)
+        let Screen { size: whole, safe, across, .. } = screen;
+        safe.top + (across / ASPECT).min(whole.height - safe.top)
     }
 
     pub fn page_shift(&self, screen: Screen) -> Pixels {
@@ -218,6 +227,10 @@ impl Place {
 
     // How much taller than usual a video is that is `aspect` times as wide as it is high.
     pub fn extra(aspect: f32, screen: Screen) -> Pixels {
+        // Beside others, all of them have the same room.
+        if screen.is_beside {
+            return px(0.0);
+        }
         let Size { width, height } = screen.size;
         // A phone on its side only shows the page once it's held upright again.
         let (width, height) = if width > height && height < px(PHONE) { (height, width) } else { (width, height) };
@@ -328,10 +341,10 @@ impl Place {
 
     // Turns where the finger left it into shares of the room, from where it glides on. Returns the room.
     fn start_from(&mut self, now: Bounds<Pixels>, settled: Bounds<Pixels>, screen: Screen) -> Point<Pixels> {
-        let Screen { size: whole, safe } = screen;
+        let Screen { size: whole, safe, rail, bar, .. } = screen;
         let room = point(
-            whole.width - safe.left - safe.right - px(2.0 * MARGIN) - now.size.width,
-            whole.height - safe.top - safe.bottom - px(TOP_BAR + TABS + 2.0 * MARGIN) - now.size.height,
+            whole.width - safe.left - safe.right - rail - px(2.0 * MARGIN) - now.size.width,
+            whole.height - safe.top - safe.bottom - bar - px(TOP_BAR + 2.0 * MARGIN) - now.size.height,
         );
         let share = |way: Pixels, room: Pixels, last: f32| {
             if room > px(1.0) { last + way / room } else { last }

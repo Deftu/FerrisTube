@@ -21,11 +21,16 @@ use crate::tone::{Tone, on_tone};
 use crate::tools::hides;
 use crate::top_bar::TOP_BAR;
 use crate::video_row::avatar;
+use crate::wide::{READ, is_large, page_width};
 
 // Measured on YouTube's own drawing of July 2026: the banner reaches up behind the clock and fades into the page, and all
 // the rest is in the middle.
 const BANNER: f32 = 176.0;
 const FADES: f32 = 72.0;
+// On a large window: as high as a channel's banner is for its width, up to this, and how wide Subscribe is.
+const BANNER_SHAPE: f32 = 0.16;
+const MOST_BANNER: f32 = 240.0;
+const BUTTON: f32 = 360.0;
 const PICTURE: f32 = 72.0;
 const RIM: f32 = 3.0;
 const SIDE: f32 = 16.0;
@@ -222,7 +227,15 @@ impl ChannelHeader {
             .children(tabs)
     }
 
-    fn render_channel(&self, channel: &Channel, top: Pixels, theme: &Theme, cx: &Context<Self>) -> Div {
+    // `width` is the page's, if the window is a large one.
+    fn render_channel(
+        &self,
+        channel: &Channel,
+        top: Pixels,
+        width: Option<f32>,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> Div {
         let picture = avatar(channel.avatar.clone(), PICTURE, theme);
         let name = div()
             .px(px(SIDE))
@@ -272,6 +285,7 @@ impl ChannelHeader {
             .text_color(theme.text_secondary)
             .ripples(theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::About)))
+            .when(width.is_some(), |about| about.max_w(px(READ)))
             .child(div().w_full().line_clamp(2).text_ellipsis().child(channel.summary.clone()))
             .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("more"));
         let link = channel.link.as_ref().map(|(label, page)| {
@@ -300,18 +314,27 @@ impl ChannelHeader {
             .w_full()
             .text_size(px(LETTERS))
             .line_height(px(LETTERS_LINE))
-            .child(render_banner(banner, picture, top, theme))
+            .when(width.is_some(), |page| page.flex().flex_col().items_center())
+            .child(render_banner(banner, picture, top, width, theme))
             .child(name)
             .child(facts.text_color(theme.text_secondary))
             .child(about)
             .children(link)
-            .child(div().px(px(SIDE)).pt_1().pb_2().child(channel.button.clone()))
+            .child(
+                div()
+                    .when(width.is_some(), |place| place.w(px(BUTTON)))
+                    .px(px(SIDE))
+                    .pt_1()
+                    .pb_2()
+                    .child(channel.button.clone()),
+            )
     }
 }
 
 // With the channel's picture halfway over its lower edge. Without one, there's only room for the buttons on top.
-fn render_banner(banner: Option<Img>, picture: Div, top: Pixels, theme: &Theme) -> Div {
-    let height = if banner.is_some() { px(BANNER) } else { top + px(PICTURE / 2.0) };
+fn render_banner(banner: Option<Img>, picture: Div, top: Pixels, width: Option<f32>, theme: &Theme) -> Div {
+    let tall = width.map_or(BANNER, |width| (width * BANNER_SHAPE).clamp(BANNER, MOST_BANNER));
+    let height = if banner.is_some() { px(tall) } else { top + px(PICTURE / 2.0) };
     let clear = Hsla::from(theme.background).opacity(0.0);
     let fade = linear_gradient(180.0, linear_color_stop(clear, 0.0), linear_color_stop(theme.background, 1.0));
     let banner = banner.map(|banner| {
@@ -345,7 +368,7 @@ fn waiting(top: Pixels, theme: &Theme) -> Div {
     let bar = |width: f32| div().h(px(14.0)).w(px(width)).rounded(px(4.0)).bg(theme.chip);
     let words =
         div().flex().flex_col().items_center().gap_3().pb_4().child(bar(160.0)).child(bar(220.0)).child(bar(260.0));
-    div().w_full().child(render_banner(None, avatar(None, PICTURE, theme), top, theme)).child(words)
+    div().w_full().child(render_banner(None, avatar(None, PICTURE, theme), top, None, theme)).child(words)
 }
 
 impl Render for ChannelHeader {
@@ -353,7 +376,10 @@ impl Render for ChannelHeader {
         let theme = cx.global::<Theme>();
         let top = window.insets().safe_area.top + px(TOP_BAR);
         let above = match &self.channel {
-            Some(channel) => self.render_channel(channel, top, theme, cx),
+            Some(channel) => {
+                let width = is_large(window).then(|| page_width(window));
+                self.render_channel(channel, top, width, theme, cx)
+            }
             None => waiting(top, theme),
         };
         let tabs_top = self.tabs_top.clone();

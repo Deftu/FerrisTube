@@ -98,6 +98,10 @@ impl Host {
         Self::with_env(|env| Ok(InjectingAdapter::new(env, &self.0, activation, action)))
     }
 
+    pub(crate) fn set_pointer(&self, kind: i32) {
+        self.call("setPointer", "(I)V", &[kind.into()]);
+    }
+
     pub(crate) fn leave(&self) {
         self.call("leave", "()V", &[]);
     }

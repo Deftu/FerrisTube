@@ -30,6 +30,7 @@ use crate::sheet::Entry;
 use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::title_bar;
+use crate::wide::{READ, margin, page_insets};
 
 // The small player mustn't cover the last row for good.
 const LAST_SPACE: f32 = 140.0;
@@ -250,7 +251,7 @@ use field;
 
 impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar(self.title().into(), &theme, move |window, cx| {
@@ -284,7 +285,7 @@ impl Render for SettingsPage {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.render_licence(bar_height(window), &theme))
+                    .child(self.render_licence(bar_height(window), margin(READ, window), &theme))
                     .into_any_element()
             } else {
                 div()
@@ -295,7 +296,7 @@ impl Render for SettingsPage {
                     .overflow_y_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(scroll)
-                    .child(body.pb(px(LAST_SPACE) + bar_height(window)))
+                    .child(body.pb(px(LAST_SPACE) + bar_height(window)).px(margin(READ, window)))
                     .into_any_element()
             })
     }

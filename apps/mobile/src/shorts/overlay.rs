@@ -15,7 +15,7 @@ use gpui::{
 use super::buttons::{column, presses};
 use super::panel::{Panel, SHEET};
 use super::short::{Short, ShortEvent, Trouble};
-use super::space;
+use super::{left_of, space};
 use crate::account::Deed;
 use crate::destination::Destination;
 use crate::letters::{Grows, are_large};
@@ -275,7 +275,7 @@ impl Render for Short {
         self.schedule_frame(window, cx);
         self.animate(window);
         let page = space(window);
-        self.set_width(page.width);
+        self.set_place(left_of(window), page.width);
         let top = window.insets().safe_area.top;
         let free = 1.0 - self.covered;
         let trouble = self.render_trouble(cx);

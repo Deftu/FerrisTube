@@ -18,6 +18,7 @@ use crate::downloads::{DownloadList, can_download, download_entry};
 use crate::letters::Grows;
 use crate::motion::{JUMP, JUMP_SWELLS};
 use crate::not_for_me::entries as wishes;
+use crate::play_entries::play_entries;
 use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::tools::hides;
@@ -144,7 +145,7 @@ impl Watch {
             cx.write_to_clipboard(ClipboardItem::new_string(short_address(&copied)));
             let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
         });
-        let mut entries = Vec::with_capacity(4);
+        let mut entries = play_entries(video, cx);
         if CAN_SHARE {
             let (this, shared) = (cx.weak_entity(), video.clone());
             entries.push(Entry::new(

@@ -9,9 +9,11 @@ use gpui::{Context, Div, Pixels, ScrollHandle, SharedString, Stateful, px};
 use super::Watch;
 use crate::chips::chips;
 use crate::shorts_shelf::hider;
+use crate::small_row::narrow_row_height;
 use crate::tools::hides;
 use crate::video::Video;
 use crate::video_row::ASPECT;
+use crate::wide::Grid;
 
 // The filters over the related videos.
 #[derive(Default)]
@@ -66,7 +68,7 @@ impl Watch {
             self.next = token;
         }
         // The line above them stays, and with it the place on the page.
-        self.list.splice(1..shown + 1, self.related.len());
+        self.arrange(shown, 0);
         if !is_first {
             self.load_more(cx);
         }
@@ -85,12 +87,14 @@ impl Watch {
     }
 
     // What the last line has to fill, so that a short list doesn't pull the filters down the screen.
-    pub(super) fn space_below(&self, width: f32, height: Pixels) -> Pixels {
+    pub(super) fn space_below(&self, grid: Grid, width: f32, height: Pixels) -> Pixels {
         if self.filters.is_first() {
             return px(0.0);
         }
+        // At least as high as this, since all of them have a picture.
+        let row = if self.beside.is_some() { narrow_row_height() } else { grid.cell(width) / ASPECT };
         #[expect(clippy::cast_precision_loss, reason = "no list is that long")]
-        let rows = self.related.len() as f32 * width / ASPECT;
+        let rows = self.rows() as f32 * row;
         (height - px(rows)).max(px(0.0))
     }
 }

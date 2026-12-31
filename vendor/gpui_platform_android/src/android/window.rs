@@ -16,10 +16,11 @@ use super::{
 use futures::channel::oneshot;
 use gpui::{
     A11yCallbacks, AnyWindowHandle, BackGestureEvent, BackGesturePhase, Bounds, Capslock, DevicePixels,
-    DispatchEventResult, KeyDownEvent, KeyUpEvent, Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
-    PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, Scene, Size,
-    TextInputConfiguration, TextInputStateChange, TouchEvent, TouchId, TouchPhase, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowInsets, WindowVisibility, point, px,
+    DispatchEventResult, KeyDownEvent, KeyUpEvent, Modifiers, MouseExitEvent, MouseMoveEvent, Pixels, PlatformAtlas,
+    PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
+    RequestFrameOptions, Scene, ScrollDelta, ScrollEvent, Size, TextInputConfiguration, TextInputStateChange,
+    TouchEvent, TouchId, TouchPhase, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea,
+    WindowInsets, WindowVisibility, point, px,
 };
 use gpui_renderer_wgpu::{GpuContext, WgpuRenderer, WgpuSurfaceConfig, display_headroom, wgpu};
 use raw_window_handle as rwh;
@@ -169,6 +170,9 @@ fn back_event(phase: BackGesturePhase, start_position: Point<Pixels>, progress: 
 fn host() -> Option<Host> {
     platform::with_current(|state| state.host()).flatten()
 }
+
+/// Of text, for a notch of the wheel. GPUI takes three of them for the usual distance.
+const LINES: f32 = 3.;
 
 /// Takes a callback out of its slot, calls it, and puts it back unless it was replaced,
 /// so a callback that re-enters the window does not hit a borrowed `RefCell`.
@@ -461,6 +465,34 @@ impl WindowInner {
             Phase::Cancelled => TouchPhase::Cancelled,
         };
         self.send_touch(resolved.id, phase, position, time);
+    }
+
+    /// `notches` go to the right and up. A trackpad sends parts of them.
+    pub(crate) fn scroll(&self, position: Position, (right, up): (f32, f32), notch: f32) {
+        let is_wheel = right.fract() == 0. && up.fract() == 0.;
+        let delta = if is_wheel {
+            ScrollDelta::Lines(point(-right * LINES, up * LINES))
+        } else {
+            let notch = notch / self.scale_factor.get();
+            ScrollDelta::Pixels(point(px(-right * notch), px(up * notch)))
+        };
+        let modifiers = self.modifiers.get();
+        let position = self.place(position);
+        self.send(PlatformInput::Scroll(ScrollEvent { position, delta, modifiers, ..ScrollEvent::default() }));
+    }
+
+    pub(crate) fn hover(&self, is_inside: bool, position: Position) {
+        let (position, modifiers) = (self.place(position), self.modifiers.get());
+        self.send(if is_inside {
+            PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers })
+        } else {
+            PlatformInput::MouseExited(MouseExitEvent { position, pressed_button: None, modifiers })
+        });
+    }
+
+    fn place(&self, (x, y): Position) -> Point<Pixels> {
+        let scale = self.scale_factor.get();
+        point(px(x / scale), px(y / scale))
     }
 
     /// Cancels every touch in progress: another view now drives the window, so

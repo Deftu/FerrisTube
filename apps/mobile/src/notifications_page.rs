@@ -21,6 +21,7 @@ use crate::soon::{message, wide_button};
 use crate::tabs::bar_height;
 use crate::top_bar::title_bar;
 use crate::video_row::{ASPECT, avatar};
+use crate::wide::{ROWS, margin, page_insets};
 
 const OVERDRAW: f32 = 600.0;
 const EARLY: usize = 5;
@@ -340,7 +341,7 @@ impl NotificationsPage {
 
 impl Render for NotificationsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar("Notifications".into(), &theme, move |_, cx| {
@@ -352,7 +353,11 @@ impl Render for NotificationsPage {
             message(Some(Icon::Notifications), text, None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));
-            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
+            list(self.list.clone(), lines)
+                .size_full()
+                .px(margin(ROWS, window))
+                .pb(bar_height(window))
+                .into_any_element()
         };
         div()
             .size_full()

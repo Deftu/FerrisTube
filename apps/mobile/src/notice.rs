@@ -3,13 +3,15 @@ use std::time::Duration;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Context, FontWeight, Global, Role, SharedString, Task, WeakEntity, Window, div, px};
+use gpui::{App, Context, FontWeight, Global, Pixels, Role, SharedString, Task, WeakEntity, Window, div, px};
 
 use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::sheet::Act;
-use crate::tabs::TABS;
+use crate::tabs::bar_height;
+use crate::wide::{margin, rail};
 
+const NOTICE: f32 = 480.0;
 const STAYS: Duration = Duration::from_secs(4);
 // With a button, a finger has to get there in time.
 pub const OFFER_STAYS: Duration = Duration::from_secs(5);
@@ -22,6 +24,8 @@ pub struct Notice {
     action: Option<(SharedString, Act)>,
     presence: Presence,
     end: Option<Task<()>>,
+    // How much lies between it and the tabs.
+    above: Pixels,
 }
 
 struct Shown(WeakEntity<Notice>);
@@ -31,7 +35,7 @@ impl Global for Shown {}
 impl Notice {
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.set_global(Shown(cx.weak_entity()));
-        Self { text: SharedString::default(), action: None, presence: Presence::hidden(), end: None }
+        Self { text: SharedString::default(), action: None, presence: Presence::hidden(), end: None, above: px(0.0) }
     }
 
     // From wherever in the app something has to be said.
@@ -61,6 +65,13 @@ impl Notice {
         self.presence.set(true);
         self.end_after(STAYS, cx);
         cx.notify();
+    }
+
+    pub fn stay_above(&mut self, height: Pixels, cx: &mut Context<Self>) {
+        if self.above != height {
+            self.above = height;
+            cx.notify();
+        }
     }
 
     fn end_after(&mut self, time: Duration, cx: &mut Context<Self>) {
@@ -107,9 +118,9 @@ impl Render for Notice {
             let has_button = button.is_some();
             div()
                 .absolute()
-                .left(px(12.0))
-                .right(px(12.0))
-                .bottom(window.insets().safe_area.bottom + px(TABS + 12.0))
+                .left(rail(window) + margin(NOTICE, window) + px(12.0))
+                .right(margin(NOTICE, window) + px(12.0))
+                .bottom(bar_height(window) + px(12.0) + self.above)
                 .pl_4()
                 .flex()
                 .items_center()

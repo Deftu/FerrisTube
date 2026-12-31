@@ -25,6 +25,7 @@ use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::{icon_button, title_bar};
 use crate::video_row::{ASPECT, thumbnail};
+use crate::wide::{ROWS, margin, page_insets};
 
 const PICTURE: f32 = 160.0;
 const SIDE: f32 = 12.0;
@@ -248,7 +249,7 @@ impl DownloadsPage {
         )
     }
 
-    fn render_list(&self, bar: Pixels, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn render_list(&self, bar: Pixels, side: Pixels, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         if self.rows.is_empty() {
             return match self.list.read(cx).known().snapshot().is_loaded {
                 true => {
@@ -268,7 +269,7 @@ impl DownloadsPage {
             .child(
                 div()
                     .flex_none()
-                    .px(px(SIDE))
+                    .px(px(SIDE) + side)
                     .pb_2()
                     .text_size(px(13.0))
                     .text_color(theme.text_secondary)
@@ -280,6 +281,7 @@ impl DownloadsPage {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .px(side)
                     .pb(px(LAST_SPACE) + bar),
             )
             .into_any_element()
@@ -292,7 +294,7 @@ fn is_full(item: &Item) -> bool {
 
 impl Render for DownloadsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let (leaver, list) = (cx.weak_entity(), self.list.clone());
         let bar = title_bar("Downloads".into(), &theme, move |_, cx| {
@@ -309,6 +311,11 @@ impl Render for DownloadsPage {
             .flex_col()
             .bg(theme.background)
             .child(bar.pr_0().child(gear))
-            .child(div().flex_1().min_h_0().w_full().child(self.render_list(bar_height(window), &theme, cx)))
+            .child(div().flex_1().min_h_0().w_full().child(self.render_list(
+                bar_height(window),
+                margin(ROWS, window),
+                &theme,
+                cx,
+            )))
     }
 }

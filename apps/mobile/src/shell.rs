@@ -19,8 +19,8 @@ use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
-    Pixels, SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div,
-    moved, px, unread,
+    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, px,
+    unread,
 };
 use url::Url;
 
@@ -33,6 +33,7 @@ use crate::destination::{Destination, PageEvent};
 use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entry};
 use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Feed, Home, HomeEvent};
+use crate::keys::listen;
 use crate::letters;
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::motion::{SHEET, Spring};
@@ -42,22 +43,26 @@ use crate::on_air::OnAir;
 use crate::own_playlists::OwnPlaylists;
 use crate::pages::{Page, Pages};
 use crate::piece::{Piece, filled, filled_while};
+use crate::play_entries::{Places, play_entries};
 use crate::player::{Player, PlayerEvent};
 use crate::playlist_form::PlaylistForm;
 use crate::playlist_page::PlaylistPage;
 use crate::post::{PostPage, Viewer};
+use crate::queue_view::{QueueEvent, QueueView};
+use crate::remote_player::{RemoteEvent, RemotePlayer};
 use crate::search::SearchPage;
 use crate::settings::{Seen, Settings};
 use crate::settings_page::{SettingsEvent, SettingsPage};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::shorts::{ShortChanged, ShortsPage};
 use crate::sound_page::SoundPage;
-use crate::tabs::{Marks, Tab, bar_height, tab_bar};
+use crate::tabs::{Marks, Room, Tab, bar_height, tab_bar};
 use crate::tools::{Tools, hides};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
 use crate::turn::{Kind, Lean, Shown, Turn};
 use crate::video::Video;
+use crate::wide::{RAIL, is_large};
 use crate::you::{You, YouEvent};
 use crate::{Phone, SharedLinks};
 
@@ -87,6 +92,10 @@ pub struct Shell {
     pages: Pages,
     accounts: Entity<Accounts>,
     computers: Entity<Computers>,
+    remote: Entity<RemotePlayer>,
+    queue_view: Entity<QueueView>,
+    // Whether a video can go anywhere, which the player has a button for.
+    has_players: bool,
     // Before a computer took it over.
     was_playing: bool,
     player: Entity<Player>,
@@ -119,7 +128,7 @@ struct Bar {
     is_dark: bool,
     // The page goes on behind it.
     is_glass: bool,
-    below: Pixels,
+    room: Room,
 }
 
 // What the back gesture leaves, decided as it begins.
@@ -132,6 +141,8 @@ enum Back {
     Precise,
     FullScreen,
     Player,
+    Queue,
+    Remote,
     Page,
     // A sheet over the ones of the tab.
     Shorts,
@@ -231,14 +242,19 @@ impl Shell {
         ];
         cx.subscribe_in(&DownloadList::of(cx), window, Self::on_download).detach();
         letters::follow(window, cx);
+        listen(cx).detach();
         let whole = window.window_handle();
         cx.on_text_scale_factor_change(move |cx| {
             let _ = whole.update(cx, |_, window, cx| letters::follow(window, cx));
         })
         .detach();
         cx.subscribe_in(&computers, window, Self::on_computer_event).detach();
-        cx.observe(&computers, |this, _, cx| {
+        cx.observe(&computers, |this, computers, cx| {
             this.share_playback(cx);
+            let has_players = computers.read(cx).has_players();
+            if replace(&mut this.has_players, has_players) != has_players {
+                this.player.update(cx, |_, cx| cx.notify());
+            }
             cx.notify();
         })
         .detach();
@@ -262,6 +278,23 @@ impl Shell {
             let _ = whole.update(cx, |_, window, cx| unused.update(cx, |images, cx| images.let_go(window, cx)));
         };
         cx.on_memory_warning(let_go).detach();
+        let remote = cx.new(|cx| RemotePlayer::new(computers.clone(), cx));
+        cx.subscribe(&remote, |this, _, RemoteEvent::Queue(computer), cx| {
+            this.queue_view.update(cx, |view, cx| view.open(Some(*computer), cx));
+        })
+        .detach();
+        cx.observe(&remote, |this, remote, cx| {
+            let height = remote.read(cx).height();
+            this.notice.update(cx, |notice, cx| notice.stay_above(height, cx));
+        })
+        .detach();
+        let queue_view = cx.new(|cx| QueueView::new(computers.clone(), player.clone(), cx));
+        cx.subscribe(&queue_view, |this, _, event, cx| match event {
+            QueueEvent::Open(video) => this.play(video.clone(), 0.0, cx),
+            QueueEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+        })
+        .detach();
+        cx.set_global(Places { computers: computers.downgrade(), queue: queue_view.downgrade() });
         let mut this = Self {
             tab: Tab::default(),
             marks: Marks::default(),
@@ -277,6 +310,9 @@ impl Shell {
             pages: Pages::default(),
             accounts,
             computers,
+            remote,
+            queue_view,
+            has_players: false,
             was_playing: false,
             player,
             air,
@@ -894,7 +930,7 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = Vec::with_capacity(6 + others.len());
+        let mut entries = play_entries(video, cx);
         if CAN_SHARE {
             entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
         }
@@ -940,6 +976,8 @@ impl Shell {
             Some(Back::Composer)
         } else if self.viewer.read(cx).is_open() {
             Some(Back::Viewer)
+        } else if self.queue_view.read(cx).is_open() {
+            Some(Back::Queue)
         } else if self.player.read(cx).is_precise() {
             Some(Back::Precise)
         } else if self.player.read(cx).is_full() {
@@ -947,6 +985,8 @@ impl Shell {
         } else if self.player.read(cx).is_whole() {
             let has_panel = self.player.read(cx).watch().read(cx).has_panel();
             Some(if has_panel { Back::Panel } else { Back::Player })
+        } else if self.remote.read(cx).is_open() {
+            Some(Back::Remote)
         } else {
             match self.tab {
                 tab if self.pages.top(tab).is_some() => Some(Back::Page),
@@ -957,7 +997,18 @@ impl Shell {
         }
     }
 
-    fn on_back(&mut self, event: &BackGestureEvent, window: &mut Window, cx: &mut Context<Self>) {
+    // On a keyboard, while nobody writes. Returns whether it means something here.
+    pub fn press_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.sheet.read(cx).is_open() || self.composer.read(cx).is_open() || self.viewer.read(cx).is_open() {
+            return false;
+        }
+        match self.visible_shorts(cx).cloned() {
+            Some(shorts) => shorts.update(cx, |shorts, cx| shorts.press_key(key, cx)),
+            None => self.player.update(cx, |player, cx| player.press_key(key, cx)),
+        }
+    }
+
+    pub fn on_back(&mut self, event: &BackGestureEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.phase == BackGesturePhase::Started {
             self.back = self.way_back(cx);
             // Says that the app takes it. Otherwise the system leaves the app.
@@ -992,6 +1043,10 @@ impl Shell {
             Back::Player if leaves => self.player.update(cx, Player::shrink),
             Back::Player if is_over => self.player.update(cx, Player::grow),
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),
+            Back::Queue if leaves => self.queue_view.update(cx, QueueView::close),
+            Back::Queue => self.queue_view.update(cx, |view, cx| view.lean(share, cx)),
+            Back::Remote if leaves => self.remote.update(cx, RemotePlayer::close),
+            Back::Remote => self.remote.update(cx, |remote, cx| remote.lean(share, cx)),
             Back::Page => {
                 let page = self.pages.top(self.tab).cloned();
                 if page.as_ref().is_some_and(|page| page.has_step(cx)) {
@@ -1033,8 +1088,8 @@ impl Shell {
         tab_bar(
             self.tab,
             &self.marks,
-            window.insets().safe_area.bottom,
-            is_behind_bar(&self.shown()),
+            tabs_room(window),
+            is_behind_bar(&self.shown()) && !is_large(window),
             theme,
             move |tab, _, cx| {
                 let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
@@ -1082,6 +1137,11 @@ impl Shell {
         let untouched = Move { takes_touches: false, ..Move::default() };
         room.child(layer(&below, untouched)).child(layer(&now, lean.place(width)))
     }
+}
+
+fn tabs_room(window: &Window) -> Room {
+    let safe = window.insets().safe_area;
+    if is_large(window) { Room::Beside(safe.left, safe.top) } else { Room::Below(safe.bottom) }
 }
 
 fn is_behind_bar(shown: &Shown) -> bool {
@@ -1138,9 +1198,9 @@ impl Render for Shell {
         let theme = cx.global::<Theme>().clone();
         // A black theme stays black.
         let is_light = theme.text != self.dark.text;
-        let below = window.insets().safe_area.bottom;
+        let room = tabs_room(window);
         let is_glass = is_behind_bar(&self.shown());
-        let bar = Bar { tab: self.tab, is_dark: shorts.is_some() && is_light, is_glass, below };
+        let bar = Bar { tab: self.tab, is_dark: shorts.is_some() && is_light, is_glass, room };
         let is_same = self.bar.replace(bar) == Some(bar);
         // A screen reader only finds what isn't covered as a whole. What closes is gone for it at once.
         let has_sheet = self.sheet.read(cx).is_open();
@@ -1148,7 +1208,9 @@ impl Render for Shell {
         let has_viewer = self.viewer.read(cx).is_open();
         let is_viewer_covered = has_sheet || has_composer || has_form;
         let is_player_covered = is_viewer_covered || has_viewer;
-        let is_page_covered = is_player_covered || self.player.read(cx).is_whole();
+        let has_queue = self.queue_view.read(cx).is_open();
+        let is_remote_covered = is_player_covered || has_queue || self.player.read(cx).is_whole();
+        let is_page_covered = is_remote_covered || self.remote.read(cx).is_open();
         div()
             .relative()
             .size_full()
@@ -1160,14 +1222,20 @@ impl Render for Shell {
             .children(
                 pages
                     .map(|pages| {
-                        let bar = div().absolute().bottom_0().left_0().w_full().h(bar_height(window));
+                        let bar = div().absolute().bottom_0().left_0();
+                        let bar = match room {
+                            Room::Below(_) => bar.w_full().h(bar_height(window)),
+                            Room::Beside(left, _) => bar.top_0().w(px(RAIL) + left),
+                        };
                         [div().absolute().inset_0().child(pages), bar.child(filled_while(is_same, &self.tab_bar))]
                     })
                     .into_iter()
                     .flatten()
                     .map(|part| unread(part, is_page_covered)),
             )
-            .child(unread(div().absolute().inset_0().child(filled(&self.player)), is_player_covered))
+            .child(unread(self.remote.clone(), is_remote_covered))
+            .child(unread(div().absolute().inset_0().child(filled(&self.player)), is_player_covered || has_queue))
+            .child(unread(self.queue_view.clone(), is_player_covered || !has_queue))
             .child(unread(self.viewer.clone(), is_viewer_covered || !has_viewer))
             .child(unread(self.composer.clone(), has_sheet || !has_composer))
             .child(unread(self.playlist_form.clone(), has_sheet || !has_form))

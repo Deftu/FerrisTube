@@ -20,6 +20,7 @@ use crate::letters::beside;
 use crate::sheet::{Entry, Menu};
 use crate::top_bar::icon_button;
 use crate::watch::{Covered, emoji_grid};
+use crate::wide::{READ, margin};
 
 // All guessed.
 const OPEN: Duration = Duration::from_millis(200);
@@ -246,6 +247,7 @@ impl Render for Composer {
         let theme = cx.global::<Theme>().clone();
         let safe = window.insets().safe_area;
         let below = window.keyboard().bottom.max(safe.bottom);
+        let side = margin(READ, window);
         let can_send = self.can_send(cx);
         let send = icon_button("send", Icon::Send, "Send", 24.0, &theme)
             .when(!can_send, |button| button.opacity(0.4))
@@ -267,7 +269,7 @@ impl Render for Composer {
             _ => None,
         };
         let is_picking = open.is_picking;
-        let width = window.viewport_size().width - safe.left - safe.right;
+        let width = window.viewport_size().width - safe.left - safe.right - side * 2.0;
         let emojis = is_picking.then(|| self.render_emojis(open, width, &theme, cx));
         let (icon, label) = if is_picking { (Icon::Keyboard, "Keyboard") } else { (Icon::Emoji, "Emoji") };
         let emoji_button = icon_button("emoji", icon, label, 24.0, &theme)
@@ -298,8 +300,8 @@ impl Render for Composer {
                 .bottom(below - px(RISES * (1.0 - look.value)))
                 .opacity(look.value)
                 .occlude()
-                .pl(safe.left + px(SIDE))
-                .pr(safe.right)
+                .pl(safe.left + px(SIDE) + side)
+                .pr(safe.right + side)
                 .bg(theme.menu)
                 .children(heading)
                 .child(div().w_full().flex().items_end().child(field).children(count).child(emoji_button).child(send))

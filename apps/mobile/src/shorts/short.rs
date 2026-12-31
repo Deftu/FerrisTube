@@ -124,6 +124,8 @@ pub struct Short {
     // The progress bar's end in whole pixels, and when it was drawn there.
     drawn: (i32, Instant),
     pub(super) width: Pixels,
+    // Where it begins.
+    pub(super) left: Pixels,
     settle_until: Instant,
     is_frame_scheduled: bool,
     ticker: Option<Task<()>>,
@@ -181,6 +183,7 @@ impl Short {
             shown: None,
             drawn: (0, now),
             width: Pixels::ZERO,
+            left: Pixels::ZERO,
             settle_until: now,
             is_frame_scheduled: false,
             ticker: None,

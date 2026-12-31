@@ -21,6 +21,7 @@ mod writing;
 
 use std::cell::Cell;
 use std::mem::take;
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState,
-    Pixels, Role, SharedString, Subscription, Task, Window, div, list, px,
+    Pixels, Point, Role, ScrollHandle, SharedString, Subscription, Task, Window, div, list, px, unread,
 };
 
 pub use self::comments::{Comments, CommentsEvent};
@@ -60,10 +61,13 @@ use crate::press::Touchable;
 use crate::rating::count_dislikes;
 use crate::sheet::Menu;
 use crate::shorts_shelf::hider;
+use crate::small_row::{narrow_row, waiting_small_row};
+use crate::stand::Stand;
 use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::tools::{Tools, hides};
 use crate::video::{InPlaylist, Video, first_of};
 use crate::video_row::{video_row, waiting_row};
+use crate::wide::{Beside, Grid, is_large};
 
 // Drawn past the edges, so that a thrown list has its pictures in time.
 const OVERDRAW: f32 = 800.0;
@@ -122,7 +126,14 @@ pub struct Watch {
     chat: Entity<LiveChat>,
     live: LiveClock,
     panel: Panel,
-    // Both stay as they were drawn while the panel moves.
+    // With this, the other videos and the panel are beside the one that plays, and the rest is below it.
+    beside: Option<Beside>,
+    about_scroll: ScrollHandle,
+    // How many related videos stand side by side.
+    columns: usize,
+    stand: Stand,
+    // All stay as they were drawn while the panel moves.
+    about_part: Entity<Piece<Self>>,
     page_part: Entity<Piece<Self>>,
     panel_part: Entity<Piece<Self>>,
     transcript: Transcript,
@@ -148,8 +159,10 @@ impl EventEmitter<WatchEvent> for Watch {}
 impl Watch {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let list = ListState::new(2, ListAlignment::Top, px(OVERDRAW));
-        let this = cx.weak_entity();
+        let (this, stand) = (cx.weak_entity(), Stand::default());
+        let scrolled = stand.clone();
         list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
+            scrolled.forget();
             if event.visible_range.end + EARLY >= event.count {
                 let _ = this.update(cx, Self::load_more);
             }
@@ -195,6 +208,11 @@ impl Watch {
             chat,
             live: LiveClock::default(),
             panel: Panel::default(),
+            beside: None,
+            about_scroll: ScrollHandle::new(),
+            columns: 1,
+            stand,
+            about_part: Piece::new(Self::render_about_video, cx),
             page_part: Piece::new(Self::render_list, cx),
             panel_part: Piece::new(Self::render_panel_body, cx),
             transcript: Transcript::new(cx),
@@ -225,7 +243,7 @@ impl Watch {
         }
         if self.sieve.renew(cx.global::<Tools>().tidy()) {
             self.related.sift(hider(Some(&self.sieve)));
-            self.list.reset(self.related.len() + 2);
+            self.list.reset(self.rows() + 2);
         }
         cx.notify();
     }
@@ -251,6 +269,8 @@ impl Watch {
         self.more = None;
         self.has_more_failed = false;
         self.list.reset(2);
+        self.stand.forget();
+        self.about_scroll.set_offset(Point::default());
         // Whoever chooses in the list of the playlist goes on reading there.
         if self.course.is_none() || self.panel.kind != PanelKind::Playlist {
             self.panel = Panel::default();
@@ -398,11 +418,40 @@ impl Watch {
             Some(Rc::new(video))
         });
         self.related.extend(videos, hider(Some(&self.sieve)));
-        let added = self.related.len() - old;
-        self.list.splice(old + 1..old + 1, added);
+        self.arrange(old, old);
         // A page without videos that still points to another one would load forever.
         // Hidden ones would load page after page.
         self.next = related.next.filter(|_| self.related.count() > before);
+    }
+
+    // Lines of related videos.
+    pub(super) fn rows(&self) -> usize {
+        self.related.len().div_ceil(self.columns)
+    }
+
+    // There were `old` related videos, and the first `kept` of them are still there.
+    pub(super) fn arrange(&self, old: usize, kept: usize) {
+        let (before, same) = (old.div_ceil(self.columns), kept / self.columns);
+        self.list.splice(1 + same..1 + before, self.rows() - same);
+    }
+
+    // The player says so before each time that this is drawn.
+    pub fn stand_beside(&mut self, beside: Option<Beside>) {
+        self.beside = beside;
+    }
+
+    fn follow_columns(&mut self, columns: usize) {
+        if self.columns == columns {
+            return;
+        }
+        let lines = |columns: usize| -> Vec<Range<usize>> {
+            let count = self.related.len();
+            (0..count.div_ceil(columns)).map(|line| line * columns..((line + 1) * columns).min(count)).collect()
+        };
+        self.stand.note(&self.list, &lines(self.columns), 1);
+        self.list.reset(lines(columns).len() + 2);
+        self.stand.find(&self.list, &lines(columns), 1);
+        self.columns = columns;
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
@@ -520,22 +569,37 @@ impl Watch {
         }
     }
 
-    fn render_line(&self, index: usize, width: f32, height: Pixels, cx: &mut Context<Self>) -> AnyElement {
-        let Some(place) = index.checked_sub(1) else {
+    fn render_line(&self, index: usize, grid: Grid, width: f32, height: Pixels, cx: &mut Context<Self>) -> AnyElement {
+        let Some(line) = index.checked_sub(1) else {
             let filters = self.render_filters(cx.global::<Theme>(), cx);
+            if self.beside.is_some() {
+                return div().w_full().pt_1().children(filters).into_any_element();
+            }
             return div().w_full().pt(self.room).child(self.render_details(cx)).children(filters).into_any_element();
         };
         if hides(Part::Related, cx) {
-            return if place == 0 { div().w_full().pb(px(LAST_SPACE)) } else { div() }.into_any_element();
+            return if line == 0 { div().w_full().pb(px(LAST_SPACE)) } else { div() }.into_any_element();
         }
 
-        let Some(video) = self.related.get(place) else {
+        let first = line * self.columns;
+        if first >= self.related.len() {
             return div()
                 .w_full()
-                .min_h(self.space_below(width, height))
-                .child(self.render_end(width, cx))
+                .min_h(self.space_below(grid, width, height))
+                .child(self.render_end(grid, width, cx))
                 .into_any_element();
-        };
+        }
+        if !grid.is_large() {
+            return self.render_related(first, (width, 0.0), cx);
+        }
+        let cell = grid.cell(width);
+        let videos = (first..(first + self.columns).min(self.related.len()))
+            .map(|place| div().flex_none().w(px(cell)).child(self.render_related(place, (cell, grid.radius), cx)));
+        grid.line().children(videos.collect::<Vec<_>>()).into_any_element()
+    }
+
+    fn render_related(&self, place: usize, shape: (f32, f32), cx: &Context<Self>) -> AnyElement {
+        let Some(video) = self.related.get(place) else { return div().into_any_element() };
         if let Some(card) = gone_card(place, video, || Self::follows_wishes(cx), cx.global()) {
             return card.into_any_element();
         }
@@ -546,24 +610,20 @@ impl Watch {
                 let _ = goer.update(cx, |this, cx| this.open_channel(&id, cx));
             }
         });
-        let row = video_row(
-            place,
-            video,
-            width,
-            move |video, _, cx| {
-                let _ = opener.update(cx, |_, cx| cx.emit(WatchEvent::Open { video: video.clone(), start: 0.0 }));
-            },
-            move |video, _, cx| {
-                let video = video.clone();
-                let _ = asker.update(cx, |this, cx| this.offer(&video, cx));
-            },
-            channel,
-            cx,
-        );
-        row.into_any_element()
+        let open = move |video: &Rc<Video>, _: &mut Window, cx: &mut App| {
+            let _ = opener.update(cx, |_, cx| cx.emit(WatchEvent::Open { video: video.clone(), start: 0.0 }));
+        };
+        let ask = move |video: &Rc<Video>, _: &mut Window, cx: &mut App| {
+            let video = video.clone();
+            let _ = asker.update(cx, |this, cx| this.offer(&video, cx));
+        };
+        if self.beside.is_some() {
+            return narrow_row(place, video, cx.global(), open, Some(ask), cx).into_any_element();
+        }
+        video_row(place, video, shape, open, ask, channel, cx).into_any_element()
     }
 
-    fn render_end(&self, width: f32, cx: &Context<Self>) -> AnyElement {
+    fn render_end(&self, grid: Grid, width: f32, cx: &Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>();
         let end = div().w_full().pb(px(LAST_SPACE));
         let trouble = |text: &'static str| {
@@ -591,7 +651,15 @@ impl Watch {
         } else if self.details.is_none() || self.next.is_some() {
             // After choosing a filter, there's nothing else on the page yet.
             let rows = if self.details.is_some() && self.related.is_empty() { 2 } else { 1 };
-            end.children((0..rows).map(|_| waiting_row(width, theme))).into_any_element()
+            if self.beside.is_some() {
+                return end.children((0..4 * rows).map(|_| waiting_small_row(theme))).into_any_element();
+            }
+            let cell = grid.cell(width);
+            let line = |_| {
+                let all = (0..grid.columns).map(|_| div().flex_none().w(px(cell)).child(waiting_row(cell, theme)));
+                grid.line().children(all)
+            };
+            end.children((0..rows).map(line)).into_any_element()
         } else if self.related.is_empty() && !self.filters.is_first() {
             let nothing = div().w_full().p_6().text_center().text_size(px(14.0)).text_color(theme.text_secondary);
             end.child(nothing.child("No videos here")).into_any_element()
@@ -615,7 +683,13 @@ impl Watch {
     fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let safe = window.insets().safe_area;
         let space = window.viewport_size();
-        let width = f32::from(space.width - safe.left - safe.right);
+        let free = space.width - safe.left - safe.right;
+        let width = f32::from(self.beside.map_or(free, |beside| beside.panel));
+        let grid = match self.beside {
+            None if is_large(window) => Grid::cards(width, true),
+            _ => Grid::default(),
+        };
+        self.follow_columns(grid.columns);
         let background = cx.global::<Theme>().background;
         div()
             .relative()
@@ -625,7 +699,9 @@ impl Watch {
             .child(
                 list(
                     self.list.clone(),
-                    cx.processor(move |this, index: usize, _, cx| this.render_line(index, width, space.height, cx)),
+                    cx.processor(move |this, index: usize, _, cx| {
+                        this.render_line(index, grid, width, space.height, cx)
+                    }),
                 )
                 .size_full()
                 .pb(safe.bottom),
@@ -634,9 +710,33 @@ impl Watch {
     }
 }
 
+impl Watch {
+    // Below the video, while the others are beside it.
+    fn render_about_video(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let background = cx.global::<Theme>().background;
+        div()
+            .id("about-video")
+            .size_full()
+            .when(!self.is_seen_through, |page| page.bg(background))
+            .overflow_y_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&self.about_scroll)
+            .pb(window.insets().safe_area.bottom)
+            .child(self.render_details(cx))
+            .into_any_element()
+    }
+}
+
 impl Render for Watch {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_panel(cx);
+        if let Some(Beside { video, height, panel }) = self.beside {
+            let about = div().absolute().left_0().top(height).bottom_0().w(video).child(filled(&self.about_part));
+            let others = div().absolute().left(video).top_0().bottom_0().w(panel).overflow_hidden();
+            let others =
+                others.child(unread(filled(&self.page_part), self.has_panel())).children(self.render_panel(window, cx));
+            return div().relative().size_full().overflow_hidden().child(about).child(others);
+        }
         div()
             .relative()
             .size_full()

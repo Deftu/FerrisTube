@@ -11,6 +11,7 @@ use crate::chips::chips;
 use crate::destination::PageEvent;
 use crate::feed_view::{FeedEvent, FeedView, Kind};
 use crate::top_bar::title_bar;
+use crate::wide::page_insets;
 
 // The videos with a hashtag, or about a topic such as music.
 pub struct TopicPage {
@@ -99,7 +100,7 @@ impl TopicPage {
 
 impl Render for TopicPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let (leaver, chooser) = (cx.weak_entity(), cx.weak_entity());
         let bar = title_bar(self.title.clone(), &theme, move |_, cx| {

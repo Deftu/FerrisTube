@@ -36,6 +36,12 @@ final class Native {
 
     static native void touch(int viewId, int phase, int pointerId, float x, float y, int age);
 
+    /** Of a wheel or a trackpad, in notches: to the right and up, and how many pixels one of them stands for. */
+    static native void scroll(int viewId, float x, float y, float right, float up, float notch);
+
+    /** Of a mouse without a pressed button. */
+    static native void hover(int viewId, boolean isInside, float x, float y);
+
     static native boolean key(int viewId, boolean isDown, int keyCode, int metaState, int character, int plainCharacter,
         boolean isRepeat);
 

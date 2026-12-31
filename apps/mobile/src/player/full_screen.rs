@@ -1,13 +1,15 @@
 use std::mem::replace;
+use std::time::Duration;
 
 use ferristube_phone_sys::{Turn, turn};
 use gpui::{Context, Pixels, Size, Task, Window, px};
 
 use super::place::FILL;
 use super::{Player, PlayerEvent};
+use crate::wide::{Beside, PHONE, is_large};
 
-// A screen whose shorter side has less than this is a phone's. On its side, it has no room for more than the video.
-pub const PHONE: f32 = 600.0;
+// A phone turns this fast once it's asked to.
+const TURNS: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct FullScreen {
@@ -18,8 +20,13 @@ pub struct FullScreen {
     was_left: bool,
     was_sideways: Option<bool>,
     turns: Option<Task<()>>,
+    // It was asked to turn upright and never did, so it's a low window beside another app.
+    stays: bool,
+    // Nobody turns a tablet to see a video.
+    is_large: bool,
 }
 
+// On its side, a phone has no room for more than the video.
 fn is_sideways(space: Size<Pixels>) -> bool {
     space.width > space.height && space.height < px(PHONE)
 }
@@ -28,6 +35,11 @@ impl Player {
     // Whether there's only room for the video, as on a phone on its side. Nothing below it has to be laid out for that.
     pub fn is_alone(&self, window: &Window) -> bool {
         is_sideways(window.viewport_size()) && self.is_whole() && self.place.is_settled()
+    }
+
+    // Whether the video's page has two parts.
+    pub fn beside(&self, window: &Window) -> Option<Beside> {
+        Beside::of(window, self.full.stays)
     }
 
     pub fn is_full(&self) -> bool {
@@ -59,7 +71,7 @@ impl Player {
 
     // For the next video, which can have another shape.
     pub(super) fn turn_with_video(&self) {
-        if self.full.is_on && self.full.was_sideways == Some(false) && !self.is_upright() {
+        if self.full.is_on && self.full.was_sideways == Some(false) && !self.is_upright() && !self.full.is_large {
             turn(Turn::Sideways);
         }
     }
@@ -70,7 +82,8 @@ impl Player {
         self.full.turns = None;
         self.controls_until = None;
         match is_full {
-            true if self.is_upright() => {}
+            true if self.is_upright() || self.full.is_large => {}
+            false if self.full.is_large => turn(Turn::Free),
             // The system shows a still picture of the app while it turns. With the video alone on it, the video seems to
             // turn and grow by itself.
             true if self.full.was_sideways != Some(true) && !cx.reduce_motion() => {
@@ -80,7 +93,18 @@ impl Player {
                 }));
             }
             true => turn(Turn::Sideways),
-            false => turn(Turn::Upright),
+            false => {
+                turn(Turn::Upright);
+                if self.full.was_sideways == Some(true) {
+                    self.full.turns = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(TURNS).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.full.stays = this.full.was_sideways == Some(true) && !this.full.is_on;
+                            cx.notify();
+                        });
+                    }));
+                }
+            }
         }
         cx.notify();
     }
@@ -88,10 +112,16 @@ impl Player {
     // Belongs in every render, as the phone turns whenever it wants.
     pub(super) fn follow_full(&mut self, window: &Window, cx: &mut Context<Self>) {
         let is_sideways = is_sideways(window.viewport_size());
+        // An unfolded phone doesn't stay the way that it was asked to turn.
+        if is_large(window) && !replace(&mut self.full.is_large, is_large(window)) {
+            turn(Turn::Free);
+        }
+        self.full.is_large = is_large(window);
         let before = self.full.was_sideways.replace(is_sideways);
         let is_turned = before.is_some_and(|before| before != is_sideways);
         if is_turned {
             self.full.was_left = false;
+            self.full.stays = false;
             // Whoever turns the phone back wants to see the page again.
             self.full.is_wanted &= is_sideways || self.is_upright();
         }

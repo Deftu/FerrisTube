@@ -74,7 +74,7 @@ impl Player {
     }
 
     fn sizes(&self, window: &Window) -> Option<(Bounds<Pixels>, Size<Pixels>)> {
-        let place = self.place.whole(Self::space(window));
+        let place = self.place.whole(self.space(window));
         let picture = picture_in(place, &self.picture()?.playback.stats());
         Some((place, picture.size))
     }

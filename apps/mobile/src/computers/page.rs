@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_link::{Device, DeviceId};
+use ferristube_link::{Device, DeviceId, Nearby};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -20,6 +20,7 @@ use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::soon::wide_button;
 use crate::top_bar::{icon_button, title_bar};
+use crate::wide::{READ, margin, page_insets};
 
 const SIDE: f32 = 16.0;
 const FIELD: f32 = 44.0;
@@ -60,6 +61,8 @@ impl ComputersPage {
                 cx.notify();
             }),
         ];
+        computers.read(cx).look_around();
+        cx.on_release(|this, cx| this.computers.update(cx, |computers, cx| computers.stop_pairing(cx))).detach();
         Self { computers, field, is_wrong: false, scroll: ScrollHandle::new(), _subscriptions: subscriptions }
     }
 
@@ -78,6 +81,7 @@ impl ComputersPage {
             let had_any = computers.help != Help::None || computers.pairing != Pairing::None;
             computers.stop(cx);
             computers.stop_pairing(cx);
+            computers.look_around();
             had_any
         })
     }
@@ -146,12 +150,17 @@ impl ComputersPage {
     }
 
     fn render_pairing(&self, pairing: &Pairing, theme: &Theme, cx: &Context<Self>) -> Option<Div> {
-        let stop: Act = |computers, cx| computers.stop_pairing(cx);
+        let stop: Act = |computers, cx| {
+            computers.stop_pairing(cx);
+            computers.look_around();
+        };
         let (title, label): (SharedString, _) = match pairing {
             Pairing::None => return None,
             Pairing::Compare { name, number } => {
                 let yes = self.step("same-number", "Yes", theme, |it, cx| it.answer_pairing(true, cx), cx);
-                let no = self.step("other-number", "No", theme, |it, cx| it.answer_pairing(false, cx), cx);
+                let no = quiet_button("other-number", "No", theme).on_click(cx.listener(|this, _, _, cx| {
+                    this.computers.update(cx, |computers, cx| computers.answer_pairing(false, cx));
+                }));
                 let title = format!("Does {name} show this code?").into();
                 return Some(state_page(title, None, Some(number.clone()), vec![yes, no], theme));
             }
@@ -190,6 +199,29 @@ impl ComputersPage {
             .child(more)
     }
 
+    // A computer goes by a made-up name until it's paired, which its own window shows as well.
+    fn render_nearby(&self, index: usize, nearby: &Nearby, theme: &Theme, cx: &Context<Self>) -> impl IntoElement {
+        let (id, name) = (nearby.id, SharedString::from(nearby.name.to_string()));
+        div()
+            .id(("nearby", index))
+            .role(Role::Button)
+            .aria_label(format!("Pair with {name}"))
+            .w_full()
+            .tall(56.0)
+            .px(px(SIDE))
+            .flex()
+            .items_center()
+            .gap_3()
+            .ripples(theme)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.blur(cx);
+                this.computers.update(cx, |computers, cx| computers.pair_with(id, cx));
+            }))
+            .child(Icon::Devices.view(24.0, theme.text))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(16.0)).child(name))
+            .child(Icon::Add.view(24.0, theme.text))
+    }
+
     fn ask(&self, device: DeviceId, cx: &mut Context<Self>) {
         self.computers.update(cx, |computers, cx| computers.ask(device, cx));
     }
@@ -209,6 +241,8 @@ impl ComputersPage {
         }
         let rows =
             computers.all().iter().enumerate().map(|(index, device)| self.render_computer(index, device, theme, cx));
+        let nearby = computers.nearby().iter().enumerate();
+        let nearby: Vec<_> = nearby.map(|(index, nearby)| self.render_nearby(index, nearby, theme, cx)).collect();
         let field = div()
             .key_context(CONTEXT)
             .on_action(cx.listener(|this, _: &Connect, window, cx| this.connect(window, cx)))
@@ -223,8 +257,14 @@ impl ComputersPage {
             wide_button("connect", "Pair", theme).on_click(cx.listener(|this, _, window, cx| this.connect(window, cx)));
         page.children(rows)
             .child(heading("Pair a computer"))
-            .child(words("On your computer, open Settings, Devices, \"Pair a device\" and \"Type a code\"."))
+            .child(words(
+                "On your computer, open Settings, Devices, \"Pair a device\". Tap its name here once it shows up.",
+            ))
+            .child(div().h_2())
+            .children(nearby)
             .child(div().h_4())
+            .child(words("Or press \"Type a code\" there, and enter it here."))
+            .child(div().h_2())
             .child(field)
             .when(self.is_wrong, |page| page.child(div().h_2()).child(words("This code is wrong.")))
             .child(div().px(px(SIDE)).pt_4().flex().child(connect))
@@ -290,7 +330,7 @@ fn state_page(
 
 impl Render for ComputersPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar("Your computers".into(), &theme, move |_, cx| {
@@ -311,7 +351,7 @@ impl Render for ComputersPage {
                 .overflow_y_scroll()
                 .restrict_scroll_to_axis()
                 .track_scroll(&self.scroll)
-                .child(self.render_list(&theme, cx))
+                .child(div().w_full().px(margin(READ, window)).child(self.render_list(&theme, cx)))
                 .into_any_element(),
         };
         div()

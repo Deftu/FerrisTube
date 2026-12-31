@@ -1,9 +1,9 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ferristube_backend::devices::{Ahead, AheadEvent, Prepared, Titles, can_play};
+use ferristube_backend::devices::{Ahead, AheadEvent, Prepared, Titles, can_play, has_volume};
 use ferristube_link::{
-    Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Playback, Queue, Video as SharedVideo,
+    Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Playback, Queue, Video as SharedVideo, VideoId,
 };
 use gpui::{Context, Entity, EventEmitter, ImageSource, SharedString};
 
@@ -59,6 +59,10 @@ impl Computers {
 
     pub fn has_players(&self) -> bool {
         self.players().next().is_some()
+    }
+
+    pub fn has_volume(&self, computer: DeviceId) -> bool {
+        self.all.iter().any(|device| device.id == computer && has_volume(device))
     }
 
     pub fn name_of(&self, computer: DeviceId) -> SharedString {
@@ -203,7 +207,31 @@ impl Computers {
             }
         }
         let playing: Vec<_> = Titles::<Rc<Video>>::playing_on(&self.all).collect();
-        for id in self.titles.missing(&playing) {
+        self.look_up(&playing, cx);
+    }
+
+    // At most that many, from the one that plays on.
+    pub fn look_up_queue(&mut self, computer: DeviceId, most: usize, cx: &mut Context<Self>) {
+        let Some(device) = self.all.iter().find(|device| device.id == computer) else { return };
+        let mut wanted: Vec<_> = Titles::<Rc<Video>>::playing_on(&self.all).collect();
+        let queue = device.queue.clone();
+        wanted.extend(queue.videos.iter().skip(queue.current.unwrap_or(queue.next)).take(most).map(|video| video.id));
+        self.look_up(&wanted, cx);
+    }
+
+    // With whether it's the one that plays.
+    pub fn queue_of(&self, computer: DeviceId) -> Vec<(Rc<Video>, bool)> {
+        let Some(device) = self.all.iter().find(|device| device.id == computer) else { return Vec::new() };
+        let videos = device.queue.videos.iter().enumerate().map(|(index, video)| {
+            let known = self.titles.get(video.id).cloned();
+            let known = known.unwrap_or_else(|| Rc::new(Video::with_id(video.id.to_string())));
+            (known, device.queue.current == Some(index))
+        });
+        videos.collect()
+    }
+
+    fn look_up(&mut self, wanted: &[VideoId], cx: &mut Context<Self>) {
+        for id in self.titles.missing(wanted) {
             let card = Titles::<Rc<Video>>::ask(&self.backend, id, false);
             cx.spawn(async move |this, cx| {
                 let card = card.await;

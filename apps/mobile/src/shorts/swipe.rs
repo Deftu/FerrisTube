@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{Context, Pixels, Task, Window};
+use gpui::{Context, Pixels, ScrollEvent, ScrollSource, Task, Window, px};
 
 use super::short::Short;
 use super::{ShortsPage, space};
@@ -95,6 +95,31 @@ impl ShortsPage {
             }
         }
         follow(pull.is_moving(), window, cx);
+    }
+
+    // On a keyboard. Returns whether it means something here.
+    pub fn press_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        match key {
+            "space" => {
+                if let Some(short) = self.current().cloned() {
+                    short.update(cx, Short::toggle);
+                }
+            }
+            "up" | "down" if !self.has_panel() => self.step(if key == "down" { 1 } else { -1 }, 0.0, cx),
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    // One Short for each turn of the wheel, however far a trackpad says that it went.
+    pub(super) fn on_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let way = event.delta.pixel_delta(px(20.0)).y;
+        if event.source != ScrollSource::Pointer || way == px(0.0) || self.has_panel() || self.strip.is_moving() {
+            return;
+        }
+        self.step(if way < px(0.0) { 1 } else { -1 }, 0.0, cx);
+        cx.notify();
     }
 
     #[expect(clippy::cast_precision_loss, reason = "nobody goes through that many")]

@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
 use crate::press::Touchable;
+use crate::top_bar::TOP_BAR;
+use crate::wide::{RAIL, bar};
 use ferristube_gpui_sys::blur_below;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
@@ -30,6 +32,8 @@ const NAME_LINE: f32 = 12.0;
 const RING: f32 = 22.0;
 const RIM: f32 = 2.0;
 const PLUS_IN_RING: f32 = 18.0;
+// Guessed: how high each of them is beside the page.
+const PLACE: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -85,21 +89,30 @@ impl Default for Marks {
     }
 }
 
-// How much of a page the bar covers, with what the system has below it.
+// How much of a page the bar covers, with what the system has below it. On a large window, the tabs are beside the page.
 pub fn bar_height(window: &Window) -> Pixels {
-    window.insets().safe_area.bottom + px(TABS)
+    window.insets().safe_area.bottom + bar(window)
+}
+
+// Where the system leaves room for them.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Room {
+    Below(Pixels),
+    // From the left and from the top.
+    Beside(Pixels, Pixels),
 }
 
 pub fn tab_bar(
     open: Tab,
     marks: &Marks,
-    below: Pixels,
+    room: Room,
     is_glass: bool,
     theme: &Theme,
     on_open: impl Fn(Tab, &mut Window, &mut App) + 'static,
     on_create: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
     let on_open = Rc::new(on_open);
+    let is_beside = matches!(room, Room::Beside(..));
     let tab = |tab: Tab| {
         let on_open = on_open.clone();
         let is_open = tab == open.place();
@@ -120,9 +133,12 @@ pub fn tab_bar(
             .role(Role::Tab)
             .aria_label(tab.name())
             .aria_selected(is_open)
-            .flex_1()
-            .h_full()
-            .pt(px(if HAS_NAMES { ICON_MIDDLE } else { ICON_MIDDLE_ALONE } - ICON / 2.0))
+            .map(|tab| match is_beside {
+                true => tab.w_full().h(px(PLACE)).pt(px((PLACE - ICON) / 2.0)),
+                false => {
+                    tab.flex_1().h_full().pt(px(if HAS_NAMES { ICON_MIDDLE } else { ICON_MIDDLE_ALONE } - ICON / 2.0))
+                }
+            })
             .flex()
             .flex_col()
             .items_center()
@@ -146,8 +162,7 @@ pub fn tab_bar(
         .id("create")
         .role(Role::Button)
         .aria_label("Create")
-        .flex_1()
-        .h_full()
+        .map(|create| if is_beside { create.w_full().h(px(PLACE)) } else { create.flex_1().h_full() })
         .flex()
         .items_center()
         .justify_center()
@@ -169,9 +184,10 @@ pub fn tab_bar(
         );
     div()
         .flex_none()
-        .w_full()
-        .h(px(TABS) + below)
-        .pb(below)
+        .map(|bar| match room {
+            Room::Below(below) => bar.w_full().h(px(TABS) + below).pb(below),
+            Room::Beside(left, top) => bar.w(px(RAIL) + left).h_full().pl(left).pt(top + px(TOP_BAR)).flex_col(),
+        })
         .occlude()
         .flex()
         .relative()

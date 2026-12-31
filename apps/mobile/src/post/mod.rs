@@ -33,6 +33,7 @@ use crate::sheet::{Entry, Menu};
 use crate::small_row::small_row;
 use crate::video::Video;
 use crate::video_row::avatar;
+use crate::wide::post_width;
 
 // All guessed.
 const SIDE: f32 = 12.0;
@@ -370,8 +371,7 @@ fn deed(
 
 impl Render for PostCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        let width = post_width(window);
         let theme = cx.global::<Theme>().clone();
         let text = self.translation.as_ref().and_then(Translation::shown).unwrap_or(&self.body.text);
         let translate = self.translation.as_ref().map(|translation| {

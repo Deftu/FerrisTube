@@ -25,8 +25,16 @@ const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
 
 // All of them are as high, whatever is in them.
 pub fn small_row_height() -> f32 {
-    let words = [TITLE, TITLE, LINE, LINE].map(|(letters, line)| beside(letters, line));
-    if are_usual() { ROW } else { ROW.max(words.iter().sum::<f32>() + BETWEEN + 2.0 * ABOVE) }
+    if are_usual() { ROW } else { ROW.max(words_height() + 2.0 * ABOVE) }
+}
+
+// For a narrow list beside a video, where the words need the room more than the picture.
+pub fn narrow_row_height() -> f32 {
+    words_height().max(NARROW_PICTURE / ASPECT) + 2.0 * ABOVE
+}
+
+fn words_height() -> f32 {
+    [TITLE, TITLE, LINE, LINE].map(|(letters, line)| beside(letters, line)).iter().sum::<f32>() + BETWEEN
 }
 
 // The picture and its words beside each other, as in a playlist.
@@ -38,12 +46,36 @@ pub fn small_row(
     on_more: Option<impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static>,
     cx: &App,
 ) -> Stateful<Div> {
+    let picture = if are_large() { NARROW_PICTURE } else { PICTURE };
+    row(index, video, (picture, small_row_height()), theme, on_open, on_more, cx)
+}
+
+pub fn narrow_row(
+    index: usize,
+    video: &Rc<Video>,
+    theme: &Theme,
+    on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    on_more: Option<impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static>,
+    cx: &App,
+) -> Stateful<Div> {
+    row(index, video, (NARROW_PICTURE, narrow_row_height()), theme, on_open, on_more, cx)
+}
+
+fn row(
+    index: usize,
+    video: &Rc<Video>,
+    // Of the picture and of the row.
+    (width, height): (f32, f32),
+    theme: &Theme,
+    on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
+    on_more: Option<impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static>,
+    cx: &App,
+) -> Stateful<Div> {
     let (opened, asked, held) = (video.clone(), video.clone(), video.clone());
     let on_more = on_more.map(Rc::new);
     let on_hold = on_more.clone();
     let has_menu = on_more.is_some();
     let (title, picture) = video.look(cx);
-    let width = if are_large() { NARROW_PICTURE } else { PICTURE };
     let more = on_more.map(|on_more| {
         div()
             .id("more")
@@ -67,7 +99,7 @@ pub fn small_row(
         .role(Role::Button)
         .aria_label(title.clone())
         .w_full()
-        .h(px(small_row_height()))
+        .h(px(height))
         .pl(px(SIDE))
         .py(px(ABOVE))
         .flex()

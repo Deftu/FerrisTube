@@ -39,7 +39,7 @@ impl Player {
             }
             return;
         }
-        let screen = Self::space(window);
+        let screen = self.space(window);
         match pull {
             Pull::Down => {
                 self.zoom.from = self.zoom.away;
@@ -94,7 +94,7 @@ impl Player {
 
     fn is_on_play(&self, at: Point<Pixels>, window: &Window) -> bool {
         let is_shown = matches!(self.stage, Stage::Video) && !self.is_slow();
-        let way = at - self.place.whole(Self::space(window)).center();
+        let way = at - self.place.whole(self.space(window)).center();
         is_shown && way.magnitude() <= f64::from(PLAY / 2.0)
     }
 
@@ -113,7 +113,8 @@ impl Player {
             Pull::Move(way) => self.place.carry(way),
             Pull::End { .. } | Pull::Tap(_) if self.place.is_aside() => self.bring_back(cx),
             Pull::End { speed, .. } => {
-                let side = self.place.drop_at(speed, Self::space(window), cx);
+                let space = self.space(window);
+                let side = self.place.drop_at(speed, space, cx);
                 if side.is_some() {
                     self.place.put_aside(side, cx);
                     self.rest(cx);
@@ -138,7 +139,8 @@ impl Player {
         if let Pinch::Move(_, times) = pinch
             && !self.place.is_aside()
         {
-            self.place.scale_small(times, Self::space(window));
+            let space = self.space(window);
+            self.place.scale_small(times, space);
         }
         cx.notify();
     }

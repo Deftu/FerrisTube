@@ -9,6 +9,7 @@ use gpui::{Context, Entity, EventEmitter, Subscription, Task, Window, div, px};
 use crate::destination::{PageEvent, SoundLink};
 use crate::feed_view::{FeedEvent, FeedView, Kind};
 use crate::top_bar::title_bar;
+use crate::wide::page_insets;
 
 // Other Shorts with the same sound.
 pub struct SoundPage {
@@ -67,7 +68,7 @@ fn in_a_grid(mut found: Feed) -> Feed {
 
 impl Render for SoundPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar(self.sound.name.clone(), &theme, move |_, cx| {

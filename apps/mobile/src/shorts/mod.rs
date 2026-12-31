@@ -24,8 +24,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, Size, Subscription, Task, Window, div, img, moved,
-    point, px, rgb, size, unread,
+    AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, ScrollEvent, Size, Subscription, Task, Window, div,
+    img, moved, point, px, rgb, size, unread,
 };
 
 use self::panel::PanelState;
@@ -39,11 +39,12 @@ use crate::player::Player;
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::strip::Strip;
-use crate::tabs::TABS;
+use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::TOP_BAR;
 use crate::touch::Finger;
 use crate::watch::{Comments, CommentsEvent};
+use crate::wide::{is_large, page_insets, page_width};
 
 // More are asked for once so few are left.
 const FEW: usize = 4;
@@ -96,6 +97,9 @@ enum First {
     Known,
 }
 
+// How many times as high as wide a page is on a large window, which is the shape of most Shorts.
+const TALLER: f32 = 16.0 / 9.0;
+
 struct Slot {
     index: usize,
     place: i32,
@@ -114,7 +118,16 @@ impl EventEmitter<ShortChanged> for ShortsPage {}
 // What a Short has for itself: everything above the tabs.
 fn space(window: &Window) -> Size<Pixels> {
     let whole = window.viewport_size();
-    size(whole.width, (whole.height - window.insets().safe_area.bottom - px(TABS)).max(px(1.0)))
+    let height = (whole.height - bar_height(window)).max(px(1.0));
+    size(if is_large(window) { (height / TALLER).min(px(page_width(window))) } else { whole.width }, height)
+}
+
+// Where it begins.
+fn left_of(window: &Window) -> Pixels {
+    match is_large(window) {
+        true => page_insets(window).left + (px(page_width(window)) - space(window).width) / 2.0,
+        false => px(0.0),
+    }
 }
 
 fn manner(speed: f64, window: &Window) -> Manner {
@@ -613,17 +626,23 @@ impl Render for ShortsPage {
         let panel = self.render_panel(window, cx);
         let safe = window.insets().safe_area;
         let bar = div().absolute().top(safe.top).left(safe.left).right(safe.right).h(px(TOP_BAR));
-        div()
+        let page = div()
             .id("shorts")
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(rgb(0x000000))
-            .child(self.swipe_area(cx))
+            .on_scroll_wheel(cx.listener(|this, event: &ScrollEvent, _, cx| this.on_wheel(event, cx)))
+            .when(!is_large(window), |page| page.bg(rgb(0x000000)).child(self.swipe_area(cx)))
             .children(shorts)
             .children(self.render_first(cx))
             .children(waiting)
             .when(covered < 1.0, |page| page.child(unread(bar.child(filled(&self.bar)), self.has_panel())))
-            .children(panel)
+            .children(panel);
+        if !is_large(window) {
+            return page.into_any_element();
+        }
+        // A finger can swipe beside it too.
+        let column = div().absolute().top_0().bottom_0().left(left_of(window)).w(space(window).width).child(page);
+        div().relative().size_full().bg(rgb(0x000000)).child(self.swipe_area(cx)).child(column).into_any_element()
     }
 }

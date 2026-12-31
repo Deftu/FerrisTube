@@ -1,6 +1,5 @@
 mod page;
 mod presence;
-#[allow(dead_code, reason = "for the screens that show what plays on a computer")]
 mod remote;
 mod words;
 
@@ -22,7 +21,6 @@ use gpui::{App, Context, Entity, SharedString, Subscription, Task};
 pub use self::page::{ComputersPage, bind_keys};
 use self::presence::Presence;
 use self::remote::Moving;
-#[allow(unused_imports, reason = "for the screens that show what plays on a computer")]
 pub use self::remote::{ComputerEvent, Elsewhere, Way};
 use self::words::{explain_pairing, explain_sign_in, spaced};
 use crate::video::Video;
@@ -94,7 +92,6 @@ pub struct Computers {
     presence: Presence,
     choice: Choice,
     titles: Titles<Rc<Video>>,
-    #[allow(dead_code, reason = "for the screens that show what plays on a computer")]
     just_told: JustTold<DeviceId>,
     moving: Option<Moving>,
     ahead: Option<(Entity<Ahead>, Subscription)>,
@@ -155,7 +152,10 @@ impl Computers {
             Event::AwaitPairing { name } if self.pairing != Pairing::None => {
                 self.pairing = Pairing::Await(name.to_string().into());
             }
-            Event::Paired { .. } => self.pairing = Pairing::None,
+            Event::Paired { .. } => {
+                self.pairing = Pairing::None;
+                self.nearby = Arc::new([]);
+            }
             Event::PairingFailed(problem) if self.pairing != Pairing::None => {
                 self.pairing = Pairing::Failed(explain_pairing(problem).into());
             }
@@ -224,7 +224,6 @@ impl Computers {
     }
 }
 
-#[allow(dead_code, reason = "for pairing without typing a code")]
 impl Computers {
     // Computers whose window for it is open appear in `nearby` from now on, until `stop_pairing`.
     pub fn look_around(&self) {

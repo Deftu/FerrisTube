@@ -87,7 +87,7 @@ impl Player {
     }
 
     fn view_scale(&self, window: &Window) -> f32 {
-        let size = self.place.whole(Self::space(window)).size;
+        let size = self.place.whole(self.space(window)).size;
         self.screen().map_or(0.0, |screen| screen.view_scale(f32::from(size.width.max(size.height))))
     }
 
@@ -190,7 +190,7 @@ impl Player {
                 self.drag_view(moved, window);
                 let Some(view) = self.screen().map(|screen| screen.view()) else { return };
                 let field = 2.0 * (view.reach() / times).atan().to_degrees();
-                let away = middle - self.place.whole(Self::space(window)).center();
+                let away = middle - self.place.whole(self.space(window)).center();
                 let before = self.angles_to(away, window);
                 self.turn_view([0.0, 0.0, field - view.field], window);
                 let after = self.angles_to(away, window);

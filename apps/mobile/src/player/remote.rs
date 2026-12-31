@@ -10,13 +10,16 @@ use ferristube_innertube::{Av1, PlayState, Reports};
 use ferristube_link::{CaptionId, Captions, Phase as SharedPhase, Playback, Video as SharedVideo, VideoId};
 use ferristube_player::Phase;
 use ferristube_ui::captions::Captioned;
-use gpui::{App, Context, Entity};
+use ferristube_ui::icons::Icon;
+use gpui::{App, Context, Entity, Window};
 
 use super::{Player, Stage};
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
+use crate::play_entries::Places;
 use crate::queue::Queue;
 use crate::settings::Settings;
+use crate::sheet::Entry;
 use crate::video::Video;
 
 const FULL_VOLUME: u8 = 100;
@@ -28,6 +31,24 @@ impl Player {
 
     pub fn video(&self) -> Option<&Rc<Video>> {
         self.video.as_ref().filter(|_| !self.place.is_gone())
+    }
+
+    pub(super) fn has_other_places(&self, cx: &App) -> bool {
+        Places::computers(cx).is_some_and(|computers| computers.read(cx).has_players())
+    }
+
+    // Where it plays now, and where it could.
+    pub(super) fn open_places(&mut self, cx: &mut Context<Self>) {
+        let Some(computers) = Places::computers(cx) else { return };
+        let mut entries = vec![Entry::choice("This phone", true, Rc::new(|_, _| {}))];
+        entries.extend(computers.read(cx).players().map(|device| {
+            let (computers, computer) = (computers.downgrade(), device.id);
+            let send = move |_: &mut Window, cx: &mut App| {
+                let _ = computers.update(cx, |computers, cx| computers.send_to(computer, cx));
+            };
+            Entry::new(Icon::Devices, device.name.to_string(), Rc::new(send))
+        }));
+        Self::show_menu("Play on", entries, cx);
     }
 
     pub fn play_or_pause(&mut self, is_playing: bool, cx: &mut Context<Self>) {

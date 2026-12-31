@@ -53,7 +53,7 @@ impl Short {
             Pull::Start(at) => {
                 let resumes = clip.playback().status().phase != Phase::Paused;
                 clip.playback().pause();
-                let from = at.x / width;
+                let from = (at.x - self.left) / width;
                 let time = SharedString::default();
                 self.seeking = Some(Seeking { from, at: from, resumes, last: Instant::now(), second: u64::MAX, time });
             }
@@ -80,7 +80,7 @@ impl Short {
                     self.set_playing(true, cx);
                 }
             }
-            Pull::Tap(at) => self.seek(f64::from(at.x / width) * duration, cx),
+            Pull::Tap(at) => self.seek(f64::from((at.x - self.left) / width) * duration, cx),
         }
         cx.notify();
     }
@@ -128,7 +128,8 @@ impl Short {
         Some(div().absolute().left_0().w_full().bottom(px(TIME_ABOVE)).flex().justify_center().child(time))
     }
 
-    pub(super) fn set_width(&mut self, width: Pixels) {
+    pub(super) fn set_place(&mut self, left: Pixels, width: Pixels) {
+        self.left = left;
         self.width = width;
     }
 }

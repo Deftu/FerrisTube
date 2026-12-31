@@ -20,7 +20,11 @@ use crate::letters::{TEXT, beside};
 use crate::player::{Player, picture_in};
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
+use crate::wide::{READ, is_large, page_width};
 
+// On a large window, its words are beside it.
+const MOST_WIDE: f32 = 480.0;
+const RADIUS: f32 = 12.0;
 const ROWS: u32 = 360;
 // Guessed.
 const SIDE: f32 = 12.0;
@@ -176,8 +180,9 @@ impl Render for Trailer {
             self.start(cx);
         }
         self.follow(window, cx);
-        let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        let (is_large, whole) = (is_large(window), page_width(window));
+        let width = if is_large { (whole / 2.0).min(MOST_WIDE) } else { whole };
+        let radius = if is_large { RADIUS } else { 0.0 };
         let theme = cx.global::<Theme>();
         let screen = if let Stage::Playing(screen) = &self.stage { Some(screen.clone()) } else { None };
         let sound = screen.as_ref().map(|_| {
@@ -230,6 +235,7 @@ impl Render for Trailer {
             .aria_label(self.video.title.clone())
             .w_full()
             .pb_4()
+            .when(is_large, |row| row.px(px(SIDE)).pt(px(SIDE)).flex())
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.end(cx);
                 cx.emit(PageEvent::Open(opened.clone()));
@@ -237,14 +243,14 @@ impl Render for Trailer {
             .child(
                 div()
                     .relative()
-                    .child(thumbnail(&self.video, self.video.thumbnail.clone(), width, width / ASPECT, 0.0, theme))
+                    .child(thumbnail(&self.video, self.video.thumbnail.clone(), width, width / ASPECT, radius, theme))
                     .children(picture)
                     .children(sound),
             )
             .child(
                 div()
                     .px(px(SIDE))
-                    .pt(px(SIDE))
+                    .map(|words| if is_large { words.flex_1().min_w_0().max_w(px(READ)) } else { words.pt(px(SIDE)) })
                     .flex()
                     .flex_col()
                     .gap_1()

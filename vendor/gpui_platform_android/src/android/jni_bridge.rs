@@ -91,6 +91,8 @@ unsafe fn register(vm: *mut c_void) -> anyhow::Result<()> {
             method("frame", "(IJ)Z", frame as *mut c_void),
             method("drawNow", "(I)Z", draw_now as *mut c_void),
             method("touch", "(IIIFFI)V", touch as *mut c_void),
+            method("scroll", "(IFFFFF)V", scroll as *mut c_void),
+            method("hover", "(IZFF)V", hover as *mut c_void),
             method("key", "(IZIIIIZ)Z", key as *mut c_void),
             method("insets", "(IFIIIII[I)V", insets as *mut c_void),
             method("accessibility", "(Z)V", accessibility as *mut c_void),
@@ -257,6 +259,30 @@ extern "system" fn touch(
     let now = Instant::now();
     let time = now.checked_sub(Duration::from_millis(age.max(0) as u64)).unwrap_or(now);
     platform::with_current(|state| state.touch(ViewId(view_id), phase, pointer_id, (x, y), time));
+}
+
+extern "system" fn scroll(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    view_id: jint,
+    x: jfloat,
+    y: jfloat,
+    right: jfloat,
+    up: jfloat,
+    notch: jfloat,
+) {
+    platform::with_current(|state| state.scroll(ViewId(view_id), (x, y), (right, up), notch));
+}
+
+extern "system" fn hover(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    view_id: jint,
+    is_inside: jboolean,
+    x: jfloat,
+    y: jfloat,
+) {
+    platform::with_current(|state| state.hover(ViewId(view_id), is_inside != 0, (x, y)));
 }
 
 extern "system" fn key(

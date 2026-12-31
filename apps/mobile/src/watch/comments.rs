@@ -18,6 +18,7 @@ use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::sheet::Menu;
+use crate::wide::{READ, margin};
 
 const OVERDRAW: f32 = 600.0;
 const EARLY: usize = 4;
@@ -406,7 +407,10 @@ impl Render for Comments {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // On a page of its own, the bar with the tabs is below.
         let below = if self.header.is_some() { px(0.0) } else { window.insets().safe_area.bottom };
-        let field = self.render_box(below, cx.global(), cx);
+        let side = if self.header.is_some() { margin(READ, window) } else { px(0.0) };
+        let field = self
+            .render_box(below, cx.global(), cx)
+            .map(|field| div().flex_none().w_full().px(side).bg(cx.global::<Theme>().menu).child(field));
         let list = match &self.thread {
             Some(thread) => {
                 list(thread.list.clone(), cx.processor(|this, index: usize, _, cx| this.render_reply_line(index, cx)))
@@ -418,7 +422,7 @@ impl Render for Comments {
             .size_full()
             .flex()
             .flex_col()
-            .child(div().flex_1().min_h_0().w_full().child(list.size_full().pb(space)))
+            .child(div().flex_1().min_h_0().w_full().child(list.size_full().px(side).pb(space)))
             .children(field)
     }
 }

@@ -14,6 +14,7 @@ use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::top_bar::icon_button;
 use crate::touch::{Finger, Pull};
+use crate::wide::{READ, margin};
 
 // Measured on a drawing of YouTube's own: the handle's middle, and the title's.
 const HANDLE: (f32, f32) = (36.0, 4.0);
@@ -124,7 +125,7 @@ impl SlideUp {
         window: &Window,
         cx: &Context<T>,
     ) -> Option<AnyElement> {
-        self.view_with(title, None, body, Rc::new(is_at_top), of, window, cx)
+        self.view_in(title, None, body, Rc::new(is_at_top), of, true, window, cx)
     }
 
     // `on_back` is for a second page in it.
@@ -136,6 +137,21 @@ impl SlideUp {
         body: AnyElement,
         is_at_top: AtTop,
         of: fn(&mut T) -> &mut Self,
+        window: &Window,
+        cx: &Context<T>,
+    ) -> Option<AnyElement> {
+        self.view_in(title, on_back, body, is_at_top, of, false, window, cx)
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "each caller has its own of all of them")]
+    fn view_in<T: 'static>(
+        &self,
+        title: SharedString,
+        on_back: Option<fn(&mut T, &mut Context<T>)>,
+        body: AnyElement,
+        is_at_top: AtTop,
+        of: fn(&mut T) -> &mut Self,
+        is_wide: bool,
         window: &Window,
         cx: &Context<T>,
     ) -> Option<AnyElement> {
@@ -189,6 +205,9 @@ impl SlideUp {
                 });
             },
         );
+        // Only where it covers a whole page. In a part of one, it has as much room as that.
+        let known = self.height.clone();
+        let side = if is_wide { margin(READ, window) } else { px(0.0) };
         let panel = div()
             .size_full()
             .occlude()
@@ -197,8 +216,7 @@ impl SlideUp {
             .flex()
             .flex_col()
             .child(header)
-            .child(div().relative().flex_1().min_h_0().child(body).child(area));
-        let known = self.height.clone();
+            .child(div().relative().flex_1().min_h_0().px(side).child(body).child(area));
         let whole = if known.get() > px(0.0) { known.get() } else { window.viewport_size().height };
         let below = Move { shift: point(px(0.0), whole * (1.0 - shown)), ..Move::default() };
         Some(

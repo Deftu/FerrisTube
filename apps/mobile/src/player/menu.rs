@@ -7,6 +7,7 @@ use gpui::{App, Context, SharedString, Window};
 
 use super::sound::BOOSTS;
 use super::{Player, PlayerEvent, Stage};
+use crate::play_entries::queue_entry;
 use crate::settings::Settings;
 use crate::sheet::{Act, Entry, Menu};
 
@@ -67,6 +68,7 @@ impl Player {
         }
         let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));
+        entries.extend(queue_entry(self, cx));
         entries.extend(self.turning_entry(cx));
         entries.extend(self.picture_entry(cx));
         entries.push(self.ambient_entry(cx));

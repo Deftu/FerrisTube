@@ -12,6 +12,7 @@ mod end_screen;
 mod full_screen;
 mod gestures;
 mod jump;
+mod keys;
 mod live;
 mod look_around;
 mod menu;
@@ -99,6 +100,7 @@ use crate::tools::Tools;
 use crate::touch::Finger;
 use crate::video::Video;
 use crate::watch::{Watch, WatchEvent};
+use crate::wide::{bar, rail};
 
 const TICK: Duration = Duration::from_millis(250);
 const KEEP_PLACE_EVERY: Duration = Duration::from_secs(30);
@@ -1014,7 +1016,17 @@ impl Player {
         self.wake(cx);
     }
 
-    fn space(window: &Window) -> Screen {
-        Screen { size: window.viewport_size(), safe: window.insets().safe_area }
+    fn space(&self, window: &Window) -> Screen {
+        let (size, safe) = (window.viewport_size(), window.insets().safe_area);
+        let beside = self.beside(window);
+        Screen {
+            size,
+            safe,
+            left: if beside.is_some() { safe.left } else { px(0.0) },
+            across: beside.map_or(size.width, |beside| beside.video),
+            is_beside: beside.is_some(),
+            rail: rail(window),
+            bar: bar(window),
+        }
     }
 }

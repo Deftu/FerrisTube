@@ -106,7 +106,7 @@ impl Player {
         if !matches!(self.stage, Stage::Video) || !self.can_seek() || self.screen().is_none() {
             return false;
         }
-        let picture = self.place.whole(Self::space(window));
+        let picture = self.place.whole(self.space(window));
         let share = (at.x - picture.left()) / picture.size.width.max(px(1.0));
         let is_forward = share > 0.5;
         if (SIDE..1.0 - SIDE).contains(&share) || !self.can_jump(is_forward) {
@@ -129,7 +129,7 @@ impl Player {
         true
     }
 
-    fn jump(&mut self, is_forward: bool, cx: &mut Context<Self>) {
+    pub(super) fn jump(&mut self, is_forward: bool, cx: &mut Context<Self>) {
         let position = self.status().map_or(0.0, |status| status.position);
         let way = f64::from(SECONDS);
         self.seek(position + if is_forward { way } else { -way }, cx);

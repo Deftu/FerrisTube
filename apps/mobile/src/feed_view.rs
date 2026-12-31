@@ -1,4 +1,4 @@
-use std::mem::take;
+use std::mem::{replace, take};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -30,13 +30,12 @@ use crate::tools::Tools;
 use crate::trailer::Trailer;
 use crate::video::{InPlaylist, Video};
 use crate::video_row::{video_row, waiting_row};
+use crate::wide::{Grid, ROWS, in_the_middle, is_large, page_width};
 
 // Drawn past the edges of the screen, so that a thrown list has its pictures in time.
 const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
 const EARLY: usize = 5;
-// From here on, videos stand side by side, as wide as this at least.
-const COLUMN: f32 = 360.0;
 // The small player mustn't cover the last video for good.
 const LAST_SPACE: f32 = 140.0;
 // YouTube can send page after page with nothing that this app shows.
@@ -45,6 +44,8 @@ const MAX_EMPTY_PAGES: usize = 3;
 const ABOVE: usize = 2;
 // Guessed: Shorts in a row where there's nothing else, what is between them, headings, and the space around a shelf.
 const SHORTS: usize = 3;
+// On a large window, as wide as they would like to be.
+const SHORT: f32 = 180.0;
 const SHORTS_GAP: f32 = 2.0;
 const HEADING: f32 = 48.0;
 const SIDE: f32 = 12.0;
@@ -83,7 +84,8 @@ pub struct FeedView {
     // Which of the items each line shows.
     lines: Vec<Range<usize>>,
     width: Pixels,
-    columns: usize,
+    grid: Grid,
+    is_large: bool,
     stand: Stand,
     list: ListState,
     next: Option<String>,
@@ -164,7 +166,8 @@ impl FeedView {
             items: Sifted::default(),
             lines: Vec::new(),
             width: px(0.0),
-            columns: 1,
+            grid: Grid::default(),
+            is_large: false,
             stand,
             list,
             next: None,
@@ -407,11 +410,11 @@ impl FeedView {
             let count = match first {
                 Item::Video(_) | Item::Playlist(..) => {
                     let is_video = |item: &&Item| matches!(item, Item::Video(_) | Item::Playlist(..));
-                    self.items[from..].iter().take(self.columns).take_while(is_video).count()
+                    self.items[from..].iter().take(self.grid.columns).take_while(is_video).count()
                 }
                 Item::Short(_) => {
                     let is_short = |item: &&Item| matches!(item, Item::Short(_));
-                    self.items[from..].iter().take(SHORTS * self.columns).take_while(is_short).count()
+                    self.items[from..].iter().take(self.shorts_in_line()).take_while(is_short).count()
                 }
                 _ => 1,
             };
@@ -421,16 +424,22 @@ impl FeedView {
         self.list.splice(ABOVE + kept..ABOVE + old, self.lines.len() - kept);
     }
 
-    fn follow_width(&mut self, width: f32) {
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
-        let columns = (width / COLUMN).clamp(1.0, 4.0) as usize;
-        if self.width == px(width) {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
+    fn shorts_in_line(&self) -> usize {
+        if self.is_large { (f32::from(self.width) / SHORT).round() as usize } else { SHORTS * self.grid.columns }
+    }
+
+    fn follow_width(&mut self, width: f32, is_large: bool) {
+        let grid = if self.kind == Kind::Small { Grid::rows(width) } else { Grid::cards(width, is_large) };
+        if self.width == px(width) && self.is_large == is_large {
             return;
         }
+        let shorts = self.shorts_in_line();
         self.width = px(width);
         self.stand.note(&self.list, &self.lines, ABOVE);
-        if self.columns != columns {
-            self.columns = columns;
+        self.is_large = is_large;
+        let had = replace(&mut self.grid, grid);
+        if had.columns != grid.columns || shorts != self.shorts_in_line() {
             self.lines.clear();
             self.list.reset(ABOVE + 1);
             self.arrange();
@@ -563,8 +572,6 @@ impl FeedView {
         let Some(range) = self.lines.get(line).cloned() else { return self.render_end(width, theme, cx) };
         let first = range.start;
         let Some(items) = self.items.get(range) else { return div().into_any_element() };
-        #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
-        let columns = self.columns as f32;
         match items {
             [Item::Heading { title, subtitle, more }] => {
                 render_heading(line, title, subtitle.as_ref(), more.as_ref(), theme, cx).into_any_element()
@@ -572,7 +579,9 @@ impl FeedView {
             [Item::Shorts(shelf)] => {
                 let open = |video: &Rc<Video>| PageEvent::Open(video.clone());
                 let offer = |video: &Rc<Video>| PageEvent::Offer(video.clone());
-                shelf.view(line, self.columns, width, passes(open, cx), passes(offer, cx), cx).into_any_element()
+                let (side, columns) = (self.grid.side, self.grid.columns);
+                let shelf = shelf.view(line, columns, width - 2.0 * side, passes(open, cx), passes(offer, cx), cx);
+                div().w_full().px(px(side)).child(shelf).into_any_element()
             }
             [Item::Shelf { cards, scroll }] => {
                 let cards = cards.iter().enumerate();
@@ -592,13 +601,15 @@ impl FeedView {
                     .into_any_element()
             }
             [Item::Channel(channel)] => {
-                channel.view(line, theme).on_click(opens_channel(&channel.id, cx)).into_any_element()
+                let channel = channel.view(line, theme).on_click(opens_channel(&channel.id, cx));
+                channel.when(self.is_large, |channel| channel.max_w(px(ROWS))).into_any_element()
             }
+            [Item::Post(post, _)] if self.is_large => in_the_middle(post.clone(), &Grid::cards(width, true)),
             [Item::Post(post, _)] => post.clone().into_any_element(),
             [Item::Trailer(trailer, _)] => trailer.clone().into_any_element(),
             [Item::Short(_), ..] => {
                 #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
-                let count = (SHORTS * self.columns) as f32;
+                let count = self.shorts_in_line() as f32;
                 let card = (width - SHORTS_GAP * (count - 1.0)) / count;
                 let shorts = items.iter().enumerate().filter_map(|(place, item)| {
                     let Item::Short(short) = item else { return None };
@@ -610,7 +621,7 @@ impl FeedView {
                 shorts.into_any_element()
             }
             videos => {
-                let width = width / columns;
+                let width = self.grid.cell(width);
                 let videos = videos.iter().enumerate().filter_map(|(column, item)| {
                     let (video, open) = match item {
                         Item::Video(video) => (video, PageEvent::Open(video.clone())),
@@ -625,12 +636,20 @@ impl FeedView {
                     } else {
                         let offer = PageEvent::Offer(video.clone());
                         let channel = video.channel_id.as_ref().map(|id| opens_channel(id, cx));
-                        let row = video_row(index, video, width, emits(open, cx), emits(offer, cx), channel, cx);
+                        let row = video_row(
+                            index,
+                            video,
+                            (width, self.grid.radius),
+                            emits(open, cx),
+                            emits(offer, cx),
+                            channel,
+                            cx,
+                        );
                         row.into_any_element()
                     };
                     Some(div().flex_none().w(px(width)).child(row))
                 });
-                div().w_full().flex().children(videos).into_any_element()
+                self.grid.line().children(videos).into_any_element()
             }
         }
     }
@@ -648,12 +667,14 @@ impl FeedView {
 
     fn render_waiting(&self, count: usize, width: f32, theme: &Theme) -> impl Iterator<Item = AnyElement> + use<> {
         let is_small = self.kind == Kind::Small;
-        let (theme, columns) = (theme.clone(), self.columns);
+        let (theme, grid) = (theme.clone(), self.grid);
         (0..count).map(move |_| {
-            #[expect(clippy::cast_precision_loss, reason = "a screen has few columns")]
-            let width = width / columns as f32;
+            let width = grid.cell(width);
             if is_small {
                 waiting_small_row(&theme).into_any_element()
+            } else if grid.is_large() {
+                let all = (0..grid.columns).map(|_| div().flex_none().w(px(width)).child(waiting_row(width, &theme)));
+                grid.line().children(all).into_any_element()
             } else {
                 waiting_row(width, &theme).into_any_element()
             }
@@ -785,9 +806,8 @@ fn render_heading(
 
 impl Render for FeedView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
-        self.follow_width(width);
+        let width = page_width(window);
+        self.follow_width(width, is_large(window));
         let lines = cx.processor(move |this, index: usize, _, cx| match index {
             0 => div().w_full().children(this.header.clone()).into_any_element(),
             1 => this.render_bar(cx.global::<Theme>(), cx),

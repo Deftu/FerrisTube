@@ -18,8 +18,10 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Choreographer;
 import android.view.Display;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -317,6 +319,33 @@ public final class GpuiView extends SurfaceView
                     event.getHistoricalY(i, step), (int) (now - time));
             }
         }
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if (event.getActionMasked() != MotionEvent.ACTION_SCROLL
+            || !event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) {
+            return super.onGenericMotionEvent(event);
+        }
+        float notch = ViewConfiguration.get(getContext()).getScaledVerticalScrollFactor();
+        Native.scroll(id, event.getX(), event.getY(), event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+            event.getAxisValue(MotionEvent.AXIS_VSCROLL), notch);
+        return true;
+    }
+
+    // A screen reader sends a finger this way as well.
+    @Override
+    public boolean onHoverEvent(MotionEvent event) {
+        if (!event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            return super.onHoverEvent(event);
+        }
+        Native.hover(id, event.getActionMasked() != MotionEvent.ACTION_HOVER_EXIT, event.getX(), event.getY());
+        return true;
+    }
+
+    /** {@code type} is one of {@link PointerIcon}. */
+    void setPointer(int type) {
+        setPointerIcon(PointerIcon.getSystemIcon(getContext(), type));
     }
 
     @Override

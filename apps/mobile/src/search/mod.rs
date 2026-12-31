@@ -17,6 +17,7 @@ use crate::field::{focus, search_field, search_input};
 use crate::settings::Settings;
 use crate::tabs::bar_height;
 use crate::top_bar::{TOP_BAR, icon_button};
+use crate::wide::page_insets;
 
 // A single edit that brings this much is a paste, not a word that the keyboard finished.
 const PASTED: usize = 10;
@@ -172,7 +173,7 @@ impl SearchPage {
 
 impl Render for SearchPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let body = match &self.results {
             Some(results) if !self.is_typing => results.feed.clone().into_any_element(),

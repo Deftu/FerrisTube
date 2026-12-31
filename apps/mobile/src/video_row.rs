@@ -4,7 +4,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Div, FontWeight, ImageSource, Img, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb,
+    App, ClickEvent, Corners, Div, FontWeight, ImageSource, Img, ObjectFit, Pixels, Role, Stateful, Window, div, img,
+    px, relative, rgb,
 };
 
 use crate::letters::are_large;
@@ -25,11 +26,11 @@ const BETWEEN_FACTS: f32 = 8.0;
 const VIEWS: f32 = 12.0;
 const PROGRESS: f32 = 3.0;
 
-// Across the whole page.
+// The picture above its words. `radius` is how round its corners are.
 pub fn video_row(
     index: usize,
     video: &Rc<Video>,
-    width: f32,
+    (width, radius): (f32, f32),
     on_open: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_more: impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static,
     on_channel: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
@@ -49,7 +50,7 @@ pub fn video_row(
         .ripples(theme)
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
         .holds(move |window, cx| on_hold(&held, window, cx))
-        .child(thumbnail(video, picture, width, width / ASPECT, 0.0, theme))
+        .child(thumbnail(video, picture, width, width / ASPECT, radius, theme))
         .child(
             div()
                 .pt(px(ABOVE_TEXT))
@@ -128,6 +129,16 @@ pub fn thumbnail(
     radius: f32,
     theme: &Theme,
 ) -> Div {
+    thumbnail_in(video, picture, (width, height), Corners::all(px(radius)), theme)
+}
+
+pub fn thumbnail_in(
+    video: &Video,
+    picture: Option<ImageSource>,
+    (width, height): (f32, f32),
+    corners: Corners<Pixels>,
+    theme: &Theme,
+) -> Div {
     let badge = video.badge.clone().map(|text| {
         div()
             .absolute()
@@ -162,7 +173,7 @@ pub fn thumbnail(
         .w(px(width))
         .h(px(height))
         .overflow_hidden()
-        .rounded(px(radius))
+        .rounded_in(corners)
         .bg(theme.chip)
         .children(picture.map(|picture| {
             // Without a ratio, GPUI lays the picture out in its own, past the frame.
@@ -170,13 +181,22 @@ pub fn thumbnail(
                 .id("picture")
                 .size_full()
                 .aspect_ratio(width / height)
-                .rounded(px(radius))
+                .rounded_in(corners)
                 .object_fit(ObjectFit::Cover)
                 .fade_in(PICTURE)
         }))
         .children(badge)
         .children(progress)
 }
+
+trait Rounded: Styled {
+    fn rounded_in(self, corners: Corners<Pixels>) -> Self {
+        let Corners { top_left, top_right, bottom_right, bottom_left } = corners;
+        self.rounded_tl(top_left).rounded_tr(top_right).rounded_br(bottom_right).rounded_bl(bottom_left)
+    }
+}
+
+impl<T: Styled> Rounded for T {}
 
 pub fn avatar(picture: Option<ImageSource>, size: f32, theme: &Theme) -> Div {
     avatar_of(picture.map(img), size, theme)

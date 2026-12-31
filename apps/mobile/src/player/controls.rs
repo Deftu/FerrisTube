@@ -264,6 +264,10 @@ impl Player {
                 });
                 row.child(button("screenshot", Icon::Screenshot, "Screenshot", TOP_ICON).on_click(take))
             })
+            .children(self.has_other_places(cx).then(|| {
+                button("play-on", Icon::Devices, "Play on another device", TOP_ICON)
+                    .on_click(cx.listener(|this, _, _, cx| this.open_places(cx)))
+            }))
             .children(self.render_cards_button(cx))
             .when(self.has_captions(), |row| {
                 let is_on = self.captions.is_on;

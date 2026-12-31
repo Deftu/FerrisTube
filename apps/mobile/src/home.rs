@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::mem::replace;
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,8 +16,8 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, Entity, EventEmitter, FontWeight, HitboxBehavior,
-    ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Rgba, Role, ScrollEvent, ScrollHandle, SharedString,
-    Subscription, Task, TouchPhase, Window, canvas, div, list, px,
+    ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Rgba, Role, ScrollEvent, ScrollHandle, ScrollSource,
+    SharedString, Subscription, Task, TouchPhase, Window, canvas, div, list, px,
 };
 
 use crate::account::Deed as NeedsAccount;
@@ -43,13 +44,12 @@ use crate::tools::{Tools, hides};
 use crate::top_bar::{TOP_BAR, top_bar};
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
+use crate::wide::{Grid, in_the_middle, is_large, page_insets, page_width};
 
 // Drawn past the edges of the screen, so that a thrown list has its pictures in time.
 const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
 const EARLY: usize = 5;
-// From here on, videos stand side by side, as wide as this at least.
-const COLUMN: f32 = 360.0;
 // So many pages in a row may have nothing to show before it stops asking.
 const MAX_EMPTY_PAGES: usize = 3;
 // The small player mustn't cover the last video for good.
@@ -117,7 +117,7 @@ pub struct Home {
     // Which of the items each line of the list shows.
     lines: Vec<Range<usize>>,
     width: Pixels,
-    columns: usize,
+    grid: Grid,
     stand: Stand,
     // Its first line is as tall as the header, and its last one is what comes after the videos.
     list: ListState,
@@ -218,7 +218,7 @@ impl Home {
             items: Sifted::default(),
             lines: Vec::new(),
             width: px(0.0),
-            columns: 1,
+            grid: Grid::default(),
             stand,
             list,
             next: None,
@@ -585,7 +585,7 @@ impl Home {
         let kept = self.lines.len();
         while from < self.items.len() {
             let is_video = |item: &Item| matches!(item, Item::Video(_));
-            let videos = self.items[from..].iter().take(self.columns).take_while(|item| is_video(item)).count();
+            let videos = self.items[from..].iter().take(self.grid.columns).take_while(|item| is_video(item)).count();
             let line = from..from + videos.max(1);
             from = line.end;
             self.lines.push(line);
@@ -604,16 +604,15 @@ impl Home {
         cx.notify();
     }
 
-    fn follow_width(&mut self, width: f32) {
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
-        let columns = (width / COLUMN).clamp(1.0, 4.0) as usize;
-        if self.width == px(width) {
+    fn follow_width(&mut self, width: f32, is_large: bool) {
+        let grid = Grid::cards(width, is_large);
+        if self.width == px(width) && self.grid == grid {
             return;
         }
         self.width = px(width);
         self.stand.note(&self.list, &self.lines, 1);
-        if self.columns != columns {
-            self.columns = columns;
+        let had = replace(&mut self.grid, grid);
+        if had.columns != grid.columns {
             self.lines.clear();
             self.list.reset(2);
             self.arrange();
@@ -633,15 +632,16 @@ impl Home {
             let ask = move |short: &Rc<Video>, _: &mut Window, cx: &mut App| {
                 let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(short.clone())));
             };
-            return shelf.view(line, self.columns, width, open, ask, cx).into_any_element();
+            let shelf = shelf.view(line, self.grid.columns, width - 2.0 * self.grid.side, open, ask, cx);
+            return div().w_full().px(px(self.grid.side)).child(shelf).into_any_element();
         }
         if let [Item::Post(post, _)] = items {
-            return post.clone().into_any_element();
+            return in_the_middle(post.clone(), &self.grid);
         }
-        let width = width / self.columns as f32;
+        let width = self.grid.cell(width);
         let videos = items.iter().enumerate().filter_map(|(column, item)| {
             let Item::Video(video) = item else { return None };
-            let index = line * self.columns + column;
+            let index = line * self.grid.columns + column;
             if let Some(card) = gone_card(index, video, || Self::follows_wishes(cx), cx.global()) {
                 return Some(div().flex_none().w(px(width)).child(card));
             }
@@ -652,7 +652,15 @@ impl Home {
                 let on_deed = move |deed: Deed, video: &Rc<Video>, _: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |this, cx| this.on_deed(deed, video, cx));
                 };
-                home_card(index, video, width, rating, liked.and_then(|liked| liked.since), on_deed, cx)
+                home_card(
+                    index,
+                    video,
+                    (width, self.grid.radius),
+                    rating,
+                    liked.and_then(|liked| liked.since),
+                    on_deed,
+                    cx,
+                )
             } else {
                 let (opener, asker) = (this.clone(), this.clone());
                 let channel = video.channel_id.clone().map(|id| {
@@ -663,7 +671,7 @@ impl Home {
                 video_row(
                     index,
                     video,
-                    width,
+                    (width, self.grid.radius),
                     move |video, _, cx| {
                         let _ = opener.update(cx, |_, cx| cx.emit(HomeEvent::Open(video.clone())));
                     },
@@ -676,7 +684,7 @@ impl Home {
             };
             Some(div().flex_none().w(px(width)).child(card))
         });
-        div().w_full().flex().children(videos).into_any_element()
+        self.grid.line().children(videos).into_any_element()
     }
 
     fn ask(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
@@ -745,11 +753,16 @@ impl Home {
     }
 
     fn render_waiting(&self, width: f32, theme: &Theme) -> AnyElement {
-        let width = width / self.columns as f32;
-        match self.kind {
+        let width = self.grid.cell(width);
+        let one = || match self.kind {
             FeedKind::Home => waiting_card(width, theme).into_any_element(),
             _ => waiting_row(width, theme).into_any_element(),
+        };
+        if !self.grid.is_large() {
+            return one();
         }
+        let all = (0..self.grid.columns).map(|_| div().flex_none().w(px(width)).child(one()));
+        self.grid.line().children(all).into_any_element()
     }
 
     fn render_end(&self, width: f32, cx: &Context<Self>) -> AnyElement {
@@ -881,7 +894,8 @@ impl Home {
                         return;
                     }
                     let way = event.delta.pixel_delta(px(20.0)).y;
-                    let has_ended = matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
+                    let has_ended = matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled)
+                        || event.source == ScrollSource::Pointer;
                     let _ = this.update(cx, |this, cx| {
                         if way != px(0.0) {
                             this.climb = None;
@@ -922,9 +936,8 @@ impl Home {
 
 impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
-        self.follow_width(width);
+        let (safe, width) = (page_insets(window), page_width(window));
+        self.follow_width(width, is_large(window));
         self.follow_motion(window);
         let top = self.list.logical_scroll_top();
         if top.item_ix == 0 {

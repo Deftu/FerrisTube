@@ -23,6 +23,7 @@ use crate::field::{focus, search_field, search_input};
 use crate::shared_page::offer_page;
 use crate::top_bar::{TOP_BAR, icon_button};
 use crate::trailer::Trailer;
+use crate::wide::{page_insets, rail};
 
 const MAX_TABS: usize = 4;
 // From here on, the bar says whose page it is.
@@ -303,7 +304,9 @@ impl ChannelPage {
 
 impl Render for ChannelPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
+        // What lies over the list has to keep clear of the tabs by itself.
+        let beside = rail(window);
         let theme = cx.global::<Theme>().clone();
         let Some(open) = self.tabs.last() else { return div() };
         let scrolled = open.feed.read(cx).scrolled();
@@ -313,14 +316,14 @@ impl Render for ChannelPage {
         let is_named = self.field.is_some() || scrolled.is_none_or(|scrolled| scrolled > NAME_AFTER);
         let tabs = is_pinned.then(|| {
             let tabs = self.header.update(cx, |header, cx| header.render_tabs(true, &theme, cx).into_any_element());
-            div().absolute().top(bar).left_0().w_full().occlude().child(tabs)
+            div().absolute().top(bar).left(beside).right_0().occlude().child(tabs)
         });
         let feed = open.feed.clone().cached(StyleRefinement::default().size_full());
         // The banner lies behind the buttons, until the name takes its place.
-        let above = div().absolute().top_0().left_0().w_full().pt(safe.top);
+        let above = div().absolute().top_0().left(beside).right_0().pt(safe.top);
         let above = above.when(is_named, |above| above.occlude().bg(theme.background));
         let above = above.child(self.render_bar(is_named, &theme, cx));
-        let about = div().absolute().top(bar).bottom_0().left_0().w_full();
+        let about = div().absolute().top(bar).bottom_0().left(beside).right_0();
         div()
             .relative()
             .size_full()

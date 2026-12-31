@@ -11,6 +11,8 @@ use gpui::{App, Context, Entity, Window};
 use super::Shell;
 use crate::computers::{ComputerEvent, Computers};
 use crate::pages::Page;
+use crate::queue::Queue;
+use crate::remote_player::RemotePlayer;
 use crate::shorts::ShortsPage;
 use crate::video::Video;
 
@@ -34,6 +36,8 @@ impl Shell {
         }
         let plays_unseen = self.player.read(cx).plays_unseen(cx);
         let playback = self.open_playback(cx);
+        let has_own_video = playback.is_some();
+        self.remote.update(cx, |remote, cx| remote.set_has_own_video(has_own_video, cx));
         self.computers.update(cx, |computers, cx| {
             computers.tell(playback, cx);
             computers.set_plays_unseen(plays_unseen);
@@ -67,6 +71,13 @@ impl Shell {
             ComputerEvent::Settled { may_resume } => {
                 if take(&mut self.was_playing) && *may_resume {
                     self.set_playing(true, cx);
+                }
+                if self.computers.read(cx).elsewhere(true).is_some_and(|there| there.is_chosen) && !*may_resume {
+                    self.close_player(cx);
+                    // It went along, and would come back with the video.
+                    let queue = self.player.read(cx).queue().clone();
+                    queue.update(cx, Queue::clear);
+                    self.remote.update(cx, RemotePlayer::open);
                 }
             }
             ComputerEvent::GoOn { playback, queue } => self.go_on_with(playback, queue, window, cx),

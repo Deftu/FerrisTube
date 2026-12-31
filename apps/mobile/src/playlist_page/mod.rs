@@ -32,6 +32,7 @@ use crate::tabs::bar_height;
 use crate::top_bar::{TOP_BAR, icon_button};
 use crate::video::{InPlaylist, Video};
 use crate::video_row::{ASPECT, avatar};
+use crate::wide::{ROWS, margin, page_insets, page_width};
 
 const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
@@ -41,6 +42,8 @@ const LAST_SPACE: f32 = 140.0;
 // All guessed.
 const SIDE: f32 = 16.0;
 const PICTURE_SHARE: f32 = 0.72;
+// Wider than on any phone.
+const MOST_WIDE: f32 = 432.0;
 const RADIUS: f32 = 12.0;
 const BUTTON: f32 = 40.0;
 // With large letters, so that its words fit.
@@ -329,7 +332,7 @@ impl PlaylistPage {
 
     fn render_header(&self, width: f32, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let Some(header) = &self.header else { return waiting_header(width, theme).into_any_element() };
-        let picture = width * PICTURE_SHARE;
+        let picture = (width * PICTURE_SHARE).min(MOST_WIDE);
         let secondary = theme.text_secondary;
         let owner = header.owner.clone().map(|name| {
             let row = div()
@@ -609,7 +612,7 @@ fn waiting_header(width: f32, theme: &Theme) -> Div {
         .flex()
         .flex_col()
         .gap_3()
-        .child(div().flex().justify_center().child(cover(None, width * PICTURE_SHARE, theme)))
+        .child(div().flex().justify_center().child(cover(None, (width * PICTURE_SHARE).min(MOST_WIDE), theme)))
         .child(bar(0.8))
         .child(bar(0.5))
 }
@@ -617,8 +620,8 @@ fn waiting_header(width: f32, theme: &Theme) -> Div {
 impl Render for PlaylistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.scroll_by_drag(window, cx);
-        let safe = window.insets().safe_area;
-        let width = f32::from(window.viewport_size().width - safe.left - safe.right);
+        let (safe, side) = (page_insets(window), margin(ROWS, window));
+        let width = page_width(window) - 2.0 * f32::from(side);
         let theme = cx.global::<Theme>().clone();
         let body = if let Some(Trouble::Refused(reason)) = &self.trouble {
             message(Some(Icon::Playlist), reason.clone(), None, &theme).pb(bar_height(window)).into_any_element()
@@ -628,7 +631,7 @@ impl Render for PlaylistPage {
                 let Some(place) = index.checked_sub(1) else { return this.render_header(width, theme, cx) };
                 if place < this.rows.len() { this.render_row(place, window, cx) } else { this.render_end(theme, cx) }
             });
-            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
+            list(self.list.clone(), lines).size_full().px(side).pb(bar_height(window)).into_any_element()
         };
         div()
             .size_full()
@@ -649,7 +652,7 @@ impl Render for PlaylistPage {
                     .when(self.is_leaving(), |page| page.opacity(0.5))
                     .child(unread(body, self.description.is_open()))
                     .children(self.drag_area(cx))
-                    .children(self.render_dragged(cx))
+                    .children(self.render_dragged(cx).map(|row| row.px(side)))
                     .children(self.render_description(window, cx)),
             )
     }

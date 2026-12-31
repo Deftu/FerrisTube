@@ -12,6 +12,7 @@ use crate::destination::{Destination, PageEvent};
 use crate::soon::{message, wide_button};
 use crate::top_bar::title_bar;
 use crate::watch::{Comments, CommentsEvent};
+use crate::wide::page_insets;
 
 // One post, with what people say about it.
 pub struct PostPage {
@@ -148,7 +149,7 @@ impl PostPage {
 
 impl Render for PostPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let has_replies = self.comments.read(cx).has_replies_open();
         let title = if has_replies { "Replies" } else { "Post" };

@@ -75,7 +75,7 @@ impl SettingsPage {
         div().child(own.child(OWN)).children(names.collect::<Vec<_>>())
     }
 
-    pub(super) fn render_licence(&self, bar: Pixels, theme: &Theme) -> AnyElement {
+    pub(super) fn render_licence(&self, bar: Pixels, side: Pixels, theme: &Theme) -> AnyElement {
         let (text, color) = (self.licences.text.clone(), theme.text_secondary);
         let part = move |index: usize| {
             div()
@@ -87,6 +87,6 @@ impl SettingsPage {
                 .children(text.get(index).cloned())
                 .into_any_element()
         };
-        list(self.licences.list.clone(), move |index, _, _| part(index)).size_full().pb(bar).into_any_element()
+        list(self.licences.list.clone(), move |index, _, _| part(index)).size_full().px(side).pb(bar).into_any_element()
     }
 }

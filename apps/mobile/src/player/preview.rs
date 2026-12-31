@@ -41,7 +41,7 @@ impl Player {
             self.preview.sheets.begin();
             let mut pictures = self.precise.pictures.borrow_mut();
             pictures.clear();
-            let width = f32::from(window.viewport_size().width);
+            let width = f32::from(self.place.whole(self.space(window)).size.width);
             for time in film.times(time, width).take_while(|time| *time < found.duration) {
                 let tile = storyboard.tile(time, u32::MAX);
                 let picture = tile.and_then(|tile| self.preview.sheets.picture(&tile, window, cx)).flatten();

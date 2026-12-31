@@ -22,6 +22,7 @@ use crate::tone::{Tone, is_light, on_tone};
 use crate::top_bar::{TOP_BAR, icon_button};
 use crate::video::Video;
 use crate::video_row::avatar_of;
+use crate::wide::page_insets;
 
 const PICTURE: f32 = 100.0;
 const NAME: (f32, f32) = (26.0, 32.0);
@@ -326,7 +327,7 @@ fn pill(id: &'static str, icon: Option<Icon>, label: &'static str, theme: &Theme
 
 impl Render for You {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let safe = window.insets().safe_area;
+        let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let page = div().size_full().flex().flex_col().pt(safe.top).pl(safe.left).pr(safe.right).bg(theme.background);
         let gear = icon_button("settings", Icon::SettingsOutline, "Settings", 24.0, &theme)

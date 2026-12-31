@@ -18,7 +18,7 @@ pub struct Move {
     pub opacity: f32,
     /// The radius of its corners once it is scaled. Only what reaches exactly into a corner is rounded there.
     pub radius: Pixels,
-    /// Whether it takes touches and clicks. Else they go to what lies below it.
+    /// Whether it takes touches and clicks. Else they go to what lies below it, and screen readers don't find it.
     pub takes_touches: bool,
 }
 
@@ -84,7 +84,11 @@ impl Element for Moved {
             child.prepaint(window, cx);
         } else {
             window.with_moved_hitboxes(self.by, bounds, |window| {
-                child.prepaint(window, cx);
+                if self.by.takes_touches {
+                    child.prepaint(window, cx);
+                } else {
+                    window.without_a11y(|window| child.prepaint(window, cx));
+                }
             });
         }
     }
@@ -105,6 +109,71 @@ impl Element for Moved {
         } else {
             window.with_moved_scene(self.by, bounds, |window| child.paint(window, cx));
         }
+    }
+}
+
+/// Keeps `child` from screen readers while `is_unread`, because something else covers it. It's drawn as always, and still
+/// takes the touches that reach it.
+pub fn unread(child: impl IntoElement, is_unread: bool) -> Unread {
+    Unread { child: child.into_any_element(), is_unread }
+}
+
+/// See [`unread`].
+pub struct Unread {
+    child: AnyElement,
+    is_unread: bool,
+}
+
+impl Element for Unread {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        if self.is_unread {
+            window.without_a11y(|window| child.prepaint(window, cx));
+        } else {
+            child.prepaint(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        (): &mut (),
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
     }
 }
 

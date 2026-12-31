@@ -1,7 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    Context, DispatchPhase, HitboxBehavior, ListOffset, Move, Moved, Pixels, ScrollEvent, TouchPhase, canvas, div,
-    moved, point, px,
+    Context, DispatchPhase, HitboxBehavior, ListOffset, Move, Pixels, ScrollEvent, TouchPhase, Unread, canvas, div,
+    moved, point, px, unread,
 };
 
 use super::Watch;
@@ -56,8 +56,9 @@ impl Watch {
     }
 
     // The page goes up with the video that makes room for a panel.
-    pub(super) fn under_panel(&self, page: impl IntoElement) -> Moved {
+    pub(super) fn under_panel(&self, page: impl IntoElement) -> Unread {
         let shift = point(px(0.0), -(self.room_left() * self.covered()));
-        moved(div().absolute().size_full().child(page), Move { shift, ..Move::default() })
+        let page = moved(div().absolute().size_full().child(page), Move { shift, ..Move::default() });
+        unread(page, self.has_panel())
     }
 }

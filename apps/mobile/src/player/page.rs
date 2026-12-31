@@ -11,7 +11,7 @@ use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Bounds, Context, Corners, Direction, Div, Edges, Img, Move, ObjectFit, Pixels, Point, Role,
-    SharedString, Stateful, Window, canvas, div, img, moved, point, px, rgb, size,
+    SharedString, Stateful, Window, canvas, div, img, moved, point, px, rgb, size, unread,
 };
 
 use super::controls::{HIDE, REACH, REACH_BELOW, SHOW, TURNS, layout};
@@ -148,7 +148,8 @@ impl Player {
             })
             .when(self.prepares && is_plain, |video| {
                 // Far away, where nobody sees or touches them.
-                let away = Move { shift: point(px(0.0), -bounds.size.height * 4.0), ..Move::default() };
+                let shift = point(px(0.0), -bounds.size.height * 4.0);
+                let away = Move { shift, takes_touches: false, ..Move::default() };
                 let controls = self.render_controls(status.as_ref(), 0.0, around, cx);
                 video.child(moved(div().absolute().size_full().child(controls), away))
             })
@@ -444,7 +445,10 @@ impl Render for Player {
                 .occlude()
                 .child(div().absolute().size_full().opacity(spot.page).bg(theme.background))
                 .children((spot.shown == 1.0).then(|| self.render_glow(spot.picture, cx)).flatten())
-                .child(moved(below, Move { shift, opacity: spot.page, ..Move::default() }))
+                .child(unread(
+                    moved(below, Move { shift, opacity: spot.page, ..Move::default() }),
+                    !self.place.is_whole(),
+                ))
         });
         page.opacity(spot.opacity)
             .children(about)

@@ -15,7 +15,7 @@ use gpui::prelude::*;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight, ImageSource, ListAlignment, ListScrollEvent,
     ListState, ObjectFit, Rgba, Role, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, img,
-    linear_color_stop, linear_gradient, list, px, relative, rgb,
+    linear_color_stop, linear_gradient, list, px, relative, rgb, unread,
 };
 
 use self::changes::Pending;
@@ -647,7 +647,7 @@ impl Render for PlaylistPage {
                     .w_full()
                     .overflow_hidden()
                     .when(self.is_leaving(), |page| page.opacity(0.5))
-                    .child(body)
+                    .child(unread(body, self.description.is_open()))
                     .children(self.drag_area(cx))
                     .children(self.render_dragged(cx))
                     .children(self.render_description(window, cx)),

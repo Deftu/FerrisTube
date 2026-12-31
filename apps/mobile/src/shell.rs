@@ -19,7 +19,7 @@ use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
     Pixels, SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div,
-    moved, px,
+    moved, px, unread,
 };
 use url::Url;
 
@@ -1133,6 +1133,13 @@ impl Render for Shell {
         let is_glass = is_behind_bar(&self.shown());
         let bar = Bar { tab: self.tab, is_dark: shorts.is_some() && is_light, is_glass, below };
         let is_same = self.bar.replace(bar) == Some(bar);
+        // A screen reader only finds what isn't covered as a whole. What closes is gone for it at once.
+        let has_sheet = self.sheet.read(cx).is_open();
+        let (has_composer, has_form) = (self.composer.read(cx).is_open(), self.playlist_form.read(cx).is_open());
+        let has_viewer = self.viewer.read(cx).is_open();
+        let is_viewer_covered = has_sheet || has_composer || has_form;
+        let is_player_covered = is_viewer_covered || has_viewer;
+        let is_page_covered = is_player_covered || self.player.read(cx).is_whole();
         div()
             .relative()
             .size_full()
@@ -1148,14 +1155,15 @@ impl Render for Shell {
                         [div().absolute().inset_0().child(pages), bar.child(filled_while(is_same, &self.tab_bar))]
                     })
                     .into_iter()
-                    .flatten(),
+                    .flatten()
+                    .map(|part| unread(part, is_page_covered)),
             )
-            .child(div().absolute().inset_0().child(filled(&self.player)))
-            .child(self.viewer.clone())
-            .child(self.composer.clone())
-            .child(self.playlist_form.clone())
+            .child(unread(div().absolute().inset_0().child(filled(&self.player)), is_player_covered))
+            .child(unread(self.viewer.clone(), is_viewer_covered || !has_viewer))
+            .child(unread(self.composer.clone(), has_sheet || !has_composer))
+            .child(unread(self.playlist_form.clone(), has_sheet || !has_form))
             .child(self.notice.clone())
-            .child(self.sheet.clone())
+            .child(unread(self.sheet.clone(), !has_sheet))
             // Above everything, since the page under the finger has to stay in place during the whole gesture.
             .child(back_area(cx))
     }

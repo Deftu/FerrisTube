@@ -569,7 +569,9 @@ fn prepaint_view(
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && !window.dirty_views.contains(&entity_id)
                     && (!window.refreshing || is_kept && window.redraws_outer_view)
-                    && (!is_kept || element_state.drawn_in + 1 == drawn_in && !window.a11y.is_active())
+                    // What is drawn from the cache adds nothing to the tree for screen readers.
+                    && !window.a11y.is_active()
+                    && (!is_kept || element_state.drawn_in + 1 == drawn_in)
                 {
                     let prepaint_start = window.prepaint_index();
                     window.reuse_prepaint(element_state.prepaint_range.clone());

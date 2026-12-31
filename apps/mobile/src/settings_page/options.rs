@@ -4,7 +4,7 @@ use ferristube_extension::{Entry as Listed, Info, Kind, OptionInfo, Options, Val
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, Window, div, px};
+use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, Window, div, px, unread};
 
 use super::SettingsPage;
 use super::rows::{OFF, SIDE, heading, row, switch_row, value};
@@ -47,7 +47,7 @@ impl SettingsPage {
             return groups;
         }
         // Whatever was chosen stays to be seen, but only counts once the tool is on.
-        div().relative().child(groups.opacity(OFF)).child(div().id("off").absolute().inset_0().occlude())
+        div().relative().child(unread(groups.opacity(OFF), true)).child(div().id("off").absolute().inset_0().occlude())
     }
 
     fn render_option(

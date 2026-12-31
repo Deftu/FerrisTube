@@ -6,7 +6,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, FontWeight, Move, Pixels, ScrollHandle, SharedString, Window, canvas, div, moved, point,
-    px,
+    px, unread,
 };
 
 use crate::letters::Grows;
@@ -209,7 +209,7 @@ impl SlideUp {
                 .child(
                     canvas(move |bounds, _, _| known.set(bounds.size.height), |_, (), _, _| {}).absolute().size_full(),
                 )
-                .child(div().absolute().inset_0().child(moved(panel, below)))
+                .child(div().absolute().inset_0().child(unread(moved(panel, below), !self.is_open)))
                 .into_any_element(),
         )
     }

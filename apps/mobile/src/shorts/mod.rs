@@ -25,7 +25,7 @@ use ferristube_ui::theme::white;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, Size, Subscription, Task, Window, div, img, moved,
-    point, px, rgb, size,
+    point, px, rgb, size, unread,
 };
 
 use self::panel::PanelState;
@@ -597,7 +597,8 @@ impl Render for ShortsPage {
                     .view
                     .update(cx, |short, _| replace(&mut short.covered, covered).to_bits() == covered.to_bits());
                 let by = Move { shift: point(px(0.0), height * away), ..Move::default() };
-                let short = moved(filled_while(is_same, &slot.view), by);
+                let is_covered = slot.index != self.at || self.has_panel();
+                let short = unread(moved(filled_while(is_same, &slot.view), by), is_covered);
                 shorts.push(div().absolute().inset_0().child(short).into_any_element());
             } else {
                 // Its poster is there before a finger is.
@@ -622,7 +623,7 @@ impl Render for ShortsPage {
             .children(shorts)
             .children(self.render_first(cx))
             .children(waiting)
-            .when(covered < 1.0, |page| page.child(bar.child(filled(&self.bar))))
+            .when(covered < 1.0, |page| page.child(unread(bar.child(filled(&self.bar)), self.has_panel())))
             .children(panel)
     }
 }

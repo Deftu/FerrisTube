@@ -146,7 +146,9 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/elements/moved.rs`, `src/scene.rs`: `moved` shifts, scales and fades an element while it's drawn. Its layout stays
   as it is, so a cached view in it is replayed and not rendered. The scene keeps what was painted at its own place, with
   marks where a move begins and ends. `src/window.rs`: hitboxes move along, and `Frame::hit_test` knows where they're seen.
-  Without `takes_touches`, all of them pass on what hits them.
+  Without `takes_touches`, all of them pass on what hits them, and screen readers don't find what is in it.
+- `src/elements/moved.rs`, `src/window/a11y.rs`: `unread` keeps an element from screen readers while something covers it.
+- `src/view.rs`: while a screen reader is on, no view is drawn from its cache, as that adds nothing to the reader's tree.
 - `src/scene.rs`: `Change`, with `Window::with_change` and the element `changing`: quads, images and svgs fade, grow or
   swell by themselves right before each present, as animated sprites do. `App::animation_clock` is their time.
 - `src/gestures.rs`, `src/window.rs`: `PressEvent` says at once that a finger landed, and when it lets go, scrolls or

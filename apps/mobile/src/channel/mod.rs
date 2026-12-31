@@ -12,7 +12,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     Context, Div, Entity, EventEmitter, FontWeight, Hsla, Pixels, SharedString, Stateful, StyleRefinement,
-    Subscription, Task, Window, div, px,
+    Subscription, Task, Window, div, px, unread,
 };
 
 use self::about::About;
@@ -327,8 +327,8 @@ impl Render for ChannelPage {
             .pl(safe.left)
             .pr(safe.right)
             .bg(theme.background)
-            .child(feed)
-            .children(tabs)
+            .child(unread(feed, self.about.panel.is_open()))
+            .children(tabs.map(|tabs| unread(tabs, self.about.panel.is_open())))
             .child(above)
             .children(self.render_about(window, cx).map(|panel| about.child(panel)))
     }

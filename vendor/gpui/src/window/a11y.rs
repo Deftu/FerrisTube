@@ -371,6 +371,8 @@ impl<'a> A11ySubtreeBuilder<'a> {
 }
 
 pub(crate) struct A11yNodeBuilder {
+    /// How many [`unread`] elements lie around the one that is prepainted now.
+    unread: usize,
     ids_stack: SmallVec<[NodeId; 16]>,
     nodes_stack: SmallVec<[accesskit::Node; 16]>,
     /// This is the exact type required by accesskit, so we can't just make it a
@@ -389,6 +391,16 @@ pub(crate) struct A11yNodeBuilder {
     node_info: FxHashMap<NodeId, debug::NodeDebugInfo>,
 }
 
+impl Window {
+    /// Leaves out of the tree what `prepaint` would add to it.
+    pub(crate) fn without_a11y<R>(&mut self, prepaint: impl FnOnce(&mut Self) -> R) -> R {
+        self.a11y.nodes.unread += 1;
+        let result = prepaint(self);
+        self.a11y.nodes.unread -= 1;
+        result
+    }
+}
+
 impl A11yNodeBuilder {
     fn new() -> Self {
         Self {
@@ -398,6 +410,7 @@ impl A11yNodeBuilder {
             seen_ids: FxHashSet::default(),
             focus: None,
             active_descendant: None,
+            unread: 0,
             #[cfg(debug_assertions)]
             node_info: FxHashMap::default(),
         }
@@ -412,6 +425,10 @@ impl A11yNodeBuilder {
     #[must_use]
     fn can_push(&mut self, id: NodeId) -> bool {
         debug_assert!(!self.ids_stack.is_empty(), "node pushed before push_root");
+
+        if self.unread > 0 {
+            return false;
+        }
 
         if !self.seen_ids.insert(id) {
             debug_assert!(

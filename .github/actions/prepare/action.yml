@@ -91,7 +91,6 @@ runs:
         done
         ndk=$sdk/ndk/$NDK
         compiler=$ndk/toolchains/llvm/prebuilt/linux-x86_64
-        headers=$(echo "$compiler"/lib/clang/*/include)
         {
           echo "ANDROID_HOME=$sdk"
           echo "ANDROID_NDK=$ndk"
@@ -101,7 +100,7 @@ runs:
           echo "CC_aarch64_linux_android=$compiler/bin/aarch64-linux-android29-clang"
           echo "CXX_aarch64_linux_android=$compiler/bin/aarch64-linux-android29-clang++"
           echo "AR_aarch64_linux_android=$compiler/bin/llvm-ar"
-          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android29 --sysroot=$compiler/sysroot -isystem $headers"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android29 --sysroot=$compiler/sysroot"
         } >> "$GITHUB_ENV"
 
     - name: Look for a finished FFmpeg (Android)

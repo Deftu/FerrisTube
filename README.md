@@ -20,6 +20,8 @@ FerrisTube is not affiliated with YouTube or Google.
 
 It plays the ads in videos, as the website does.
 
+FerrisTube is made for videos. For YouTube Music, we recommend [Aeri](https://github.com/grapedjuice/aeri), formerly called ytm-rs. It's a native app for Windows, macOS and Linux.
+
 ## Installing
 
 Download the file for your device from the [newest release](https://github.com/Deftu/FerrisTube/releases/latest).

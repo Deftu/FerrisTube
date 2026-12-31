@@ -9,7 +9,7 @@ use gpui::prelude::*;
 use gpui::{App, Context};
 
 use super::SettingsPage;
-use super::about::{LICENSE, SOURCE, SUPPORT, VERSION};
+use super::about::{LICENSE, MUSIC, SOURCE, SUPPORT, VERSION};
 use super::backup::BACKUP;
 use super::channel_speeds::CHANNEL_SPEEDS;
 use super::devices::DEVICES;
@@ -286,6 +286,7 @@ fn all_settings(pages: &[Page], extensions: &Extensions) -> Vec<Setting> {
                     "ko-fi kofi donate donation tip sponsor",
                     "",
                 ));
+                settings.push(Setting::new(index, MUSIC, "YouTube Music", "aeri ytm-rs songs", ""));
             }
         }
     }

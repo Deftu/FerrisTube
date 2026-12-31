@@ -15,16 +15,20 @@ pub const VERSION: &str = "version";
 pub const LICENSE: &str = "license";
 pub const SOURCE: &str = "source";
 pub const SUPPORT: &str = "support";
+pub const MUSIC: &str = "music";
 
 const SOURCE_URL: &str = "https://github.com/Deftu/FerrisTube";
 const SUPPORT_URL: &str = "https://ko-fi.com/deftu";
+const MUSIC_URL: &str = "https://github.com/grapedjuice/aeri";
 const LICENSE_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
+
+const MUSIC_NOTE: &str = "We recommend Aeri, a desktop app made for it.";
 
 impl SettingsPage {
     pub(super) fn render_about(&self, theme: &Theme, cx: &Context<Self>) -> Div {
-        let link_row = |id: &'static str, name, text: &'static str, url| {
+        let link_row = |id: &'static str, name, note, text: &'static str, url| {
             let link = self.reachable(link((id, 1_usize), text, url, theme), id, true);
-            self.marked(row(id, name, None, theme).child(link), id, theme, cx)
+            self.marked(row(id, name, note, theme).child(link), id, theme, cx)
         };
         let chip = theme.chip;
         let heart = focusable("heart", theme)
@@ -52,9 +56,10 @@ impl SettingsPage {
             .child(
                 card(theme)
                     .child(self.marked(version, VERSION, theme, cx))
-                    .child(link_row(LICENSE, "License", "GPL-3.0", LICENSE_URL))
-                    .child(link_row(SOURCE, "Source code", "GitHub", SOURCE_URL))
-                    .child(link_row(SUPPORT, "Support FerrisTube", "Ko-fi", SUPPORT_URL)),
+                    .child(link_row(LICENSE, "License", None, "GPL-3.0", LICENSE_URL))
+                    .child(link_row(SOURCE, "Source code", None, "GitHub", SOURCE_URL))
+                    .child(link_row(SUPPORT, "Support FerrisTube", None, "Ko-fi", SUPPORT_URL))
+                    .child(link_row(MUSIC, "YouTube Music", Some(MUSIC_NOTE), "Aeri", MUSIC_URL)),
             )
             .child(
                 div()

@@ -21,13 +21,21 @@ pub struct Presence {
 }
 
 impl Presence {
+    pub fn is_on_screen(&self) -> bool {
+        self.is_on_screen
+    }
+
+    pub fn is_on_network(&self) -> bool {
+        self.is_on_network
+    }
+
     pub fn new(cx: &Context<Computers>) -> Self {
         let mut networks = local_networks();
         let networks = cx.spawn(async move |this, cx| {
             // The first answer is no news, as the link rests until then.
             let mut is_news = false;
             while let Some(is_on_network) = networks.next().await {
-                let known = this.update(cx, |this, _| this.on_network(is_on_network, is_news));
+                let known = this.update(cx, |this, cx| this.on_network(is_on_network, is_news, cx));
                 is_news = true;
                 if known.is_err() {
                     return;
@@ -46,12 +54,14 @@ impl Presence {
 }
 
 impl Computers {
-    pub fn set_on_screen(&mut self, is_on_screen: bool) {
+    pub fn set_on_screen(&mut self, is_on_screen: bool, cx: &mut Context<Self>) {
         self.presence.is_on_screen = is_on_screen;
         if let Some(link) = &self.link {
             link.set_unseen(!is_on_screen);
         }
         self.settle_presence();
+        self.settle_search(cx);
+        self.settle_tv(cx);
     }
 
     pub fn set_plays_unseen(&mut self, plays_unseen: bool) {
@@ -61,12 +71,16 @@ impl Computers {
         }
     }
 
-    fn on_network(&mut self, is_on_network: bool, is_news: bool) {
+    fn on_network(&mut self, is_on_network: bool, is_news: bool, cx: &mut Context<Self>) {
         self.presence.is_on_network = is_on_network;
         let was_resting = self.presence.is_resting;
         self.settle_presence();
         if let Some(link) = self.link.as_ref().filter(|_| is_news && !was_resting && !self.presence.is_resting) {
             link.wake();
+        }
+        self.settle_search(cx);
+        if is_news {
+            self.renew_tv();
         }
     }
 

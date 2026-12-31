@@ -42,11 +42,22 @@ const BETWEEN: Duration = Duration::from_millis(50);
 
 pub enum Aim {
     Screen(ScreenId),
+    // It was connected before, so the person is told that it comes back.
+    Again(ScreenId),
     Door(Door),
 }
 
 pub enum Update {
-    Now { stage: Stage, playback: Option<Playback>, queue: Queue, has_volume: bool, can_skip_ad: bool },
+    // Which one it is, once a TV on the network has said it.
+    Screen(ScreenId),
+    Now {
+        stage: Stage,
+        playback: Option<Playback>,
+        has_answered: bool,
+        queue: Queue,
+        has_volume: bool,
+        can_skip_ad: bool,
+    },
     // Nothing went wrong if the person ended it.
     Ended(Option<Problem>),
 }
@@ -103,6 +114,7 @@ impl Session {
             .send(Update::Now {
                 stage: self.stage,
                 playback: self.state.playback(),
+                has_answered: self.state.has_answered,
                 queue: self.state.queue(),
                 has_volume: self.state.has_volume(),
                 can_skip_ad: self.state.can_skip_ad(),
@@ -141,9 +153,14 @@ impl Session {
     }
 
     async fn go(&mut self, aim: Aim) -> Result<(), Problem> {
+        if matches!(aim, Aim::Again(_)) {
+            self.was_connected = true;
+            self.stage = Stage::Reconnecting;
+        }
         self.tell().await;
+        let is_new = matches!(aim, Aim::Door(_));
         let screen = match aim {
-            Aim::Screen(screen) => screen,
+            Aim::Screen(screen) | Aim::Again(screen) => screen,
             Aim::Door(Door::Chromecast(address)) => match self.meanwhile(chromecast::open_youtube(address)).await {
                 Some(screen) => screen?,
                 None => return Ok(()),
@@ -156,6 +173,9 @@ impl Session {
                 }
             }
         };
+        if is_new {
+            let _ = self.updates.send(Update::Screen(screen.clone())).await;
+        }
         let mut token = None;
         let mut tries = 0;
         let mut lost_at = None;
@@ -168,7 +188,14 @@ impl Session {
                 };
                 Ok((token.clone(), lounge.connect(token).await?))
             };
-            let Some(connected) = self.meanwhile(connect).await else { return Ok(()) };
+            let mut connect = pin!(connect);
+            let Some(connected) = self.meanwhile(connect.as_mut()).await else {
+                // YouTube would keep a connection that nobody has said goodbye to.
+                if let Ok(Ok((_, (channel, _)))) = timeout(LAST_WORDS, connect).await {
+                    let _ = timeout(LAST_WORDS, self.lounge.leave(&channel)).await;
+                }
+                return Ok(());
+            };
             let fault = match connected {
                 Ok((key, (channel, messages))) => {
                     token = Some(key);
@@ -218,6 +245,7 @@ impl Session {
 
     async fn serve(&mut self, connection: Arc<Channel>, first: Vec<Message>) -> Ending {
         self.state.has_screen = None;
+        self.state.has_answered = false;
         first.iter().for_each(|message| self.state.hear(message));
         let (heard, mut hears) = channel(8);
         // Ends with this function.

@@ -3,7 +3,7 @@ mod order;
 use std::rc::Rc;
 
 use ferristube_backend::devices::Listed;
-use ferristube_link::{Command, DeviceId, Video as SharedVideo, VideoId};
+use ferristube_link::{Command, Video as SharedVideo, VideoId};
 use ferristube_ui::RowDrag;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use self::order::Put;
-use crate::computers::Computers;
+use crate::computers::{Computers, Target};
 use crate::letters::{Grows, grown_row};
 use crate::motion::Spring;
 use crate::notice::Notice;
@@ -43,11 +43,11 @@ pub enum QueueEvent {
 
 impl EventEmitter<QueueEvent> for QueueView {}
 
-// What plays next, on this phone or on a computer.
+// What plays next, on this phone, on a computer or on a TV.
 pub struct QueueView {
     computers: Entity<Computers>,
     player: Entity<Player>,
-    of: Option<DeviceId>,
+    of: Option<Target>,
     panel: SlideUp,
     scroll: ScrollHandle,
     drag: Option<RowDrag>,
@@ -87,7 +87,7 @@ impl QueueView {
     }
 
     // Nothing for the phone's own.
-    pub fn open(&mut self, of: Option<DeviceId>, cx: &mut Context<Self>) {
+    pub fn open(&mut self, of: Option<Target>, cx: &mut Context<Self>) {
         self.of = of;
         self.scroll = ScrollHandle::new();
         self.drag = None;
@@ -142,7 +142,7 @@ impl QueueView {
         rows.collect()
     }
 
-    fn tell(&self, computer: DeviceId, command: Command, cx: &mut Context<Self>) {
+    fn tell(&self, computer: Target, command: Command, cx: &mut Context<Self>) {
         self.computers.update(cx, |computers, cx| computers.command(computer, command, cx));
     }
 
@@ -213,10 +213,12 @@ impl QueueView {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let entries = vec![
-            entry(Icon::Next, "Play next", Self::play_next),
-            entry(Icon::Delete, "Remove from queue", Self::remove),
-        ];
+        let mut entries = Vec::with_capacity(2);
+        // Nobody knows whether a TV moves a video that is in its queue already, or has it twice then.
+        if !matches!(self.of, Some(Target::Tv(_))) {
+            entries.push(entry(Icon::Next, "Play next", Self::play_next));
+        }
+        entries.push(entry(Icon::Delete, "Remove from queue", Self::remove));
         cx.emit(QueueEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 

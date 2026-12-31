@@ -61,6 +61,7 @@ use crate::tools::{Tools, hides};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
 use crate::turn::{Kind, Lean, Shown, Turn};
+use crate::tv_form::TvForm;
 use crate::video::Video;
 use crate::wide::{RAIL, is_large};
 use crate::you::{You, YouEvent};
@@ -109,6 +110,7 @@ pub struct Shell {
     viewer: Entity<Viewer>,
     composer: Entity<Composer>,
     playlist_form: Entity<PlaylistForm>,
+    tv_form: Entity<TvForm>,
     bell: Entity<Bell>,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
@@ -172,6 +174,8 @@ impl Shell {
         let composer = cx.new(|_| Composer::new());
         let playlist_form = cx.new(PlaylistForm::new);
         cx.observe(&playlist_form, |_, _, cx| cx.notify()).detach();
+        let tv_form = cx.new(|cx| TvForm::new(computers.clone(), window, cx));
+        cx.observe(&tv_form, |_, _, cx| cx.notify()).detach();
         let viewer = cx.new(|_| Viewer::new());
         let listeners = [
             cx.subscribe_in(&home, window, |this, _, event, window, cx| this.on_home(event, window, cx)),
@@ -208,7 +212,7 @@ impl Shell {
                 DownloadList::of(cx).update(cx, |list, cx| list.set_away(!visibility.is_visible(), cx));
                 // In this order, one that plays on without the screen stays connected.
                 this.share_playback(cx);
-                this.computers.update(cx, |computers, _| computers.set_on_screen(visibility.is_visible()));
+                this.computers.update(cx, |computers, cx| computers.set_on_screen(visibility.is_visible(), cx));
                 if visibility.is_visible() {
                     this.wake(cx);
                 } else {
@@ -284,8 +288,8 @@ impl Shell {
         };
         cx.on_memory_warning(let_go).detach();
         let remote = cx.new(|cx| RemotePlayer::new(computers.clone(), cx));
-        cx.subscribe(&remote, |this, _, RemoteEvent::Queue(computer), cx| {
-            this.queue_view.update(cx, |view, cx| view.open(Some(*computer), cx));
+        cx.subscribe(&remote, |this, _, RemoteEvent::Queue(target), cx| {
+            this.queue_view.update(cx, |view, cx| view.open(Some(*target), cx));
         })
         .detach();
         cx.observe(&remote, |this, remote, cx| {
@@ -326,6 +330,7 @@ impl Shell {
             viewer,
             composer,
             playlist_form,
+            tv_form,
             bell: cx.new(Bell::new),
             sheet,
             notice: cx.new(Notice::new),
@@ -985,10 +990,14 @@ impl Shell {
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
+    fn has_form(&self, cx: &App) -> bool {
+        self.playlist_form.read(cx).is_open() || self.tv_form.read(cx).is_open()
+    }
+
     fn way_back(&self, cx: &App) -> Option<Back> {
         if self.sheet.read(cx).is_open() {
             Some(Back::Sheet)
-        } else if self.composer.read(cx).is_open() || self.playlist_form.read(cx).is_open() {
+        } else if self.composer.read(cx).is_open() || self.has_form(cx) {
             Some(Back::Composer)
         } else if self.viewer.read(cx).is_open() {
             Some(Back::Viewer)
@@ -1056,6 +1065,7 @@ impl Shell {
             Back::Composer if leaves => {
                 self.composer.update(cx, |composer, cx| composer.close(window, cx));
                 self.playlist_form.update(cx, |form, cx| form.close(window, cx));
+                self.tv_form.update(cx, |form, cx| form.close(window, cx));
             }
             Back::Viewer if leaves => self.viewer.update(cx, Viewer::close),
             Back::Composer | Back::Viewer => {}
@@ -1230,7 +1240,7 @@ impl Render for Shell {
         let is_same = self.bar.replace(bar) == Some(bar);
         // A screen reader only finds what isn't covered as a whole. What closes is gone for it at once.
         let has_sheet = self.sheet.read(cx).is_open();
-        let (has_composer, has_form) = (self.composer.read(cx).is_open(), self.playlist_form.read(cx).is_open());
+        let (has_composer, has_form) = (self.composer.read(cx).is_open(), self.has_form(cx));
         let has_viewer = self.viewer.read(cx).is_open();
         let is_viewer_covered = has_sheet || has_composer || has_form;
         let is_player_covered = is_viewer_covered || has_viewer;
@@ -1265,6 +1275,7 @@ impl Render for Shell {
             .child(unread(self.viewer.clone(), is_viewer_covered || !has_viewer))
             .child(unread(self.composer.clone(), has_sheet || !has_composer))
             .child(unread(self.playlist_form.clone(), has_sheet || !has_form))
+            .child(unread(self.tv_form.clone(), has_sheet || !has_form))
             .child(self.notice.clone())
             .child(unread(self.sheet.clone(), !has_sheet))
             // Above everything, since the page under the finger has to stay in place during the whole gesture.

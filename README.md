@@ -115,6 +115,7 @@ It can do this:
 - Read and write in the live chat
 - Look around in 360-degree videos with a finger, or by turning the phone
 - Queue videos, and move them between your phone and [your computers](#your-other-devices)
+- [Play videos on a TV](#play-on-a-tv), and control it from the phone
 - Like, subscribe, vote in polls, write, edit and delete comments, and make, sort and edit your playlists
 - Show YouTube's notifications behind the bell. They don't come up as notifications of your phone.
 - [Download videos](#downloads)
@@ -122,7 +123,7 @@ It can do this:
 
 It also works on tablets and foldable phones, follows Android's font size, and can be used with a mouse and a keyboard.
 
-These are still missing: voice search, playing on a TV, and all other extensions.
+These are still missing: voice search, and all other extensions.
 
 ### Installing it
 
@@ -272,16 +273,18 @@ This was only tested with made-up accounts on one computer, not with a real phon
 
 ## Play on a TV
 
-The devices button in the player also plays videos in the YouTube app of a TV, a console, a streaming box or a Chromecast. So far this was only tested with a stand-in that we wrote, not with a real TV.
+The devices button in the player also plays videos in the YouTube app of a TV, a console, a streaming box or a Chromecast. It works on your computer and on your phone. **Nobody has tried it with a real TV yet**, only with a stand-in that we wrote.
 
 - **On the same network:** open the list, and pick the TV once it shows up. FerrisTube only searches the network while the list is open.
 - **Anywhere else:** open YouTube on the TV, and choose "Link with TV code" in its settings. Choose the same in FerrisTube, and type the code. The TV stays in the list. You can rename or remove it under Settings, Devices.
 
 Once the TV is connected, the video stops here and goes on there, with your queue. A bar at the bottom of the window controls it, and "Play here" brings the video back. If you disconnect, the TV plays on.
 
-The TV plays the video with its own account and shows YouTube's ads. It can't play your downloads, and FerrisTube only sends it videos that YouTube says are public. You can't change the quality from here.
+On a phone, a remote control takes the place of the video. Swipe it down and it becomes a line above the tabs. You can put the phone away: the TV plays on, and FerrisTube connects again when you come back. A TV code also works on mobile data. FerrisTube doesn't use Google Play services for any of this, and needs no extra permission.
 
-Your commands go through YouTube, as they do on the website. The list of linked TVs is in Windows Credential Manager.
+The TV plays the video with its own account and shows YouTube's ads. It can't play your downloads, and FerrisTube only sends it videos that YouTube says are public, so no private or unlisted ones. You can't change the quality from here, and SponsorBlock doesn't skip anything on the TV.
+
+Your commands go through YouTube, as they do on the website. The list of linked TVs is in Windows Credential Manager, or in an encrypted file on a phone.
 
 ## Voice search
 

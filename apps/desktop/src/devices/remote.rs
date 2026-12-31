@@ -1,15 +1,13 @@
-use std::collections::HashMap;
 use std::mem::take;
-use std::time::Duration;
 
+use ferristube_backend::devices::tv::{Verdict, part_of, start_from};
 use ferristube_backend::devices::{Ahead, start_of};
-use ferristube_cast::{Start, TvId};
-use ferristube_innertube::{Audience, ShortLink};
+use ferristube_cast::TvId;
+use ferristube_innertube::ShortLink;
 use ferristube_link::{Command, HandoverId, Phase, Playback, Queue, VideoId};
 use gpui::prelude::*;
 use gpui::{App, Context, Window};
 
-use super::tvs::part_of;
 use super::{DeviceEvent, Devices, Target};
 use crate::backend::Backend;
 use crate::navigation::Place;
@@ -103,36 +101,19 @@ impl Root {
             return self.show_notice(DOWNLOAD.into(), cx);
         }
         let doubtful = self.doubtful(open.video.id, cx);
-        let known = devices.read(cx);
-        let answers: Vec<_> = doubtful.iter().map(|&id| (id, known.audience_of(id))).collect();
-        let unasked: Vec<_> = answers.iter().filter(|(_, answer)| answer.is_none()).map(|(id, _)| *id).collect();
-        if !unasked.is_empty() {
-            return devices.update(cx, |devices, cx| devices.ask_about(unasked, cx));
-        }
-        let mut kept: HashMap<_, _> = answers
-            .into_iter()
-            .filter_map(|(id, answer)| Some((id, answer.filter(|&audience| audience != Audience::Everyone)?)))
-            .collect();
-        if self.is_shown_as_public(open.video.id, cx) {
-            kept.retain(|&id, &mut audience| id != open.video.id || audience != Audience::Unknown);
-        }
-        if let Some(&audience) = kept.get(&open.video.id) {
-            return devices.update(cx, |devices, cx| devices.keep_off_tv(audience, cx));
-        }
-        let Some(playback) = self.stop_for_another(cx) else { return };
-        let video = playback.video.id;
-        let is_over = playback.phase == Phase::Ended;
-        let start = Start {
-            video,
-            position: if is_over { Duration::ZERO } else { playback.position_now() },
-            queue: part_of(self.queue().read(cx).shared(), video, |id| !kept.contains_key(&id)),
-            speed: playback.speed,
-            captions: playback.captions.as_ref().map(|captions| match &captions.translated_to {
-                Some(language) => language.as_str().to_owned(),
-                None => language_of(captions.track.as_str()).to_owned(),
-            }),
+        let is_shown_as_public = self.is_shown_as_public(open.video.id, cx);
+        let verdict = devices.read(cx).judge(open.video.id, &doubtful, is_shown_as_public);
+        let kept = match verdict {
+            None => return,
+            Some(Verdict::Ask(videos)) => return devices.update(cx, |devices, cx| devices.ask_about(videos, cx)),
+            Some(Verdict::Stays(audience)) => {
+                return devices.update(cx, |devices, cx| devices.keep_off_tv(audience, cx));
+            }
+            Some(Verdict::Goes(kept)) => kept,
         };
-        devices.update(cx, |devices, _| devices.start_on_tv(start));
+        let Some(playback) = self.stop_for_another(cx) else { return };
+        let queue = part_of(self.queue().read(cx).shared(), playback.video.id, |id| !kept.contains(&id));
+        devices.update(cx, |devices, _| devices.start_on_tv(start_from(&playback, queue)));
         if !kept.is_empty() {
             self.show_notice(KEPT.into(), cx);
         }
@@ -318,9 +299,4 @@ impl Root {
             _ => {}
         }
     }
-}
-
-// YouTube's tracks are called like ".en" or "a.en", with the language last.
-fn language_of(track: &str) -> &str {
-    track.split_once('.').map_or(track, |(_, language)| language)
 }

@@ -1,33 +1,22 @@
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ferristube_backend::devices::has_volume;
-use ferristube_cast::{
-    Cast, Command, Connection, Event, Finder, MAX_LINKED, Problem, Search, Settings, Stage, Start, Tv, TvCode, TvId,
+use ferristube_backend::devices::tv::{
+    Answers, Keys, Sent, Verdict, ask_audience, explain, part_of, refusal, start_cast, taken_from,
 };
+use ferristube_cast::{Cast, Command, Connection, Event, Finder, Search, Stage, Start, Tv, TvCode, TvId};
 use ferristube_innertube::Audience;
-use ferristube_link::{Command as LinkCommand, Device, DeviceId, Playback, Queue, VideoId};
+use ferristube_link::{Command as LinkCommand, Device, DeviceId, Playback, VideoId};
 use ferristube_streamer::Cover;
-use futures::StreamExt;
-use futures::stream::iter;
 use gpui::{App, Context, SharedString, Task};
-use tokio::time::timeout;
 
 use super::{DeviceEvent, Devices, Row};
 use crate::streamer::covers;
 
-const LOUNGE: &str = "https://www.youtube.com/api/lounge/";
-// What a TV shows while this app is connected. The name of the computer is nobody's business there.
-const NAME: &str = "FerrisTube";
-const CHECKS_AT_ONCE: usize = 4;
-const CHECK_PATIENCE: Duration = Duration::from_secs(6);
 // Until it says that there may be none.
 const SEARCH_PATIENCE: Duration = Duration::from_secs(8);
 const SETTLED: Duration = Duration::from_millis(500);
-const NOT_PUBLIC: &str = "Only public videos can go to a TV. This one is private or unlisted.";
-const UNSURE: &str = "FerrisTube couldn't find out whether this video is public, so it stays here. Try again.";
-const MOST_SENT: usize = 1000;
 
 // Where a video can play instead of on this computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,8 +40,7 @@ struct Wanted {
     tv: TvId,
     // Another TV plays it, and not this computer.
     is_on_tv: bool,
-    // For the videos that nobody here knew to be public.
-    answers: HashMap<VideoId, Audience>,
+    answers: Answers,
     check: Option<Task<()>>,
 }
 
@@ -83,14 +71,12 @@ pub struct Tvs {
     all: Arc<[Tv]>,
     now: Option<Arc<Connection>>,
     wanted: Option<Wanted>,
-    // These were public when they went to a TV from here.
-    sent: HashSet<VideoId>,
+    sent: Sent,
     searching_since: Option<Instant>,
     // When the list of TVs changed.
     moved_at: Option<Instant>,
     linking: Option<Linking>,
-    // Before it was muted from here. TVs only take a volume.
-    loudness: u8,
+    keys: Keys,
 }
 
 // Exists as long as the list of TVs is on screen, and the network is searched for them that long.
@@ -126,14 +112,7 @@ impl Devices {
     }
 
     fn connect_tvs(&mut self, cx: &mut Context<Self>) {
-        let settings = Settings {
-            name: NAME.into(),
-            client: self.backend.youtube.client().clone(),
-            lounge: LOUNGE.parse().expect("the address is a constant"),
-            finders: self.tvs.finders.clone(),
-        };
-        let store = self.setup.store.clone();
-        let cast = self.backend.run(async move { Cast::start(store, settings).await });
+        let cast = start_cast(&self.backend, self.setup.store.clone(), self.tvs.finders.clone());
         self.tvs.start = Some(cx.spawn(async move |this, cx| {
             let mut events = match cast.await {
                 Ok((cast, events)) => {
@@ -329,13 +308,13 @@ impl Devices {
     // Goes on there with what is open here, once the TV is there. Until then it plays on here. `doubtful` are the
     // videos that nobody knows to be public.
     pub fn cast(&mut self, tv: TvId, doubtful: Vec<VideoId>, cx: &mut Context<Self>) {
-        self.tvs.wanted = Some(Wanted { tv, is_on_tv: false, answers: HashMap::new(), check: None });
+        self.tvs.wanted = Some(Wanted { tv, is_on_tv: false, answers: Answers::default(), check: None });
         self.join(tv, cx);
         self.ask_about(doubtful, cx);
         self.go_on_with_tv(cx);
     }
 
-    // Until these are answered, nothing goes to the TV. No answer in time counts as one too.
+    // Until these are answered, nothing goes to the TV.
     pub fn ask_about(&mut self, doubtful: Vec<VideoId>, cx: &mut Context<Self>) {
         let Some(wanted) = &mut self.tvs.wanted else { return };
         if doubtful.is_empty() {
@@ -343,34 +322,13 @@ impl Devices {
         }
         // What a TV plays can be somebody else's.
         let is_signed_out = wanted.is_on_tv;
-        wanted.answers.extend(doubtful.iter().map(|&id| (id, Audience::Unknown)));
-        let youtube = self.backend.youtube.clone();
-        let check = self.backend.run(async move {
-            let cards = iter(doubtful).map(|id| {
-                let youtube = youtube.clone();
-                async move {
-                    let card = match is_signed_out {
-                        true => youtube.video_card_signed_out(id.as_str()).await,
-                        false => youtube.video_card(id.as_str()).await,
-                    };
-                    (id, card.map_or(Audience::Unknown, |card| card.audience))
-                }
-            });
-            let mut cards = cards.buffer_unordered(CHECKS_AT_ONCE);
-            let mut answers = Vec::new();
-            let _ = timeout(CHECK_PATIENCE, async {
-                while let Some(answer) = cards.next().await {
-                    answers.push(answer);
-                }
-            })
-            .await;
-            Ok(answers)
-        });
+        wanted.answers.expect(&doubtful);
+        let check = ask_audience(&self.backend, doubtful, is_signed_out);
         wanted.check = Some(cx.spawn(async move |this, cx| {
             let answers = check.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 if let Some(wanted) = &mut this.tvs.wanted {
-                    wanted.answers.extend(answers);
+                    wanted.answers.learn(answers);
                     wanted.check = None;
                     this.go_on_with_tv(cx);
                 }
@@ -378,9 +336,13 @@ impl Devices {
         }));
     }
 
-    // Nothing for a video that YouTube wasn't asked about.
-    pub fn audience_of(&self, video: VideoId) -> Option<Audience> {
-        self.tvs.wanted.as_ref()?.answers.get(&video).copied()
+    fn audience_of(&self, video: VideoId) -> Option<Audience> {
+        self.tvs.wanted.as_ref()?.answers.of(video)
+    }
+
+    // Nothing while no video waits for a TV.
+    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool) -> Option<Verdict> {
+        Some(self.tvs.wanted.as_ref()?.answers.judge(open, doubtful, is_shown_as_public))
     }
 
     // Whether what is open here still has to go to a TV.
@@ -407,8 +369,8 @@ impl Devices {
         let Some(now) = self.tvs.now.as_ref().filter(|now| now.playback.is_some()) else { return self.join(tv, cx) };
         let playing = now.playback.as_ref().map(|playback| playback.video.id);
         let all = playing.into_iter().chain(now.queue.videos.iter().map(|video| video.id));
-        let doubtful: Vec<_> = all.filter(|id| !self.tvs.sent.contains(id)).collect();
-        self.tvs.wanted = Some(Wanted { tv, is_on_tv: true, answers: HashMap::new(), check: None });
+        let doubtful: Vec<_> = all.filter(|&id| !self.tvs.sent.has(id)).collect();
+        self.tvs.wanted = Some(Wanted { tv, is_on_tv: true, answers: Answers::default(), check: None });
         self.ask_about(doubtful, cx);
         self.go_on_with_tv(cx);
     }
@@ -418,14 +380,14 @@ impl Devices {
         let Some(playback) = &now.playback else { return self.drop_wish() };
         let video = playback.video.id;
         // It can have gone on to its next one meanwhile.
-        if !self.tvs.sent.contains(&video) {
+        if !self.tvs.sent.has(video) {
             match self.audience_of(video) {
                 None => return self.ask_about(vec![video], cx),
                 Some(Audience::Everyone) => {}
                 Some(audience) => return self.keep_off_tv(audience, cx),
             }
         }
-        let may_go = |id: VideoId| self.tvs.sent.contains(&id) || self.audience_of(id) == Some(Audience::Everyone);
+        let may_go = |id: VideoId| self.tvs.sent.has(id) || self.audience_of(id) == Some(Audience::Everyone);
         let start = Start {
             video,
             position: playback.position_now(),
@@ -453,11 +415,7 @@ impl Devices {
     // Everything in it has to be public.
     pub fn start_on_tv(&mut self, start: Start) {
         self.tvs.wanted = None;
-        if self.tvs.sent.len() > MOST_SENT {
-            self.tvs.sent.clear();
-        }
-        self.tvs.sent.insert(start.video);
-        self.tvs.sent.extend(start.queue.videos.iter().map(|video| video.id));
+        self.tvs.sent.note([start.video].into_iter().chain(start.queue.videos.iter().map(|video| video.id)));
         self.has_keys = true;
         self.send_to_tv(Command::Open(start));
     }
@@ -494,7 +452,7 @@ impl Devices {
                 if let Command::Open(start) = command {
                     return this.start_on_tv(start);
                 }
-                this.tvs.sent.insert(video);
+                this.tvs.sent.note([video]);
                 this.send_to_tv(command);
                 cx.emit(DeviceEvent::Notice(format!("Added to the queue on {}", this.tv_name(tv, cx)).into()));
             });
@@ -503,24 +461,8 @@ impl Devices {
     }
 
     pub(super) fn command_tv(&mut self, command: &LinkCommand) {
-        let command = match command {
-            LinkCommand::Play => Command::Play,
-            LinkCommand::Pause => Command::Pause,
-            LinkCommand::Seek { position, .. } => Command::Seek(*position),
-            LinkCommand::Next { .. } => Command::Next,
-            LinkCommand::Previous { .. } => Command::Previous,
-            LinkCommand::Volume { percent } => Command::Volume(*percent),
-            LinkCommand::Mute { is_muted: true } => {
-                self.tvs.loudness = self.tv_playback().map_or(0, |playback| playback.volume);
-                Command::Volume(0)
-            }
-            LinkCommand::Mute { is_muted: false } => {
-                // Only its own remote control can take back its own mute, but setting a volume often does.
-                let volume = self.tv_playback().map_or(0, |playback| playback.volume);
-                Command::Volume([volume, self.tvs.loudness, 20].into_iter().find(|&volume| volume > 0).unwrap_or(20))
-            }
-            _ => return,
-        };
+        let volume = self.tv_playback().map_or(0, |playback| playback.volume);
+        let Some(command) = self.tvs.keys.translate(command, volume) else { return };
         self.send_to_tv(command);
     }
 
@@ -532,9 +474,7 @@ impl Devices {
     pub(super) fn take_from_tv(&mut self, cx: &mut Context<Self>) {
         let Some(now) = self.tvs.now.clone() else { return };
         let Some(playback) = &now.playback else { return };
-        // Of a live stream, TVs count from a moment that nobody here knows. It goes on where it is now.
-        let position = playback.length.map_or(Duration::ZERO, |_| playback.position_now());
-        let playback = Playback { position, at: Instant::now(), ..playback.clone() };
+        let playback = taken_from(playback);
         self.send_to_tv(Command::Pause);
         self.leave_tv(cx);
         // A TV that was only given one video would empty the queue here.
@@ -551,31 +491,4 @@ impl Devices {
         self.tvs.wanted = None;
         cx.notify();
     }
-}
-
-fn refusal(audience: Audience) -> &'static str {
-    if audience == Audience::Few { NOT_PUBLIC } else { UNSURE }
-}
-
-// Without the videos that may not go there.
-pub fn part_of(queue: Queue, playing: VideoId, may_go: impl Fn(VideoId) -> bool) -> Queue {
-    let next = queue.videos.iter().take(queue.next).filter(|video| may_go(video.id)).count();
-    let videos: Vec<_> = queue.videos.into_iter().filter(|video| may_go(video.id)).collect();
-    let current = videos.iter().position(|video| video.id == playing);
-    Queue { videos, current, next }
-}
-
-fn explain(problem: Problem, name: &str) -> SharedString {
-    let text = match problem {
-        Problem::Offline => "YouTube can't be reached. Check your connection and try again.".into(),
-        Problem::WrongCode => "This code doesn't work. Check it, or get a new one on the TV.".into(),
-        Problem::TvOff => format!("YouTube isn't open on {name}. Open it there and try again."),
-        Problem::NotReached => format!("{name} doesn't answer. Try again."),
-        Problem::NotOpened => format!("{name} didn't open YouTube. Open it there yourself and try again."),
-        Problem::Refused => format!("YouTube didn't allow a connection to {name}."),
-        Problem::Lost => format!("The connection to {name} was lost."),
-        Problem::Closed => format!("YouTube was closed on {name}."),
-        Problem::TooMany => format!("You have {MAX_LINKED} linked TVs already. Remove one first."),
-    };
-    text.into()
 }

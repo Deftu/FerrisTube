@@ -2565,6 +2565,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ferristube-account",
+ "ferristube-cast",
  "ferristube-downloads",
  "ferristube-enhancer",
  "ferristube-extension",
@@ -2831,6 +2832,7 @@ dependencies = [
  "ferristube-account",
  "ferristube-ambient",
  "ferristube-backend",
+ "ferristube-cast",
  "ferristube-dearrow",
  "ferristube-downloads",
  "ferristube-enhancer",

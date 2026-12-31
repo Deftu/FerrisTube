@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use super::{QueueView, Row, row_height, shared};
+use crate::computers::Target;
 use crate::motion::{SHEET, Spring};
 
 // So long a row stays where it was put, while the computer's answer is on its way.
@@ -69,7 +70,9 @@ impl QueueView {
         let count = self.shifts.len();
         let way = f32::from(finger.y) - self.first_top();
         let index = (way / row_height()) as usize;
-        if count < 2 || way < 0.0 || index >= count {
+        // TVs keep their order.
+        let is_fixed = matches!(self.of, Some(Target::Tv(_)));
+        if is_fixed || count < 2 || way < 0.0 || index >= count {
             return false;
         }
         haptic(Haptic::LongPress);

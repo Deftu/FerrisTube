@@ -5,8 +5,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Direction, Div, Entity, FontWeight, Global, ImageSource, Move, Pixels, Point,
-    Role, ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
+    AnyElement, AnyEntity, App, ClickEvent, Context, Direction, Div, Entity, FontWeight, Global, ImageSource, Move,
+    Pixels, Point, Role, ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
 };
 
 use crate::letters::{TEXT, are_large, are_usual, beside, grown, scaled};
@@ -85,6 +85,8 @@ pub struct Menu {
     pub is_waiting: bool,
     // Leaves what is behind it as bright as it is, for what changes there.
     pub is_clear: bool,
+    // Let go once the sheet closes. With this, entries can come and go while it's open.
+    pub keeps: Option<AnyEntity>,
 }
 
 #[derive(Clone)]
@@ -251,7 +253,9 @@ impl Sheet {
         let is_same = self.is_open() && menu.id.is_some() && self.menu.id == menu.id;
         if is_same {
             // What there is to choose from has only come up now.
-            if self.menu.is_waiting && !menu.is_waiting {
+            let has_loaded = self.menu.is_waiting && !menu.is_waiting;
+            let has_moved = menu.keeps.is_some() && self.menu.entries.len() != menu.entries.len();
+            if has_loaded || has_moved {
                 self.guard.begin();
             }
             self.fingers.resize_with(menu.sliders.len(), Finger::default);
@@ -263,6 +267,7 @@ impl Sheet {
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.is_open = false;
+        self.menu.keeps = None;
         self.place.glide(0.0, FALL, FALL_CURVE, cx);
         cx.notify();
     }
@@ -284,6 +289,9 @@ impl Sheet {
     fn let_go(&mut self, speed: f32, height: Pixels, cx: &App) {
         let is_thrown = speed.abs() > THROW;
         self.is_open = if is_thrown { speed < 0.0 } else { self.place.value() > 1.0 - LET_GO };
+        if !self.is_open {
+            self.menu.keeps = None;
+        }
         let speed = -speed / f32::from(height).max(1.0);
         self.place.throw(if self.is_open { 1.0 } else { 0.0 }, speed, SHEET, cx);
     }

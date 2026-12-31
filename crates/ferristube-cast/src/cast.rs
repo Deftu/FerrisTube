@@ -97,6 +97,17 @@ impl Cast {
         self.request(Request::Command(command));
     }
 
+    // Lets go of the TV for as long as nobody looks at what it does, after the commands that are on their way. It plays
+    // on. One that is only being opened isn't let go.
+    pub fn rest(&self) {
+        self.request(Request::Rest);
+    }
+
+    // Is there again after `rest`, without opening YouTube on a TV where it was closed meanwhile.
+    pub fn wake(&self) {
+        self.request(Request::Wake);
+    }
+
     // After the commands that are on their way.
     pub fn disconnect(&self) {
         self.request(Request::Disconnect);

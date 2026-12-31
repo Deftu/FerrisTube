@@ -17,6 +17,7 @@ anyhow.workspace = true
 ferristube-account.workspace = true
 ferristube-ambient.workspace = true
 ferristube-backend.workspace = true
+ferristube-cast.workspace = true
 ferristube-dearrow.workspace = true
 ferristube-downloads.workspace = true
 ferristube-enhancer.workspace = true

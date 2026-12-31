@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_backend::Backend;
 use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
-use ferristube_link::Queue as SharedQueue;
+use ferristube_link::{Queue as SharedQueue, VideoId};
 use gpui::{Context, SharedString};
 use tokio::sync::Semaphore;
 
@@ -189,9 +190,10 @@ impl Queue {
         }
     }
 
-    // It goes on somewhere else, except for what only this phone has.
-    pub fn hand_away(&mut self, cx: &mut Context<Self>) {
-        self.list.entries.retain(Listed::is_local);
+    // It goes on somewhere else, except for what only this phone has, and for what wasn't sent.
+    pub fn hand_away(&mut self, kept: &HashSet<VideoId>, cx: &mut Context<Self>) {
+        let is_kept = |entry: &Entry| VideoId::new(entry.id()).is_some_and(|id| kept.contains(&id));
+        self.list.entries.retain(|entry| entry.is_local() || is_kept(entry));
         self.list = List { at: 0, is_playing: false, ..take(&mut self.list) };
         self.before = None;
         cx.notify();

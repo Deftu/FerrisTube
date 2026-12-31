@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use ferristube_link::{Command, DeviceId, Video as SharedVideo, VideoId};
+use ferristube_link::{Video as SharedVideo, VideoId};
 use ferristube_ui::icons::Icon;
-use gpui::{App, Entity, Global, SharedString, WeakEntity, Window};
+use gpui::{App, Entity, Global, WeakEntity, Window};
 
-use crate::computers::Computers;
+use crate::computers::{Computers, Target};
 use crate::notice::Notice;
 use crate::player::Player;
 use crate::queue_view::QueueView;
@@ -43,6 +43,10 @@ pub fn queue_entry(player: &Player, cx: &App) -> Option<Entry> {
 // For the menu of a video.
 pub fn play_entries(video: &Rc<Video>, cx: &App) -> Vec<Entry> {
     let Some(id) = VideoId::new(&video.id).filter(|_| !video.is_unavailable) else { return Vec::new() };
+    // Its queue is meant then, and downloads never go to a TV.
+    if video.is_download && controlled(cx).is_some_and(|(_, target)| matches!(target, Target::Tv(_))) {
+        return Vec::new();
+    }
     let entry = |icon, name: &'static str, is_next: bool| {
         let video = video.clone();
         Entry::new(icon, name, Rc::new(move |_: &mut Window, cx: &mut App| add(&video, id, is_next, cx)))
@@ -58,29 +62,27 @@ pub fn device_entries(video: &Video, cx: &App) -> Vec<Entry> {
         return Vec::new();
     };
     let shared = SharedVideo { id, is_short: video.short.is_some() };
-    let entries = computers.read(cx).players().map(|device| {
-        let (computers, computer) = (computers.downgrade(), device.id);
+    let entries = computers.read(cx).places().into_iter().map(|(target, name)| {
+        let computers = computers.downgrade();
         let play = move |_: &mut Window, cx: &mut App| {
-            let _ = computers.update(cx, |computers, cx| computers.play_on(computer, shared, cx));
+            let _ = computers.update(cx, |computers, cx| computers.play_on(target, shared, cx));
         };
-        Entry::new(Icon::Devices, format!("Play on {}", device.name), Rc::new(play))
+        Entry::new(Icon::Devices, format!("Play on {name}"), Rc::new(play))
     });
     entries.collect()
 }
 
-// The computer that the person controls right now, whose queue they mean then.
-fn controlled(cx: &App) -> Option<(Entity<Computers>, DeviceId, SharedString)> {
+// What the person controls right now, whose queue they mean then.
+fn controlled(cx: &App) -> Option<(Entity<Computers>, Target)> {
     let computers = Places::computers(cx)?;
     let there = computers.read(cx).elsewhere(true).filter(|there| there.is_chosen)?;
-    Some((computers, there.computer, there.name))
+    Some((computers, there.target))
 }
 
 fn add(video: &Rc<Video>, id: VideoId, is_next: bool, cx: &mut App) {
-    if let Some((computers, computer, name)) = controlled(cx) {
-        let command = Command::AddToQueue { video: SharedVideo { id, is_short: false }, is_next };
-        computers.update(cx, |computers, cx| computers.command(computer, command, cx));
-        let text = if is_next { format!("Plays next on {name}") } else { format!("Added to the queue on {name}") };
-        return Notice::tell(text, cx);
+    if let Some((computers, target)) = controlled(cx) {
+        let video = SharedVideo { id, is_short: false };
+        return computers.update(cx, |computers, cx| computers.queue_on(target, video, is_next, cx));
     }
     let Some(player) = cx.try_global::<MainPlayer>().and_then(|player| player.0.upgrade()) else { return };
     let Some(playing) = player.read(cx).video().cloned() else {

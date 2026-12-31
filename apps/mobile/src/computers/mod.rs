@@ -1,6 +1,8 @@
 mod page;
+mod play_sheet;
 mod presence;
 mod remote;
+mod tvs;
 mod words;
 
 use std::rc::Rc;
@@ -11,6 +13,7 @@ use ferristube_backend::Backend;
 use ferristube_backend::accounts::Accounts;
 use ferristube_backend::devices::{Ahead, Choice, JustTold, Titles, start_link};
 pub use ferristube_backend::devices::{Setup, is_connected};
+use ferristube_cast::TvId;
 use ferristube_link::{
     Abilities, Cookies, Device, DeviceId, Event, Hear, Link, Mdns, Nearby, Neighbourhood, Notice, PairingCode,
     SignInId, SignInProblem, SystemStore,
@@ -19,11 +22,21 @@ use ferristube_phone_sys::{Hearing, device_name};
 use gpui::{App, Context, Entity, SharedString, Subscription, Task};
 
 pub use self::page::{ComputersPage, bind_keys};
+pub use self::play_sheet::{PlaySheet, show_tvs};
 use self::presence::Presence;
 use self::remote::Moving;
 pub use self::remote::{ComputerEvent, Elsewhere, Way};
+use self::tvs::Tvs;
+pub use self::tvs::{IdleTv, Linking, TvFinders};
 use self::words::{explain_pairing, explain_sign_in, spaced};
 use crate::video::Video;
+
+// Where a video can play instead of on this phone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Computer(DeviceId),
+    Tv(TvId),
+}
 
 // The phone's Wi-Fi passes over what is meant for all devices, unless somebody listens.
 struct AroundPhone;
@@ -71,7 +84,7 @@ pub enum Help {
     Ended(SharedString),
 }
 
-// The phone's link to the person's computers. Nothing listens until one is paired.
+// The phone's link to the person's computers and TVs. Nothing listens until one is paired.
 pub struct Computers {
     backend: Backend,
     accounts: Entity<Accounts>,
@@ -96,9 +109,10 @@ pub struct Computers {
     presence: Presence,
     choice: Choice,
     titles: Titles<Rc<Video>>,
-    just_told: JustTold<DeviceId>,
+    just_told: JustTold<Target>,
     moving: Option<Moving>,
     ahead: Option<(Entity<Ahead>, Subscription)>,
+    pub tvs: Tvs,
     run: Task<()>,
 }
 
@@ -126,9 +140,11 @@ impl Computers {
             just_told: JustTold::default(),
             moving: None,
             ahead: None,
+            tvs: Tvs::default(),
             run: Task::ready(()),
         };
         this.connect(cx);
+        this.connect_tvs(cx);
         this
     }
 

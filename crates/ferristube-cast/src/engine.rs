@@ -14,6 +14,7 @@ use crate::command::Command;
 use crate::finder::{Door, Finder, Found, Hear, Sighting};
 use crate::lounge::{Fault, LinkedScreen, Lounge};
 use crate::problem::Problem;
+use crate::screen::ScreenId;
 use crate::session::{Aim, Session, Update, commands};
 use crate::store::{SavedTv, save};
 use crate::tv::{Connection, Tv, TvId};
@@ -31,12 +32,16 @@ pub enum Request {
     Remove(TvId),
     Connect(TvId),
     Command(Command),
+    Rest,
+    Wake,
     Disconnect,
     Close(oneshot::Sender<()>),
 }
 
 struct Running {
     tv: Tv,
+    // Nothing until a TV that was found has said it.
+    screen: Option<ScreenId>,
     // Dropping it ends the session.
     commands: Sender<Command>,
     updates: Receiver<Update>,
@@ -57,6 +62,8 @@ pub struct Engine {
     // By the search before this one. Somebody can still press one of them.
     found_before: Vec<Found>,
     running: Option<Running>,
+    // The one that `Wake` is for.
+    resting: Option<(Tv, ScreenId)>,
     // Sessions say goodbye before they end.
     sessions: JoinSet<()>,
     linking: Option<JoinHandle<Result<LinkedScreen, Problem>>>,
@@ -85,6 +92,7 @@ impl Engine {
             found: Vec::new(),
             found_before: Vec::new(),
             running: None,
+            resting: None,
             sessions: JoinSet::new(),
             linking: None,
             told: None,
@@ -142,12 +150,18 @@ impl Engine {
         };
         let found = self.found.iter().filter(|found| !is_linked(found) && !is_double(found));
         let mut tvs: Vec<_> = self.linked.iter().map(linked_tv).chain(found.map(found_tv)).collect();
-        if let Some(running) = &self.running
-            && !tvs.iter().any(|tv| tv.id == running.tv.id)
+        if let Some(current) = self.current()
+            && !tvs.iter().any(|tv| tv.id == current.id)
         {
-            tvs.push(running.tv.clone());
+            tvs.push(current.clone());
         }
         tvs
+    }
+
+    // The one that is controlled from here, also while it rests.
+    fn current(&self) -> Option<&Tv> {
+        let running = self.running.as_ref().map(|running| &running.tv);
+        running.or_else(|| self.resting.as_ref().map(|(tv, _)| tv))
     }
 
     async fn carry_out(&mut self, request: Request) {
@@ -191,8 +205,10 @@ impl Engine {
                 let tv = self.linked.iter_mut().find(|tv| TvId::linked(&tv.screen) == id);
                 if let Some(tv) = tv.filter(|tv| !name.is_empty() && tv.name != name) {
                     tv.name = clean_name(name);
-                    if let Some(running) = self.running.as_mut().filter(|running| running.tv.id == id) {
-                        running.tv.name = tv.name.as_str().into();
+                    let running = self.running.as_mut().map(|running| &mut running.tv);
+                    let current = running.or_else(|| self.resting.as_mut().map(|(tv, _)| tv));
+                    if let Some(current) = current.filter(|current| current.id == id) {
+                        current.name = tv.name.as_str().into();
                     }
                     self.save().await;
                 }
@@ -201,7 +217,7 @@ impl Engine {
                 let count = self.linked.len();
                 self.linked.retain(|tv| TvId::linked(&tv.screen) != id);
                 if self.linked.len() < count {
-                    if self.running.as_ref().is_some_and(|running| running.tv.id == id) {
+                    if self.current().is_some_and(|current| current.id == id) {
                         self.end(None).await;
                     }
                     self.save().await;
@@ -213,6 +229,18 @@ impl Engine {
                     && running.commands.try_send(command).is_err()
                 {
                     log::warn!("a command to the TV got lost");
+                }
+            }
+            Request::Rest => {
+                if let Some(Running { tv, screen: Some(screen), .. }) =
+                    self.running.take_if(|running| running.screen.is_some())
+                {
+                    self.resting = Some((tv, screen));
+                }
+            }
+            Request::Wake => {
+                if let Some((tv, screen)) = self.resting.take() {
+                    self.begin(tv, Aim::Again(screen));
                 }
             }
             Request::Disconnect => self.end(None).await,
@@ -262,25 +290,40 @@ impl Engine {
             (None, None) => return,
         };
         self.end(None).await;
+        self.begin(tv, aim);
+    }
+
+    fn begin(&mut self, tv: Tv, aim: Aim) {
+        let screen = match &aim {
+            Aim::Screen(screen) | Aim::Again(screen) => Some(screen.clone()),
+            Aim::Door(_) => None,
+        };
         let (commands, command_receiver) = commands();
         let (update_sender, updates) = channel(MAX_UPDATES);
         let session = Session::new(self.lounge.clone(), self.local.clone(), command_receiver, update_sender);
         self.sessions.spawn(session.run(aim));
-        self.running = Some(Running { tv, commands, updates });
+        self.running = Some(Running { tv, screen, commands, updates });
     }
 
     async fn end(&mut self, problem: Option<Problem>) {
-        if let Some(running) = self.running.take() {
-            self.send(Event::Ended { tv: running.tv, problem }).await;
+        let running = self.running.take().map(|running| running.tv);
+        let resting = self.resting.take().map(|(tv, _)| tv);
+        if let Some(tv) = running.or(resting) {
+            self.send(Event::Ended { tv, problem }).await;
         }
     }
 
     async fn on_update(&mut self, update: Option<Update>) {
         match update {
-            Some(Update::Now { stage, playback, queue, has_volume, can_skip_ad }) => {
+            Some(Update::Screen(screen)) => {
+                if let Some(running) = &mut self.running {
+                    running.screen = Some(screen);
+                }
+            }
+            Some(Update::Now { stage, playback, has_answered, queue, has_volume, can_skip_ad }) => {
                 let Some(running) = &self.running else { return };
                 let tv = running.tv.clone();
-                let connection = Connection { tv, stage, playback, queue, has_volume, can_skip_ad };
+                let connection = Connection { tv, stage, playback, has_answered, queue, has_volume, can_skip_ad };
                 self.send(Event::Connection(Arc::new(connection))).await;
             }
             Some(Update::Ended(problem)) => self.end(problem).await,

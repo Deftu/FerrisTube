@@ -30,6 +30,8 @@ pub struct State {
     // Whether YouTube is open there. Nothing until YouTube says it.
     pub has_screen: Option<bool>,
     pub is_closed: bool,
+    // Whether it has said what it plays, over the connection that there is now.
+    pub has_answered: bool,
 }
 
 impl State {
@@ -50,6 +52,7 @@ impl State {
             can_skip_ad: false,
             has_screen: None,
             is_closed: false,
+            has_answered: false,
         }
     }
 
@@ -88,11 +91,15 @@ impl State {
     pub fn hear(&mut self, message: &Message) {
         match message.name.as_str() {
             "nowPlaying" => {
+                self.has_answered = true;
                 self.change_video(message.text("videoId").and_then(VideoId::new));
                 self.index = message.number("currentIndex").and_then(place);
                 self.follow(message);
             }
-            "onStateChange" => self.follow(message),
+            "onStateChange" => {
+                self.has_answered = true;
+                self.follow(message);
+            }
             "adPlaying" | "onAdStateChange" => {
                 // Playing, paused or loading. Everything else is after it.
                 self.has_ad = matches!(whole(message.number("adState")), Some(1..=3 | AD));

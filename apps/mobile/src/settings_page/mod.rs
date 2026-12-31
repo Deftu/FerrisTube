@@ -22,8 +22,10 @@ use self::licences::Licences;
 use self::lists::Lists;
 use self::rows::{SIDE, heading, leads, row, switch_row, value};
 use self::words::Words;
+use crate::computers::show_tvs;
 use crate::destination::{Destination, PageEvent};
 use crate::downloads::DownloadList;
+use crate::play_entries::Places;
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::sheet::Entry;
@@ -154,6 +156,11 @@ impl SettingsPage {
             .on_click(|_, _, cx| DownloadList::of(cx).update(cx, DownloadList::open_settings));
         let computers = leads(row("computers", "Your computers".into(), None, theme), theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Computers)));
+        let tvs = leads(row("tvs", "Your TVs".into(), None, theme), theme).on_click(|_, _, cx| {
+            if let Some(computers) = Places::computers(cx) {
+                show_tvs(&computers, cx);
+            }
+        });
         let source = leads(row("source", "Source code".into(), None, theme), theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SOURCE.into())))));
         let licences = leads(row("licences", "Licences".into(), None, theme), theme)
@@ -194,6 +201,7 @@ impl SettingsPage {
             .children(tools.collect::<Vec<_>>())
             .child(heading("Devices"))
             .child(computers)
+            .child(tvs)
             .child(heading("About"))
             .child(version)
             .child(source)

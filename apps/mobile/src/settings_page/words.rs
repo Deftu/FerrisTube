@@ -112,6 +112,7 @@ pub fn tidy(id: &str) -> Option<Words> {
         "autoplay-switch" => words("Autoplay switch"),
         "replay-graph" => words("Most replayed graph"),
         "screenshot-button" => words("Screenshot"),
+        "devices-button" => words("Play on a TV or computer"),
         "section-loop" => words("Looping a part"),
         "channel-speed" => words("Speed for channels"),
         "picture-menu" => words("Picture"),

@@ -64,6 +64,7 @@ mod topic_page;
 mod touch;
 mod trailer;
 mod turn;
+mod tv_form;
 mod video;
 mod video_row;
 mod watch;
@@ -95,6 +96,7 @@ use crate::settings::Settings;
 use crate::tools::Tools;
 
 pub use computers::Setup as LinkSetup;
+pub use computers::TvFinders;
 pub use shell::Shell;
 
 phone_app!(Assets, start);

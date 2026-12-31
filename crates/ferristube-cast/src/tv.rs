@@ -47,6 +47,8 @@ pub struct Connection {
     pub tv: Tv,
     pub stage: Stage,
     pub playback: Option<Playback>,
+    // Whether the TV has said itself what it plays, since the connection is there.
+    pub has_answered: bool,
     pub queue: Queue,
     // Some leave the volume to their own remote control and never say it.
     pub has_volume: bool,

@@ -505,6 +505,12 @@ impl Watch {
         Some((&creator.id, &creator.name))
     }
 
+    // Whether the page says that everyone can see this video.
+    pub fn is_public(&self, video_id: &str) -> bool {
+        self.video.as_ref().is_some_and(|video| *video.id == *video_id)
+            && self.details.as_ref().is_some_and(|details| details.is_public)
+    }
+
     pub fn chapters(&self) -> &[Chapter] {
         self.details.as_ref().map_or(&[], |details| &details.chapters)
     }

@@ -42,6 +42,7 @@ const BELOW: f32 = 16.0;
 
 // What YouTube says about the video, ready to be drawn.
 pub struct Details {
+    pub is_public: bool,
     pub title: SharedString,
     handle: SharedString,
     // The views and the age.
@@ -103,6 +104,7 @@ impl Details {
             });
         }
         Self {
+            is_public: found.is_public,
             title: found.title.into(),
             handle: channel.handle.take().unwrap_or_else(|| channel.name.clone()).into(),
             facts: [found.views, found.date].map(|fact| fact.map(Into::into)),

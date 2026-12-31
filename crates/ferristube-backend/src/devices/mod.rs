@@ -6,6 +6,7 @@ mod just_told;
 mod queue_list;
 mod sharing;
 mod titles;
+pub mod tv;
 
 pub use ahead::{Ahead, AheadEvent, Prepared, Wish, catch_up};
 pub use away::last_seen;

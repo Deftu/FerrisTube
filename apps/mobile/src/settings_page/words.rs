@@ -98,6 +98,7 @@ pub fn tidy(id: &str) -> Option<Words> {
         "search-suggestions" => words("Suggestions"),
         "focus" => words("Hide on the video page"),
         "related" => words("Related videos"),
+        "live-chat" => words("Live chat"),
         "transcript" => words("Transcript"),
         "subjects" => words("Music and people"),
         "creator-links" => words("The channel's links"),

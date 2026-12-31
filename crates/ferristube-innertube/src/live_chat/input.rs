@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::json::{array, find, image, number, text};
 use crate::live_chat::event::ChatEvent;
+use crate::live_chat::item::ChatItem;
 
 const LONGEST: f64 = 200.0;
 const AVATAR_WIDTH: u64 = 64;
@@ -83,6 +84,25 @@ impl ChatForm {
 
     pub(super) fn params(&self) -> &str {
         &self.params
+    }
+
+    // As YouTube counts it. `shortcuts` are those of the chat's own emojis.
+    pub fn length(&self, text: &str, shortcuts: &[impl AsRef<str>]) -> usize {
+        let mut length = text.chars().count();
+        if text.contains(':') {
+            for name in shortcuts {
+                let name: &str = name.as_ref();
+                let times = text.matches(name).count();
+                length = (length + times * self.emoji_length).saturating_sub(times * name.chars().count());
+            }
+        }
+        length
+    }
+
+    // Whether this is the last message that went out from here, as the chat brings it to everyone.
+    pub fn is_last_sent(&self, item: &ChatItem) -> bool {
+        let number = item.client_id.as_deref().and_then(|id| id.strip_prefix(&self.prefix)?.parse::<u64>().ok());
+        number.is_some_and(|number| number + 1 == self.sent.load(Ordering::Relaxed))
     }
 
     pub(super) fn next_id(&self) -> String {

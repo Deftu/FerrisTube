@@ -22,9 +22,11 @@ mod notice;
 mod notifications_page;
 mod on_air;
 mod over;
+mod own_playlists;
 mod pages;
 mod piece;
 mod player;
+mod playlist_form;
 mod playlist_page;
 mod post;
 mod press;
@@ -79,6 +81,7 @@ use crate::bell::Unseen;
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
 use crate::drafts::Drafts;
+use crate::own_playlists::OwnPlaylists;
 use crate::settings::Settings;
 use crate::tools::Tools;
 
@@ -130,6 +133,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     Tools::start(&client, cx);
     cx.set_global(Unseen::default());
     Drafts::load(cx);
+    OwnPlaylists::start(cx);
     Connection::start(cx);
     DownloadList::start(cx);
     Settings::tell_appearance(cx);

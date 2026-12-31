@@ -1,11 +1,9 @@
 use ferristube_innertube::{ChatAuthor, ChatPeople};
+use ferristube_ui::chat::{Line, LineBuilder, Paint, add_author, avatar, name_style};
 use gpui::prelude::*;
 use gpui::{Context, Div, SharedString, Stateful, div, px};
 
 use super::ChatPanel;
-use super::line::{Line, LineBuilder};
-use super::paint::Paint;
-use super::row::{add_author, avatar, name_style};
 use crate::theme::Theme;
 
 const AVATAR: f32 = 24.0;

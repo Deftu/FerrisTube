@@ -5,7 +5,7 @@ use gpui::{App, Context, EventEmitter, SharedString, Window};
 
 use crate::account::Deed;
 use crate::drafts::Writing;
-use crate::sheet::Menu;
+use crate::sheet::{Entry, Menu};
 use crate::tabs::Tab;
 use crate::video::{InPlaylist, Video};
 
@@ -52,6 +52,8 @@ pub enum PageEvent {
     Open(Rc<Video>),
     // The menu of a video.
     Offer(Rc<Video>),
+    // The same, with these at its end.
+    OfferWith(Rc<Video>, Vec<Entry>),
     Go(Destination),
     // To the empty search page.
     Search,

@@ -1,4 +1,5 @@
 use ferristube_innertube::{DetailsChange, Playlist, PlaylistRights, Step};
+use ferristube_ui::{privacy_words, without_videos};
 use gpui::prelude::*;
 use gpui::{
     App, Background, ClickEvent, Context, Div, FontWeight, ImageSource, MouseButton, MouseDownEvent, ObjectFit, Rgba,
@@ -17,7 +18,6 @@ use crate::guide::page_width;
 use crate::icons::Icon;
 use crate::navigation::{PageEvent, Place};
 use crate::placeholder::{bar, block};
-use crate::playlist_form::describe;
 use crate::streamer::is_hidden_channel;
 use crate::theme::{Theme, black};
 use crate::tooltip::tooltip;
@@ -124,34 +124,6 @@ fn without_views(details: &str) -> SharedString {
     parts.join(" • ").into()
 }
 
-// "12 videos • 3 views" with fewer videos. In another language it stays as it is.
-fn without_videos(details: &str, removed: usize) -> String {
-    let part = |part: &str| {
-        let count = part.strip_suffix(" videos").or_else(|| part.strip_suffix(" video"))?;
-        let count = count.replace(',', "").parse::<usize>().ok()?.saturating_sub(removed);
-        Some(match count {
-            0 => "No videos".to_owned(),
-            1 => "1 video".to_owned(),
-            count => format!("{} videos", grouped(count)),
-        })
-    };
-    let parts = details.split(" • ").map(|text| part(text).unwrap_or_else(|| text.to_owned()));
-    parts.collect::<Vec<_>>().join(" • ")
-}
-
-fn grouped(count: usize) -> String {
-    let digits = count.to_string();
-    let first = digits.len() % 3;
-    let mut text = digits[..first].to_owned();
-    for start in (first..digits.len()).step_by(3) {
-        if !text.is_empty() {
-            text.push(',');
-        }
-        text.push_str(&digits[start..start + 3]);
-    }
-    text
-}
-
 pub(super) fn placeholder(is_tall: bool, theme: &Theme) -> Div {
     let width = if is_tall { PANEL - 2.0 * MARGIN } else { PICTURE_ABOVE };
     let title = if is_tall { 38.0 } else { 32.0 };
@@ -224,7 +196,7 @@ impl PlaylistPage {
             .child(header.title.clone());
         let details = if hides_counts(cx) { &header.details_without_views } else { &header.details }.as_ref();
         let privacy = header.rights.privacy.filter(|_| header.rights.can_edit).map(|privacy| {
-            let (icon, name, _) = describe(privacy);
+            let (icon, name, _) = privacy_words(privacy);
             div()
                 .flex()
                 .items_center()

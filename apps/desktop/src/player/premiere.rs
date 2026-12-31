@@ -1,71 +1,29 @@
 use std::mem::replace;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use ferristube_backend::{Step, Waiting};
 use ferristube_innertube::{EditFailure, Refused, Upcoming};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, ImageSource, MouseButton, ObjectFit, Pixels, SharedString, Stateful, Task,
-    div, img, px, rgb, rgba, transparent_black,
+    AnyElement, Context, Div, FontWeight, ImageSource, MouseButton, ObjectFit, Pixels, Stateful, Task, div, img, px,
+    rgb, rgba, transparent_black,
 };
-use jiff::Timestamp;
 
 use super::layout::Layout;
 use super::view::{PlayerEvent, PlayerView, Stage};
 use crate::icons::Icon;
 use crate::theme::{black, white};
 
-const DAY: i64 = 24 * 60 * 60;
-const SECOND: Duration = Duration::from_secs(1);
-// How often to ask while the start is far away. Channels move it.
-const RARELY: i64 = 10 * 60;
-const SOON: i64 = 15 * 60;
 const TEXT: f32 = 11.0;
 const BAR_COLOUR: u32 = 0x28282899;
 
 // A stream or premiere that hasn't started.
 pub struct Slate {
-    upcoming: Upcoming,
+    waiting: Waiting,
     picture: Option<ImageSource>,
-    // Reads like "Premieres in 2:05:10".
-    headline: SharedString,
     is_saving: bool,
     reminder: Option<Task<()>>,
-    check_at: Option<Instant>,
     _clock: Option<Task<()>>,
-}
-
-impl Slate {
-    fn left(&self) -> Option<i64> {
-        self.upcoming.starts_at.map(|start| start - Timestamp::now().as_second())
-    }
-
-    fn describe(&self) -> SharedString {
-        let kind = if self.upcoming.is_premiere { "Premieres" } else { "Live" };
-        match self.left() {
-            Some(left) if left <= 0 => "Waiting for it to start".into(),
-            Some(left) if left < DAY => {
-                let (hours, minutes, seconds) = (left / 3600, left / 60 % 60, left % 60);
-                if hours > 0 {
-                    format!("{kind} in {hours}:{minutes:02}:{seconds:02}").into()
-                } else {
-                    format!("{kind} in {minutes}:{seconds:02}").into()
-                }
-            }
-            _ => {
-                let headline = self.upcoming.headline.clone().map(Into::into);
-                headline.unwrap_or_else(|| "This video hasn't started yet".into())
-            }
-        }
-    }
-
-    // In seconds.
-    fn next_check(&self) -> i64 {
-        let soon = self.upcoming.check_after.ceil() as i64;
-        match self.left() {
-            Some(left) if left > SOON => (left - SOON).min(RARELY).max(soon),
-            _ => soon,
-        }
-    }
 }
 
 impl PlayerView {
@@ -93,16 +51,13 @@ impl PlayerView {
     }
 
     fn show_slate(&mut self, upcoming: Upcoming, cx: &mut Context<Self>) {
-        let mut slate = Slate {
+        let slate = Slate {
             picture: upcoming.picture.clone().map(Into::into),
-            upcoming,
-            headline: SharedString::default(),
+            waiting: Waiting::new(upcoming),
             is_saving: false,
             reminder: None,
-            check_at: None,
             _clock: None,
         };
-        slate.headline = slate.describe();
         self.stage = Stage::Upcoming(Box::new(slate));
         self.run_clock(cx);
         self.wake(cx);
@@ -133,22 +88,14 @@ impl PlayerView {
     fn tick_clock(&mut self, cx: &mut Context<Self>) -> Option<Option<Duration>> {
         let is_seen = self.is_window_visible || self.is_pip();
         let Stage::Upcoming(slate) = &mut self.stage else { return None };
-        let now = Instant::now();
-        let due = now + Duration::from_secs(slate.next_check().max(1).unsigned_abs());
-        let check_at = slate.check_at.map_or(due, |at| at.min(due));
-        slate.check_at = Some(check_at);
-        let headline = slate.describe();
-        if is_seen && slate.headline != headline {
-            slate.headline = headline;
+        let (step, is_new) = slate.waiting.step(is_seen);
+        if is_new {
             cx.notify();
         }
-        let left = check_at.saturating_duration_since(now);
-        if left.is_zero() {
-            slate.check_at = None;
-            return Some(None);
-        }
-        let is_counting = slate.left().is_some_and(|left| (1..=DAY).contains(&left));
-        Some(Some(if is_seen && is_counting { left.min(SECOND) } else { left }))
+        Some(match step {
+            Step::Ask => None,
+            Step::Wait(wait) => Some(wait),
+        })
     }
 
     fn ask_for_start(&self) -> Option<impl Future<Output = anyhow::Result<Option<Upcoming>>> + use<>> {
@@ -160,11 +107,7 @@ impl PlayerView {
         let Stage::Upcoming(slate) = &mut self.stage else { return };
         match answer {
             Ok(Some(upcoming)) => {
-                let reminder = slate.upcoming.reminder.take().filter(|_| slate.is_saving);
-                slate.upcoming = upcoming;
-                if reminder.is_some() {
-                    slate.upcoming.reminder = reminder;
-                }
+                slate.waiting.renew(upcoming, slate.is_saving);
                 cx.notify();
             }
             Ok(None) => {
@@ -182,7 +125,7 @@ impl PlayerView {
             return;
         };
         let Stage::Upcoming(slate) = &mut self.stage else { return };
-        let Some(reminder) = slate.upcoming.reminder.clone().filter(|_| !slate.is_saving) else { return };
+        let Some(reminder) = slate.waiting.upcoming.reminder.clone().filter(|_| !slate.is_saving) else { return };
         let (youtube, is_wanted) = (self.backend.youtube.clone(), !reminder.is_set);
         let save = self.backend.run(async move { Ok(youtube.set_reminder(&who, &reminder, is_wanted).await) });
         slate.is_saving = true;
@@ -192,7 +135,7 @@ impl PlayerView {
                 let Stage::Upcoming(slate) = &mut this.stage else { return };
                 slate.is_saving = false;
                 match saved {
-                    Ok(reminder) => slate.upcoming.reminder = Some(reminder),
+                    Ok(reminder) => slate.waiting.upcoming.reminder = Some(reminder),
                     Err(failure) => {
                         log::warn!("the reminder wasn't saved: {failure}");
                         let notice = match failure {
@@ -217,8 +160,8 @@ impl PlayerView {
             .flex_1()
             .min_w_0()
             .mx(px(6.0))
-            .child(div().truncate().text_size(px(TEXT * 1.4)).child(slate.headline.clone()))
-            .children(slate.upcoming.detail.clone().filter(|_| !is_small).map(|detail| {
+            .child(div().truncate().text_size(px(TEXT * 1.4)).child(slate.waiting.headline.clone()))
+            .children(slate.waiting.upcoming.detail.clone().filter(|_| !is_small).map(|detail| {
                 div()
                     .truncate()
                     .text_size(px(TEXT * 1.1))
@@ -226,7 +169,7 @@ impl PlayerView {
                     .text_color(white(0.8))
                     .child(detail)
             }));
-        let reminder = slate.upcoming.reminder.as_ref().filter(|_| !is_small);
+        let reminder = slate.waiting.upcoming.reminder.as_ref().filter(|_| !is_small);
         let bar = div()
             .id("slate")
             .absolute()

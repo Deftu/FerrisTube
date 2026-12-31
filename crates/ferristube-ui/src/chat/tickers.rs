@@ -5,8 +5,7 @@ use ferristube_innertube::{ChatItem, ChatTicker};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, ScrollHandle, SharedString, Stateful, div, px, relative};
 
-use super::paint::Paint;
-use super::row::{Row, avatar};
+use super::{Paint, Row, avatar};
 use crate::argb::{color, readable_on};
 use crate::theme::black;
 

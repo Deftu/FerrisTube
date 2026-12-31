@@ -9,6 +9,11 @@ use crate::sheet::{Entry, Menu};
 
 // What can be done with a page's own address.
 pub fn offer_page<T: EventEmitter<PageEvent>>(title: SharedString, address: String, cx: &mut Context<T>) {
+    let entries = page_entries(&title, address, cx);
+    cx.emit(PageEvent::Menu(Menu { title: Some(title), entries, ..Menu::default() }));
+}
+
+pub fn page_entries<T: EventEmitter<PageEvent>>(title: &SharedString, address: String, cx: &Context<T>) -> Vec<Entry> {
     let mut entries = Vec::with_capacity(3);
     if CAN_SHARE {
         let (page, title, address) = (cx.weak_entity(), title.clone(), address.clone());
@@ -32,5 +37,5 @@ pub fn offer_page<T: EventEmitter<PageEvent>>(title: SharedString, address: Stri
         let _ = page.update(cx, |_, cx| cx.emit(go));
     };
     entries.push(Entry::new(Icon::External, "Open in browser", Rc::new(open)));
-    cx.emit(PageEvent::Menu(Menu { title: Some(title), entries, ..Menu::default() }));
+    entries
 }

@@ -1,22 +1,31 @@
+mod changes;
+mod menus;
+mod order;
+
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
-use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistVideo, Step};
+use ferristube_account::Identity;
+use ferristube_backend::{Backend, Clicks};
+use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistRights, PlaylistVideo, RowEdits, Step};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
+use ferristube_ui::{RowDrag, privacy_words, without_videos};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, EventEmitter, FontWeight, ImageSource, ListAlignment, ListScrollEvent, ListState,
-    ObjectFit, Rgba, Role, ScrollHandle, SharedString, Stateful, Task, Window, div, img, linear_color_stop,
-    linear_gradient, list, px, relative, rgb,
+    AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight, ImageSource, ListAlignment, ListScrollEvent,
+    ListState, ObjectFit, Rgba, Role, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, img,
+    linear_color_stop, linear_gradient, list, px, relative, rgb,
 };
 
+use self::changes::Pending;
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
+use crate::motion::Spring;
+use crate::own_playlists::OwnPlaylists;
 use crate::press::Touchable;
-use crate::shared_page::offer_page;
 use crate::slide_up::{SlideUp, is_up};
-use crate::small_row::{small_row, waiting_small_row};
+use crate::small_row::waiting_small_row;
 use crate::soon::{message, wide_button};
 use crate::tabs::bar_height;
 use crate::top_bar::{TOP_BAR, icon_button};
@@ -34,18 +43,28 @@ const PICTURE_SHARE: f32 = 0.72;
 const RADIUS: f32 = 12.0;
 const BUTTON: f32 = 40.0;
 const OWNER: f32 = 24.0;
+const SORT: f32 = 44.0;
 
 pub struct PlaylistPage {
     backend: Backend,
     id: String,
+    // Whose page this is. Changes only go out for them.
+    who: Option<Identity>,
     header: Option<Header>,
     filters: Vec<(SharedString, Option<String>)>,
     chosen: usize,
     filter_scroll: ScrollHandle,
     hidden: Option<HiddenVideos>,
-    // With the unavailable videos.
+    // With the unavailable videos, or in another order than the playlist's own.
     params: Option<String>,
-    videos: Vec<Rc<Video>>,
+    rows: Vec<Row>,
+    // What the person changed and YouTube hasn't answered yet, in this order.
+    pending: Vec<Pending>,
+    removed: usize,
+    // The order that was chosen since the page came.
+    marked_order: Option<usize>,
+    saves: Clicks<bool>,
+    drag: Option<RowDrag>,
     // Its first line is the header, and its last one what comes after the videos.
     list: ListState,
     next: Option<String>,
@@ -53,18 +72,30 @@ pub struct PlaylistPage {
     load: Option<Task<()>>,
     description: SlideUp,
     description_scroll: ScrollHandle,
+    _changes: Subscription,
 }
 
+struct Row {
+    video: Rc<Video>,
+    edits: RowEdits,
+    // How far it's from its place, while it goes there.
+    shift: Spring,
+}
+
+#[derive(Clone)]
 struct Header {
     title: SharedString,
     owner: Option<SharedString>,
     owner_id: Option<SharedString>,
     owner_avatar: Option<ImageSource>,
+    // As they came, before anything was removed.
+    all_details: Option<SharedString>,
     details: Option<SharedString>,
     description: Option<SharedString>,
     picture: Option<ImageSource>,
     color: Option<Rgba>,
     shuffle: Option<Step>,
+    rights: PlaylistRights,
 }
 
 enum Trouble {
@@ -88,22 +119,32 @@ impl PlaylistPage {
                 });
             }
         });
+        let changes = OwnPlaylists::of(cx);
+        // Else the page would come without the last change.
+        changes.update(cx, OwnPlaylists::release);
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
             id,
+            who: None,
             header: None,
             filters: Vec::new(),
             chosen: 0,
             filter_scroll: ScrollHandle::new(),
             hidden: None,
             params: None,
-            videos: Vec::new(),
+            rows: Vec::new(),
+            pending: Vec::new(),
+            removed: 0,
+            marked_order: None,
+            saves: Clicks::new(false),
+            drag: None,
             list,
             next: None,
             trouble: None,
             load: None,
             description: SlideUp::new(),
             description_scroll: ScrollHandle::new(),
+            _changes: cx.subscribe(&changes, |this, _, event, cx| this.on_playlist(event, cx)),
         };
         this.load(cx);
         this
@@ -115,6 +156,9 @@ impl PlaylistPage {
         let (youtube, id) = (self.backend.youtube.clone(), self.id.clone());
         let (next, params) = (self.next.clone(), self.params.clone());
         let is_more = next.is_some();
+        if !is_more {
+            self.who = youtube.account().identity();
+        }
         let found = self.backend.run(async move {
             match next {
                 Some(token) => youtube.more_playlist(&id, &token).await,
@@ -127,7 +171,7 @@ impl PlaylistPage {
                 this.load = None;
                 match found {
                     Ok(found) if is_more => this.add(found.videos, found.next),
-                    Ok(found) => this.set(found),
+                    Ok(found) => this.set(found, cx),
                     Err(error) => {
                         log::warn!("a playlist didn't load: {error:#}");
                         this.trouble = Some(match error.downcast_ref::<NoPlaylist>() {
@@ -136,15 +180,31 @@ impl PlaylistPage {
                         });
                     }
                 }
-                this.list.remeasure_items(this.videos.len() + 1..this.videos.len() + 2);
+                this.list.remeasure_items(this.rows.len() + 1..this.rows.len() + 2);
                 cx.notify();
             });
         }));
         cx.notify();
     }
 
-    fn set(&mut self, playlist: Playlist) {
+    // From the start, with what is there until the new list has come.
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.next = None;
+        self.load(cx);
+    }
+
+    fn set(&mut self, playlist: Playlist, cx: &mut Context<Self>) {
+        self.cancel_drag(cx);
+        self.pending.clear();
+        // One that is loaded again stays where somebody reads it.
+        let top = self.list.logical_scroll_top();
         self.clear();
+        self.removed = 0;
+        self.marked_order = None;
+        if !self.saves.is_waiting() {
+            self.saves.learn(playlist.rights.is_saved.unwrap_or(false));
+        }
+        let details = playlist.details.map(SharedString::from);
         self.chosen = playlist.filters.iter().position(|filter| filter.is_selected).unwrap_or(0);
         self.filters = playlist.filters.into_iter().map(|filter| (filter.name.into(), filter.token)).collect();
         self.hidden = playlist.hidden.filter(|_| self.params.is_none());
@@ -153,30 +213,36 @@ impl PlaylistPage {
             owner: playlist.owner.map(Into::into),
             owner_id: playlist.owner_id.map(Into::into),
             owner_avatar: playlist.owner_avatar.map(Into::into),
-            details: playlist.details.map(|details| details.replace(" • ", " · ").into()),
+            details: details.as_deref().map(|details| without_videos(details, 0).replace(" • ", " · ").into()),
+            all_details: details,
             description: playlist.description.map(Into::into),
             picture: playlist.thumbnail.map(Into::into),
             color: playlist.color.map(rgb),
             shuffle: playlist.shuffle,
+            rights: playlist.rights,
         });
         self.add(playlist.videos, playlist.next);
         self.list.remeasure_items(0..1);
+        self.list.scroll_to(top);
     }
 
     fn clear(&mut self) {
-        self.list.splice(1..self.videos.len() + 1, 0);
-        self.videos.clear();
+        self.list.splice(1..self.rows.len() + 1, 0);
+        self.rows.clear();
         self.next = None;
     }
 
     fn add(&mut self, videos: Vec<PlaylistVideo>, next: Option<String>) {
-        let old = self.videos.len();
+        let old = self.rows.len();
         let playlist = Rc::new(InPlaylist::new(self.id.clone()));
-        self.videos.extend(videos.into_iter().map(|row| {
-            let playlist = Some(playlist.clone());
-            Rc::new(Video { playlist, ..row.video.into() })
+        // What moved or left on this page also moves the pages after it.
+        let known: HashSet<_> = self.rows.iter().filter_map(|row| row.edits.set_id.clone()).collect();
+        let is_new = |row: &PlaylistVideo| row.edits.set_id.as_ref().is_none_or(|set_id| !known.contains(set_id));
+        self.rows.extend(videos.into_iter().filter(is_new).map(|row| {
+            let video = Rc::new(Video { playlist: Some(playlist.clone()), ..row.video.into() });
+            Row { video, edits: row.edits, shift: Spring::at(0.0) }
         }));
-        let added = self.videos.len() - old;
+        let added = self.rows.len() - old;
         self.list.splice(old + 1..old + 1, added);
         // A page without videos that still points to another one would load forever.
         self.next = next.filter(|_| added > 0);
@@ -186,6 +252,7 @@ impl PlaylistPage {
         let Some((_, token)) = self.filters.get(index).filter(|_| index != self.chosen) else { return };
         let token = token.clone();
         self.chosen = index;
+        self.cancel_drag(cx);
         self.clear();
         // Without a token, it's the list as it came.
         self.next = token;
@@ -201,16 +268,37 @@ impl PlaylistPage {
     }
 
     fn play_all(&self, cx: &mut Context<Self>) {
-        if let Some(video) = self.videos.first() {
-            cx.emit(PageEvent::Open(video.clone()));
+        if let Some(row) = self.rows.iter().find(|row| !row.video.is_unavailable) {
+            cx.emit(PageEvent::Open(row.video.clone()));
+        }
+    }
+
+    fn play(&self, video: &Rc<Video>, cx: &mut Context<Self>) {
+        cx.emit(match video.is_unavailable {
+            true => PageEvent::Say("This video isn't available".into()),
+            false => PageEvent::Open(video.clone()),
+        });
+    }
+
+    // Whether only some of the videos show, such as the Shorts.
+    fn is_filtered(&self) -> bool {
+        self.filters.get(self.chosen).is_some_and(|(_, token)| token.is_some())
+    }
+
+    fn count_again(&mut self) {
+        let removed = self.removed;
+        if let Some(header) = &mut self.header {
+            let details = header.all_details.as_deref();
+            header.details = details.map(|details| without_videos(details, removed).replace(" • ", " · ").into());
+            self.list.remeasure_items(0..1);
         }
     }
 
     fn shuffle(&self, cx: &mut Context<Self>) {
         let Some(step) = self.header.as_ref().and_then(|header| header.shuffle.clone()) else { return };
         let playlist = InPlaylist { id: self.id.clone(), is_shuffled: true, params: step.params };
-        let known = self.videos.iter().find(|video| *video.id == *step.video_id);
-        let video = known.map_or_else(|| Video::with_id(step.video_id), |video| Video::clone(video));
+        let known = self.rows.iter().find(|row| *row.video.id == *step.video_id);
+        let video = known.map_or_else(|| Video::with_id(step.video_id), |row| Video::clone(&row.video));
         cx.emit(PageEvent::Open(Rc::new(Video { playlist: Some(Rc::new(playlist)), ..video })));
     }
 
@@ -279,6 +367,27 @@ impl PlaylistPage {
             big_button("shuffle", Icon::Shuffle, "Shuffle", theme.chip, theme.text)
                 .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx)))
         });
+        let round = |id, icon: Icon, label| {
+            let button = icon_button(id, icon, label, 22.0, theme).size(px(BUTTON));
+            button.bg(theme.chip)
+        };
+        let edit = header.rights.can_edit && self.who.is_some();
+        let edit = edit.then(|| {
+            let edit = cx.listener(|this, _: &ClickEvent, window, cx| this.edit(window, cx));
+            round("edit-playlist", Icon::Edit, "Edit playlist").on_click(edit)
+        });
+        let save = header.rights.is_saved.map(|is_saved| {
+            let (icon, label) =
+                if is_saved { (Icon::Saved, "Remove from library") } else { (Icon::Save, "Save to library") };
+            round("save-playlist", icon, label).on_click(cx.listener(|this, _, _, cx| this.turn_saved(cx)))
+        });
+        // Who can see it only stands there on one's own.
+        let privacy = header.rights.privacy.map(|privacy| {
+            let (icon, name, _) = privacy_words(privacy);
+            div().flex_none().flex().items_center().gap_1().child(icon.view(16.0, secondary)).child(name)
+        });
+        let facts = header.details.clone().map(|details| div().min_w_0().truncate().child(details));
+        let facts = div().flex().items_center().gap_2().text_color(secondary).children(privacy).children(facts);
         // On a light page, YouTube's colour for the picture would hide the dark text.
         let color = header.color.filter(|_| theme.background.r < 0.5);
         let filters = (self.filters.len() > 1).then(|| {
@@ -334,13 +443,39 @@ impl PlaylistPage {
                             .child(header.title.clone()),
                     )
                     .children(owner)
-                    .children(header.details.clone().map(|details| div().text_color(secondary).child(details)))
+                    .child(facts)
                     .children(description)
-                    .child(div().pt_2().flex().gap_2().child(play).children(shuffle)),
+                    .child(div().pt_2().flex().gap_2().child(play).children(shuffle).children(edit).children(save)),
             )
             .children(filters)
             .children(hidden)
+            .children(self.render_order(header, theme, cx))
             .into_any_element()
+    }
+
+    fn render_order(&self, header: &Header, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        let orders = &header.rights.orders;
+        if orders.is_empty() || self.rows.is_empty() || self.is_filtered() {
+            return None;
+        }
+        let chosen = orders.iter().enumerate().find(|(index, order)| self.is_order(*index, order.is_selected));
+        let label = chosen.map_or_else(|| "Sort".into(), |(_, order)| SharedString::from(order.name.clone()));
+        Some(
+            div()
+                .id("sort")
+                .role(Role::Button)
+                .aria_label("Sort")
+                .h(px(SORT))
+                .px(px(SIDE))
+                .flex()
+                .items_center()
+                .gap_2()
+                .font_weight(FontWeight::MEDIUM)
+                .ripples(theme)
+                .on_click(cx.listener(|this, _, _, cx| this.open_orders(cx)))
+                .child(Icon::Sort.view(22.0, theme.text))
+                .child(label),
+        )
     }
 
     fn render_end(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -352,11 +487,11 @@ impl PlaylistPage {
             let text = div().w_full().text_center().text_size(px(14.0)).line_height(px(20.0)).child(text);
             return end.p_6().flex().flex_col().items_center().gap_4().child(text).child(again).into_any_element();
         }
-        if self.videos.is_empty() && self.load.is_none() {
+        if self.rows.is_empty() && self.load.is_none() {
             let text = div().w_full().py(px(48.0)).text_center().text_size(px(16.0)).child("No videos");
             return end.child(text).into_any_element();
         }
-        let count = match (self.videos.is_empty(), self.load.is_some() || self.next.is_some()) {
+        let count = match (self.rows.is_empty(), self.load.is_some() || self.next.is_some()) {
             (true, _) => 6,
             (false, true) => 1,
             (false, false) => 0,
@@ -368,10 +503,8 @@ impl PlaylistPage {
         let is_scrolled = self.list.logical_scroll_top().item_ix > 0;
         let title = self.header.as_ref().filter(|_| is_scrolled).map(|header| header.title.clone());
         let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(emits(PageEvent::Leave, cx));
-        let more = icon_button("page-menu", Icon::More, "More", 24.0, theme).on_click(cx.listener(|this, _, _, cx| {
-            let title = this.header.as_ref().map(|header| header.title.clone()).unwrap_or_default();
-            offer_page(title, format!("https://www.youtube.com/playlist?list={}", this.id), cx);
-        }));
+        let more = icon_button("page-menu", Icon::More, "More", 24.0, theme);
+        let more = more.on_click(cx.listener(|this, _, _, cx| this.open_menu(cx)));
         let words = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::MEDIUM);
         div()
             .flex_none()
@@ -459,18 +592,17 @@ fn waiting_header(width: f32, theme: &Theme) -> Div {
 
 impl Render for PlaylistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.scroll_by_drag(window, cx);
         let safe = window.insets().safe_area;
         let width = f32::from(window.viewport_size().width - safe.left - safe.right);
         let theme = cx.global::<Theme>().clone();
         let body = if let Some(Trouble::Refused(reason)) = &self.trouble {
             message(Some(Icon::Playlist), reason.clone(), None, &theme).pb(bar_height(window)).into_any_element()
         } else {
-            let lines = cx.processor(move |this, index: usize, _, cx| {
+            let lines = cx.processor(move |this, index: usize, window: &mut Window, cx| {
                 let theme = cx.global::<Theme>();
                 let Some(place) = index.checked_sub(1) else { return this.render_header(width, theme, cx) };
-                let Some(video) = this.videos.get(place) else { return this.render_end(theme, cx) };
-                let offer = Some(emits(PageEvent::Offer(video.clone()), cx));
-                small_row(place, video, theme, emits(PageEvent::Open(video.clone()), cx), offer, cx).into_any_element()
+                if place < this.rows.len() { this.render_row(place, window, cx) } else { this.render_end(theme, cx) }
             });
             list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
         };
@@ -484,7 +616,17 @@ impl Render for PlaylistPage {
             .bg(theme.background)
             .child(self.render_bar(&theme, cx))
             .child(
-                div().relative().flex_1().min_h_0().w_full().child(body).children(self.render_description(window, cx)),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .when(self.is_leaving(), |page| page.opacity(0.5))
+                    .child(body)
+                    .children(self.drag_area(cx))
+                    .children(self.render_dragged(cx))
+                    .children(self.render_description(window, cx)),
             )
     }
 }

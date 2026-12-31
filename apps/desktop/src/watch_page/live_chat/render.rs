@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ferristube_innertube::{ChatOffer, Target};
+use ferristube_ui::chat::{LINE, TEXT};
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent,
@@ -24,7 +25,6 @@ const HEADER: f32 = 56.0;
 // With its line.
 const TICKERS: f32 = 49.0;
 const RADIUS: f32 = 12.0;
-const TEXT: f32 = super::line::TEXT;
 const DOWN: f32 = 36.0;
 const MOST_FOR_BANNERS: f32 = 0.5;
 
@@ -352,7 +352,7 @@ impl Render for ChatPanel {
             .border_color(theme.outline)
             .overflow_hidden()
             .text_size(px(TEXT))
-            .line_height(px(super::line::LINE))
+            .line_height(px(LINE))
             .text_color(theme.text);
         match &self.offer {
             None => return div().into_any_element(),

@@ -46,7 +46,7 @@ impl Player {
             .inset_0()
             .child(self.small_area(cx))
             .child(pinch)
-            .when(!matches!(self.stage, Stage::Failed { .. }), |small| {
+            .when(!matches!(self.stage, Stage::Failed { .. } | Stage::Upcoming(_)), |small| {
                 let play = corner("small-play", icon, label).left_0().on_click(cx.listener(|this, _, _, cx| {
                     let is_playing = this.is_playing();
                     this.set_playing(!is_playing, cx);

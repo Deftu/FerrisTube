@@ -292,8 +292,19 @@ impl LiveChat {
         Ok(ChatBatch { events, ..ChatBatch::default() })
     }
 
-    // YouTube's answer has the message as others see it.
     pub async fn send(&self, who: &Identity, form: &ChatForm, message: &str) -> Result<ChatAnswer, EditFailure> {
+        self.youtube.send_to_chat(who, form, message).await
+    }
+}
+
+impl YouTube {
+    // YouTube's answer has the message as others see it.
+    pub async fn send_to_chat(
+        &self,
+        who: &Identity,
+        form: &ChatForm,
+        message: &str,
+    ) -> Result<ChatAnswer, EditFailure> {
         if message.trim().is_empty() {
             return Err(EditFailure::Refused(anyhow!("the message is empty")));
         }
@@ -302,7 +313,7 @@ impl LiveChat {
             "clientMessageId": form.next_id(),
             "richMessage": {"textSegments": [{"text": message}]},
         });
-        let response = self.youtube.edit(who, "live_chat/send_message", body).await?;
+        let response = self.edit(who, "live_chat/send_message", body).await?;
         Ok(ChatAnswer::read(&response))
     }
 }

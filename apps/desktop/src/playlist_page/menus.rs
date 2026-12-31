@@ -1,6 +1,7 @@
 use std::iter;
 
 use ferristube_innertube::{OrderChange, PlaylistEdit, Question};
+use ferristube_ui::delete_question;
 use gpui::{App, Context, Pixels, Point, Window};
 
 use super::PlaylistPage;
@@ -366,16 +367,4 @@ fn acts(
 ) -> impl Fn(&mut Window, &mut App) + 'static {
     let act = cx.listener(move |this, _: &(), window, cx| act(this, window, cx));
     move |window, cx| act(&(), window, cx)
-}
-
-// In the website's words, for when its answer doesn't have them.
-fn delete_question(title: &str) -> Question {
-    Question {
-        title: "Delete playlist".into(),
-        lines: vec![
-            format!("Are you sure you want to delete {title}?"),
-            "Note: Deleting playlists is a permanent action and cannot be undone.".into(),
-        ],
-        answer: "Delete".into(),
-    }
 }

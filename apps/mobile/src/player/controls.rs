@@ -105,7 +105,7 @@ impl Player {
 
     pub(super) fn is_waiting(&self, status: Option<&Status>) -> bool {
         match &self.stage {
-            Stage::Failed { .. } => false,
+            Stage::Failed { .. } | Stage::Upcoming(_) => false,
             Stage::Loading => true,
             Stage::Ad | Stage::Video => status.is_none_or(|status| status.phase == Phase::Buffering),
         }
@@ -202,7 +202,7 @@ impl Player {
     }
 
     fn render_middle(&self, status: Option<&Status>, cx: &Context<Self>) -> Div {
-        let play = (!self.is_slow()).then(|| {
+        let play = (!self.is_slow() && !matches!(self.stage, Stage::Upcoming(_))).then(|| {
             // For screen readers. A finger goes to the area around it.
             let button = round_button("play", self.play_icon(status).1).size(px(PLAY)).bg(black(GLASS));
             let turned = self.turned.value();
@@ -305,7 +305,7 @@ impl Player {
         let pill =
             || div().flex_none().h_full().px(px(8.0)).flex().items_center().gap_1().rounded_full().bg(black(GLASS));
         if self.is_live() {
-            return low.child(pill().child(div().size(px(6.0)).rounded_full().bg(rgb(BRAND))).child("Live"));
+            return low.child(self.render_live(cx));
         }
         let length = div().text_color(white(0.7)).child(self.times.length.clone());
         let time = pill().child(self.times.place.clone()).child(div().text_color(white(0.7)).child("/")).child(length);
@@ -369,10 +369,13 @@ impl Player {
     // Below its place is some room for the finger. `up` is how much of the controls shows, and with them the knob.
     pub(super) fn render_bar(&self, status: &Status, up: f32, left: Pixels, width: Pixels, cx: &Context<Self>) -> Div {
         let is_ad = matches!(self.stage, Stage::Ad);
-        let duration = if is_ad { status.duration } else { self.duration() }.max(0.001);
         #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
-        let share = |time: f64| (time / duration).clamp(0.0, 1.0) as f32;
-        let played = if self.is_live() { 1.0 } else { share(self.sought.unwrap_or(status.position)) };
+        let share = |time: f64| match is_ad {
+            true => (time / status.duration.max(0.001)).clamp(0.0, 1.0) as f32,
+            false => self.share_of(time),
+        };
+        let is_at_edge = !is_ad && self.is_live() && self.is_at_edge();
+        let played = if is_at_edge { 1.0 } else { share(self.sought.unwrap_or(status.position)) };
         let buffered = share(status.buffered).max(played);
         let grip = self.grip.value();
         let is_full = self.is_full();
@@ -395,7 +398,7 @@ impl Player {
             .child(part(played).bg(color))
             .when(!is_ad, |bar| bar.children(self.render_marks()));
         let knob = KNOB * up.max(grip) + GRIPPED_KNOB * grip;
-        let knob = (knob > 0.0 && !is_ad && !self.is_live()).then(|| {
+        let knob = (knob > 0.0 && !is_ad && self.can_seek()).then(|| {
             // All of it stays on the bar at both ends.
             let place = (width * played - px(knob / 2.0)).min(width - px(knob)).max(px(0.0));
             let knob = div().absolute().left(place).bottom(px(below + (height - knob) / 2.0)).size(px(knob));

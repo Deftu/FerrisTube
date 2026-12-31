@@ -4,8 +4,7 @@ use ferristube_innertube::{ChatAuthor, ChatBadgeKind, ChatColors, ChatEntry, Cha
 use gpui::prelude::*;
 use gpui::{AnyElement, Div, FontStyle, FontWeight, HighlightStyle, Hsla, ObjectFit, SharedString, div, img, px, rgb};
 
-use super::line::{Line, LineBuilder, Picture};
-use super::paint::Paint;
+use super::{Line, LineBuilder, Paint, Picture};
 use crate::argb::color;
 use crate::icons::Icon;
 use crate::rich_text::OnOpen;
@@ -97,6 +96,11 @@ impl Row {
 
     pub fn of(item: Arc<ChatItem>, paint: &Paint) -> Self {
         Self::read(item, None, paint)
+    }
+
+    // A tap on it can also be for one of them.
+    pub fn has_links(&self) -> bool {
+        [Some(&self.line), self.headline.as_ref(), self.body.as_ref()].into_iter().flatten().any(Line::has_links)
     }
 
     pub fn is_of(&self, entry: &ChatEntry) -> bool {

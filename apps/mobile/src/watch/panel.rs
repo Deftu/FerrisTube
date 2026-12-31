@@ -15,6 +15,7 @@ pub enum PanelKind {
     Comments,
     Chapters,
     Transcript,
+    Chat,
     // What the channel recommends with its video.
     Cards,
     // The playlist or mix that the video plays in.
@@ -54,6 +55,7 @@ impl Watch {
     pub(super) fn show_panel(&mut self, kind: PanelKind, cx: &mut Context<Self>) {
         self.panel.kind = kind;
         self.panel.sheet.open(cx);
+        self.follow_live(cx);
         cx.emit(WatchEvent::PanelMoved);
         cx.notify();
     }
@@ -61,6 +63,7 @@ impl Watch {
     pub fn close_panel(&mut self, cx: &mut Context<Self>) {
         if self.has_panel() {
             self.panel.sheet.close(cx);
+            self.follow_live(cx);
             cx.emit(WatchEvent::PanelMoved);
             cx.notify();
         }
@@ -96,9 +99,11 @@ impl Watch {
             PanelKind::Playlist => self.course().map(Course::title).unwrap_or_default(),
             PanelKind::Comments if has_replies => "Replies".into(),
             PanelKind::Comments => "Comments".into(),
+            PanelKind::Chat => self.chat.read(cx).title(),
         };
         let body = match self.panel.kind {
             PanelKind::Comments => filled(&self.comments).into_any_element(),
+            PanelKind::Chat => filled(&self.chat).into_any_element(),
             _ => filled(&self.panel_part).into_any_element(),
         };
         let this = cx.weak_entity();
@@ -116,7 +121,7 @@ impl Watch {
             PanelKind::Transcript => self.render_transcript(window, cx),
             PanelKind::Cards => self.render_info_cards(window, cx),
             PanelKind::Playlist => self.render_playing(window, cx),
-            PanelKind::Comments => div().into_any_element(),
+            PanelKind::Comments | PanelKind::Chat => div().into_any_element(),
         }
     }
 
@@ -125,6 +130,7 @@ impl Watch {
         match self.panel.kind {
             PanelKind::Description => self.details.as_ref().is_none_or(|details| is_up(&details.description_scroll)),
             PanelKind::Comments => self.comments.read(cx).is_at_top(),
+            PanelKind::Chat => self.chat.read(cx).is_at_top(),
             PanelKind::Cards => is_up(&self.info_cards().scroll),
             PanelKind::Playlist => self.course().is_none_or(Course::is_at_top),
             // Their lists begin where the video is.

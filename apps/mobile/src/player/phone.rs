@@ -72,7 +72,7 @@ impl Player {
     }
 
     pub(super) fn try_again(&mut self, cx: &mut Context<Self>) {
-        self.start = self.status().map_or(self.start, |status| status.position);
+        self.start = self.place_to_reload();
         self.load(cx);
     }
 

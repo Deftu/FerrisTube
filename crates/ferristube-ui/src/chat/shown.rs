@@ -4,10 +4,7 @@ use std::mem::take;
 use ferristube_innertube::{ChatEvent, ChatLog};
 use gpui::{FollowMode, ListAlignment, ListState, px};
 
-use super::banners::{Pinned, Poll};
-use super::paint::Paint;
-use super::row::Row;
-use super::tickers::Tickers;
+use super::{Paint, Pinned, Poll, Row, Tickers};
 
 const OVERDRAW: f32 = 200.0;
 // Of what came while the person reads something further up.

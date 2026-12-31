@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use ferristube_innertube::{ChatAction, ChatDeed, ChatItem, ChatItemKind, ChatMenuEntry, EditFailure, Question};
+use ferristube_innertube::{ChatAction, ChatDeed, ChatItem, ChatMenuEntry, EditFailure, Question};
+use ferristube_ui::chat::{menu_icon, words};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, ClipboardItem, Context, Div, Pixels, Point, SharedString, Stateful, Window, div, px};
 
@@ -13,29 +14,6 @@ use crate::tooltip::tooltip;
 
 const MORE: f32 = 28.0;
 pub const ROW: &str = "chat-row";
-
-fn icon(name: &str) -> Icon {
-    match name {
-        "FLAG" => Icon::ReportHistory,
-        "BLOCK_USER" => Icon::NotInterested,
-        "DELETE" => Icon::Delete,
-        "KEEP" | "KEEP_OFF" => Icon::Pin,
-        "HOURGLASS" => Icon::SleepTimer,
-        "REMOVE_CIRCLE" | "ADD_CIRCLE" => Icon::VisibilityOff,
-        "ADD_MODERATOR" | "REMOVE_MODERATOR" => Icon::Moderator,
-        _ => Icon::MoreHorizontal,
-    }
-}
-
-// What someone wrote, without the rest of a card.
-fn words(item: &ChatItem) -> Option<String> {
-    let text = match &item.kind {
-        ChatItemKind::Message(text) | ChatItemKind::SuperChat { message: text, .. } => text,
-        ChatItemKind::Member { message, .. } => message.as_ref()?,
-        _ => return None,
-    };
-    Some(text.plain()).filter(|text| !text.trim().is_empty())
-}
 
 pub fn has_menu(item: &ChatItem) -> bool {
     item.menu.is_some() || words(item).is_some()
@@ -111,7 +89,7 @@ impl ChatPanel {
             MenuEntry::new(Icon::Copy, "Copy text", move |window, cx| act(&(), window, cx))
         });
         let entries = entries.into_iter().map(|entry| {
-            let (icon, label) = (icon(&entry.icon), entry.label.clone());
+            let (icon, label) = (menu_icon(&entry.icon), entry.label.clone());
             let act = cx.listener(move |this, _: &(), window, cx| this.choose_deed(&entry, window, cx));
             MenuEntry::new(icon, label, move |window, cx| act(&(), window, cx))
         });

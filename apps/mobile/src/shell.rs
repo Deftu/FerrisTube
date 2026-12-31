@@ -35,9 +35,11 @@ use crate::motion::{SHEET, Spring};
 use crate::notice::Notice;
 use crate::notifications_page::NotificationsPage;
 use crate::on_air::OnAir;
+use crate::own_playlists::OwnPlaylists;
 use crate::pages::{Page, Pages};
 use crate::piece::{Piece, filled, filled_while};
 use crate::player::{Player, PlayerEvent};
+use crate::playlist_form::PlaylistForm;
 use crate::playlist_page::PlaylistPage;
 use crate::post::{PostPage, Viewer};
 use crate::search::SearchPage;
@@ -88,6 +90,7 @@ pub struct Shell {
     has_dark_bars: bool,
     viewer: Entity<Viewer>,
     composer: Entity<Composer>,
+    playlist_form: Entity<PlaylistForm>,
     bell: Entity<Bell>,
     sheet: Entity<Sheet>,
     notice: Entity<Notice>,
@@ -146,6 +149,8 @@ impl Shell {
         cx.set_global(MainPlayer(player.downgrade()));
         let sheet = cx.new(Sheet::new);
         let composer = cx.new(|_| Composer::new());
+        let playlist_form = cx.new(PlaylistForm::new);
+        cx.observe(&playlist_form, |_, _, cx| cx.notify()).detach();
         let viewer = cx.new(|_| Viewer::new());
         let listeners = [
             cx.subscribe_in(&home, window, |this, _, event, window, cx| this.on_home(event, window, cx)),
@@ -185,6 +190,7 @@ impl Shell {
                 } else {
                     this.pages.rest(this.tab, cx);
                     Drafts::of(cx).update(cx, |drafts, _| drafts.flush());
+                    OwnPlaylists::of(cx).update(cx, OwnPlaylists::release);
                 }
             }),
             cx.subscribe_in(&player, window, |this, _, event: &PlayerEvent, window, cx| match event {
@@ -251,9 +257,10 @@ impl Shell {
             has_dark_bars: false,
             viewer,
             composer,
+            playlist_form,
             bell: cx.new(Bell::new),
             sheet,
-            notice: cx.new(|_| Notice::new()),
+            notice: cx.new(Notice::new),
             images,
             back: None,
             turn: None,
@@ -316,6 +323,7 @@ impl Shell {
         let backend = cx.global::<Backend>().clone();
         LeftOff::beside(&Settings::file(cx), cx).follow_account(&backend);
         PastSearches::beside(&Settings::file(cx), cx).follow_account(&backend);
+        OwnPlaylists::of(cx).update(cx, OwnPlaylists::drop_unsent);
         self.pages = Pages::default();
         self.set_news(false, cx);
         self.looked = SystemTime::now();
@@ -484,6 +492,7 @@ impl Shell {
                 self.open_video(video, window, cx);
             }
             PageEvent::Offer(video) => self.offer(video, cx),
+            PageEvent::OfferWith(video, entries) => self.offer_with(video, entries.clone(), cx),
             PageEvent::Go(to) => self.go(to.clone(), window, cx),
             PageEvent::Search => self.open_search(None, window, cx),
             PageEvent::Save(id) => {
@@ -831,6 +840,10 @@ impl Shell {
     }
 
     fn offer(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
+        self.offer_with(video, Vec::new(), cx);
+    }
+
+    fn offer_with(&mut self, video: &Rc<Video>, others: Vec<Entry>, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         let entry = |icon, name: &'static str, act: fn(&Video, &mut App) -> Result<()>, trouble: &'static str| {
             let (video, this) = (video.clone(), this.clone());
@@ -842,7 +855,7 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = Vec::with_capacity(6);
+        let mut entries = Vec::with_capacity(6 + others.len());
         if CAN_SHARE {
             entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
         }
@@ -859,6 +872,7 @@ impl Shell {
         }
         entries.push(entry(Icon::Copy, "Copy link", copy_link, "The link couldn't be copied."));
         entries.push(entry(Icon::External, "Open in browser", open_outside, "There's no browser to open it in."));
+        entries.extend(others);
         self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
     }
 
@@ -883,7 +897,7 @@ impl Shell {
     fn way_back(&self, cx: &App) -> Option<Back> {
         if self.sheet.read(cx).is_open() {
             Some(Back::Sheet)
-        } else if self.composer.read(cx).is_open() {
+        } else if self.composer.read(cx).is_open() || self.playlist_form.read(cx).is_open() {
             Some(Back::Composer)
         } else if self.viewer.read(cx).is_open() {
             Some(Back::Viewer)
@@ -923,7 +937,10 @@ impl Shell {
         match back {
             Back::Sheet if leaves => self.sheet.update(cx, Sheet::close),
             Back::Sheet => self.sheet.update(cx, |sheet, cx| sheet.lean(share, cx)),
-            Back::Composer if leaves => self.composer.update(cx, |composer, cx| composer.close(window, cx)),
+            Back::Composer if leaves => {
+                self.composer.update(cx, |composer, cx| composer.close(window, cx));
+                self.playlist_form.update(cx, |form, cx| form.close(window, cx));
+            }
             Back::Viewer if leaves => self.viewer.update(cx, Viewer::close),
             Back::Composer | Back::Viewer => {}
             Back::Panel => {
@@ -1106,6 +1123,7 @@ impl Render for Shell {
             .child(div().absolute().inset_0().child(filled(&self.player)))
             .child(self.viewer.clone())
             .child(self.composer.clone())
+            .child(self.playlist_form.clone())
             .child(self.notice.clone())
             .child(self.sheet.clone())
             // Above everything, since the page under the finger has to stay in place during the whole gesture.

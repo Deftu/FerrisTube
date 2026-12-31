@@ -10,12 +10,13 @@ use gpui::{
 use crate::top_bar::icon_button;
 
 const HEIGHT: f32 = 32.0;
-const CONTEXT: &str = "Searching";
+// For a field of one line, whose key on the keyboard does what its button does.
+pub const SUBMITS: &str = "Searching";
 
 actions!(phone_search, [Submit]);
 
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("enter", Submit, Some(CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("enter", Submit, Some(SUBMITS))]);
 }
 
 // What people type a search into, with the key for it on the keyboard.
@@ -44,7 +45,7 @@ pub fn search_field<T: 'static>(
 ) -> Div {
     let has_text = !input.read(cx).text().is_empty();
     div()
-        .key_context(CONTEXT)
+        .key_context(SUBMITS)
         .on_action(cx.listener(move |page, _: &Submit, window, cx| on_submit(page, window, cx)))
         .flex_1()
         .min_w_0()

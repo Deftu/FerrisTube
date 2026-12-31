@@ -34,7 +34,7 @@ impl Player {
             self.times.length = length.into();
         }
         let position = self.sought.unwrap_or(status.position);
-        self.times.place = clock(position).into();
+        self.times.place = if self.is_live() { self.time_behind(position) } else { clock(position).into() };
         self.times.chapter = self.chapters.title_at(position);
     }
 }

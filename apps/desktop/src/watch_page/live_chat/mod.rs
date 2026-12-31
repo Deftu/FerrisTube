@@ -1,38 +1,32 @@
-mod banners;
 mod composer;
+mod disguise;
 mod emoji_picker;
-mod line;
 mod menu;
-mod paint;
 mod people;
 mod popout;
 mod reactions;
 mod render;
-mod row;
-mod shown;
-mod tickers;
-mod worker;
 
 use std::collections::VecDeque;
 use std::mem::take;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ferristube_account::Identity;
+use ferristube_backend::chat::{News, Order, Worker};
 use ferristube_innertube::{
     ChatAnswer, ChatBatch, ChatClosed, ChatEmoji, ChatEvent, ChatInput, ChatLink, ChatOffer, ChatView, EditFailure,
     ReportForm, Target,
 };
+use ferristube_ui::chat::{ChatEmojis, Disguise, Paint, Shown};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, SharedString, Subscription, Task, WeakEntity, Window};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use self::composer::{Composer, ComposerEvent};
-use self::paint::Paint;
 use self::people::People;
 pub use self::popout::ChatWindow;
 use self::reactions::Reactions;
-use self::shown::Shown;
-use self::worker::{News, Order, Worker};
 use super::on_screen::OnScreen;
 use crate::backend::Backend;
 use crate::browser::open_in_browser;
@@ -192,7 +186,8 @@ impl ChatPanel {
     }
 
     fn paint(&self, cx: &App) -> Paint {
-        Paint::now(cx).with_times(self.shows_times)
+        let me = cx.global::<Streamer>().hidden().map(|me| me.clone() as Rc<dyn Disguise>);
+        Paint::new(cx.global::<Theme>().clone(), me).with_times(self.shows_times)
     }
 
     pub fn open(
@@ -357,7 +352,7 @@ impl ChatPanel {
             Some(ChatInput::Open(form)) => {
                 self.closed = None;
                 if self.composer.is_none() {
-                    let composer = cx.new(|cx| Composer::new(form, &self.emojis, cx));
+                    let composer = cx.new(|cx| Composer::new(form, ChatEmojis::new(&self.emojis), cx));
                     let events = cx.subscribe(&composer, |this, _, event, cx| this.on_composer(event, cx));
                     self.composer = Some((composer, events));
                 }

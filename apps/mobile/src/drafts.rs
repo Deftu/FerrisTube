@@ -1,14 +1,16 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, Result};
 use ferristube_account::Identity;
 use ferristube_backend::{Backend, owner_key, read_file, replace_file};
 use ferristube_innertube::{
-    Comment, CommentAnswer, CommentSource, EditAction, EditFailure, EditedComment, ReplyAction, RichText, YouTube,
+    ChatAnswer, ChatEvent, ChatForm, Comment, CommentAnswer, CommentSource, EditAction, EditFailure, EditedComment,
+    ReplyAction, RichText, YouTube,
 };
+use ferristube_ui::chat::ChatEmojis;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -24,13 +26,14 @@ const WRITE_AFTER: Duration = Duration::from_secs(1);
 const PATIENCE: Duration = Duration::from_secs(30);
 // YouTube needs a moment to list a new comment.
 const LOOK_AFTER: Duration = Duration::from_secs(3);
+const SECOND: Duration = Duration::from_secs(1);
 // In the English that comments come in.
 const JUST_NOW: [&str; 4] = ["now", "second", "1 minute", "2 minutes"];
 
 // Something the person writes: where it goes, and what the field begins with.
 #[derive(Clone)]
 pub struct Writing {
-    // The video or post of a comment, or the comment that is answered or changed.
+    // The video or post of a comment, the comment that is answered or changed, or the video of a chat.
     pub about: SharedString,
     // Whom a reply is for.
     pub to: Option<SharedString>,
@@ -45,6 +48,14 @@ pub enum Way {
     Comment { params: String },
     Reply(ReplyAction),
     Edit(EditAction),
+    Chat(Box<ToChat>),
+}
+
+// What a message in a live chat needs.
+#[derive(Clone)]
+pub struct ToChat {
+    pub form: ChatForm,
+    pub emojis: ChatEmojis,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +70,8 @@ pub enum DraftEvent {
     Commented { about: SharedString, comment: Option<Box<Comment>> },
     Replied { to: SharedString, reply: Option<Box<Comment>> },
     Edited { comment: SharedString, edited: EditedComment, text: String },
+    // With what the message changes in the chat, which is the message itself above all.
+    Chatted { about: SharedString, events: Vec<ChatEvent> },
     Say(SharedString),
 }
 
@@ -80,6 +93,9 @@ pub struct Drafts {
     // The newest last.
     drafts: Vec<Draft>,
     sending: HashMap<Key, Task<()>>,
+    // Chats in slow mode, and when they take the next message.
+    waits: HashMap<Key, Instant>,
+    clock: Option<Task<()>>,
     // The newest text for the disk.
     wanted: Arc<Mutex<Vec<u8>>>,
     write: Option<Task<()>>,
@@ -107,7 +123,16 @@ impl Drafts {
         });
         let backend = cx.global::<Backend>().clone();
         let (sending, wanted) = (HashMap::new(), Arc::default());
-        let all = cx.new(|_| Self { backend, file, drafts, sending, wanted, write: None });
+        let all = cx.new(|_| Self {
+            backend,
+            file,
+            drafts,
+            sending,
+            waits: HashMap::new(),
+            clock: None,
+            wanted,
+            write: None,
+        });
         cx.set_global(AllDrafts(all));
     }
 
@@ -125,6 +150,54 @@ impl Drafts {
 
     pub fn of_writing(&self, writing: &Writing) -> Option<(SharedString, Stage)> {
         self.at(writing.place())
+    }
+
+    pub fn of_chat(&self, video_id: &str) -> Option<(SharedString, Stage)> {
+        self.at(place_of_chat(video_id))
+    }
+
+    // How many seconds a chat still takes no message from this person.
+    pub fn wait_of_chat(&self, video_id: &str) -> Option<u64> {
+        let until = self.waits.get(&(self.owner()?, place_of_chat(video_id)))?;
+        let left = until.saturating_duration_since(Instant::now());
+        (!left.is_zero()).then(|| left.as_secs() + 1)
+    }
+
+    fn wait(&mut self, key: &Key, wait: Duration, cx: &mut Context<Self>) {
+        self.waits.insert(key.clone(), Instant::now() + wait);
+        self.clock.get_or_insert_with(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(SECOND).await;
+                    if !this.update(cx, Self::pass_second).unwrap_or(false) {
+                        break;
+                    }
+                }
+            })
+        });
+    }
+
+    fn pass_second(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = Instant::now();
+        self.waits.retain(|_, until| *until > now);
+        if self.waits.is_empty() {
+            self.clock = None;
+        }
+        cx.notify();
+        self.clock.is_some()
+    }
+
+    // The chat has shown the message to everyone, so nobody has to wait for the answer to it any more.
+    pub fn settle_chat(&mut self, video_id: &str, cx: &mut Context<Self>) {
+        let Some(owner) = self.owner() else { return };
+        let key = (owner, place_of_chat(video_id));
+        let Some(at) = self.find(&key).filter(|at| self.drafts[*at].was_sent) else { return };
+        self.sending.remove(&key);
+        self.drafts.remove(at);
+        self.write = None;
+        let write = self.write_down();
+        self.backend.finish(write);
+        cx.notify();
     }
 
     fn at(&self, place: String) -> Option<(SharedString, Stage)> {
@@ -197,7 +270,8 @@ impl Drafts {
         let Some(who) = self.backend.youtube.account().identity() else { return };
         self.put(writing, Some(text));
         let key = (owner_key(&who), writing.place());
-        let Some(at) = self.find(&key).filter(|_| !self.sending.contains_key(&key)) else { return };
+        let is_free = !self.sending.contains_key(&key) && !self.waits.contains_key(&key);
+        let Some(at) = self.find(&key).filter(|_| is_free) else { return };
         if self.drafts[at].was_sent && writing.is_once() && !is_certain {
             return;
         }
@@ -244,11 +318,20 @@ impl Drafts {
                 (DraftEvent::Edited { comment: about, edited, text }, None)
             }
             Outcome::Refused(reason) => {
-                let plain = if is_edit { "Couldn't save. Try again." } else { "Couldn't post. Try again." };
+                let plain = match writing.way {
+                    Way::Edit(_) => "Couldn't save. Try again.",
+                    Way::Chat(_) => "Couldn't send. Try again.",
+                    Way::Comment { .. } | Way::Reply(_) => "Couldn't post. Try again.",
+                };
                 (DraftEvent::Say(reason.map_or(plain.into(), Into::into)), Some(false))
             }
+            Outcome::Chatted(events) => (DraftEvent::Chatted { about, events }, None),
+            Outcome::Slowed { reason, wait } => {
+                self.wait(key, wait, cx);
+                (DraftEvent::Say(reason.map_or("This chat is in slow mode".into(), Into::into)), Some(false))
+            }
             Outcome::Lost(error) => {
-                log::warn!("nobody knows whether a comment was sent: {error:#}");
+                log::warn!("nobody knows whether a text was sent: {error:#}");
                 (DraftEvent::Say("No answer from YouTube".into()), Some(!is_edit))
             }
         };
@@ -275,6 +358,9 @@ enum Outcome {
     // Without the comment if YouTube took it but didn't send it back.
     Posted(Option<Box<Comment>>),
     Changed(Option<EditedComment>),
+    Chatted(Vec<ChatEvent>),
+    // The chat takes no other message for a while.
+    Slowed { reason: Option<String>, wait: Duration },
     // Nothing happened. With YouTube's reason, if it gave one.
     Refused(Option<String>),
     // It may be there.
@@ -295,6 +381,30 @@ impl Outcome {
     }
 }
 
+impl From<Result<ChatAnswer, EditFailure>> for Outcome {
+    fn from(answer: Result<ChatAnswer, EditFailure>) -> Self {
+        match answer {
+            Ok(ChatAnswer::Sent(events)) => Self::Chatted(events),
+            Ok(ChatAnswer::Refused { reason, wait }) => {
+                let wait = wait.and_then(|wait| Duration::try_from_secs_f64(wait).ok()).filter(|wait| !wait.is_zero());
+                match wait {
+                    Some(wait) => Self::Slowed { reason, wait },
+                    None => Self::Refused(reason),
+                }
+            }
+            Err(EditFailure::Refused(error)) => {
+                log::warn!("a chat message wasn't sent: {error:#}");
+                Self::Refused(None)
+            }
+            Err(EditFailure::Unclear(error)) => Self::Lost(error),
+        }
+    }
+}
+
+fn place_of_chat(video_id: &str) -> String {
+    format!("chat/{video_id}")
+}
+
 fn place_of_comment(about: &str) -> String {
     format!("comment/{about}")
 }
@@ -305,6 +415,7 @@ impl Writing {
             Way::Comment { .. } => place_of_comment(&self.about),
             Way::Reply(_) => format!("reply/{}", self.about),
             Way::Edit(_) => format!("edit/{}", self.about),
+            Way::Chat(_) => place_of_chat(&self.about),
         }
     }
 
@@ -320,6 +431,7 @@ impl Writing {
                 Way::Comment { params } => Outcome::of(youtube.post_comment(who, params, text).await, posted),
                 Way::Reply(action) => Outcome::of(youtube.post_reply(who, action, text).await, posted),
                 Way::Edit(action) => Outcome::of(youtube.edit_comment(who, action, text).await, Outcome::Changed),
+                Way::Chat(to) => youtube.send_to_chat(who, &to.form, text).await.into(),
             }
         };
         match timeout(PATIENCE, sent).await.unwrap_or_else(|late| Outcome::Lost(late.into())) {

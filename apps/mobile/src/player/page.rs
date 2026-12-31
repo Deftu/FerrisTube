@@ -129,6 +129,7 @@ impl Player {
                     .size_full()
             }))
             .children(self.render_cover())
+            .children(self.render_slate_picture(radius))
             .when(spot.shown > 0.0, |video| video.child(self.page_area(cx)))
             .when(is_plain, |video| {
                 video.children(self.render_end_screen(bounds.size, window, cx)).children(self.render_teaser(
@@ -151,6 +152,11 @@ impl Player {
                 video.child(moved(div().absolute().size_full().child(controls), away))
             })
             .when(is_plain && self.may_jump(), |video| video.child(self.page_area(cx)))
+            .children(self.render_slate(
+                Edges { left: room.left + edge, right: room.right + edge, bottom: room.bottom + edge, ..room },
+                !is_whole,
+                cx,
+            ))
             .children(captions)
             .children(is_plain.then(|| self.render_precise(around, cx)).flatten())
             .children(
@@ -218,7 +224,7 @@ impl Player {
 
     // The bar goes from edge to edge, where a finger would else begin the system's way back.
     fn keep_bar(&mut self, spot: Spot, window: &Window) {
-        let is_seekable = matches!(self.stage, Stage::Video) && !self.is_live() && self.trouble().is_none();
+        let is_seekable = matches!(self.stage, Stage::Video) && self.can_seek() && self.trouble().is_none();
         let is_there = is_seekable && spot.shown == 1.0 && (!self.is_full() || self.are_controls_up());
         let area = is_there.then(|| {
             let (safe, scale) = (window.insets().safe_area, window.scale_factor());
@@ -259,7 +265,7 @@ impl Player {
         let extra = match self.stage {
             Stage::Loading => self.place.tall.extra(),
             Stage::Video => self.upright_aspect().map_or(px(0.0), |aspect| Place::extra(aspect, space)),
-            Stage::Ad | Stage::Failed { .. } => px(0.0),
+            Stage::Ad | Stage::Upcoming(_) | Stage::Failed { .. } => px(0.0),
         };
         if extra != self.place.tall.extra() {
             // The page can't be laid out again within the same frame, and both have to change at once.
@@ -375,6 +381,7 @@ impl Render for Player {
         if self.place.is_gone() {
             self.video = None;
         }
+        self.follow_page(cx);
         if self.video.is_none() {
             if self.kept.take().is_some() {
                 keep_gestures(None);

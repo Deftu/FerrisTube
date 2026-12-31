@@ -7,15 +7,16 @@ use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    App, Autocapitalize, Context, Entity, EntityInputHandler, EventEmitter, Role, ScrollHandle, SharedString,
-    Subscription, TextInputAction, TextInputConfiguration, Window, div, px,
+    App, Autocapitalize, Context, Entity, EntityInputHandler, EventEmitter, Focusable, Pixels, Role, ScrollHandle,
+    SharedString, Subscription, TextInputAction, TextInputConfiguration, UniformListScrollHandle, Window, div, px, rgb,
 };
 
 use crate::destination::PageEvent;
-use crate::drafts::{Drafts, Stage, Way, Writing};
+use crate::drafts::{Drafts, Stage, ToChat, Way, Writing};
 use crate::field::{focus, menu_area};
 use crate::sheet::{Entry, Menu};
 use crate::top_bar::icon_button;
+use crate::watch::{Covered, emoji_grid};
 
 // All guessed.
 const OPEN: Duration = Duration::from_millis(200);
@@ -26,6 +27,8 @@ const LINE: f32 = 22.0;
 const LETTERS: f32 = 16.0;
 const SIDE: f32 = 16.0;
 const RISES: f32 = 60.0;
+const EMOJIS: f32 = 264.0;
+const TOO_LONG: u32 = 0xff4e45;
 
 // The field for a comment, right above the keyboard and over everything else. It only edits a draft, which is there
 // again whenever the field opens.
@@ -38,7 +41,12 @@ pub struct Composer {
 struct Open {
     writing: Writing,
     input: Entity<TextInput>,
+    // Whether emojis are where the keyboard would be.
+    is_picking: bool,
+    emojis: UniformListScrollHandle,
     _edits: Subscription,
+    // For the seconds that a chat in slow mode still takes nothing.
+    _drafts: Subscription,
 }
 
 impl EventEmitter<PageEvent> for Composer {}
@@ -65,10 +73,11 @@ impl Composer {
             autocapitalize: Autocapitalize::Sentences,
             input_action: TextInputAction::Enter,
         };
-        let placeholder = match writing.way {
-            Way::Comment { .. } => "Add a comment...",
-            Way::Reply(_) => "Add a reply...",
-            Way::Edit(_) => "",
+        let placeholder: SharedString = match &writing.way {
+            Way::Comment { .. } => "Add a comment...".into(),
+            Way::Reply(_) => "Add a reply...".into(),
+            Way::Edit(_) => "".into(),
+            Way::Chat(to) => to.form.placeholder.clone().map_or("Chat...".into(), SharedString::from),
         };
         let input = cx.new(|cx| {
             let mut input = TextInput::with_lines(placeholder, cx).with_keyboard(keyboard);
@@ -79,7 +88,14 @@ impl Composer {
         focus(&input, window, cx);
         self.scroll = ScrollHandle::new();
         self.scroll.scroll_to_bottom();
-        self.open = Some(Open { writing, input, _edits: edits });
+        self.open = Some(Open {
+            writing,
+            input,
+            is_picking: false,
+            emojis: UniformListScrollHandle::new(),
+            _edits: edits,
+            _drafts: cx.observe(&Drafts::of(cx), |_, _, cx| cx.notify()),
+        });
         self.presence.set(true);
         cx.notify();
     }
@@ -89,6 +105,7 @@ impl Composer {
         if self.is_open() {
             self.presence.set(false);
             window.blur(cx);
+            cx.set_global(Covered::default());
             cx.notify();
         }
     }
@@ -108,12 +125,42 @@ impl Composer {
     fn can_send(&self, cx: &App) -> bool {
         let Some(Open { writing, input, .. }) = &self.open else { return false };
         let text = input.read(cx).text();
-        self.is_open() && !text.trim().is_empty() && (writing.is_once() || *text != writing.start)
+        let fits = match &writing.way {
+            Way::Chat(to) => length(to, text) <= to.form.longest && self.wait(cx).is_none(),
+            _ => true,
+        };
+        self.is_open() && fits && !text.trim().is_empty() && (writing.is_once() || *text != writing.start)
+    }
+
+    fn wait(&self, cx: &App) -> Option<u64> {
+        let writing = &self.open.as_ref()?.writing;
+        matches!(writing.way, Way::Chat(_)).then(|| Drafts::of(cx).read(cx).wait_of_chat(&writing.about)).flatten()
+    }
+
+    fn toggle_emojis(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &mut self.open else { return };
+        open.is_picking = !open.is_picking;
+        if open.is_picking {
+            window.blur(cx);
+        } else {
+            focus(&open.input, window, cx);
+        }
+        cx.set_global(Covered(px(if open.is_picking { EMOJIS } else { 0.0 })));
+        cx.notify();
+    }
+
+    fn pick(&mut self, emoji: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &self.open {
+            open.input.update(cx, |input, cx| input.replace_text_in_range(None, emoji, window, cx));
+        }
     }
 
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = self.open.as_ref().filter(|_| self.can_send(cx)) else { return };
         let (writing, text, drafts) = (open.writing.clone(), open.input.read(cx).text().clone(), Drafts::of(cx));
+        let is_chat = matches!(writing.way, Way::Chat(_));
+        // A message has only one line.
+        let text = if is_chat && text.contains('\n') { text.replace('\n', " ").into() } else { text };
         let is_unsure = matches!(drafts.read(cx).of_writing(&writing), Some((_, Stage::Unsure)));
         if is_unsure && writing.is_once() {
             let composer = cx.weak_entity();
@@ -121,8 +168,9 @@ impl Composer {
                 drafts.update(cx, |drafts, cx| drafts.send(&writing, &text, true, cx));
                 let _ = composer.update(cx, |composer, cx| composer.close(window, cx));
             };
-            let entries = vec![Entry::new(Icon::Send, "Post again", Rc::new(send))];
-            let title = Some("It may be posted already".into());
+            let entries =
+                vec![Entry::new(Icon::Send, if is_chat { "Send again" } else { "Post again" }, Rc::new(send))];
+            let title = Some(if is_chat { "It may be in the chat already" } else { "It may be posted already" }.into());
             // The keyboard would lie over the question.
             window.blur(cx);
             return cx.emit(PageEvent::Menu(Menu { title, entries, ..Menu::default() }));
@@ -134,11 +182,45 @@ impl Composer {
     fn heading(&self) -> Option<SharedString> {
         let writing = &self.open.as_ref()?.writing;
         match writing.way {
-            Way::Comment { .. } => None,
+            Way::Comment { .. } | Way::Chat(_) => None,
             Way::Reply(_) => writing.to.as_ref().map(|to| format!("Reply to {to}").into()),
             Way::Edit(_) => Some("Edit comment".into()),
         }
     }
+
+    // Beside the field of a chat: how long the text is, or how long to wait.
+    fn count(&self, to: &ToChat, theme: &Theme, cx: &App) -> Option<impl IntoElement + use<>> {
+        let count = length(to, self.open.as_ref()?.input.read(cx).text());
+        let longest = to.form.longest;
+        let text = match self.wait(cx) {
+            Some(seconds) => format!("{seconds} s"),
+            None if count > 0 => format!("{count}/{longest}"),
+            None => return None,
+        };
+        let color = if count > longest { rgb(TOO_LONG) } else { theme.text_secondary };
+        let count = div().flex_none().h(px(LINE + 24.0)).flex().items_center().text_size(px(12.0)).text_color(color);
+        Some(count.child(text))
+    }
+
+    fn render_emojis(
+        &self,
+        open: &Open,
+        to: &ToChat,
+        width: Pixels,
+        theme: &Theme,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        let grid = emoji_grid(&to.emojis, width, &open.emojis, theme, move |emoji, window, cx| {
+            let _ = this.update(cx, |this, cx| this.pick(emoji, window, cx));
+        });
+        // From edge to edge, beyond what is free beside the field.
+        div().ml(px(-SIDE)).w(width).h(px(EMOJIS)).child(grid)
+    }
+}
+
+fn length(to: &ToChat, text: &str) -> usize {
+    to.form.length(text.trim(), &to.emojis.shortcuts)
 }
 
 impl Render for Composer {
@@ -147,6 +229,14 @@ impl Render for Composer {
         let look = self.presence.look(cx);
         if look.is_none() {
             self.open = None;
+        }
+        // A tap on the field brings the keyboard back.
+        if let Some(open) = &mut self.open
+            && open.is_picking
+            && open.input.focus_handle(cx).is_focused(window)
+        {
+            open.is_picking = false;
+            cx.set_global(Covered::default());
         }
         let (Some(look), Some(open)) = (look, &self.open) else { return page };
         look.follow(window);
@@ -169,6 +259,21 @@ impl Render for Composer {
             .text_size(px(LETTERS))
             .line_height(px(LINE))
             .child(div().relative().w_full().child(open.input.clone()).child(menu_area(open.input.clone())));
+        let chat = match &open.writing.way {
+            Way::Chat(to) => Some(to.as_ref()),
+            _ => None,
+        };
+        let is_picking = open.is_picking;
+        let width = window.viewport_size().width - safe.left - safe.right;
+        let emojis = chat.filter(|_| is_picking).map(|to| self.render_emojis(open, to, width, &theme, cx));
+        let emoji_button = chat.map(|_| {
+            let (icon, label) = if is_picking { (Icon::Keyboard, "Keyboard") } else { (Icon::Emoji, "Emoji") };
+            icon_button("emoji", icon, label, 24.0, &theme)
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_emojis(window, cx)))
+        });
+        let count = chat.and_then(|to| self.count(to, &theme, cx));
+        // The chat goes on above the field, and people want to see it.
+        let shade = if chat.is_some() { 0.0 } else { SHADE };
         let heading = self.heading().map(|heading| {
             let heading = div().w_full().pt_3().truncate().child(heading);
             heading.text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary)
@@ -181,7 +286,7 @@ impl Render for Composer {
                 .absolute()
                 .inset_0()
                 .occlude()
-                .bg(black(SHADE * look.value))
+                .bg(black(shade * look.value))
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
         )
         .child(
@@ -196,7 +301,10 @@ impl Render for Composer {
                 .pr(safe.right)
                 .bg(theme.menu)
                 .children(heading)
-                .child(div().w_full().flex().items_end().child(field).child(send)),
+                .child(
+                    div().w_full().flex().items_end().child(field).children(count).children(emoji_button).child(send),
+                )
+                .children(emojis),
         )
         // What is below it, as the system's bar or the keyboard while it comes up.
         .child(div().absolute().left_0().bottom_0().w_full().h(below).occlude().bg(theme.menu).opacity(look.value))

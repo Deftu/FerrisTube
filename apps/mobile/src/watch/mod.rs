@@ -7,6 +7,7 @@ mod deeds;
 mod description;
 mod details;
 mod info_cards;
+mod live;
 mod panel;
 mod playing;
 mod related;
@@ -40,6 +41,8 @@ pub use self::comments::{Comments, CommentsEvent};
 use self::course::Course;
 use self::details::Details;
 use self::info_cards::InfoCards;
+pub use self::live::{Covered, emoji_grid};
+use self::live::{LiveChat, LiveClock};
 use self::panel::{Panel, PanelKind};
 use self::related::Filters;
 use self::sections::Sections;
@@ -112,6 +115,8 @@ pub struct Watch {
     // Whether the finger that scrolls came down on the page.
     is_scrolled: Rc<Cell<bool>>,
     comments: Entity<Comments>,
+    chat: Entity<LiveChat>,
+    live: LiveClock,
     panel: Panel,
     // Both stay as they were drawn while the panel moves.
     page_part: Entity<Piece<Self>>,
@@ -128,7 +133,7 @@ pub struct Watch {
     votes: Option<Task<()>>,
     // Asks for the playlists.
     saving: Option<Task<()>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<WatchEvent> for Watch {}
@@ -156,6 +161,8 @@ impl Watch {
             CommentsEvent::Write(writing) => cx.emit(WatchEvent::Write(writing.clone())),
             CommentsEvent::Retry => this.load(cx),
         });
+        let chat = cx.new(LiveChat::new);
+        let chat_events = cx.subscribe(&chat, |this, _, event, cx| this.on_chat(event, cx));
         Self {
             backend: cx.global::<Backend>().clone(),
             video: None,
@@ -178,6 +185,8 @@ impl Watch {
             room: px(0.0),
             is_scrolled: Rc::default(),
             comments,
+            chat,
+            live: LiveClock::default(),
             panel: Panel::default(),
             page_part: Piece::new(Self::render_list, cx),
             panel_part: Piece::new(Self::render_panel_body, cx),
@@ -192,6 +201,7 @@ impl Watch {
             saving: None,
             _subscriptions: [
                 subscription,
+                chat_events,
                 cx.observe_global::<Tools>(Self::follow_tools),
                 Tools::redraw_with_brandings(cx),
                 cx.observe(&DownloadList::of(cx), |this, _, cx| this.follow_download(cx)),
@@ -235,6 +245,7 @@ impl Watch {
             self.panel = Panel::default();
         }
         self.transcript.forget();
+        self.forget_live(video.id.clone(), cx);
         self.load(cx);
         if !self.is_saved {
             self.load_votes(cx);
@@ -256,7 +267,7 @@ impl Watch {
             async move {
                 let list = playlist.as_ref().map(|playlist| playlist.id.as_str());
                 let params = playlist.as_ref().and_then(|playlist| playlist.params.as_deref()).or(comment.as_deref());
-                youtube.watch_page(&id, list, params).await
+                youtube.watch_with_chat(&id, list, params).await
             }
         });
         self.load = Some(cx.spawn(async move |this, cx| {
@@ -264,7 +275,10 @@ impl Watch {
             let _ = this.update(cx, |this, cx| {
                 this.load = None;
                 match page {
-                    Ok(page) => this.show(page, cx),
+                    Ok(page) => {
+                        this.show(page.watch, cx);
+                        this.open_chat(page.chat, cx);
+                    }
                     Err(error) if is_unreachable(&error) && this.is_downloaded(cx) => this.load_saved(cx),
                     Err(error) => {
                         log::error!("the page didn't load: {error:#}");
@@ -584,6 +598,7 @@ impl Watch {
 
 impl Render for Watch {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_panel(cx);
         div()
             .relative()
             .size_full()

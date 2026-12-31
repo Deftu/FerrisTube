@@ -34,6 +34,10 @@ impl Player {
     // Asks again after the person has changed something. What was asked before is remembered.
     pub(super) fn load_segments(&mut self, cx: &mut Context<Self>) {
         let Some(content) = &self.content else { return };
+        // They belong to the finished video, and a stream has other times.
+        if content.live.is_some() {
+            return;
+        }
         // Nobody is told about a download that plays.
         if let Some(saved) = &content.saved {
             let segments = cx.global::<Tools>().running().saved_segments(&saved.info.segments);

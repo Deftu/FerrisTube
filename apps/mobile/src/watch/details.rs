@@ -42,7 +42,7 @@ pub struct Details {
     pub title: SharedString,
     handle: SharedString,
     // The views and the age.
-    facts: Vec<SharedString>,
+    pub facts: [Option<SharedString>; 2],
     pub like_words: Option<SharedString>,
     like_words_with_yours: Option<SharedString>,
     pub exact_line: SharedString,
@@ -102,7 +102,7 @@ impl Details {
         Self {
             title: found.title.into(),
             handle: channel.handle.take().unwrap_or_else(|| channel.name.clone()).into(),
-            facts: [found.views, found.date].into_iter().flatten().map(Into::into).collect(),
+            facts: [found.views, found.date].map(|fact| fact.map(Into::into)),
             like_words,
             like_words_with_yours,
             exact_line: exact.into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
@@ -204,7 +204,8 @@ impl Watch {
         let between = CARD - ROW - TOUCH / 2.0;
         head.child(row)
             .children(self.render_course(theme, cx).map(|course| course.mt(px(between))))
-            .when(!hides(Part::Comments, cx), |head| head.child(self.render_teaser(theme, cx).mt(px(between))))
+            .children(self.render_chat_card(theme, cx).map(|card| card.mt(px(between))))
+            .when(self.has_comment_card(cx), |head| head.child(self.render_teaser(theme, cx).mt(px(between))))
     }
 
     // One line, which ends where "more" begins.
@@ -212,7 +213,7 @@ impl Watch {
         let loud =
             |text: SharedString| div().flex_none().text_color(theme.text).font_weight(FontWeight::MEDIUM).child(text);
         let likes = details.like_words().filter(|_| !hides(Part::LikeButtons, cx));
-        let facts = likes.into_iter().chain(details.facts.iter().cloned());
+        let facts = likes.into_iter().chain(details.facts.iter().flatten().cloned());
         div()
             .w_full()
             .flex()

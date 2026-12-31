@@ -8,6 +8,7 @@ use gpui::{App, Context, SharedString, Window};
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
+use crate::playlist_form::create_playlist;
 use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
 
@@ -155,12 +156,15 @@ impl Watch {
             let options = options.await;
             let _ = this.update(cx, |this, cx| {
                 let menu = match options {
-                    Ok(options) if options.is_empty() => {
-                        Menu { note: Some("You have no playlists yet.".into()), ..menu }
-                    }
                     Ok(options) => {
+                        let note = options.is_empty().then(|| "You have no playlists yet.".into());
+                        let videos = vec![video.to_string()];
+                        let create = move |window: &mut Window, cx: &mut App| {
+                            create_playlist(videos.clone(), window, cx);
+                        };
+                        let new = Entry::new(Icon::Add, "New playlist", Rc::new(create));
                         let entries = options.into_iter().map(|option| this.save_entry(&video, option, cx));
-                        Menu { entries: entries.collect(), ..menu }
+                        Menu { note, entries: entries.chain([new]).collect(), ..menu }
                     }
                     Err(error) => {
                         log::warn!("the playlists didn't load: {error:#}");

@@ -1,4 +1,5 @@
 use ferristube_innertube::{DetailsChange, EditFailure, Privacy};
+use ferristube_ui::privacy_words;
 use gpui::prelude::*;
 use gpui::{
     App, Context, Div, Empty, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
@@ -239,7 +240,7 @@ impl PlaylistForm {
     fn render_choice(&self, index: usize, choice: Privacy, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
         let is_chosen = choice == self.privacy;
         let hover = theme.chip;
-        let (icon, name, meaning) = describe(choice);
+        let (icon, name, meaning) = privacy_words(choice);
         let row = if is_chosen {
             focusable(("privacy", index), theme).track_focus(&self.choices)
         } else {
@@ -266,15 +267,6 @@ impl PlaylistForm {
                 window.focus(&this.choices, cx);
                 cx.notify();
             }))
-    }
-}
-
-// As the website puts it.
-pub fn describe(privacy: Privacy) -> (Icon, &'static str, &'static str) {
-    match privacy {
-        Privacy::Public => (Icon::Country, "Public", "Anyone can search for and view"),
-        Privacy::Unlisted => (Icon::Link, "Unlisted", "Anyone with the link can view"),
-        Privacy::Private => (Icon::Lock, "Private", "Only you can view"),
     }
 }
 

@@ -2,12 +2,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ferristube_innertube::{ChatAuthor, ChatItem, ChatItemKind, ChatPart, ChatText};
-use gpui::App;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::streamer::{Me, Streamer, YOU};
 use crate::theme::Theme;
+
+// Whoever has to stay unknown, for an app that can keep them so.
+pub trait Disguise {
+    // What they are called instead.
+    fn name(&self) -> &str;
+    fn is_by(&self, author: &ChatAuthor) -> bool;
+    // Nothing if the text doesn't name them.
+    fn leave_out(&self, text: &str) -> Option<String>;
+}
 
 // What a message is drawn with.
 #[derive(Clone)]
@@ -15,13 +22,12 @@ pub struct Paint {
     pub theme: Theme,
     // Whether a live chat says when each message came.
     has_times: bool,
-    // Who has to stay unknown.
-    me: Option<Rc<Me>>,
+    disguise: Option<Rc<dyn Disguise>>,
 }
 
 impl Paint {
-    pub fn now(cx: &App) -> Self {
-        Self { has_times: false, theme: cx.global::<Theme>().clone(), me: cx.global::<Streamer>().hidden().cloned() }
+    pub fn new(theme: Theme, disguise: Option<Rc<dyn Disguise>>) -> Self {
+        Self { theme, has_times: false, disguise }
     }
 
     pub fn with_times(self, has_times: bool) -> Self {
@@ -30,17 +36,17 @@ impl Paint {
 
     // The message as it may be seen.
     pub fn disguise(&self, item: &Arc<ChatItem>) -> Arc<ChatItem> {
-        let Some(me) = &self.me else { return item.clone() };
-        let author = item.author.as_ref().filter(|author| is_by(author, me));
+        let Some(me) = self.disguise.as_deref() else { return item.clone() };
+        let author = item.author.as_ref().filter(|author| me.is_by(author));
         let kind = disguised_kind(&item.kind, me);
         if author.is_none() && kind.is_none() {
             return item.clone();
         }
         let mut shown = ChatItem::clone(item);
         if let Some(author) = &mut shown.author
-            && is_by(author, me)
+            && me.is_by(author)
         {
-            author.name = YOU.into();
+            author.name = me.name().to_owned();
             author.avatar = None;
         }
         shown.kind = kind.unwrap_or(shown.kind);
@@ -49,8 +55,8 @@ impl Paint {
 
     pub fn disguise_author(&self, author: &ChatAuthor) -> ChatAuthor {
         let mut author = author.clone();
-        if self.me.as_ref().is_some_and(|me| is_by(&author, me)) {
-            author.name = YOU.into();
+        if let Some(me) = self.disguise.as_deref().filter(|me| me.is_by(&author)) {
+            author.name = me.name().to_owned();
             author.avatar = None;
         }
         author
@@ -63,15 +69,11 @@ impl Paint {
     }
 
     pub fn disguise_text(&self, text: &ChatText) -> Option<ChatText> {
-        disguised(text, self.me.as_deref()?)
+        disguised(text, self.disguise.as_deref()?)
     }
 }
 
-fn is_by(author: &ChatAuthor, me: &Me) -> bool {
-    author.channel_id.as_deref().is_some_and(|id| me.has_channel(id)) || me.has_name(&author.name)
-}
-
-fn disguised_kind(kind: &ChatItemKind, me: &Me) -> Option<ChatItemKind> {
+fn disguised_kind(kind: &ChatItemKind, me: &dyn Disguise) -> Option<ChatItemKind> {
     let mut shown = kind.clone();
     let mut is_new = false;
     let mut replace = |text: &mut ChatText| {
@@ -98,18 +100,16 @@ fn disguised_kind(kind: &ChatItemKind, me: &Me) -> Option<ChatItemKind> {
     is_new.then_some(shown)
 }
 
-fn disguised(text: &ChatText, me: &Me) -> Option<ChatText> {
-    let is_named = |part: &ChatPart| matches!(part, ChatPart::Text { text, .. } if me.is_in(text));
-    if !text.parts.iter().any(is_named) {
-        return None;
-    }
-    let mut shown = text.clone();
-    for part in &mut shown.parts {
-        if let ChatPart::Text { text, .. } = part
-            && let Some(new) = me.leave_out(text)
+fn disguised(text: &ChatText, me: &dyn Disguise) -> Option<ChatText> {
+    let mut shown = None;
+    for (index, part) in text.parts.iter().enumerate() {
+        if let ChatPart::Text { text: old, .. } = part
+            && let Some(new) = me.leave_out(old)
+            && let Some(ChatPart::Text { text: old, .. }) =
+                shown.get_or_insert_with(|| text.clone()).parts.get_mut(index)
         {
-            *text = new;
+            *old = new;
         }
     }
-    Some(shown)
+    shown
 }

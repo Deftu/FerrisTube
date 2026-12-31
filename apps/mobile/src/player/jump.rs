@@ -102,13 +102,13 @@ impl Player {
     // Returns true if it was the second tap at this side, or one more.
     pub(super) fn tap_side(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) -> bool {
         let last = self.jumps.tap.take();
-        if !matches!(self.stage, Stage::Video) || self.is_live() || self.screen().is_none() {
+        if !matches!(self.stage, Stage::Video) || !self.can_seek() || self.screen().is_none() {
             return false;
         }
         let picture = self.place.whole(Self::space(window));
         let share = (at.x - picture.left()) / picture.size.width.max(px(1.0));
         let is_forward = share > 0.5;
-        if (SIDE..1.0 - SIDE).contains(&share) {
+        if (SIDE..1.0 - SIDE).contains(&share) || !self.can_jump(is_forward) {
             return false;
         }
         let goes_on = self.jumps.shown.as_ref().is_some_and(|jump| jump.is_forward == is_forward);

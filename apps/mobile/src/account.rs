@@ -14,6 +14,10 @@ pub enum Deed {
     Notifications,
     // Saying that something is of no interest.
     Dismiss,
+    // Writing in a live chat.
+    Chat,
+    // Hearing of a stream or premiere when it starts.
+    Remind,
     // YouTube wants to know who watches this video.
     Watch,
 }
@@ -34,6 +38,8 @@ impl Deed {
             Self::Vote => "Sign in to vote",
             Self::Notifications => "Sign in to see notifications",
             Self::Dismiss => "Sign in to hide Shorts",
+            Self::Chat => "Sign in to chat",
+            Self::Remind => "Sign in to get notified",
             Self::Watch => "Sign in to watch this video",
         }
     }

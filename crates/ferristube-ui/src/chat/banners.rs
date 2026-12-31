@@ -4,9 +4,7 @@ use ferristube_innertube::{ChatPin, ChatPoll};
 use gpui::prelude::*;
 use gpui::{Div, FontWeight, ObjectFit, SharedString, div, img, px, relative};
 
-use super::line::Line;
-use super::paint::Paint;
-use super::row::Row;
+use super::{Line, Paint, Row};
 use crate::icons::Icon;
 use crate::rich_text::OnOpen;
 use crate::theme::Theme;

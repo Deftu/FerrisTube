@@ -1,15 +1,20 @@
+use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
 use ferristube_backend::Backend;
 use ferristube_innertube::{Card, FeedKind, PageLink, YouTube};
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState, SharedString, Task,
-    Window, div, list, px,
+    AnyElement, App, Context, Div, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState, Role,
+    SharedString, Stateful, Subscription, Task, Window, div, list, px,
 };
 
+use crate::own_playlists::{OwnPlaylists, PlaylistEvent};
+use crate::playlist_form::create_playlist;
+use crate::press::Touchable;
 use crate::small_row::{small_row, waiting_small_row};
 use crate::soon::{message, wide_button};
 use crate::tabs::bar_height;
@@ -20,6 +25,7 @@ const OVERDRAW: f32 = 800.0;
 // This many lines before the end, more is asked for.
 const EARLY: usize = 8;
 const HEADING: f32 = 48.0;
+const NEW: f32 = 56.0;
 // The small player mustn't cover the last video for good.
 const LAST_SPACE: f32 = 140.0;
 
@@ -83,6 +89,8 @@ pub enum ListPageEvent {
 }
 
 enum Line {
+    // Leads to a new playlist.
+    New,
     Heading(SharedString),
     Video(Rc<Video>),
     Playlist { video: Rc<Video>, listing: Listing },
@@ -96,14 +104,18 @@ pub struct ListPage {
     list: ListState,
     next: Option<String>,
     has_failed: bool,
+    // What is on its way takes the place of everything that is there.
+    is_renewing: bool,
     load: Option<Task<()>>,
+    _changes: Subscription,
 }
 
 impl EventEmitter<ListPageEvent> for ListPage {}
 
 impl ListPage {
     pub fn new(listing: Listing, cx: &mut Context<Self>) -> Self {
-        let list = ListState::new(1, ListAlignment::Top, px(OVERDRAW));
+        let lines = if matches!(listing, Listing::Playlists) { vec![Line::New] } else { Vec::new() };
+        let list = ListState::new(lines.len() + 1, ListAlignment::Top, px(OVERDRAW));
         let this = cx.weak_entity();
         list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
             if event.visible_range.end + EARLY >= event.count {
@@ -117,14 +129,27 @@ impl ListPage {
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
             listing,
-            lines: Vec::new(),
+            lines,
             list,
             next: None,
             has_failed: false,
+            is_renewing: false,
             load: None,
+            _changes: cx.subscribe(&OwnPlaylists::of(cx), |this, _, event, cx| {
+                if matches!(event, PlaylistEvent::ListsChanged) && matches!(this.listing, Listing::Playlists) {
+                    this.renew(cx);
+                }
+            }),
         };
         this.load(cx);
         this
+    }
+
+    fn renew(&mut self, cx: &mut Context<Self>) {
+        self.load = None;
+        self.next = None;
+        self.is_renewing = true;
+        self.load(cx);
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -141,7 +166,17 @@ impl ListPage {
                 match found {
                     Ok(found) => {
                         this.next = found.next;
+                        let top = this.list.logical_scroll_top();
+                        let is_renewed = take(&mut this.is_renewing);
+                        if is_renewed {
+                            let old = this.lines.len();
+                            this.lines.retain(|line| matches!(line, Line::New));
+                            this.list.splice(this.lines.len()..old, 0);
+                        }
                         this.add(found.sections);
+                        if is_renewed {
+                            this.list.scroll_to(top);
+                        }
                     }
                     Err(error) => {
                         log::warn!("a list didn't load: {error:#}");
@@ -175,6 +210,7 @@ impl ListPage {
         let theme = cx.global::<Theme>();
         let (video, listing) = match self.lines.get(index) {
             None => return self.render_end(theme, cx),
+            Some(Line::New) => return render_new(theme).into_any_element(),
             Some(Line::Heading(title)) => {
                 let title = div().truncate().text_size(px(16.0)).font_weight(FontWeight::BOLD).child(title.clone());
                 return div().h(px(HEADING)).px_3().flex().items_center().child(title).into_any_element();
@@ -204,12 +240,30 @@ impl ListPage {
             return end.p_6().flex().flex_col().items_center().gap_4().child(text).child(again).into_any_element();
         }
         let count = match (self.load.is_some(), self.next.is_some()) {
-            (true, _) if self.lines.is_empty() => 6,
+            (true, _) if self.lines.iter().all(|line| matches!(line, Line::New)) => 6,
             (true, _) | (_, true) => 1,
             _ => 0,
         };
         end.children((0..count).map(|_| waiting_small_row(theme))).into_any_element()
     }
+}
+
+fn render_new(theme: &Theme) -> Stateful<Div> {
+    div()
+        .id("new-playlist")
+        .role(Role::Button)
+        .aria_label("New playlist")
+        .w_full()
+        .h(px(NEW))
+        .px_3()
+        .flex()
+        .items_center()
+        .gap_4()
+        .text_size(px(16.0))
+        .ripples(theme)
+        .on_click(|_, window, cx| create_playlist(Vec::new(), window, cx))
+        .child(Icon::Add.view(24.0, theme.text))
+        .child("New playlist")
 }
 
 impl Render for ListPage {

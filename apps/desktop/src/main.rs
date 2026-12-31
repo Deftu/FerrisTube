@@ -2,7 +2,6 @@
 
 mod account_menu;
 mod app_icon;
-mod argb;
 mod artist_panel;
 mod autoscroll;
 mod background;
@@ -127,7 +126,7 @@ use ferristube_downloads::Disk;
 use ferristube_gpui_sys::{Showing, titlebar};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Registry, Start, claim};
-use ferristube_ui::{fonts, icons, images, motion, text_input, theme};
+use ferristube_ui::{argb, fonts, icons, images, motion, text_input, theme};
 use futures::channel::mpsc::unbounded;
 use futures::stream::{Stream, select};
 use gpui::prelude::*;

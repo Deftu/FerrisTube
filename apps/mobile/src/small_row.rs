@@ -14,7 +14,7 @@ const SIDE: f32 = 12.0;
 const ABOVE: f32 = 6.0;
 const MORE: f32 = 40.0;
 const RADIUS: f32 = 8.0;
-const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
+pub const ROW: f32 = PICTURE / ASPECT + 2.0 * ABOVE;
 
 // The picture and its words beside each other, as in a playlist.
 pub fn small_row(
@@ -61,8 +61,16 @@ pub fn small_row(
         .ripples(theme)
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
         .when_some(on_hold, |row, on_hold| row.holds(move |window, cx| on_hold(&held, window, cx)))
-        .child(thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme))
-        .child(words(title, video, theme).flex_1().when(!has_menu, |words| words.pr(px(SIDE))))
+        .child(
+            thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme)
+                .when(video.is_unavailable, |picture| picture.opacity(0.5)),
+        )
+        .child(
+            words(title, video, theme)
+                .flex_1()
+                .when(!has_menu, |words| words.pr(px(SIDE)))
+                .when(video.is_unavailable, |words| words.opacity(0.5)),
+        )
         .children(more)
 }
 

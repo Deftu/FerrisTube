@@ -6,6 +6,7 @@ use tokio::task::AbortHandle;
 
 use crate::backend::Backend;
 
+// What the chat is told to do.
 pub enum Order {
     Choose(ChatView),
     // Of a replay, in seconds of the video. Each one is answered with a batch.
@@ -15,6 +16,7 @@ pub enum Order {
     GoOn,
 }
 
+// What comes back from it.
 pub enum News {
     Batch(Box<ChatBatch>),
     Answer(Result<ChatAnswer, EditFailure>),

@@ -12,6 +12,7 @@ mod end_screen;
 mod full_screen;
 mod gestures;
 mod jump;
+mod live;
 mod menu;
 mod most_replayed;
 mod offline;
@@ -65,6 +66,7 @@ use self::chapters::Chapters;
 use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
+use self::live::{LiveLook, Slate};
 pub use self::menu::{SPEEDS, speed_label};
 use self::most_replayed::MostReplayed;
 use self::over_video::Pressed;
@@ -118,6 +120,8 @@ enum Stage {
     Loading,
     Ad,
     Video,
+    // A stream or premiere that hasn't started.
+    Upcoming(Box<Slate>),
     Failed { message: SharedString, needs_sign_in: bool },
 }
 
@@ -145,6 +149,8 @@ struct Shown {
     are_controls_up: bool,
     is_slow: bool,
     has_picture: bool,
+    // The badge of a stream, which also changes while the video waits.
+    live: Option<LiveLook>,
 }
 
 // What the player shows of the video's page.
@@ -184,6 +190,8 @@ pub struct Player {
     // Playing when it was put aside or when the app went to the background.
     goes_on: bool,
     is_visible: bool,
+    // What the page was told last: whether it shows, and whether the video is live.
+    page_seen: (bool, bool),
     has_ended: bool,
     repeat: Repeat,
     look: PictureLook,
@@ -303,6 +311,7 @@ impl Player {
             is_held_back: false,
             goes_on: false,
             is_visible: true,
+            page_seen: (false, false),
             has_ended: false,
             repeat: Repeat::default(),
             look: PictureLook::default(),
@@ -421,7 +430,7 @@ impl Player {
     pub fn follow_account(&mut self, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone().filter(|_| !self.place.is_gone()) else { return };
         self.watch.update(cx, |watch, cx| watch.open(&video, cx));
-        if matches!(self.stage, Stage::Failed { .. }) {
+        if matches!(self.stage, Stage::Failed { .. } | Stage::Upcoming(_)) {
             self.load(cx);
         }
     }
@@ -468,6 +477,7 @@ impl Player {
                 {
                     let (message, needs_sign_in) = explain(&error, this.backend.youtube.account().is_signed_in());
                     this.stage = Stage::Failed { message, needs_sign_in };
+                    this.await_start(&error, cx);
                 }
                 this.wake(cx);
             });
@@ -617,7 +627,10 @@ impl Player {
             WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
             WatchEvent::Write(writing) => cx.emit(PlayerEvent::Write(writing.clone())),
             WatchEvent::Go(page) => cx.emit(PlayerEvent::Go(page.clone())),
-            WatchEvent::PanelMoved => cx.emit(PlayerEvent::Moved),
+            WatchEvent::PanelMoved => {
+                self.tell_chat(cx);
+                cx.emit(PlayerEvent::Moved);
+            }
         }
     }
 
@@ -654,7 +667,7 @@ impl Player {
         match self.stage {
             Stage::Ad => self.ads.current.as_ref()?.screen.as_ref(),
             Stage::Video => self.content.as_ref().map(|content| &content.screen),
-            Stage::Loading | Stage::Failed { .. } => None,
+            Stage::Loading | Stage::Upcoming(_) | Stage::Failed { .. } => None,
         }
     }
 
@@ -669,10 +682,6 @@ impl Player {
 
     pub fn is_playing(&self) -> bool {
         self.status().is_some_and(|status| matches!(status.phase, Phase::Playing | Phase::Buffering))
-    }
-
-    fn is_live(&self) -> bool {
-        self.content.as_ref().is_some_and(|content| content.live.is_some())
     }
 
     fn duration(&self) -> f64 {
@@ -706,16 +715,16 @@ impl Player {
     }
 
     fn seek(&mut self, position: f64, cx: &mut Context<Self>) {
-        let duration = self.duration();
+        let span = self.span();
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
-            let position = position.clamp(0.0, duration.max(0.0));
+            let position = position.clamp(span.start, span.end);
             content.screen.playback.seek(position);
             self.breaks.on_seek(position);
             if self.repeat.chapter.take_if(|chapter| chapter.is_left_at(position)).is_some() {
                 self.mark_bar();
                 self.tell_repeated(cx);
             }
-            if position < duration {
+            if position < span.end {
                 self.leave_end();
             }
             self.tell_again(cx);
@@ -748,6 +757,8 @@ impl Player {
         self.is_frame_scheduled = false;
         self.is_visible = is_visible;
         self.unseen.look(is_visible);
+        self.follow_page(cx);
+        self.follow_slate(cx);
         if is_visible {
             // The person can have changed it in the system's settings meanwhile.
             cx.set_reduce_motion(!are_animations_on());
@@ -813,6 +824,7 @@ impl Player {
             .is_some_and(|screen| screen.playback.stats().width > 0 && !screen.playback.is_picture_pending());
         self.scrub(false);
         self.tell_system(cx);
+        self.tell_chat(cx);
         self.prepare_to_leave(cx);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
         let shown = Shown {
@@ -828,6 +840,7 @@ impl Player {
             are_controls_up: self.are_controls_up(),
             is_slow: self.is_slow(),
             has_picture: self.has_picture,
+            live: self.live_look(),
         };
         if self.shown != Some(shown) {
             self.shown = Some(shown);

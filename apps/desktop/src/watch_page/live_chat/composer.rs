@@ -1,8 +1,10 @@
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ferristube_innertube::{ChatEmoji, ChatForm};
+use ferristube_innertube::ChatForm;
 use ferristube_streamer::Cover;
+use ferristube_ui::chat::{ChatEmojis, avatar};
 use gpui::prelude::*;
 use gpui::{
     App, Context, Div, Entity, EntityInputHandler, EventEmitter, Focusable, KeyBinding, MouseButton, SharedString,
@@ -10,7 +12,6 @@ use gpui::{
 };
 
 use super::emoji_picker::EmojiPicker;
-use super::row::avatar;
 use crate::buttons::BUTTON_ICON;
 use crate::icons::Icon;
 use crate::streamer::covers;
@@ -37,7 +38,7 @@ pub struct Composer {
     form: ChatForm,
     input: Entity<TextInput>,
     picker: EmojiPicker,
-    custom: Rc<[SharedString]>,
+    shortcuts: Arc<[SharedString]>,
     pub is_picking: bool,
     is_sending: bool,
     // Why the last message didn't go out.
@@ -58,7 +59,7 @@ impl Composer {
         ]);
     }
 
-    pub fn new(form: ChatForm, emojis: &[ChatEmoji], cx: &mut Context<Self>) -> Self {
+    pub fn new(form: ChatForm, emojis: ChatEmojis, cx: &mut Context<Self>) -> Self {
         let placeholder = placeholder(&form, cx);
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         let edits = cx.subscribe(&input, |this, _, _: &Edited, cx| {
@@ -67,12 +68,11 @@ impl Composer {
             }
             cx.notify();
         });
-        let custom = emojis.iter().filter(|emoji| emoji.is_custom).flat_map(|emoji| &emoji.shortcuts);
         Self {
             form,
             input,
+            shortcuts: emojis.shortcuts.clone(),
             picker: EmojiPicker::new(emojis),
-            custom: custom.map(SharedString::from).collect(),
             is_picking: false,
             is_sending: false,
             problem: None,
@@ -83,16 +83,8 @@ impl Composer {
         }
     }
 
-    // As YouTube counts it.
     fn length(&self, text: &str) -> usize {
-        let mut length = text.chars().count();
-        if text.contains(':') {
-            for name in self.custom.iter() {
-                let times = text.matches(&**name).count();
-                length = (length + times * self.form.emoji_length).saturating_sub(times * name.chars().count());
-            }
-        }
-        length
+        self.form.length(text, &self.shortcuts)
     }
 
     fn can_send(&self, cx: &App) -> bool {

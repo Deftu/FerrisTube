@@ -71,8 +71,7 @@ impl Player {
     pub(super) fn render_preview(&self, width: Pixels) -> Option<Div> {
         // The row of pictures takes its place.
         let time = self.sought.filter(|_| !self.is_precise())?;
-        #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
-        let share = (time / self.duration().max(0.001)).clamp(0.0, 1.0) as f32;
+        let share = self.share_of(time);
         let left = (width * share - px(WIDTH / 2.0)).min(width - px(WIDTH)).max(px(0.0));
         let picture = self.preview.picture.clone().map(|picture| {
             let corners = Corners::all(px(RADIUS));

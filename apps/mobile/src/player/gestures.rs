@@ -181,8 +181,9 @@ impl Player {
     }
 
     fn on_bar_pull(&mut self, pull: Pull, left: Pixels, width: Pixels, cx: &mut Context<Self>) {
-        let duration = self.duration();
-        if !matches!(self.stage, Stage::Video) || self.is_live() || duration <= 0.0 {
+        let span = self.span();
+        let duration = span.end - span.start;
+        if !matches!(self.stage, Stage::Video) || !self.can_seek() || duration <= 0.0 {
             return;
         }
         let width = width.max(px(1.0));
@@ -203,7 +204,7 @@ impl Player {
                 self.sought = Some(self.bar_from);
                 self.precise.begin();
                 self.show_replays(true, cx);
-                self.bar_start = f64::from((at.x - left) / width) * duration;
+                self.bar_start = span.start + f64::from((at.x - left) / width) * duration;
             }
             Pull::Move(way) => {
                 let time = self.bar_start + f64::from(way.x / width) * duration;
@@ -215,7 +216,7 @@ impl Player {
                     haptic(Haptic::Confirm);
                 }
                 self.is_back = is_back;
-                self.sought = Some(if is_back { self.bar_from } else { time.clamp(0.0, duration) });
+                self.sought = Some(if is_back { self.bar_from } else { time.clamp(span.start, span.end) });
                 self.follow_rise(way, cx);
             }
             Pull::End { .. } => {
@@ -232,7 +233,7 @@ impl Player {
             }
             Pull::Tap(at) => {
                 self.hold_bar(false, cx);
-                self.seek(f64::from((at.x - left) / width) * duration, cx);
+                self.seek(span.start + f64::from((at.x - left) / width) * duration, cx);
                 self.show_controls(cx);
             }
         }

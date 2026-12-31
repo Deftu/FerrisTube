@@ -142,6 +142,10 @@ impl Line {
         self.text.is_empty()
     }
 
+    pub fn has_links(&self) -> bool {
+        !self.links.is_empty()
+    }
+
     pub fn view(&self, id: impl Into<ElementId>, on_open: &OnOpen) -> Div {
         let text = StyledText::new(self.text.clone()).with_highlights(self.styles.iter().cloned());
         let layout = text.layout().clone();

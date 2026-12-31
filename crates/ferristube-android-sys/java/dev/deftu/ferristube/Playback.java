@@ -185,10 +185,16 @@ final class Playback {
             listenForUnplugging(true);
         } else {
             listenForUnplugging(false);
-            if (hasFocus && !isInterrupted) {
-                audio.abandonAudioFocusRequest(focus);
-                hasFocus = false;
+            if (!isInterrupted) {
+                giveBackFocus();
             }
+        }
+    }
+
+    private void giveBackFocus() {
+        if (hasFocus) {
+            audio.abandonAudioFocusRequest(focus);
+            hasFocus = false;
         }
     }
 
@@ -216,6 +222,8 @@ final class Playback {
                 hasFocus = false;
                 isInterrupted = false;
                 tell("pause", 0);
+                // If it was paused already, nothing else tells the service that this pause can take long.
+                run(this::updateService);
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 isInterrupted = isPlaying;
@@ -228,12 +236,17 @@ final class Playback {
     }
 
     private void updateService() {
-        if (isInBackground && metadata != null) {
-            // Android 12 and later refuse to start it once the app is in the background. It can go on from there.
-            context.startForegroundService(new Intent(context, PlaybackService.class));
-        } else {
+        if (!isInBackground || metadata == null) {
             PlaybackService.end();
+        } else if (!PlaybackService.refresh()) {
+            // Android 12 and later refuse this once the app is in the background. So it starts with the first sound, and
+            // stays through pauses and from one video to the next.
+            context.startForegroundService(new Intent(context, PlaybackService.class));
         }
+    }
+
+    static boolean isInterrupted() {
+        return current != null && current.isInterrupted;
     }
 
     static boolean isAnythingPlaying() {
@@ -295,6 +308,8 @@ final class Playback {
         metadata = null;
         isInterrupted = false;
         setPlaying(false);
+        // It's still held if a call has paused the video. The next one would be paused by what Android says about it.
+        giveBackFocus();
         updateService();
         session.setActive(false);
         session.release();

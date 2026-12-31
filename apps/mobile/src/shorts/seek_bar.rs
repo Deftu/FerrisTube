@@ -4,9 +4,10 @@ use ferristube_player::Phase;
 use ferristube_ui::clock;
 use ferristube_ui::theme::{BRAND, white};
 use gpui::prelude::*;
-use gpui::{Context, Direction, Div, Pixels, Role, SharedString, div, px, relative, rgb};
+use gpui::{Context, Direction, Div, Pixels, SharedString, div, px, relative, rgb};
 
 use super::short::Short;
+use crate::readers::Spoken;
 use crate::touch::Pull;
 
 // All guessed. What a finger can hit, above the lower edge.
@@ -19,6 +20,8 @@ const TIME: f32 = 20.0;
 const TIME_ABOVE: f32 = 40.0;
 // Seeking on every move would never show a picture.
 const SCRUB: Duration = Duration::from_millis(150);
+// From one end to the other, for a screen reader.
+const STEPS: f64 = 20.0;
 
 // A finger on the progress bar. The Short waits for it, but still counts as playing.
 pub struct Seeking {
@@ -86,7 +89,8 @@ impl Short {
         let is_held = self.seeking.is_some();
         let height = if is_held { THICK } else { THIN };
         let played = self.played();
-        let this = cx.weak_entity();
+        let duration = self.duration().max(0.001);
+        let (this, reader) = (cx.weak_entity(), cx.weak_entity());
         div()
             .absolute()
             .bottom_0()
@@ -100,8 +104,10 @@ impl Short {
             .child(
                 div()
                     .id("short-progress")
-                    .role(Role::Slider)
                     .aria_label("Progress")
+                    .slides(f64::from(played) * duration, 0.0..duration, duration / STEPS, move |way, cx| {
+                        let _ = reader.update(cx, |this, cx| this.seek(this.position() + way, cx));
+                    })
                     .absolute()
                     .bottom_0()
                     .left_0()

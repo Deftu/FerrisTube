@@ -1,4 +1,5 @@
 mod ad;
+mod allowed;
 mod ambient;
 mod breaks;
 mod caption_look;
@@ -31,6 +32,7 @@ mod sound;
 mod system;
 mod tall;
 mod times;
+mod unseen;
 mod up_next;
 mod zoom;
 
@@ -42,8 +44,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ferristube_backend::{
-    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Rows, Screen as Picture,
-    UsualSpeed, explain, normalization,
+    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Screen as Picture, UsualSpeed,
+    explain, normalization,
 };
 use ferristube_downloads::Saved;
 use ferristube_gpui_sys::{are_animations_on, request_present, shows_hdr};
@@ -56,6 +58,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
 
+use self::allowed::Allowed;
 pub use self::captions::caption_state;
 use self::cards::Cards;
 use self::chapters::Chapters;
@@ -75,6 +78,7 @@ use self::repeat::Repeat;
 use self::segments::Segments;
 use self::sleep::SleepTimer;
 use self::times::Times;
+use self::unseen::Unseen;
 use self::up_next::UpNext;
 use self::zoom::Zoom;
 use crate::account::Deed;
@@ -198,6 +202,8 @@ pub struct Player {
     chapters: Chapters,
     segments: Segments,
     outside: Outside,
+    allowed: Allowed,
+    unseen: Unseen,
     hdr: Hdr,
     rows: u32,
     // The player is dark in both themes.
@@ -269,7 +275,7 @@ impl Player {
                 cx.notify();
             }),
             Tools::redraw_with_brandings(cx),
-            cx.observe_global::<Settings>(Self::follow_channel_speed),
+            cx.observe_global::<Settings>(Self::follow_settings),
         ];
         cx.observe(&watch, |this, _, cx| this.look_at_page(cx)).detach();
         // Autoplay and the like can also be changed elsewhere.
@@ -313,6 +319,8 @@ impl Player {
             chapters: Chapters::default(),
             segments: Segments::default(),
             outside: Outside::new(cx),
+            allowed: Allowed::new(cx),
+            unseen: Unseen::default(),
             hdr: Hdr::new(is_hdr, is_hdr),
             rows: 720,
             dark: Theme::new(WindowAppearance::Dark, cx),
@@ -397,6 +405,7 @@ impl Player {
 
     fn show_video(&mut self, video: Rc<Video>, start: f64, cx: &mut Context<Self>) {
         self.picked_audio = None;
+        self.allowed.picked = None;
         self.repeat = Repeat::default();
         self.stop_zoom();
         self.boost = 100;
@@ -447,7 +456,7 @@ impl Player {
             self.load_saved(cx);
             return self.wake(cx);
         }
-        let rows = cx.global::<Settings>().quality().map_or(Rows::Shown(self.rows), Rows::Chosen);
+        let rows = self.allowed_rows(cx);
         let (youtube, id, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.hdr);
         let audio = self.audio_wish(cx);
         let load = self.backend.run(async move { Loaded::load(&youtube, &id, rows, hdr, Av1::Auto, &audio).await });
@@ -501,12 +510,7 @@ impl Player {
             live: loaded.live,
             saved: None,
         });
-        // A quality that was chosen for all videos stays, where Auto would look for a better one.
-        if cx.global::<Settings>().quality().is_some()
-            && let Some(content) = &mut self.content
-        {
-            content.qualities.shown.choice = Some(content.qualities.shown.format.label.clone());
-        }
+        self.start_quality(cx);
         self.turn_with_video();
         self.mark_bar();
         self.load_segments(cx);
@@ -529,6 +533,7 @@ impl Player {
         self.ads = AdBreak::default();
         self.breaks = Breaks::default();
         self.segments = Segments::default();
+        self.unseen.arrive();
         self.captions.clear();
         self.up_next = UpNext::default();
         self.end_screen = EndScreen::default();
@@ -553,6 +558,7 @@ impl Player {
         self.before.clear();
         self.air.update(cx, |air, _| air.clear(Source::Video));
         self.place.close(cx);
+        self.prepare_to_leave(cx);
         cx.emit(PlayerEvent::Moved);
         cx.notify();
     }
@@ -741,19 +747,21 @@ impl Player {
         // The window may never bring the frame it was asked for before.
         self.is_frame_scheduled = false;
         self.is_visible = is_visible;
+        self.unseen.look(is_visible);
         if is_visible {
             // The person can have changed it in the system's settings meanwhile.
             cx.set_reduce_motion(!are_animations_on());
             // Like on YouTube, it waits for the person to go on.
             self.goes_on = false;
+            if self.follow_sight(cx) {
+                self.wake(cx);
+            }
             cx.notify();
         } else {
             // The system can end the app at any time from here on.
             self.keep_place();
             self.up_next = UpNext::default();
-            if !self.goes_on_outside(cx) {
-                self.rest(cx);
-            }
+            self.leave(cx);
         }
     }
 
@@ -801,6 +809,7 @@ impl Player {
         }
         self.has_picture |= self
             .screen()
+            .filter(|_| !self.unseen.is_dropped)
             .is_some_and(|screen| screen.playback.stats().width > 0 && !screen.playback.is_picture_pending());
         self.scrub(false);
         self.tell_system(cx);
@@ -825,7 +834,7 @@ impl Player {
             self.tell_time();
             cx.notify();
         }
-        let is_idle = self.is_idle();
+        let is_idle = self.is_idle() && !(self.is_visible && self.unseen.is_dropped);
         if is_idle {
             self.ticker = None;
         }

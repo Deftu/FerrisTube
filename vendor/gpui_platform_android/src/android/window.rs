@@ -27,7 +27,7 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
     sync::Arc,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 #[derive(Default)]
@@ -274,10 +274,22 @@ impl WindowInner {
         }
     }
 
+    /// Asks for a frame once `wait` is over. False if that's no different from the next refresh.
+    fn request_refresh_after(&self, wait: Duration) -> bool {
+        let millis = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+        if millis == 0 || !self.surface.borrow().has_surface() {
+            return false;
+        }
+        let Some(host) = host() else { return false };
+        host.request_frame_after(millis);
+        true
+    }
+
     /// A new view has no idea of what the last one was told.
     pub(crate) fn view_changed(&self, host: &Host) {
         self.screen_reader.attach(Some(host));
         host.set_back_enabled(self.is_back_enabled.get());
+        host.set_awake(platform::is_awake());
         self.update_bars(host);
     }
 
@@ -606,6 +618,10 @@ impl PlatformWindow for AndroidWindow {
 
     fn schedule_frame(&self) {
         self.0.request_refresh();
+    }
+
+    fn schedule_frame_after(&self, wait: Duration) -> bool {
+        self.0.request_refresh_after(wait)
     }
 
     fn prompt(

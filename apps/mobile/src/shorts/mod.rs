@@ -29,11 +29,13 @@ use gpui::{
 
 use self::panel::PanelState;
 use self::short::{Manner, Short, ShortEvent};
+use crate::connection::Connection;
 use crate::destination::PageEvent;
 use crate::on_air::{OnAir, Source};
 use crate::piece::{Piece, filled, filled_while};
 use crate::player::Player;
 use crate::press::Touchable;
+use crate::settings::Settings;
 use crate::strip::Strip;
 use crate::tabs::TABS;
 use crate::tools::Tools;
@@ -81,7 +83,7 @@ pub struct ShortsPage {
     goes_on: bool,
     // How many in a row were left out.
     skips: u8,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 6],
 }
 
 // The Short that YouTube picks when nothing says where to start.
@@ -134,6 +136,8 @@ impl ShortsPage {
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
                 this.on_visible(visibility.is_visible(), cx);
             }),
+            cx.observe_global::<Connection>(Self::follow_limit),
+            cx.observe_global::<Settings>(Self::follow_limit),
             cx.on_release(|this, cx| this.air.update(cx, |air, _| air.clear(Source::Short))),
         ];
         let mut this = Self {
@@ -318,7 +322,22 @@ impl ShortsPage {
         }
         self.arrange(cx);
         self.fill_panel(cx);
+        // It was still on its way when the person left the app.
+        if !self.is_visible {
+            self.pause(cx);
+        }
         cx.notify();
+    }
+
+    // What the connection allows has changed.
+    fn follow_limit(&mut self, cx: &mut Context<Self>) {
+        let mut is_missing = false;
+        for slot in &self.slots {
+            is_missing |= slot.view.update(cx, Short::follow_limit);
+        }
+        if is_missing && self.is_shown {
+            self.arrange(cx);
+        }
     }
 
     fn slot(&self, index: usize, place: i32, link: ShortLink, about: Option<Found>, cx: &mut Context<Self>) -> Slot {

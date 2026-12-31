@@ -11,6 +11,8 @@ import java.util.List;
 final class InsetsReporter {
     private final GpuiView view;
     private boolean isKeyboardMoving;
+    /** Android has told of the movement, but it hasn't begun. */
+    private boolean isKeyboardAboutToMove;
 
     InsetsReporter(GpuiView view) {
         this.view = view;
@@ -22,6 +24,24 @@ final class InsetsReporter {
     void apply(WindowInsets insets) {
         // Android applies the end of the keyboard's animation before it starts.
         if (!isKeyboardMoving) {
+            report(insets);
+        } else if (isKeyboardAboutToMove && Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
+            view.post(this::checkKeyboard);
+        }
+    }
+
+    /** Android 11 says nothing about a movement that was cancelled before it began. By now it would have. */
+    private void checkKeyboard() {
+        if (isKeyboardAboutToMove) {
+            stopKeyboard();
+        }
+    }
+
+    private void stopKeyboard() {
+        isKeyboardMoving = false;
+        isKeyboardAboutToMove = false;
+        WindowInsets insets = view.getRootWindowInsets();
+        if (insets != null) {
             report(insets);
         }
     }
@@ -66,7 +86,20 @@ final class InsetsReporter {
 
         @Override
         public void onPrepare(WindowInsetsAnimation animation) {
-            isKeyboardMoving |= isKeyboard(animation);
+            if (isKeyboard(animation)) {
+                isKeyboardMoving = true;
+                isKeyboardAboutToMove = true;
+            }
+        }
+
+        @Override
+        public WindowInsetsAnimation.Bounds onStart(WindowInsetsAnimation animation,
+            WindowInsetsAnimation.Bounds bounds) {
+            if (isKeyboard(animation)) {
+                isKeyboardMoving = true;
+                isKeyboardAboutToMove = false;
+            }
+            return bounds;
         }
 
         @Override
@@ -80,11 +113,7 @@ final class InsetsReporter {
         @Override
         public void onEnd(WindowInsetsAnimation animation) {
             if (isKeyboard(animation)) {
-                isKeyboardMoving = false;
-                WindowInsets insets = view.getRootWindowInsets();
-                if (insets != null) {
-                    report(insets);
-                }
+                stopKeyboard();
             }
         }
     }

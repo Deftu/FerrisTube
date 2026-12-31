@@ -50,6 +50,11 @@ impl Host {
         self.call("requestFrame", "()V", &[]);
     }
 
+    /// At the first refresh after this time, unless another request brings a frame sooner.
+    pub(crate) fn request_frame_after(&self, millis: i64) {
+        self.call("requestFrameAfter", "(J)V", &[millis.into()]);
+    }
+
     pub(crate) fn show_keyboard(&self) {
         self.call("showKeyboard", "()V", &[]);
     }

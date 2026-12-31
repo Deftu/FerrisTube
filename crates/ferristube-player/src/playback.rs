@@ -232,6 +232,19 @@ impl Playback {
         }
     }
 
+    // The sound goes on alone, and the last picture stays until the next `set_video` has another. A new quality that still
+    // loads is given up.
+    pub fn drop_video(&self) {
+        let mut videos = self.videos.lock();
+        if let Some(next) = videos.next.take() {
+            next.close();
+        }
+        if let Some(current) = &videos.current {
+            current.close();
+            self.clock.drop_video();
+        }
+    }
+
     fn change_video(&self, place: Place) -> Result<()> {
         if self.clock.is_closed() {
             return Ok(());

@@ -49,10 +49,8 @@ impl Player {
             .line_height(px(if is_small { 14.0 } else { 20.0 }))
             .child(div().w_full().line_clamp(3).child(message))
             .when(!is_small, |trouble| {
-                let again = trouble_button("try-again", "Try again").on_click(cx.listener(|this, _, _, cx| {
-                    this.start = this.status().map_or(this.start, |status| status.position);
-                    this.load(cx);
-                }));
+                let again = trouble_button("try-again", "Try again");
+                let again = again.on_click(cx.listener(|this, _, _, cx| this.try_again(cx)));
                 let sign_in = matches!(self.stage, Stage::Failed { needs_sign_in: true, .. }).then(|| {
                     let ask = cx.listener(|_, _, _, cx| cx.emit(PlayerEvent::Needs(Deed::Watch)));
                     trouble_button("sign-in", "Sign in").on_click(ask)

@@ -11,6 +11,7 @@ use gpui::{Context, FontWeight, Role, div, px, rgb};
 use url::Url;
 
 use super::{Player, Stage};
+use crate::connection::Connection;
 use crate::press::Touchable;
 
 impl Player {
@@ -29,7 +30,7 @@ impl Player {
             return;
         };
         self.stage = Stage::Ad;
-        let (youtube, rows) = (self.backend.youtube.clone(), self.rows);
+        let (youtube, rows) = (self.backend.youtube.clone(), Connection::limited(self.rows, cx));
         let load = self.backend.run(async move {
             let video_id = ad.video_id.ok_or_else(|| anyhow!("the ad has no video"))?;
             Loaded::load(&youtube, &video_id, Rows::Shown(rows), Hdr::default(), Av1::Auto, &AudioWish::default()).await

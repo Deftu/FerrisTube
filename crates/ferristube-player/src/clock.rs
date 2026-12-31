@@ -316,8 +316,19 @@ impl Clock {
     // Another quality took over, and `end` is where it ends if that's known already.
     pub fn replace_video(&self, end: Option<f64>) {
         let mut state = self.state.lock();
+        state.has_video = true;
         state.video_error = None;
         state.video_end = end;
+        self.changed.notify_all();
+    }
+
+    // Nothing waits for a picture any more, neither to go on nor to end.
+    pub fn drop_video(&self) {
+        let mut state = self.state.lock();
+        state.has_video = false;
+        state.video_error = None;
+        state.video_end = Some(0.0);
+        self.control.set_video_ready(true);
         self.changed.notify_all();
     }
 

@@ -1,7 +1,11 @@
+use std::mem::replace;
+
 use ferristube_backend::{Quality, Settled, video_track};
+use ferristube_innertube::VideoFormat;
 use gpui::{Context, SharedString};
 
 use super::short::Short;
+use crate::connection::Connection;
 
 impl Short {
     pub(super) fn quality_label(&self) -> SharedString {
@@ -12,13 +16,45 @@ impl Short {
         }
     }
 
-    // Nothing is Auto.
+    pub(super) fn rows(&self) -> u32 {
+        let rows = self.manner.get().rows;
+        self.limit.map_or(rows, |most| rows.min(most))
+    }
+
+    pub(super) fn is_limited(&self) -> bool {
+        self.rows() < self.manner.get().rows
+    }
+
+    // What the connection allows has changed. Returns whether it has to be loaded again.
+    pub(super) fn follow_limit(&mut self, cx: &mut Context<Self>) -> bool {
+        let limit = Connection::limit(cx);
+        if replace(&mut self.limit, limit) == limit {
+            return false;
+        }
+        let Some(clip) = &self.clip else { return self.unload() };
+        self.is_outdated = true;
+        let format = self.manner.get().hdr.best(&clip.player, self.rows()).cloned();
+        if let Some(format) = format.filter(|_| !self.is_picked) {
+            let choice = self.is_limited().then(|| format.label.clone());
+            self.switch_to(format, choice, cx);
+        }
+        false
+    }
+
+    // By hand. Nothing is Auto.
     pub(super) fn set_quality(&mut self, choice: Option<String>, cx: &mut Context<Self>) {
-        self.settle_quality(cx);
         let manner = self.manner.get();
-        let (Some(clip), Some(qualities)) = (&self.clip, &mut self.qualities) else { return };
+        let (Some(clip), Some(qualities)) = (&self.clip, &self.qualities) else { return };
         let format = qualities.format_of(choice.as_deref(), &clip.player, manner.hdr, manner.rows);
-        let Some(quality) = format.and_then(|format| qualities.choose(format, choice)) else { return cx.notify() };
+        let Some(format) = format else { return };
+        self.is_picked = true;
+        self.switch_to(format, choice, cx);
+    }
+
+    fn switch_to(&mut self, format: VideoFormat, choice: Option<String>, cx: &mut Context<Self>) {
+        self.settle_quality(cx);
+        let (Some(clip), Some(qualities)) = (&self.clip, &mut self.qualities) else { return };
+        let Some(quality) = qualities.choose(format, choice) else { return cx.notify() };
         let (youtube, found, format) = (self.backend.youtube.clone(), clip.player.clone(), quality.format.clone());
         let load = self.backend.run(async move { video_track(&youtube, None, &found, &format).await });
         let task = cx.spawn(async move |this, cx| {

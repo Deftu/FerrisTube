@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::mem::take;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,6 +20,7 @@ use gpui::{
 use super::overlay::PATIENCE;
 use super::panel::Panel;
 use super::seek_bar::Seeking;
+use crate::connection::Connection;
 use crate::destination::PageEvent;
 use crate::player::caption_state;
 use crate::rating::count_dislikes;
@@ -85,6 +87,12 @@ pub struct Short {
     pub(super) dislikes: Option<DislikeCount>,
     votes: Option<Task<()>>,
     pub(super) loaded: Option<Loaded>,
+    // The most that the connection allowed when it was loaded or changed last.
+    pub(super) limit: Option<u32>,
+    // Whether the person picked the quality by hand, which wins.
+    pub(super) is_picked: bool,
+    // What is loaded has another quality than its video.
+    pub(super) is_outdated: bool,
     load: Option<Task<()>>,
     pub(super) clip: Option<Clip>,
     pub(super) qualities: Option<Qualities>,
@@ -146,6 +154,9 @@ impl Short {
             dislikes: None,
             votes: None,
             loaded: None,
+            limit: None,
+            is_picked: false,
+            is_outdated: false,
             load: None,
             clip: None,
             qualities: None,
@@ -186,9 +197,11 @@ impl Short {
         }
         let (youtube, link, manner) = (self.backend.youtube.clone(), self.link.clone(), self.manner.get());
         let audio = self.audio_wish(cx);
+        self.limit = Connection::limit(cx);
+        let rows = self.rows();
         let load = self
             .backend
-            .run(async move { Loaded::load_short(&youtube, &link, manner.rows, manner.hdr, Av1::Auto, &audio).await });
+            .run(async move { Loaded::load_short(&youtube, &link, rows, manner.hdr, Av1::Auto, &audio).await });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
@@ -201,6 +214,12 @@ impl Short {
                 this.wake(cx);
             });
         }));
+    }
+
+    // Lets go of what is loaded, for another quality. Returns whether there was something.
+    pub(super) fn unload(&mut self) -> bool {
+        let is_loading = self.load.take().is_some();
+        self.loaded.take().is_some() || is_loading
     }
 
     fn fail(&mut self, error: &Error) {
@@ -266,7 +285,10 @@ impl Short {
                     clip.playback().seek(self.start);
                 }
                 let offered = self.manner.get().hdr.offered(&clip.player);
-                self.qualities = Some(Qualities::new(loaded.video.clone(), offered));
+                let mut qualities = Qualities::new(loaded.video.clone(), offered);
+                // The menu shows that it isn't as sharp as the screen.
+                qualities.shown.choice = self.is_limited().then(|| loaded.video.label.clone());
+                self.qualities = Some(qualities);
                 self.clip = Some(clip);
                 self.begin(cx);
             }
@@ -282,6 +304,10 @@ impl Short {
         self.start = if self.is_current { clip.playback().position() } else { 0.0 };
         clip.leave(speed, &self.backend);
         self.qualities = None;
+        self.is_picked = false;
+        if take(&mut self.is_outdated) {
+            self.loaded = None;
+        }
         self.has_picture = false;
         self.shown = None;
         self.waits_since = None;

@@ -71,6 +71,8 @@ public final class GpuiView extends SurfaceView
     /** Android waits for this before it shows the surface. Null once it has run. */
     private Runnable onDrawn;
     private boolean isFrameRequested;
+    /** When a frame that may wait is due, by {@link SystemClock#uptimeMillis}. 0 for none. */
+    private long frameDue;
     private boolean isSyncPosted;
     private boolean isFast;
 
@@ -178,6 +180,7 @@ public final class GpuiView extends SurfaceView
     public void surfaceDestroyed(SurfaceHolder holder) {
         hasSurface = false;
         isFrameRequested = false;
+        frameDue = 0;
         Choreographer.getInstance().removeFrameCallback(this);
         Native.surfaceDestroyed(id);
         sayDrawn();
@@ -188,6 +191,7 @@ public final class GpuiView extends SurfaceView
     @Override
     public void doFrame(long frameTimeNanos) {
         isFrameRequested = false;
+        frameDue = 0;
         if (Native.frame(id, frameTimeNanos)) {
             sayDrawn();
         }
@@ -390,8 +394,27 @@ public final class GpuiView extends SurfaceView
 
     void requestFrame() {
         if (hasSurface && !isFrameRequested) {
+            dropWaitingFrame();
             isFrameRequested = true;
             Choreographer.getInstance().postFrameCallback(this);
+        }
+    }
+
+    /** A frame that's asked for in the meantime takes its place. */
+    void requestFrameAfter(long millis) {
+        long due = SystemClock.uptimeMillis() + millis;
+        if (!hasSurface || isFrameRequested || (frameDue != 0 && frameDue <= due)) {
+            return;
+        }
+        dropWaitingFrame();
+        frameDue = due;
+        Choreographer.getInstance().postFrameCallbackDelayed(this, millis);
+    }
+
+    private void dropWaitingFrame() {
+        if (frameDue != 0) {
+            frameDue = 0;
+            Choreographer.getInstance().removeFrameCallback(this);
         }
     }
 

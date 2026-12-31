@@ -1,4 +1,5 @@
 use ferristube_backend::{Quality, Settled, video_track};
+use ferristube_innertube::VideoFormat;
 use gpui::{Context, SharedString};
 
 use super::{Player, PlayerEvent};
@@ -12,13 +13,23 @@ impl Player {
         }
     }
 
-    // Nothing is Auto.
+    // By hand. Nothing is Auto.
     pub(super) fn set_quality(&mut self, choice: Option<String>, cx: &mut Context<Self>) {
-        self.settle_quality(cx);
-        let Some(content) = &mut self.content else { return };
+        let Some(content) = &self.content else { return };
         let format = content.qualities.format_of(choice.as_deref(), &content.found, self.hdr, self.rows);
         let Some(format) = format else { return };
-        if let Some(quality) = content.qualities.choose(format, choice) {
+        self.allowed.picked = Some(choice.clone());
+        self.switch_to(format, choice, cx);
+    }
+
+    pub(super) fn switch_to(&mut self, format: VideoFormat, choice: Option<String>, cx: &mut Context<Self>) {
+        self.settle_quality(cx);
+        let Some(content) = &mut self.content else { return };
+        let is_changing = content.qualities.requested.is_some() || content.qualities.opened.is_some();
+        if self.unseen.is_dropped && !is_changing {
+            // It comes back with the picture.
+            content.qualities.shown = Quality { format, choice };
+        } else if let Some(quality) = content.qualities.choose(format, choice) {
             self.load_quality(quality, cx);
         }
         cx.notify();
@@ -26,6 +37,9 @@ impl Player {
 
     pub(super) fn tick_quality(&mut self, cx: &mut Context<Self>) {
         self.settle_quality(cx);
+        if self.follow_sight(cx) {
+            return;
+        }
         if let Some(content) = &self.content
             && let Some(format) = content.qualities.upgrade(&content.found, self.hdr, self.rows)
         {
@@ -33,7 +47,7 @@ impl Player {
         }
     }
 
-    fn load_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {
+    pub(super) fn load_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {
         let Some(content) = &mut self.content else { return };
         let (youtube, found, format) = (self.backend.youtube.clone(), content.found.clone(), quality.format.clone());
         let live = content.live.clone();
@@ -61,7 +75,11 @@ impl Player {
         let Some(content) = &mut self.content else { return };
         match content.qualities.settle(&content.screen.playback) {
             Settled::No { has_new_picture: false } => {}
-            Settled::No { has_new_picture: true } | Settled::Yes => cx.notify(),
+            Settled::No { has_new_picture: true } => cx.notify(),
+            Settled::Yes => {
+                self.unseen.arrive();
+                cx.notify();
+            }
             Settled::Failed(quality) => {
                 self.on_failed_quality(quality, cx);
                 cx.notify();
@@ -70,6 +88,10 @@ impl Player {
     }
 
     fn on_failed_quality(&mut self, quality: Quality, cx: &mut Context<Self>) {
+        if self.unseen.is_dropped {
+            // There is none that could stay instead.
+            return self.unseen.fail();
+        }
         let Some(content) = &mut self.content else { return };
         let failed = quality.format.label;
         if quality.choice.is_some() && content.qualities.requested.is_none() {

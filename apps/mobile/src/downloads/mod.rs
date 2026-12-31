@@ -12,10 +12,10 @@ use std::sync::Arc;
 use ferristube_backend::Backend;
 use ferristube_backend::downloads::{KnownDownloads, Round, Viewers};
 use ferristube_downloads::{Disk, Downloads, Item, Pace, Problem, ProblemKind, Setup, Snapshot, State, VideoId};
-use ferristube_phone_sys::{DownloadPress, Network, download_presses, networks};
+use ferristube_phone_sys::{DownloadPress, Network, download_presses};
 use futures::StreamExt;
 use gpui::prelude::*;
-use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, Task};
+use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task};
 
 use self::ask::Asking;
 pub use self::ask::{can_download, download_entry};
@@ -24,6 +24,7 @@ use self::notice::Away;
 pub use self::page::DownloadsPage;
 use crate::Phone;
 use crate::account::Deed;
+use crate::connection::Connection;
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::tools::Tools;
@@ -64,7 +65,7 @@ pub struct DownloadList {
     is_stopped: bool,
     away: Away,
     _follow: Task<()>,
-    _networks: Task<()>,
+    _networks: Subscription,
     _presses: Task<()>,
 }
 
@@ -87,7 +88,7 @@ impl DownloadList {
         });
         let list = cx.new(|cx| Self {
             _follow: Self::follow(&downloads, cx),
-            _networks: Self::follow_network(cx),
+            _networks: cx.observe_global::<Connection>(Self::follow_network),
             _presses: Self::follow_presses(cx),
             backend,
             downloads,
@@ -103,7 +104,10 @@ impl DownloadList {
             away: Away::default(),
         });
         cx.observe_global::<Tools>(move |cx| viewers.set(cx.global::<Tools>().running().clone())).detach();
-        list.update(cx, |list, cx| list.tidy_exports(cx));
+        list.update(cx, |list, cx| {
+            list.follow_network(cx);
+            list.tidy_exports(cx);
+        });
         cx.on_app_quit({
             let list = list.clone();
             move |cx| {
@@ -131,23 +135,13 @@ impl DownloadList {
         })
     }
 
-    fn follow_network(cx: &Context<Self>) -> Task<()> {
-        let mut networks = networks();
-        cx.spawn(async move |this, cx| {
-            while let Some(network) = networks.next().await {
-                let changed = this.update(cx, |this, cx| {
-                    let is_back = this.network == Some(Network::None);
-                    this.network = Some(network);
-                    this.follow_hold(cx);
-                    if is_back {
-                        this.retry_lost(cx);
-                    }
-                });
-                if changed.is_err() {
-                    break;
-                }
-            }
-        })
+    fn follow_network(&mut self, cx: &mut Context<Self>) {
+        let Some(network) = Connection::network(cx).filter(|network| self.network != Some(*network)) else { return };
+        let is_back = self.network.replace(network) == Some(Network::None);
+        self.follow_hold(cx);
+        if is_back {
+            self.retry_lost(cx);
+        }
     }
 
     fn follow_presses(cx: &Context<Self>) -> Task<()> {

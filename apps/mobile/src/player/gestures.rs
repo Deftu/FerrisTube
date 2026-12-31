@@ -4,16 +4,19 @@ use std::time::Duration;
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::motion::{APPEAR, Transition};
 use gpui::prelude::*;
-use gpui::{Context, Pixels, Point, Window, px};
+use gpui::{Context, Div, Pixels, Point, Stateful, Window, px};
 
 use super::controls::{GRIP, PLAY};
 use super::{Player, PlayerEvent, Stage};
+use crate::readers::Spoken;
 use crate::touch::{Pinch, Pull, SLOP};
 
 // How long the small player waits for a second tap.
 const SECOND_TAP: Duration = Duration::from_millis(250);
 // On both sides of where the video was, for a finger that seeks. Guessed.
 const TAKES_BACK: f64 = 8.0;
+// How far a screen reader moves the video at once, in seconds.
+const SPOKEN_STEP: f64 = 10.0;
 
 // What the finger went before anybody knew what it wanted would else be a jump.
 fn past_slop(way: Pixels) -> Pixels {
@@ -146,6 +149,25 @@ impl Player {
         let this = cx.weak_entity();
         self.bar.area(move |pull, _, cx| {
             let _ = this.update(cx, |this, cx| this.on_bar_pull(pull, left, width, cx));
+        })
+    }
+
+    // The progress bar, for a screen reader. A whole percent at a time, or it would talk all the time.
+    pub(super) fn speak(&self, bar: Div, cx: &Context<Self>) -> Stateful<Div> {
+        let bar = bar.id("progress").aria_label("Progress");
+        let duration = self.duration();
+        if duration <= 0.0 || self.is_live() {
+            return bar;
+        }
+        let part = duration / 100.0;
+        let position = self.status().map_or(0.0, |status| (status.position / part).floor() * part);
+        let this = cx.weak_entity();
+        bar.slides(position, 0.0..duration, SPOKEN_STEP, move |way, cx| {
+            let _ = this.update(cx, |this, cx| {
+                let position = this.status().map_or(0.0, |status| status.position);
+                this.seek(position + way, cx);
+                this.show_controls(cx);
+            });
         })
     }
 

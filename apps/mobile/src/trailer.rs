@@ -14,6 +14,7 @@ use gpui::{
     Window, canvas, div, px,
 };
 
+use crate::connection::Connection;
 use crate::destination::{Destination, PageEvent};
 use crate::player::{Player, picture_in};
 use crate::video::Video;
@@ -102,7 +103,8 @@ impl Trailer {
     fn start(&mut self, cx: &mut Context<Self>) {
         let backend = cx.global::<Backend>().clone();
         let (youtube, id) = (backend.youtube.clone(), self.video.id.clone());
-        let load = backend.run(async move { Loaded::load_preview(&youtube, &id, ROWS).await });
+        let rows = Connection::limited(ROWS, cx);
+        let load = backend.run(async move { Loaded::load_preview(&youtube, &id, rows).await });
         self.stage = Stage::Loading(cx.spawn(async move |this, cx| {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
@@ -138,12 +140,13 @@ impl Trailer {
     }
 
     fn follow(&mut self, window: &Window, cx: &Context<Self>) {
-        if self.is_frame_scheduled || !matches!(self.stage, Stage::Playing(_)) {
+        let Stage::Playing(screen) = &self.stage else { return };
+        if self.is_frame_scheduled {
             return;
         }
         self.is_frame_scheduled = true;
         let this = cx.weak_entity();
-        window.on_next_refresh(move |window, cx| {
+        window.on_refresh_after(screen.playback.rest(), move |window, cx| {
             let _ = this.update(cx, |this, cx| this.on_frame(window, cx));
         });
     }

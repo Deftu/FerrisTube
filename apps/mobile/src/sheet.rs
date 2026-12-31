@@ -12,6 +12,7 @@ use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::piece::{Piece, filled};
 use crate::press::Touchable;
+use crate::readers::Spoken;
 use crate::slide_up::{OUT, follow, is_up};
 use crate::touch::{Finger, Pull};
 use crate::video_row::avatar;
@@ -34,6 +35,8 @@ const SLIDER_NAME: f32 = 96.0;
 const SLIDER_NUMBER: f32 = 56.0;
 const SLIDER_BAR: f32 = 4.0;
 const SLIDER_KNOB: f32 = 18.0;
+// For a screen reader, in percent.
+const SLIDER_STEP: f64 = 5.0;
 // Of the screen's height. Longer lists scroll.
 const TALLEST: f32 = 0.7;
 // Pulled down by this share of its height, or thrown this fast in pixels per second, it goes away.
@@ -255,9 +258,15 @@ impl Sheet {
             Pull::Tap(at) => share(at.x),
             Pull::Down | Pull::Lost | Pull::End { .. } => return,
         };
+        let Some(slider) = self.menu.sliders.get(index) else { return };
+        let (least, most) = slider.range;
+        self.set_slider(index, least + at * (most - least), cx);
+    }
+
+    fn set_slider(&mut self, index: usize, value: f32, cx: &mut Context<Self>) {
         let Some(slider) = self.menu.sliders.get_mut(index) else { return };
         let (least, most) = slider.range;
-        slider.value = least + at.clamp(0.0, 1.0) * (most - least);
+        slider.value = value.clamp(least, most);
         let (act, value) = (slider.act.clone(), slider.value);
         act(value, cx);
         cx.notify();
@@ -275,12 +284,21 @@ impl Sheet {
         let track = (width - px(2.0 * SLIDER_SIDE + SLIDER_NAME + SLIDER_NUMBER)).max(px(1.0));
         let from = left + px(SLIDER_SIDE + SLIDER_NAME);
         let share = slider.share();
-        let this = cx.weak_entity();
+        let (this, reader) = (cx.weak_entity(), cx.weak_entity());
+        let percent = |value: f32| f64::from((value * 100.0).round());
+        let (least, most) = slider.range;
+        #[expect(clippy::cast_possible_truncation, reason = "it's a few percent")]
+        let move_by = move |way: f64, cx: &mut App| {
+            let _ = reader.update(cx, |this, cx| {
+                let value = this.menu.sliders.get(index).map(|slider| slider.value + way as f32 / 100.0);
+                this.set_slider(index, value.unwrap_or_default(), cx);
+            });
+        };
         let bar = div().absolute().top(px((ENTRY - SLIDER_BAR) / 2.0)).left_0().h(px(SLIDER_BAR)).rounded_full();
         let slide = div()
             .id(slider.name)
-            .role(Role::Slider)
             .aria_label(slider.name)
+            .slides(percent(slider.value), percent(least)..percent(most), SLIDER_STEP, move_by)
             .relative()
             .flex_none()
             .w(track)

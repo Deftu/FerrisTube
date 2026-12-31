@@ -39,7 +39,7 @@ pub use dislikes::{DislikeCount, short};
 pub use files::{read_file, replace_file, write_file};
 pub use hdr::Hdr;
 pub use left_off::{LeftOff, owner_key};
-pub use live_source::{LiveSource, Track, video_track};
+pub use live_source::{LiveSource, Track, renewed_video, video_track};
 pub use past_searches::PastSearches;
 pub use quality::{Qualities, Quality, Rows, Settled};
 pub use repeat::{ChapterLoop, Edge, SHORTEST_SECTION, SectionLoop};

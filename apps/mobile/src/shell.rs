@@ -183,6 +183,7 @@ impl Shell {
                 if visibility.is_visible() {
                     this.wake(cx);
                 } else {
+                    this.pages.rest(this.tab, cx);
                     Drafts::of(cx).update(cx, |drafts, _| drafts.flush());
                 }
             }),

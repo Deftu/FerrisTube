@@ -7,9 +7,10 @@ use ferristube_ui::exact_clock;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, Pixels, Role, SharedString, div, px, relative};
+use gpui::{Context, Div, FontWeight, Pixels, SharedString, div, px, relative};
 
 use super::{Player, Stage};
+use crate::readers::Spoken;
 use crate::sheet::Entry;
 use crate::tools::hides;
 use crate::touch::{Finger, Pull};
@@ -21,6 +22,8 @@ const HANDLE: (f32, f32) = (6.0, 22.0);
 const REACH: (f32, f32) = (40.0, 44.0);
 const TIMES: (f32, f32) = (150.0, 28.0);
 const OVER_BAR: f32 = 48.0;
+// For a screen reader, in seconds.
+const STEP: f64 = 1.0;
 
 // What plays again and again, if anything does.
 #[derive(Default)]
@@ -194,15 +197,30 @@ impl Player {
                 self.mark_bar();
             }
             Pull::End { .. } => {
-                self.repeat.section.drag = None;
-                let is_outside = self.status().is_some_and(|status| !range.contains(&status.position));
-                if edge == Edge::Start || is_outside {
-                    self.seek(range.start, cx);
-                }
-                self.show_controls(cx);
+                self.leave_handle(edge, cx);
             }
         }
         cx.notify();
+    }
+
+    fn leave_handle(&mut self, edge: Edge, cx: &mut Context<Self>) {
+        self.repeat.section.drag = None;
+        let Some(range) = self.repeat.section.range.clone() else { return };
+        let is_outside = self.status().is_some_and(|status| !range.contains(&status.position));
+        if edge == Edge::Start || is_outside {
+            self.seek(range.start, cx);
+        }
+        self.show_controls(cx);
+    }
+
+    fn step_handle(&mut self, edge: Edge, way: f64, cx: &mut Context<Self>) {
+        let Some(range) = &self.repeat.section.range else { return };
+        let from = if edge == Edge::Start { range.start } else { range.end };
+        self.repeat.section.drag = Some(edge);
+        self.repeat.section.pull(from + way, self.duration());
+        self.repeat.tell();
+        self.mark_bar();
+        self.leave_handle(edge, cx);
     }
 
     // Over the progress bar, which is `width` wide.
@@ -213,12 +231,14 @@ impl Player {
         let share = |time: f64| (time / duration).clamp(0.0, 1.0) as f32;
         let edges = [(Edge::Start, range.start, "Start"), (Edge::End, range.end, "End")];
         let handles = edges.into_iter().zip(&self.repeat.fingers).map(|((edge, time, name), finger)| {
-            let this = cx.weak_entity();
+            let (this, reader) = (cx.weak_entity(), cx.weak_entity());
             let look = div().w(px(HANDLE.0)).h(px(HANDLE.1)).rounded_full().bg(white(1.0)).border_1();
             div()
                 .id(name)
-                .role(Role::Slider)
                 .aria_label(name)
+                .slides(time, 0.0..duration, STEP, move |way, cx| {
+                    let _ = reader.update(cx, |this, cx| this.step_handle(edge, way, cx));
+                })
                 .absolute()
                 .bottom_0()
                 .left(width * share(time) - px(REACH.0 / 2.0))

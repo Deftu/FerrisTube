@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use ferristube_innertube::{
-    AudioFormat, LiveSession, LiveState, LiveStream, OfflineVideo, Player, Stream, VideoFormat, YouTube,
+    AudioFormat, Av1, LiveSession, LiveState, LiveStream, OfflineVideo, Player, Stream, VideoFormat, YouTube,
 };
 use ferristube_player::{LiveAddress, LiveTiming, LiveTrack, Location, Manifest, ManifestVideo, Renewed, SphereFormat};
 
+use crate::hdr::keep_playable;
 use crate::screen::{location, sphere};
 
 const NO_STREAM: &str = "YouTube didn't send a playable stream for this video";
@@ -153,4 +154,20 @@ pub async fn video_track(
         Some(source) => Track::Live(source.video(player, format).await?),
         None => Track::Whole(location(youtube.video_stream(player, format).await?), sphere(format)),
     })
+}
+
+// For a video that has been open for hours, as YouTube's addresses stop working after a while. Comes with everything that
+// YouTube says about it now, and with the closest quality there is.
+pub async fn renewed_video(
+    youtube: &YouTube,
+    video_id: &str,
+    format: &VideoFormat,
+) -> Result<(Player, VideoFormat, Track)> {
+    let mut player = youtube.player(video_id).await?;
+    keep_playable(&mut player).await;
+    player.prefer_av1(Av1::Auto);
+    let same = player.videos.iter().chain(&player.hdr_videos).find(|other| other.label == format.label);
+    let format = same.or_else(|| VideoFormat::best_for(&player.videos, format.quality)).context(NO_STREAM)?.clone();
+    let track = video_track(youtube, None, &player, &format).await?;
+    Ok((player, format, track))
 }

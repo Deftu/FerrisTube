@@ -8,7 +8,6 @@ use ferristube_backend::saved_playback::SavedPlayback;
 use ferristube_backend::tools::{Choices, SavedExtensions};
 use ferristube_backend::{Backend, replace_file};
 use ferristube_innertube::AudioTaste;
-use ferristube_phone_sys::is_on_mobile_data;
 use ferristube_ui::captions::{CaptionStore, SavedCaptions};
 use ferristube_ui::theme::{Appearance, Theme};
 use gpui::{App, Global, WindowAppearance};
@@ -143,11 +142,6 @@ impl Settings {
 
     pub fn taste(&self) -> AudioTaste {
         AudioTaste { stable_volume: self.stable_volume, voice_boost: self.voice_boost }
-    }
-
-    // The one that fits the network right now. Nothing means Auto.
-    pub fn quality(&self) -> Option<u32> {
-        if is_on_mobile_data() { self.on_phone.mobile_quality } else { self.playback.quality }
     }
 }
 

@@ -15,7 +15,8 @@ GPUI has no crate for Android yet. This one began as the draft
 
 - The system's start screen stays until the first frame is there (`GpuiView.surfaceRedrawNeededAsync`), so nothing black shows
   between them.
-- Frames only when GPUI asks for one, up to the display's fastest rate while something moves (`GpuiView.setFast`).
+- Frames only when GPUI asks for one, up to the display's fastest rate while something moves (`GpuiView.setFast`). One for the
+  next picture of a video waits until that is due (`GpuiView.requestFrameAfter`).
 - The keyboard with composition: `GpuiInputConnection.java`, `text_session.rs`, `text_edits.rs`, `input_settings.rs`. The text
   stays in the GPUI field, and the keyboard asks for it.
 - The back gesture as GPUI's `BackGestureEvent`: `BackHandler.java`.

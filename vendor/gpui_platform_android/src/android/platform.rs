@@ -38,6 +38,11 @@ thread_local! {
 /// How many parts of the app want the screen to stay on.
 static AWAKE: AtomicUsize = AtomicUsize::new(0);
 
+/// Whether the screen should stay on.
+pub(crate) fn is_awake() -> bool {
+    AWAKE.load(Ordering::SeqCst) > 0
+}
+
 /// Runs `use_state` with the platform, if this is the main thread and there is one.
 pub(crate) fn with_current<R>(use_state: impl FnOnce(&Rc<PlatformState>) -> R) -> Option<R> {
     let state = CURRENT.with_borrow(Clone::clone)?;
@@ -469,14 +474,19 @@ impl Platform for AndroidPlatform {
     fn on_thermal_state_change(&self, _callback: Box<dyn FnMut()>) {}
 
     fn prevent_idle_sleep(&self, _reason: &str) -> Task<Result<ActivityGuard>> {
-        let Some(host) = self.0.host() else {
-            return Task::ready(Err(anyhow!("the app isn't on the screen")));
-        };
-        if AWAKE.fetch_add(1, Ordering::SeqCst) == 0 {
+        let host = self.0.host();
+        // Without a view it counts too, and the next one hears of it.
+        if AWAKE.fetch_add(1, Ordering::SeqCst) == 0
+            && let Some(host) = &host
+        {
             host.set_awake(true);
         }
         Task::ready(Ok(ActivityGuard::new(move || {
-            if AWAKE.fetch_sub(1, Ordering::SeqCst) == 1 {
+            if AWAKE.fetch_sub(1, Ordering::SeqCst) != 1 {
+                return;
+            }
+            // Another view can be there by now, which only the main thread knows.
+            if let Some(host) = with_current(|state| state.host()).flatten().or(host) {
                 host.set_awake(false);
             }
         })))

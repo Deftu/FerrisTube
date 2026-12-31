@@ -411,7 +411,7 @@ impl Player {
             .when(has_reach, |bar| {
                 let ends = px(if is_full { -REACH_ENDS } else { 0.0 });
                 let reach = div().absolute().top_0().h_full().left(ends).right(ends).occlude();
-                bar.child(reach.child(self.bar_area(left, width, cx)))
+                bar.child(self.speak(reach, cx).child(self.bar_area(left, width, cx)))
             })
             .children(
                 (!is_ad).then(|| self.render_replays(below + layout(is_full).bar_height + GRIPPED_BAR, cx)).flatten(),

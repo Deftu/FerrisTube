@@ -122,8 +122,12 @@ fn build_library(folders: &Folders, tools: &Tools, work: &Path) -> Result<PathBu
         "-Clink-arg=-Wl,-z,max-page-size=16384 -Lnative={}",
         tools.ffmpeg.join("lib").to_str().context("FFmpeg's folder has an odd name")?
     );
-    let headers =
-        format!("--target={TARGET}{API} --sysroot={} -isystem {}", slashes(&tools.sysroot), slashes(&tools.headers));
+    // Without its own headers, which a libclang from elsewhere may have: a second stdint.h hides the types of Android's.
+    let headers = format!(
+        "--target={TARGET}{API} --sysroot={} -nobuiltininc -isystem {}",
+        slashes(&tools.sysroot),
+        slashes(&tools.headers)
+    );
     let cargo = var_os("CARGO").unwrap_or_else(|| "cargo".into());
     run(Command::new(cargo)
         .current_dir(&folders.repository)

@@ -315,7 +315,8 @@ impl Player {
             self.turned.go(1.0, TURNS, APPEAR);
         }
         self.place.settle();
-        let values = [&self.controls, &self.turned, &self.grip, self.precise.value(), self.replays.value()];
+        let values =
+            [&self.controls, &self.turned, &self.grip, self.precise.value(), self.replays.value(), &self.chat.shown];
         let is_moving = values.into_iter().any(Transition::is_running) || self.place.is_moving();
         if is_moving {
             window.request_motion_frame();
@@ -379,6 +380,7 @@ impl Render for Player {
         let is_hdr = shows_hdr(window);
         self.hdr = Hdr::new(is_hdr, is_hdr);
         self.follow_full(window, cx);
+        self.follow_chat(window, cx);
         let page = div().relative().size_full();
         if self.place.is_gone() {
             self.video = None;
@@ -418,7 +420,8 @@ impl Render for Player {
         let theme = cx.global::<Theme>().clone();
         let beside = self.beside(window);
         self.watch.update(cx, |watch, _| watch.stand_beside(beside));
-        let is_covered = whole.right() + px(1.0) > space.size.width && whole.bottom() + px(1.0) >= space.size.height;
+        let is_covered =
+            whole.right() + space.chat + px(1.0) > space.size.width && whole.bottom() + px(1.0) >= space.size.height;
         let has_page = spot.page > 0.0 && !is_covered;
         let is_lit = has_page && spot.shown == 1.0 && self.has_glow(cx);
         if self.watch.read(cx).is_seen_through() != is_lit {
@@ -456,5 +459,6 @@ impl Render for Player {
         page.opacity(spot.opacity)
             .children(about)
             .child(div().absolute().inset_0().child(filled_while(is_same, &self.over)))
+            .children(self.render_chat_beside(window, cx))
     }
 }

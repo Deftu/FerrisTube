@@ -180,7 +180,14 @@ impl Player {
         let like = if is_liked { Icon::Liked } else { Icon::Like };
         let dislike = if is_disliked { Icon::Disliked } else { Icon::Dislike };
         let talk = if self.of_page.has_chat { "Live chat" } else { "Comments" };
-        let talk = button("full-comments", Icon::Comment, talk, TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
+        // On its side, the screen has room for the chat beside the video.
+        let is_beside = self.of_page.has_chat && self.can_show_chat();
+        let talk = button("full-comments", Icon::Comment, talk, TOP_ICON).aria_selected(is_beside && self.chat.is_on());
+        let talk = talk.on_click(cx.listener(move |this, _, _, cx| {
+            if is_beside {
+                this.toggle_chat(cx);
+                return this.show_controls(cx);
+            }
             this.set_full_off(cx);
             this.watch.update(cx, Watch::show_talk);
         }));

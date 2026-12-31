@@ -16,6 +16,8 @@ pub struct LiveClock {
     // Whether the page shows, and whether its video is live.
     is_seen: bool,
     is_live: bool,
+    // Whether the chat shows beside a video that fills the screen.
+    is_chat_beside: bool,
     // YouTube has nothing more to tell.
     is_over: bool,
     task: Option<Task<()>>,
@@ -23,8 +25,8 @@ pub struct LiveClock {
 
 impl Watch {
     // The player knows whether the page can be seen.
-    pub fn set_seen(&mut self, is_seen: bool, is_live: bool, cx: &mut Context<Self>) {
-        (self.live.is_seen, self.live.is_live) = (is_seen, is_live);
+    pub fn set_seen(&mut self, is_seen: bool, is_live: bool, is_chat_beside: bool, cx: &mut Context<Self>) {
+        (self.live.is_seen, self.live.is_live, self.live.is_chat_beside) = (is_seen, is_live, is_chat_beside);
         self.follow_live(cx);
     }
 
@@ -65,7 +67,7 @@ impl Watch {
     }
 
     fn is_chat_seen(&self) -> bool {
-        self.live.is_seen && self.has_panel() && self.panel.kind == PanelKind::Chat
+        self.live.is_chat_beside || self.live.is_seen && self.has_panel() && self.panel.kind == PanelKind::Chat
     }
 
     // Belongs in every render, as a finger closes the panel without a word.

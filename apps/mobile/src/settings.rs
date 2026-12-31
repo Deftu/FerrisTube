@@ -48,8 +48,17 @@ pub struct Settings {
     wanted: Option<Arc<Mutex<Vec<u8>>>>,
 }
 
+// Whether something may begin to play that nobody has picked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ByItself {
+    #[default]
+    Always,
+    OnWifi,
+    Never,
+}
+
 // What a computer has no use for.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OnPhone {
     // The number in a quality's label, while each byte may cost something. Nothing means Auto.
@@ -59,7 +68,11 @@ pub struct OnPhone {
     // Whether the video goes on above other apps.
     pub has_small_window: bool,
     // Whether the videos and links that a channel puts over its video show there.
-    pub shows_channel_cards: bool,
+    pub has_channel_cards: bool,
+    // Of a channel, on its page.
+    pub trailers: ByItself,
+    // Whether a stream in full screen has its chat beside it.
+    pub has_chat_beside: bool,
     // Whether turning the phone turns the view in a video that goes all around the person.
     pub looks_by_turning: bool,
 }
@@ -69,6 +82,20 @@ pub struct Seen {
     // As `owner_key` names them.
     pub owner: String,
     pub video: String,
+}
+
+impl Default for OnPhone {
+    fn default() -> Self {
+        Self {
+            mobile_quality: None,
+            plays_in_background: false,
+            has_small_window: false,
+            has_channel_cards: true,
+            trailers: ByItself::default(),
+            has_chat_beside: false,
+            looks_by_turning: false,
+        }
+    }
 }
 
 impl Global for Settings {}

@@ -9,7 +9,7 @@ use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, App, Bounds, Context, Div, FontWeight, ObjectFit, Pixels, Point, Role, Size, Stateful,
-    Window, canvas, div, img, px, relative,
+    Window, canvas, div, img, px,
 };
 
 use super::controls::{SHOW, button};
@@ -23,8 +23,6 @@ const ICON: f32 = 26.0;
 // Guessed: the note that a card is there.
 const TEASER: f32 = 32.0;
 const AVATAR: f32 = 22.0;
-// Of the picture's width.
-const WIDEST: f32 = 0.7;
 
 // The channel's cards, as the player shows them.
 #[derive(Default)]
@@ -99,7 +97,8 @@ impl Player {
             .absolute()
             .top(corner.y)
             .right(corner.x)
-            .max_w(relative(WIDEST))
+            // The middle stays free, where most people tap for the controls.
+            .max_w(player.width / 2.0 - corner.x)
             .tall(TEASER)
             .pl(px((TEASER - AVATAR) / 2.0))
             .pr_3()

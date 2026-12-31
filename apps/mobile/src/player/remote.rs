@@ -263,8 +263,7 @@ impl Player {
     // The queue and a playlist go on by themselves.
     pub(super) fn goes_on_by_itself(&self, cx: &Context<Self>) -> bool {
         let has_course = || self.watch.read(cx).course().is_some_and(|course| course.next.is_some());
-        (self.is_visible || Self::goes_on_unseen(cx)) && self.queue.read(cx).next().is_some()
-            || self.is_visible && has_course()
+        (self.is_visible || Self::goes_on_unseen(cx)) && (self.queue.read(cx).next().is_some() || has_course())
     }
 
     pub(super) fn skip_refused(&mut self, cx: &mut Context<Self>) -> bool {

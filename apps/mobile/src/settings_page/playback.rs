@@ -11,7 +11,7 @@ use gpui::{App, Context, Div, SharedString, Stateful, Window, div, px};
 use super::rows::{SIDE, leads, row, value};
 use super::{Field, Place, SettingsPage, field};
 use crate::player::{SPEEDS, speed_label};
-use crate::settings::Settings;
+use crate::settings::{ByItself, Settings};
 use crate::sheet::Entry;
 use crate::tools::Tools;
 use crate::top_bar::icon_button;
@@ -40,6 +40,26 @@ impl SettingsPage {
             Self::offer(title, entries.collect(), cx);
         });
         row(id, title.into(), None, theme).child(value(name(chosen), theme)).on_click(offer)
+    }
+
+    fn render_trailers(theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        const CHOICES: [(ByItself, &str); 3] =
+            [(ByItself::Always, "Always"), (ByItself::OnWifi, "Wi-Fi only"), (ByItself::Never, "Off")];
+        let chosen = cx.global::<Settings>().on_phone.trailers;
+        let name = CHOICES.into_iter().find(|(choice, _)| *choice == chosen).map_or("", |(_, name)| name);
+        let offer = cx.listener(move |_, _, _, cx| {
+            let entries = CHOICES.map(|(choice, name)| {
+                let pick = move |_: &mut Window, cx: &mut App| {
+                    Settings::change(|settings| settings.on_phone.trailers = choice, cx);
+                    cx.refresh_windows();
+                };
+                Entry::choice(name, choice == chosen, Rc::new(pick))
+            });
+            Self::offer("Autoplay trailers", entries.into(), cx);
+        });
+        row("trailers", "Autoplay trailers".into(), Some("On channel pages, without sound"), theme)
+            .child(value(name, theme))
+            .on_click(offer)
     }
 
     fn offer_speeds(cx: &mut Context<Self>) {
@@ -104,6 +124,7 @@ impl SettingsPage {
             ),
             Self::toggle("resumes", "Continue where you left off", None, field!(resumes), cx),
             Self::toggle("autoplay", "Autoplay", None, field!(autoplay), cx),
+            Self::render_trailers(theme, cx),
             Self::toggle("background", "Play in the background", None, field!(on_phone.plays_in_background), cx),
             Self::toggle(
                 "small-window",
@@ -116,7 +137,7 @@ impl SettingsPage {
                 "channel-cards",
                 "Cards over the video",
                 Some("Videos and links from the channel"),
-                field!(on_phone.shows_channel_cards),
+                field!(on_phone.has_channel_cards),
                 cx,
             ),
         ];

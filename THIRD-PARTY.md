@@ -87,7 +87,7 @@ The vendored crates contain code that GPUI adapted from other projects:
 - Copyright: Google
 - Where: `crates/ferristube-ui/assets/icons`, except `spinner.svg`, `logo.svg`, `ambient-light.svg`, `autoscroll.svg` and `summary.svg`, which were drawn for FerrisTube, and the two YouTube icons below
 
-They are the rounded ones, 24 pixels, with a weight of 400. Most were only renamed. These were changed:
+They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifications-light.svg` and `search-light.svg`. Most were only renamed. These were changed:
 
 - `play-outline.svg` is `play_arrow` with less space around it.
 - `remix.svg` is `cached` with a plus in the middle.

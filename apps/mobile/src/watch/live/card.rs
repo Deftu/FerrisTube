@@ -2,9 +2,10 @@ use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, Div, FontWeight, Role, SharedString, div, px};
+use gpui::{AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, div, px};
 
 use super::super::{PanelKind, Watch};
+use super::LiveChat;
 use crate::letters::Grows;
 use crate::press::Touchable;
 use crate::tools::hides;
@@ -67,10 +68,16 @@ impl Watch {
 
     // Whether there is a chat in the place of the comments, for a button that leads to either of them.
     pub fn has_chat_instead(&self, cx: &App) -> bool {
+        self.has_open_chat(cx) && !self.chat.read(cx).is_replay() && !self.has_comment_card(cx)
+    }
+
+    pub fn has_open_chat(&self, cx: &App) -> bool {
         let chat = self.chat.read(cx);
-        let is_live = chat.is_offered() && !chat.is_replay();
-        let is_open = is_live && chat.reason().is_none() && !hides(Part::LiveChat, cx);
-        is_open && !self.has_comment_card(cx)
+        chat.is_offered() && chat.reason().is_none() && !hides(Part::LiveChat, cx)
+    }
+
+    pub fn chat(&self) -> &Entity<LiveChat> {
+        &self.chat
     }
 
     // Where people talk about the video.

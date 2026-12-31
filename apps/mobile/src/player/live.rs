@@ -123,11 +123,11 @@ impl Player {
     // The page has a chat and the number of people who watch. Neither costs anything while nobody sees it.
     pub(super) fn follow_page(&mut self, cx: &mut Context<Self>) {
         let is_seen = self.is_visible && self.is_whole() && !self.is_full() && !self.outside.is_small;
-        let now = (is_seen, self.is_live());
+        let now = (is_seen, self.is_live(), self.is_visible && self.chat.is_on());
         if replace(&mut self.page_seen, now) != now {
             // Nobody would hear of a change while the player is drawn.
             let watch = self.watch.clone();
-            cx.defer(move |cx| watch.update(cx, |watch, cx| watch.set_seen(now.0, now.1, cx)));
+            cx.defer(move |cx| watch.update(cx, |watch, cx| watch.set_seen(now.0, now.1, now.2, cx)));
         }
     }
 

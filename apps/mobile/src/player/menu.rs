@@ -73,6 +73,7 @@ impl Player {
         entries.extend(self.picture_entry(cx));
         entries.push(self.ambient_entry(cx));
         entries.extend(self.over_video_entry(cx));
+        entries.extend(self.chat_entry(cx));
         cx.emit(PlayerEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 

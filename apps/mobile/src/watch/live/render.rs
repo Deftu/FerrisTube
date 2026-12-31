@@ -120,15 +120,11 @@ impl LiveChat {
             return line.into_any_element();
         }
         let (this, held) = (cx.weak_entity(), row.item.clone());
-        let line = line.ripples(theme).holds(move |_, cx| {
-            let _ = this.update(cx, |this, cx| this.offer(&held, cx));
-        });
-        // A tap on a link would open both.
-        if row.has_links() {
-            return line.into_any_element();
-        }
-        let tapped = row.item.clone();
-        line.on_click(cx.listener(move |this, _, _, cx| this.offer(&tapped, cx))).into_any_element()
+        line.ripples(theme)
+            .holds(move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.offer(&held, cx));
+            })
+            .into_any_element()
     }
 
     fn render_messages(&self, theme: &Theme, on_open: &OnOpen, cx: &Context<Self>) -> Div {

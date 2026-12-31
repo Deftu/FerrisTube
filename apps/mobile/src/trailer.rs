@@ -47,7 +47,8 @@ pub struct Trailer {
     is_frame_scheduled: bool,
     // Whether the page was drawn since the first picture came. It shows the thumbnail before.
     has_picture: bool,
-    _subscription: Option<Subscription>,
+    _player: Option<Subscription>,
+    _connection: Subscription,
 }
 
 enum Stage {
@@ -55,7 +56,7 @@ enum Stage {
     Waiting,
     Loading(#[expect(dead_code, reason = "dropping it ends the request")] Task<()>),
     Playing(Arc<Screen>),
-    // It played, or it can't without an ad.
+    // It played, or it can't without an ad, or the person doesn't want that here.
     Over,
 }
 
@@ -72,7 +73,12 @@ impl Trailer {
     pub fn new(found: Found, cx: &mut Context<Self>) -> Self {
         let player = cx.try_global::<MainPlayer>().and_then(|player| player.0.upgrade());
         let is_quiet = player.as_ref().is_none_or(|player| !player.read(cx).is_playing());
-        let subscription = player.map(|player| {
+        let connection = cx.observe_global::<Connection>(|this, cx| {
+            if !matches!(this.stage, Stage::Over) && !Connection::plays_trailers(cx) {
+                this.end(cx);
+            }
+        });
+        let player = player.map(|player| {
             cx.observe(&player, |this, player, cx| {
                 if player.read(cx).is_playing() && !matches!(this.stage, Stage::Over) {
                     this.end(cx);
@@ -87,7 +93,8 @@ impl Trailer {
             loudness: None,
             is_frame_scheduled: false,
             has_picture: false,
-            _subscription: subscription,
+            _player: player,
+            _connection: connection,
         }
     }
 
@@ -106,6 +113,10 @@ impl Trailer {
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
+        if !Connection::plays_trailers(cx) {
+            self.stage = Stage::Over;
+            return;
+        }
         let backend = cx.global::<Backend>().clone();
         let (youtube, id) = (backend.youtube.clone(), self.video.id.clone());
         let rows = Connection::limited(ROWS, cx);

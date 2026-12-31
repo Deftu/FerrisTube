@@ -7,6 +7,7 @@ mod captions;
 mod cards;
 mod channel_speed;
 mod chapters;
+mod chat_beside;
 mod controls;
 mod end_screen;
 mod full_screen;
@@ -67,6 +68,7 @@ use self::allowed::Allowed;
 pub use self::captions::caption_state;
 use self::cards::Cards;
 use self::chapters::Chapters;
+use self::chat_beside::ChatBeside;
 use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
 use self::jump::Jumps;
@@ -172,6 +174,8 @@ struct OfPage {
     // Comments or a chat, and whether it's the chat.
     has_talk: bool,
     has_chat: bool,
+    // Also one that has comments beside it.
+    has_open_chat: bool,
 }
 
 // One video, from the moment it was picked until it's closed.
@@ -206,9 +210,11 @@ pub struct Player {
     // Playing when it was put aside or when the app went to the background.
     goes_on: bool,
     is_visible: bool,
-    // What the page was told last: whether it shows, and whether the video is live.
-    page_seen: (bool, bool),
+    // What the page was told last: whether it shows, whether the video is live, and whether the chat is beside that.
+    page_seen: (bool, bool, bool),
     has_ended: bool,
+    // From the end of a video until the next one begins to load.
+    is_going_on: bool,
     repeat: Repeat,
     look: PictureLook,
     speed: f64,
@@ -220,6 +226,8 @@ pub struct Player {
     end_screen: EndScreen,
     cards: Cards,
     pressed: Option<Pressed>,
+    // When the newest of what lies over the video came.
+    came_over: Option<Instant>,
     captions: CaptionState,
     // The id of the audio track that was picked by hand.
     picked_audio: Option<Arc<str>>,
@@ -234,6 +242,7 @@ pub struct Player {
     dark: Theme,
     place: Place,
     full: FullScreen,
+    chat: ChatBeside,
     jumps: Jumps,
     zoom: Zoom,
     around: LookAround,
@@ -333,8 +342,9 @@ impl Player {
             is_held_back: false,
             goes_on: false,
             is_visible: true,
-            page_seen: (false, false),
+            page_seen: (false, false, false),
             has_ended: false,
+            is_going_on: false,
             repeat: Repeat::default(),
             look: PictureLook::default(),
             speed: 1.0,
@@ -345,6 +355,7 @@ impl Player {
             end_screen: EndScreen::default(),
             cards: Cards::default(),
             pressed: None,
+            came_over: None,
             captions: caption_state(cx),
             picked_audio: None,
             chapters: Chapters::default(),
@@ -357,6 +368,7 @@ impl Player {
             dark: Theme::new(WindowAppearance::Dark, cx),
             place: Place::new(),
             full: FullScreen::default(),
+            chat: ChatBeside::default(),
             jumps: Jumps::default(),
             zoom: Zoom::default(),
             around: LookAround::default(),
@@ -605,6 +617,7 @@ impl Player {
         self.is_held_back = false;
         self.goes_on = false;
         self.has_ended = false;
+        self.is_going_on = false;
         self.sought = None;
         self.precise.stop();
         self.replays.stop();
@@ -697,6 +710,7 @@ impl Player {
         let now = OfPage {
             has_talk: has_chat || watch.has_comment_card(cx),
             has_chat,
+            has_open_chat: watch.has_open_chat(cx),
             rating: watch.rating(),
             channel: watch.channel().map(|(_, name)| name.clone()),
             has_previous: self.has_previous(cx),
@@ -970,6 +984,7 @@ impl Player {
             return;
         }
         if self.goes_on_by_itself(cx) {
+            self.is_going_on = true;
             let this = cx.weak_entity();
             cx.defer(move |cx| {
                 let _ = this.update(cx, Self::play_next);
@@ -1040,6 +1055,7 @@ impl Player {
             left: if beside.is_some() { safe.left } else { px(0.0) },
             across: beside.map_or(size.width, |beside| beside.video),
             is_beside: beside.is_some(),
+            chat: self.chat.room(),
             rail: rail(window),
             bar: bar(window),
         }

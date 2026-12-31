@@ -19,6 +19,7 @@ use crate::field::{focus, menu_area};
 use crate::letters::beside;
 use crate::sheet::{Entry, Menu};
 use crate::top_bar::icon_button;
+use crate::trailer::MainPlayer;
 use crate::watch::{Covered, emoji_grid};
 use crate::wide::{READ, margin};
 
@@ -213,6 +214,13 @@ impl Composer {
         Some(count.child(text))
     }
 
+    // Beside a video that fills the screen, only the chat's part of it.
+    fn chat_width(&self, cx: &App) -> Option<Pixels> {
+        let is_chat = self.open.as_ref().is_some_and(|open| matches!(open.writing.way, Way::Chat(_)));
+        let player = cx.try_global::<MainPlayer>().filter(|_| is_chat)?.0.upgrade()?;
+        player.read(cx).chat_width()
+    }
+
     fn render_emojis(&self, open: &Open, width: Pixels, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let this = cx.weak_entity();
         let grid = emoji_grid(&open.writing.emojis, width, &open.emojis, theme, move |emoji, window, cx| {
@@ -247,7 +255,12 @@ impl Render for Composer {
         let theme = cx.global::<Theme>().clone();
         let safe = window.insets().safe_area;
         let below = window.keyboard().bottom.max(safe.bottom);
-        let side = margin(READ, window);
+        let screen = window.viewport_size().width;
+        let beside_video = self.chat_width(cx).map(|width| screen - width);
+        let (left, inner, side) = match beside_video {
+            Some(left) => (left, px(0.0), px(0.0)),
+            None => (px(0.0), safe.left, margin(READ, window)),
+        };
         let can_send = self.can_send(cx);
         let send = icon_button("send", Icon::Send, "Send", 24.0, &theme)
             .when(!can_send, |button| button.opacity(0.4))
@@ -269,7 +282,7 @@ impl Render for Composer {
             _ => None,
         };
         let is_picking = open.is_picking;
-        let width = window.viewport_size().width - safe.left - safe.right - side * 2.0;
+        let width = screen - left - inner - safe.right - side * 2.0;
         let emojis = is_picking.then(|| self.render_emojis(open, width, &theme, cx));
         let (icon, label) = if is_picking { (Icon::Keyboard, "Keyboard") } else { (Icon::Emoji, "Emoji") };
         let emoji_button = icon_button("emoji", icon, label, 24.0, &theme)
@@ -295,12 +308,12 @@ impl Render for Composer {
         .child(
             div()
                 .absolute()
-                .left_0()
-                .w_full()
+                .left(left)
+                .right_0()
                 .bottom(below - px(RISES * (1.0 - look.value)))
                 .opacity(look.value)
                 .occlude()
-                .pl(safe.left + px(SIDE) + side)
+                .pl(inner + px(SIDE) + side)
                 .pr(safe.right + side)
                 .bg(theme.menu)
                 .children(heading)
@@ -308,6 +321,6 @@ impl Render for Composer {
                 .children(emojis),
         )
         // What is below it, as the system's bar or the keyboard while it comes up.
-        .child(div().absolute().left_0().bottom_0().w_full().h(below).occlude().bg(theme.menu).opacity(look.value))
+        .child(div().absolute().left(left).right_0().bottom_0().h(below).occlude().bg(theme.menu).opacity(look.value))
     }
 }

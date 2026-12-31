@@ -19,8 +19,8 @@ use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
-    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, px,
-    unread,
+    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, point,
+    px, unread,
 };
 use url::Url;
 
@@ -33,7 +33,7 @@ use crate::destination::{Destination, PageEvent};
 use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entry};
 use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Feed, Home, HomeEvent};
-use crate::keys::listen;
+use crate::keys::{listen, scroll};
 use crate::letters;
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::motion::{SHEET, Spring};
@@ -70,6 +70,9 @@ use crate::{Phone, SharedLinks};
 const LEANS: f32 = 0.35;
 // What the picture on a computer holds.
 const PAIRING: &str = "ferristube://pair/";
+// Where a key scrolls, as a share of the height: in a sheet, and on a page, where a small player can lie further down.
+const IN_SHEET: f32 = 0.8;
+const ON_PAGE: f32 = 0.45;
 // How old the newest videos of the subscriptions may be when the app comes back.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
@@ -1011,14 +1014,24 @@ impl Shell {
     }
 
     // On a keyboard, while nobody writes. Returns whether it means something here.
-    pub fn press_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        if self.sheet.read(cx).is_open() || self.composer.read(cx).is_open() || self.viewer.read(cx).is_open() {
+    pub fn press_key(&mut self, key: &str, window: &Window, cx: &mut Context<Self>) -> bool {
+        let size = window.viewport_size();
+        let at = |height: f32| point(size.width / 2.0, size.height * height);
+        if self.sheet.read(cx).is_open() {
+            return scroll(key, at(IN_SHEET), window, cx);
+        }
+        if self.composer.read(cx).is_open() || self.viewer.read(cx).is_open() {
             return false;
         }
-        match self.visible_shorts(cx).cloned() {
-            Some(shorts) => shorts.update(cx, |shorts, cx| shorts.press_key(key, cx)),
-            None => self.player.update(cx, |player, cx| player.press_key(key, cx)),
+        if let Some(shorts) = self.visible_shorts(cx).cloned() {
+            return shorts.update(cx, |shorts, cx| shorts.press_key(key, cx));
         }
+        let is_for_video = self.player.update(cx, |player, cx| player.press_key(key, cx));
+        if is_for_video || self.player.read(cx).is_full() {
+            return is_for_video;
+        }
+        let below_video = self.player.read(cx).middle_of_page(window);
+        scroll(key, below_video.unwrap_or_else(|| at(ON_PAGE)), window, cx)
     }
 
     pub fn on_back(&mut self, event: &BackGestureEvent, window: &mut Window, cx: &mut Context<Self>) {

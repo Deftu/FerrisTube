@@ -289,7 +289,7 @@ impl ChannelPage {
         let title = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::MEDIUM);
         bar.child(title.children(name))
             .child(
-                round(icon_button("search-channel", Icon::Search, "Search this channel", 24.0, theme))
+                round(icon_button("search-channel", Icon::SearchLight, "Search this channel", 24.0, theme))
                     .on_click(cx.listener(|this, _, window, cx| this.start_search(window, cx))),
             )
             .child(round(icon_button("page-menu", Icon::More, "More", 24.0, theme)).on_click(cx.listener(

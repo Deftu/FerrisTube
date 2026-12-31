@@ -10,6 +10,11 @@ impl Player {
     pub(super) fn tell_system(&mut self, cx: &mut Context<Self>) {
         let is_playing = self.is_playing() && !self.is_broken();
         self.air.update(cx, |air, cx| air.stay_awake(Source::Video, is_playing, cx));
+        // Told of a pause here, Android would let a locked phone sleep before the next video has loaded, and other apps
+        // would begin to play.
+        if self.is_going_on {
+            return;
+        }
         let is_ad = matches!(self.stage, Stage::Ad);
         let (has_next, has_previous) = (self.has_next(cx), self.has_previous(cx));
         // While the next video loads, the phone keeps the last one. It would let the app sleep otherwise.

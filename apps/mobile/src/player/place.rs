@@ -88,6 +88,8 @@ pub struct Screen {
     pub left: Pixels,
     pub across: Pixels,
     pub is_beside: bool,
+    // At the right of a video that fills the screen.
+    pub chat: Pixels,
     // What the tabs take, beside a page and below it.
     pub rail: Pixels,
     pub bar: Pixels,
@@ -206,12 +208,12 @@ impl Place {
 
     // That much taller than a usual one.
     fn across(&self, extra: Pixels, screen: Screen) -> Bounds<Pixels> {
-        let Screen { size: whole, safe, left, across, .. } = screen;
+        let Screen { size: whole, safe, left, across, chat, .. } = screen;
         let height = (across / ASPECT + extra).min(whole.height - safe.top);
         let filled = self.filled.value();
         let top = safe.top * (1.0 - filled);
         let height = height + (whole.height - height) * filled;
-        let width = across + (whole.width - across) * filled;
+        let width = across + (whole.width - chat - across) * filled;
         Bounds { origin: point(left * (1.0 - filled), top), size: size(width, height) }
     }
 

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_innertube::{DescriptionSection, Making, RichText, Target};
+use ferristube_innertube::{DescriptionSection, Making, RichText, Summary, Target};
 use ferristube_tidy::Part;
 use ferristube_ui::fonts::Headline;
 use ferristube_ui::icons::Icon;
@@ -42,9 +42,31 @@ pub struct Sections {
 }
 
 enum Section {
+    Summary(SummaryView),
     Album(AlbumView),
     Subjects(SubjectsView, ScrollHandle),
     Creator(Box<CreatorView>),
+}
+
+// YouTube's AI summary of a video. It always says what it is, open or not.
+struct SummaryView {
+    title: SharedString,
+    text: SharedString,
+    note: Option<SharedString>,
+    help: Option<String>,
+    is_open: bool,
+}
+
+impl From<Summary> for SummaryView {
+    fn from(summary: Summary) -> Self {
+        Self {
+            title: summary.title.into(),
+            text: summary.text.into(),
+            note: summary.note.map(Into::into),
+            help: summary.help,
+            is_open: false,
+        }
+    }
 }
 
 impl Sections {
@@ -60,10 +82,8 @@ impl Section {
             DescriptionSection::Album(album) => Self::Album(album.into()),
             DescriptionSection::Subjects(subjects) => Self::Subjects(subjects.into(), ScrollHandle::new()),
             DescriptionSection::Creator(creator) => Self::Creator(Box::new(creator.into())),
-            DescriptionSection::Summary(_)
-            | DescriptionSection::Making
-            | DescriptionSection::Chapters
-            | DescriptionSection::Transcript => return None,
+            DescriptionSection::Summary(summary) => Self::Summary(summary.into()),
+            DescriptionSection::Making | DescriptionSection::Chapters | DescriptionSection::Transcript => return None,
         })
     }
 }
@@ -76,6 +96,9 @@ impl Watch {
         let has_several = several.is_some();
         let render = |(index, section): (usize, &Section)| {
             Some(match section {
+                Section::Summary(summary) if !hides(Part::Summaries, cx) => {
+                    render_summary(index, summary, on_open, theme, cx).into_any_element()
+                }
                 Section::Album(album) if !hides(Part::Subjects, cx) => {
                     render_album(album, on_open, theme, cx).into_any_element()
                 }
@@ -90,6 +113,13 @@ impl Watch {
         };
         let sections = self.sections.sections.iter().enumerate().filter_map(render);
         making.into_iter().chain(several).map(IntoElement::into_any_element).chain(sections).collect()
+    }
+
+    fn toggle_summary(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(Section::Summary(summary)) = self.sections.sections.get_mut(index) {
+            summary.is_open = !summary.is_open;
+            cx.notify();
+        }
     }
 
     fn goes(to: Destination, cx: &Context<Self>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
@@ -207,6 +237,58 @@ impl Watch {
             .when(!cards.is_empty(), |section| section.child(div().mx(px(-SIDE)).children(cards)))
             .when(!buttons.is_empty(), |section| section.child(div().flex().flex_wrap().gap_2().children(buttons)))
     }
+}
+
+fn render_summary(index: usize, summary: &SummaryView, on_open: &OnOpen, theme: &Theme, cx: &Context<Watch>) -> Div {
+    let is_open = summary.is_open;
+    let arrow = if is_open { Icon::ExpandLess } else { Icon::ExpandMore };
+    let title = div()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(Icon::Summary.view(20.0, theme.text))
+        .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(summary.title.clone()))
+        .child(arrow.view(24.0, theme.text));
+    let start = div().w_full().truncate().text_color(theme.text_secondary).child(summary.text.clone());
+    let head = div()
+        .id(("summary", index))
+        .role(Role::Button)
+        .aria_label(summary.title.clone())
+        .aria_expanded(is_open)
+        .w_full()
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .rounded(px(RADIUS))
+        .ripples(theme)
+        .on_click(cx.listener(move |this, _, _, cx| this.toggle_summary(index, cx)))
+        .child(title)
+        .when(!is_open, |head| head.child(start));
+    let note = summary.note.clone().map(|note| {
+        let line = div().id("summary-note").flex().items_center().gap_1().text_size(px(12.0)).line_height(px(18.0));
+        let line = line.text_color(theme.text_secondary).child(div().min_w_0().child(note.clone()));
+        match summary.help.clone() {
+            Some(url) => line
+                .role(Role::Link)
+                .aria_label(note)
+                .child(Icon::External.view(14.0, theme.text_secondary))
+                .on_click(opens(&Target::Web(url), on_open)),
+            None => line,
+        }
+    });
+    let body = is_open.then(|| {
+        div().px_3().pb_3().flex().flex_col().items_start().gap_2().children(note).child(summary.text.clone())
+    });
+    div()
+        .w_full()
+        .rounded(px(RADIUS))
+        .bg(theme.chip)
+        .text_size(px(14.0))
+        .line_height(px(20.0))
+        .child(head)
+        .children(body)
 }
 
 fn render_album(album: &AlbumView, on_open: &OnOpen, theme: &Theme, cx: &App) -> Stateful<Div> {

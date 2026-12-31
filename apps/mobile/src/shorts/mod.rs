@@ -586,7 +586,7 @@ impl ShortsPage {
             .flex()
             .children(self.is_over.then(|| button("back", Icon::Back, "Back", PageEvent::Leave)))
             .child(div().flex_1())
-            .child(button("search", Icon::Search, "Search", PageEvent::Search))
+            .child(button("search", Icon::SearchLight, "Search", PageEvent::Search))
             .into_any_element()
     }
 }

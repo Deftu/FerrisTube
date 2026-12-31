@@ -55,14 +55,14 @@ pub fn top_bar(
         .child(div().flex_1().pl_2().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("FerrisTube"))
         .when(bell.is_some(), |bar| {
             bar.child(
-                icon_button("bell", Icon::Notifications, "Notifications", BELL, theme)
+                icon_button("bell", Icon::NotificationsLight, "Notifications", BELL, theme)
                     .relative()
                     .on_click(move |_, window, cx| on_bell(window, cx))
                     .children(badge),
             )
         })
         .child(
-            icon_button("search", Icon::Search, "Search", SEARCH, theme)
+            icon_button("search", Icon::SearchLight, "Search", SEARCH, theme)
                 .on_click(move |_, window, cx| on_search(window, cx)),
         )
 }

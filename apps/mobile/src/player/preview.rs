@@ -4,7 +4,7 @@ use gpui::prelude::*;
 use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
 
 use super::Player;
-use crate::letters::Grows;
+use crate::letters::{Grows, beside};
 
 // The one that shows and its neighbours.
 const MAX_SHEETS: usize = 3;
@@ -15,6 +15,7 @@ const WIDTH: f32 = 160.0;
 const RADIUS: f32 = 8.0;
 const OVER_BAR: f32 = 28.0;
 const TIME: f32 = 24.0;
+const GAP: f32 = 4.0;
 
 // What the video shows where the finger is.
 #[derive(Default)]
@@ -74,18 +75,6 @@ impl Player {
         let time = self.sought.filter(|_| !self.is_precise())?;
         let share = self.share_of(time);
         let left = (width * share - px(WIDTH / 2.0)).min(width - px(WIDTH)).max(px(0.0));
-        let picture = self.preview.picture.clone().map(|picture| {
-            let corners = Corners::all(px(RADIUS));
-            div()
-                .w_full()
-                .h(px(WIDTH / self.preview.aspect.max(0.1)))
-                .rounded(px(RADIUS))
-                .border_1()
-                .border_color(white(0.8))
-                .child(
-                    canvas(|_, _, _| (), move |area, (), window, _| picture.paint(area, corners, window)).size_full(),
-                )
-        });
         let label = |text: SharedString| {
             div()
                 .tall(TIME)
@@ -98,12 +87,30 @@ impl Player {
                 .font_weight(FontWeight::MEDIUM)
                 .child(text)
         };
-        let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap_1();
+        let above = self.preview.picture.as_ref().map_or(0.0, |_| WIDTH / self.preview.aspect.max(0.1) + GAP);
+        // Only a video with pictures has it.
+        let hint = (!self.is_back && self.film().is_some()).then(|| {
+            let place = div().absolute().left_0().w_full().bottom(px(beside(13.0, TIME) + above + GAP));
+            place.flex().justify_center().opacity(self.grip.value()).child(label("Pull up for precise seeking".into()))
+        });
+        let picture = self.preview.picture.clone().map(|picture| {
+            let corners = Corners::all(px(RADIUS));
+            div()
+                .w_full()
+                .h(px(WIDTH / self.preview.aspect.max(0.1)))
+                .rounded(px(RADIUS))
+                .border_1()
+                .border_color(white(0.8))
+                .child(
+                    canvas(|_, _, _| (), move |area, (), window, _| picture.paint(area, corners, window)).size_full(),
+                )
+        });
+        let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap(px(GAP));
         let column = column.children(picture).child(label(if self.is_back {
             "Release to cancel".into()
         } else {
             self.times.place.clone()
         }));
-        Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column))
+        Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column).children(hint))
     }
 }

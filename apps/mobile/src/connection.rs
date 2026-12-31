@@ -2,7 +2,7 @@ use ferristube_phone_sys::{Network, is_on_mobile_data, networks};
 use futures::StreamExt;
 use gpui::{App, Global};
 
-use crate::settings::Settings;
+use crate::settings::{ByItself, Settings};
 
 // What the phone is connected to, and what the person allows there.
 #[derive(Default)]
@@ -53,6 +53,14 @@ impl Connection {
     // The most that anything may take that goes by the screen otherwise, such as Shorts and trailers.
     pub fn limit(cx: &App) -> Option<u32> {
         cx.global::<Settings>().on_phone.mobile_quality.filter(|_| Self::costs_money(cx))
+    }
+
+    pub fn plays_trailers(cx: &App) -> bool {
+        match cx.global::<Settings>().on_phone.trailers {
+            ByItself::Always => true,
+            ByItself::OnWifi => !Self::costs_money(cx),
+            ByItself::Never => false,
+        }
     }
 
     pub fn limited(rows: u32, cx: &App) -> u32 {

@@ -100,6 +100,7 @@ pub fn tidy(id: &str) -> Option<Words> {
         "related" => words("Related videos"),
         "live-chat" => words("Live chat"),
         "transcript" => words("Transcript"),
+        "summaries" => words("AI summaries"),
         "subjects" => words("Music and people"),
         "creator-links" => words("The channel's links"),
         "like-buttons" => words("Like and dislike"),

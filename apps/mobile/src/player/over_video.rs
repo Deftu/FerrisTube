@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use ferristube_ui::icons::Icon;
 use gpui::{Bounds, Context, Pixels, Point, Size, Task, Window, point, px};
 
@@ -10,6 +12,8 @@ use crate::sheet::Entry;
 
 // From the edges of the picture, on the page.
 const EDGE: f32 = 8.0;
+// A finger that is on its way already was meant for the video, and not for what has just come up below it. Guessed.
+const TOO_SOON: Duration = Duration::from_millis(400);
 
 // Something that the channel put over its video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +33,7 @@ impl Player {
     // Nothing of it shows while the person does something with the video, so it's never below a button or a finger that
     // seeks.
     pub(super) fn shows_over_video(&self, cx: &Context<Self>) -> bool {
-        cx.global::<Settings>().on_phone.shows_channel_cards
+        cx.global::<Settings>().on_phone.has_channel_cards
             && matches!(self.stage, Stage::Video)
             && self.place.is_whole()
             && !self.place.is_filling()
@@ -58,6 +62,9 @@ impl Player {
         let end_cards = self.due_end_cards(cx);
         let teaser = self.due_teaser(cx);
         if self.end_screen.shown != end_cards || self.cards.shown != teaser {
+            if end_cards & !self.end_screen.shown != 0 || teaser.is_some() && self.cards.shown != teaser {
+                self.came_over = Some(Instant::now());
+            }
             self.end_screen.shown = end_cards;
             self.cards.shown = teaser;
             cx.notify();
@@ -68,7 +75,8 @@ impl Player {
     // or a second tap can begin there too.
     pub(super) fn tap_over(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) -> bool {
         let over = self.end_screen_at(at, window, cx).or_else(|| self.teaser_at(at, cx));
-        let Some(over) = over else { return false };
+        let is_too_soon = self.came_over.is_some_and(|came| came.elapsed() < TOO_SOON);
+        let Some(over) = over.filter(|_| !is_too_soon) else { return false };
         if self.tap_side(at, window, cx) {
             return true;
         }
@@ -111,11 +119,11 @@ impl Player {
         if !self.has_end_screen() && !self.has_teasers(cx) {
             return None;
         }
-        let is_on = cx.global::<Settings>().on_phone.shows_channel_cards;
+        let is_on = cx.global::<Settings>().on_phone.has_channel_cards;
         let toggle = Self::act(cx, |_, cx| {
             Settings::change(
                 |settings| {
-                    let shows = &mut settings.on_phone.shows_channel_cards;
+                    let shows = &mut settings.on_phone.has_channel_cards;
                     *shows = !*shows;
                 },
                 cx,

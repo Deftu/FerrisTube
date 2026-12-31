@@ -2,15 +2,74 @@
 
 # FerrisTube
 
-FerrisTube is a YouTube app for Windows and Android, written in Rust. It looks and behaves like youtube.com, and it plays the ads in videos. It draws its own interface with [GPUI](https://github.com/zed-industries/gpui) and only opens a web view when you sign in.
+FerrisTube is a YouTube app for your computer and your phone, written in Rust. It looks and behaves like youtube.com, and it plays the ads in videos. It draws its own interface with [GPUI](https://github.com/zed-industries/gpui) and only opens a web view when you sign in.
 
 FerrisTube is not affiliated with YouTube or Google.
 
 ## Status
 
-This is an early version, and there's no release yet. Windows is where it's used and tested. A few people have started to try it on macOS and Linux, so expect faults there. The [phone app](#on-an-android-phone) is newer and can't do everything yet. So far it was only tried on one phone.
+This is an early version. Windows is where it's used and tested. A few people have started to try it on macOS and Linux, so expect faults there. The [phone app](#on-your-phone) is newer. On Android a few people have tried it so far, and on an iPhone only one.
 
 You can use most of it without an account. Live streams and ads during a video were only tested with recorded or made-up data, so they may fail on the real YouTube.
+
+## Installing
+
+Take the file for your device from the [newest release](https://github.com/Deftu/FerrisTube/releases/latest), under "Assets".
+
+| You have | Take the file that ends with |
+| --- | --- |
+| Windows 10 or 11 | `x64-setup.exe`, or `x64-portable.zip` to use it without installing it |
+| A Mac with Apple silicon | `apple-silicon.dmg` |
+| Linux | `linux-x86_64.AppImage`, or `linux-x86_64.tar.gz` |
+| An Android phone or tablet | `android-arm64.apk` |
+| An iPhone or iPad | `ios-unsigned.ipa` |
+
+FerrisTube doesn't look for new versions by itself. To update, install the new version over the old one. Your settings, downloads and sign-in stay. With the portable version, keep its `data` folder.
+
+### Windows
+
+You need 64-bit Windows 10 (version 1809 or later) or Windows 11. The packages aren't signed by a publisher that Windows knows, so it may stop you with a blue window. Choose "More info" and then "Run anyway".
+
+The installer doesn't need an administrator. It installs FerrisTube for the current user, and uninstalling leaves your settings, downloads and sign-in on the PC. The portable version keeps its settings, cache and downloads in a `data` folder next to the program. Your sign-in stays in Windows Credential Manager, so you have to sign in again on another PC.
+
+Everything is in the packages except WebView2, which FerrisTube only uses when you sign in. Windows normally has it already.
+
+### Mac
+
+You need a Mac with Apple silicon and macOS 15 or later. Open the DMG and drag FerrisTube into "Applications".
+
+Apple doesn't know who made the app, so macOS doesn't open it the first time. Go to System Settings, Privacy & Security, scroll down and choose "Open Anyway".
+
+### Linux
+
+You need a 64-bit x86 processor and a system as new as Ubuntu 24.04. Make the AppImage executable and open it:
+
+```sh
+chmod +x FerrisTube-*.AppImage
+./FerrisTube-*.AppImage
+```
+
+Or unpack the `.tar.gz` and start `ferristube/bin/ferristube`. To build a Flatpak, put `dev.deftu.FerrisTube.yml` beside it. The command is in its first line.
+
+### Android
+
+You need Android 10 or later and a 64-bit ARM processor. FerrisTube isn't in the Play Store.
+
+Open the release on your phone, download the APK and tap it. The first time, Android asks whether your browser may install apps.
+
+If you had a test version from before the first release, remove it first. Android doesn't update from that one, because it has another key. Removing it also deletes its downloads, its settings and your sign-in on the phone. "Save to Movies" keeps a copy of a download.
+
+### iPhone
+
+You need iOS 15 or later. FerrisTube isn't in the App Store, and an iPhone only opens apps that are signed with an Apple Account. A tool on your computer does that, and a free account is enough. This is how it works with [Sideloadly](https://sideloadly.io), on Windows or a Mac:
+
+1. Install Sideloadly. On Windows, it also needs iTunes from Apple's website.
+2. Connect the iPhone with a cable, unlock it and tap "Trust".
+3. Drag the `.ipa` into Sideloadly, enter your Apple Account and press "Start". Sideloadly isn't ours. Some people use a second account for this, not their main one.
+4. On the iPhone, open Settings, Privacy & Security, and turn on Developer Mode. The phone restarts. Before iOS 16, there's no such switch.
+5. Open Settings, General, VPN & Device Management, tap your account and then "Trust".
+
+With a free account, the app stops opening after 7 days. Install it again the same way, and everything in it stays. AltStore and SideStore can install it too, and renew it by themselves.
 
 ## What it can do
 
@@ -96,11 +155,10 @@ On a phone, downloads are on the "You" page. They wait for Wi-Fi until you turn 
 
 - Films and series with copy protection
 - Other languages for FerrisTube's own buttons and menus, which are in English
-- A phone app for iPhones
 
 If YouTube asks you to confirm that you're not a bot while you're signed out, FerrisTube shows a sign-in button. It doesn't try to get around the check.
 
-## On an Android phone
+## On your phone
 
 The phone app has its own pages, laid out like YouTube's app: Home, Shorts and You at the bottom, your subscriptions at the top of Home, and a video that shrinks into a small player. It plays the ads in videos too.
 
@@ -119,24 +177,28 @@ It can do this:
 - Like, subscribe, vote in polls, write, edit and delete comments, and make, sort and edit your playlists
 - Show YouTube's notifications behind the bell. They don't come up as notifications of your phone.
 - [Download videos](#downloads)
+- Copy the video's link, also with the time where you are, with two buttons in the player
+- [Install extensions by other people](#extensions-by-other-people)
 - SponsorBlock, DeArrow, Return YouTube Dislike, Tidy up and Ambient Light
 
 It also works on tablets and foldable phones, follows Android's font size, and can be used with a mouse and a keyboard.
 
-These are still missing: voice search, and all other extensions.
+These are still missing: voice search, a backup of your settings, the "Clean up" page, Restricted Mode, and the other built-in extensions.
 
-### Installing it
+### What's different on an iPhone
 
-You need Android 10 or later and a phone with a 64-bit ARM processor. FerrisTube isn't in the Play Store.
+This version is new, and hardly anyone has used it on a real iPhone yet. If the picture, the sound or the small window acts up, please [tell us](https://github.com/Deftu/FerrisTube/issues).
 
-1. There's no release yet, so sign in to GitHub and open the newest run of ["Packages"](https://github.com/Deftu/FerrisTube/actions/workflows/packages.yml?query=branch%3Amain+is%3Asuccess). Download `Android-test-key` at the bottom of the page, under "Artifacts", and unzip it.
-2. Copy the APK to your phone and tap it. The first time, Android asks whether the app you opened it with may install others.
+- YouTube links that you tap can't open FerrisTube, and it isn't in the share menu.
+- [Extensions by other people](#extensions-by-other-people) run slower. Apple doesn't let apps turn them into fast code.
+- It can't find TVs by itself. [Link a TV with the code](#play-on-a-tv) that it shows.
+- When you leave the app, downloads pause after about half a minute and go on once you open it again. From iOS 26 on, they keep going.
+- Photos only takes videos in the formats that iPhones record. Everything else you save goes to the "FerrisTube" folder in Files.
+- iOS asks before FerrisTube may add pictures and videos to Photos, and before it looks for your other devices.
 
-These packages are for testing. Each can have another key, and Android only updates an app if the key is the same. If it refuses to install a newer one, remove FerrisTube first. That also deletes your downloads, your settings and your sign-in on the phone.
+### Opening links
 
-FerrisTube doesn't look for new versions by itself.
-
-To open a YouTube link in FerrisTube, share it from any app and pick FerrisTube. It can also open the links that you tap. Android leaves that off until you turn it on in its settings, on FerrisTube's page, under "Open by default".
+To open a YouTube link in FerrisTube on Android, share it from any app and pick FerrisTube. It can also open the links that you tap. Android leaves that off until you turn it on in its settings, on FerrisTube's page, under "Open by default".
 
 ## Extensions
 
@@ -168,7 +230,7 @@ It never shows private or unlisted videos, ads, or Shorts that you opened from a
 
 ### Extensions by other people
 
-An extension can show cards beside the video or in a corner of it, point out things in the picture, and mark moments on the progress bar. It comes as a `.ferristube` file. Open "Your extensions" in the settings, then pick the file or drop it on the page. If you used the installer, you can also double-click the file.
+An extension can show cards beside the video or in a corner of it, point out things in the picture, and mark moments on the progress bar. It comes as a `.ferristube` file. Open "Your extensions" in the settings, then pick the file or drop it on the page. If you used the installer, you can also double-click the file. On a phone, pick it on the same page, or open it from your files or your browser's downloads.
 
 Before FerrisTube installs one, it shows you what the extension may do, such as "Can see what you watch" or "Can connect to example.org". An update that wants more has to ask again, and the old version runs until you agree.
 
@@ -177,6 +239,7 @@ Before FerrisTube installs one, it shows you what the extension may do, such as 
 - They aren't told which private and unlisted videos you watch unless you allow it for that extension.
 - Some ask for "Can see and control what plays". They can pause, seek and mute, and skip or replace what comes next. What you do in the player goes first.
 - Some ask for "Can see parts of the video". They get small cut-outs of the picture, often enough to follow the video. They never see ads, Shorts or downloads, and private and unlisted videos only if you allow that too. This only works on Windows so far.
+- On a phone, their cards show below the video, and nothing shows on the video itself. They can't have keys there yet.
 - FerrisTube turns off an extension that keeps crashing or takes too long, and tells you why.
 
 To write one yourself, start with [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html). [`examples/extensions`](examples/extensions) has a template and complete examples.
@@ -215,7 +278,7 @@ Signing in is optional, and there are two ways. Both show Google's own sign-in p
 - **In a window of FerrisTube.** The "Sign in" button opens it. On Windows, passkeys and security keys may work there. On macOS and Linux they don't. Apple only lets browsers use the passkeys of any website, and Linux's web view has none.
 - **With your browser.** Passkeys, your phone and security keys work as they always do there. Choose "Use Firefox" (or whichever browser you have) next to the sign-in window, or "Sign in with your browser" in the menu with the three dots. FerrisTube starts your browser with an empty profile and closes it once you're signed in.
 
-On an Android phone, "Sign in" on the "You" page opens Google's page inside FerrisTube. Passkeys don't work there, so choose "Try another way" and use your password, or [let your computer sign in for the phone](#signing-in-on-a-phone-with-your-computer). The phone keeps the cookies in encrypted files that aren't part of its backups. The key to them is in Android's Keystore.
+On a phone, "Sign in" on the "You" page opens Google's page inside FerrisTube. Passkeys don't work there, so choose "Try another way" and use your password, or [let your computer sign in for the phone](#signing-in-on-a-phone-with-your-computer). The cookies stay out of the phone's backups. Android keeps them in encrypted files, with the key in its Keystore, and an iPhone in its Keychain.
 
 On Linux, FerrisTube's window needs WebKitGTK 4.1. The package is called `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora, and `webkit2gtk-4.1` on Arch. Without it, FerrisTube uses your browser instead. Nothing else in FerrisTube needs it, and the Flatpak brings it along.
 
@@ -241,7 +304,7 @@ You can pair FerrisTube with FerrisTube on another computer in the same network.
 
 To pair two computers, open Settings, Devices, "Pair a device" on both. Click the other one's name and check that both show the same number. If they don't find each other, type a code instead.
 
-To pair an Android phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any.
+To pair a phone, choose "Type a code" in that window on the computer. On the phone, open You, tap the gear and "Your computers", and type the code there. The QR code in the window holds the same code. Some phones open it from their camera app, but we haven't tried any.
 
 A paired phone is in the same list as your computers, so you can move a video to it, bring it back or control it from the computer. It works the other way round too: in the phone app, "Play on ..." moves a video to a computer, and the phone is its remote control until you bring the video back.
 
@@ -378,13 +441,9 @@ It needs two more tools:
 
 The FFmpeg folder also has to contain FFmpeg's `LICENSE` and `README.txt`, because the packages include them.
 
-Both packages run on 64-bit Windows 10 (version 1809 or later) and Windows 11. They contain everything except WebView2, which FerrisTube only uses when you sign in. Windows normally has it already. The packages aren't signed, so Windows may warn about an unknown publisher.
-
-The installer doesn't need an administrator. It installs FerrisTube for the current user, and uninstalling leaves your settings, downloads and sign-in on the PC. The portable version keeps its settings, cache and downloads in a `data` folder next to the program. Your sign-in stays in Windows Credential Manager, so you have to sign in again on another PC.
-
 ### For Android
 
-This builds an APK of the [phone app](#on-an-android-phone). It works on Windows, and should on Linux and macOS.
+This builds an APK of the [phone app](#on-your-phone). It works on Windows, and should on Linux and macOS.
 
 ```sh
 cargo run -p ferristube-packager -- android
@@ -400,13 +459,21 @@ It needs Rust's `aarch64-linux-android` target, `cargo-about` and these:
 | `FFMPEG_DIR` | What `crates/ferristube-build-sys/android/ffmpeg.sh` has built. The script says how to run it. |
 | `FERRISTUBE_KEYSTORE`, `FERRISTUBE_KEYSTORE_PASSWORD` | The key to sign with. Without them it's one for tests, and Android only updates an app with a package that has the same key. |
 
+### For iPhones
+
+This builds an app that nobody has signed yet, as an `.ipa`. It needs a Mac with Xcode, Rust's `aarch64-apple-ios` target and `cargo-about`. `FFMPEG_DIR` has to name what `crates/ferristube-build-sys/ios/ffmpeg.sh` has built.
+
+```sh
+cargo run -p ferristube-packager -- ios
+```
+
 ### On GitHub
 
-GitHub Actions builds the packages too, for Windows, Linux, Macs with Apple silicon and Android. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions have hardly been tried so far.
+GitHub Actions builds the packages too, for Windows, Linux, Macs with Apple silicon, Android and iPhones. They're under "Artifacts" in each run of the "Packages" workflow for two weeks, and you can start a run by hand. The Linux and macOS versions have hardly been tried so far.
 
-To make a release, set the version in `Cargo.toml` and push a tag with the same number, such as `v0.1.0`. GitHub then builds all packages and puts them into a draft. Nobody sees it until you publish it.
+To make a release, set the version in `Cargo.toml` and push a tag with the same number, such as `v0.1.0`. GitHub then builds all packages and puts them into a draft. Nobody sees it until you publish it. If a job fails, choose "Re-run failed jobs".
 
-Only a release signs the APK with the real key. The workflow takes it from two secrets of the environment `android-signing`: `ANDROID_KEYSTORE`, the key file as Base64, and `ANDROID_KEYSTORE_PASSWORD`. Without them, the APK keeps a test key and has `test-key` in its name. Don't publish that one, because nobody could update from it.
+Only a release signs the APK with the real key. The workflow takes it from two secrets of the environment `android-signing`: `ANDROID_KEYSTORE`, the key file as Base64, and `ANDROID_KEYSTORE_PASSWORD`. Without them, it stops before it builds anything. The APK of the "Packages" workflow has a test key and says so in its name. Don't publish that one, because nobody could update from it.
 
 ## Folder layout
 
@@ -428,9 +495,9 @@ Only a release signs the APK with the real key. The workflow takes it from two s
 | `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
 | `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
-| `crates/ferristube-packager` | Builds the installer, the portable zip and the APK |
+| `crates/ferristube-packager` | Builds the packages for all systems |
 | `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
-| `vendor` | Patched copies of seven GPUI crates |
+| `vendor` | Patched copies of eight GPUI crates |
 | `licenses` | Licence texts for third-party code |
 
 ## Support

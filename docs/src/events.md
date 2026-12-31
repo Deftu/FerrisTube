@@ -162,9 +162,9 @@ HDR videos come in the colors that a display without HDR shows. In a lower quali
 | --- | --- |
 | `ready` | Cut-outs come when something changes |
 | `nothing` | No video plays, or one that you can't see: a 360° video, or a [private or unlisted](#private-and-unlisted-videos) one that the person hasn't allowed. |
-| `unsupported` | It doesn't work on this computer. For now, only Windows can do it, and it needs a graphics card with Direct3D 11. |
+| `unsupported` | It doesn't work on this device. For now, only Windows can do it, and it needs a graphics card with Direct3D 11. |
 
-Handle `unsupported`, or people on Linux and macOS will wonder why your extension does nothing.
+Handle `unsupported`, or people on Linux, macOS and phones will wonder why your extension does nothing.
 
 No cut-outs come while the video is paused, while the window is minimized, or during an ad. You never see an ad or a Short.
 
@@ -236,7 +236,7 @@ What you can answer:
 | `start` | Where a video starts, in seconds. A link with a time goes first. |
 | `is-muted` | Whether it starts without sound |
 
-- You have a tenth of a second. After that it plays, so don't do anything slow here.
+- You have a tenth of a second, and a bit more on a phone. After that it plays, so don't do anything slow here.
 - The question can come long before something is due, and for several things in a row. Something without an `id` can come again once FerrisTube knows more about it.
 - A video that somebody has picked themselves always plays, and so does one that nothing follows. `skip` and `replace` are for videos that come by themselves, such as the next one of a playlist. `start` and `is-muted` always count.
 - After a `replace`, the playlist or the queue goes on as it would have without it.

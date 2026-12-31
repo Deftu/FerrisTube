@@ -26,7 +26,7 @@ The settings show the options that an extension asks for. FerrisTube draws those
 
 ## Know things
 
-An extension can know which video plays and where it is, with its chapters, captions and description. It can also [see parts of the video](events.md#seeing-parts-of-the-video), on Windows for now. It can ask websites that it named beforehand, and keep data on the computer. The person sees all of this before they install it.
+An extension can know which video plays and where it is, with its chapters, captions and description. It can also [see parts of the video](events.md#seeing-parts-of-the-video), on Windows for now. It can ask websites that it named beforehand, and keep data on the person's device. The person sees all of this before they install it.
 
 ## Control what plays
 
@@ -43,4 +43,22 @@ An extension can pause, seek, mute and go on to the next video. It can also deci
 
 The interface already has a part for changing lists of videos. No version of FerrisTube connects it yet, and it refuses to install extensions that ask for it.
 
-Extensions work in the desktop app. The phone app has none.
+## On each system
+
+The same file works on computers and phones. This is what you can count on:
+
+| | Windows | macOS and Linux | Android | iPhone |
+| --- | --- | --- | --- | --- |
+| Cards | Beside the video or on it | Beside the video or on it | Below the video | Below the video |
+| Spots | Yes | Yes | No | No |
+| Marks on the progress bar | Yes | Yes | Yes | Yes |
+| Hearing and controlling what plays | Yes | Yes | Yes | Yes |
+| Websites, options and the store | Yes | Yes | Yes | Yes |
+| Options of the kind `secret` | Yes | Yes | Stay empty | Stay empty |
+| Seeing parts of the video | Yes, with Direct3D 11 | No | No | No |
+
+Where an extension can't see the video, `picture::now()` says `unsupported`. On a phone, FerrisTube tells people what won't work before they install the extension. They can still install it, so handle what's missing.
+
+If a card only has a look for the corner of the video, a phone shows that one below the video.
+
+Your code runs slower on a phone, most of all on an iPhone. Apple doesn't let apps make machine code, so FerrisTube interprets yours there. The [time limits](limits.md#all-limits) are longer for that.

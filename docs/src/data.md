@@ -68,7 +68,7 @@ After a change, `settings-changed` comes. It doesn't say which option it was, so
 
 ## Secrets
 
-Use the kind `secret` for keys and passwords. FerrisTube keeps them where it keeps the sign-in, such as Windows Credential Manager, and not in the settings file. They're not in backups either.
+Use the kind `secret` for keys and passwords. FerrisTube keeps them where it keeps the sign-in, such as Windows Credential Manager, and not in the settings file. They're not in backups either. People can't enter them on a phone yet, so there the option stays empty.
 
 Your code gets the secret in plain text, and can send it to the sites in your manifest. Don't write it to the log or the store.
 
@@ -84,9 +84,9 @@ let last = store::get("last-video");
 ```
 
 - It holds 1000 keys and 1 MB, counting keys and values. A key can have 200 bytes.
-- FerrisTube writes changes to disk within about 5 seconds, and when the extension stops. If the computer loses power, the last seconds can be gone.
+- FerrisTube writes changes to disk within about 5 seconds, and when the extension stops. If the computer or the phone loses power, the last seconds can be gone.
 - An update keeps the store, and so does turning the extension off. Removing the extension deletes it.
-- It's a plain file on the computer, so don't put secrets in it.
-- It isn't in backups, and it isn't shared with other computers.
+- It's a plain file on the device, so don't put secrets in it.
+- It isn't in backups, and it isn't shared with other devices.
 
 For anything larger than a number or a word, `serde_json` is an easy way to turn it into text. [One of the recipes](recipes.md#ask-a-website) uses it.

@@ -82,7 +82,7 @@ FerrisTube says why, in the same window. These come up most:
 ## Trying things faster
 
 - Installing the same file again replaces the extension and keeps its options and its store. You don't have to change the version.
-- If you used FerrisTube's installer on Windows, a double click on the file opens the install window.
+- If you used FerrisTube's installer on Windows, a double click on the file opens the install window. On a phone, a tap on it in your files does.
 - While you work on it, write each event to the log. [Hearing about the video](events.md) says what to expect.
 - Test with a short video, one without chapters, one without captions, and a live stream.
 
@@ -112,5 +112,15 @@ FerrisTube's own numbers are in [`limits.rs`](https://github.com/Deftu/FerrisTub
 | Store | 1 MB and 1000 keys |
 | Log | 200 lines with 500 characters |
 | Package | See [The package](package.md) |
+
+The times are for a computer. A phone gives you more:
+
+| Time for | Computer | Android | iPhone |
+| --- | --- | --- | --- |
+| `start` | 5 seconds | 10 seconds | 20 seconds |
+| One event | 1 second | 2 seconds | 4 seconds |
+| An answer of `before-play` | 0.1 seconds | 0.2 seconds | 0.3 seconds |
+
+An iPhone needs that. In our test, the interpreter took about 12 times as long as machine code.
 
 If you have a lot to do, spread it over several events. The recipe [Do long work in small steps](recipes.md#do-long-work-in-small-steps) shows how.

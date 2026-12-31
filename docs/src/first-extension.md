@@ -8,7 +8,7 @@ The commands work in PowerShell on Windows and in a terminal on macOS and Linux.
 
 You need:
 
-- FerrisTube. There's no release yet, so [build it yourself](https://github.com/Deftu/FerrisTube#building), or sign in to GitHub and take the package for your system from the newest run of ["Packages"](https://github.com/Deftu/FerrisTube/actions/workflows/packages.yml?query=branch%3Amain+is%3Asuccess). It's at the bottom of the page, under "Artifacts".
+- FerrisTube on your computer. [Install it](https://github.com/Deftu/FerrisTube#installing) from its [newest release](https://github.com/Deftu/FerrisTube/releases/latest).
 - [Git](https://git-scm.com)
 - Rust, from [rustup.rs](https://rustup.rs). On Windows, it also asks you to install Visual Studio's C++ build tools. Accept that.
 

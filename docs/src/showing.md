@@ -8,6 +8,8 @@ An extension describes what to show, and FerrisTube draws it in its own look. Th
 | `video` | Cards with the look `corner`, and spots | On the picture, also in theater mode and full screen |
 | `bar` | Marks | On the progress bar |
 
+On a phone, cards for both slots show below the video, and spots don't show.
+
 Nothing shows on the video during ads, in the miniplayer, in picture-in-picture, or once the video has ended.
 
 ## Cards
@@ -99,7 +101,7 @@ markers::set(&[
 ])
 ```
 
-A mark without an end is a moment, as high as the bar. One with an end fills the lower half of the bar, so SponsorBlock's segments stay visible above it. The label shows over the bar when somebody points there. There's only room for a few words.
+A mark without an end is a moment, as high as the bar. One with an end fills the lower half of the bar, so SponsorBlock's segments stay visible above it. The label shows over the bar when somebody points there, or holds a finger on it. There's only room for a few words.
 
 You need `playing` and the slot `bar`. You can have 200 marks, and `markers::set` replaces all of them. Live streams have none.
 

@@ -70,4 +70,4 @@ If the person allowed your extension to hear about private videos or to see them
 
 ## What the person can change later
 
-In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. There are two switches for that: one lets your extension know what plays, and the other lets it see the picture. They can't take away one permission and keep the others.
+In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. There are two switches for that: one lets your extension know what plays, and the other lets it see the picture. They can't take away one permission and keep the others. On a phone, they can hide the cards, and there's only the first of the two switches.

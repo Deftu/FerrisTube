@@ -157,7 +157,9 @@ impl Player {
                 .text_size(px(14.0))
                 .font_weight(FontWeight::MEDIUM)
         };
-        let row = div().absolute().top(top + px(12.0)).left_0().right_0().flex().justify_center();
+        // The controls have a row of buttons there.
+        let below = px(if is_offered { 52.0 } else { 12.0 });
+        let row = div().absolute().top(top + below).left_0().right_0().flex().justify_center();
         if !is_offered {
             return Some(row.child(pill().child(self.zoom.label.clone())));
         }

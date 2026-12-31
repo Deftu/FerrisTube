@@ -32,10 +32,6 @@
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|colorMode">
             <meta-data android:name="dev.deftu.gpui.lib_name" android:value="ferristube_mobile" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Without Google's proof of owning the site, the person has to allow these links in Android's settings. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -73,6 +69,47 @@
                 <data android:mimeType="application/x-ferristube" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="dev.deftu.ferristube.StartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- What launchers show, of which one is on. Phones keep that choice over every update by these names, so they
+             can never change. -->
+        <activity-alias
+            android:name="dev.deftu.ferristube.FerrisTubeIcon"
+            android:targetActivity="dev.deftu.ferristube.StartActivity"
+            android:icon="@mipmap/icon"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="dev.deftu.ferristube.YouTubeIcon"
+            android:targetActivity="dev.deftu.ferristube.StartActivity"
+            android:icon="@mipmap/youtube"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="dev.deftu.ferristube.ClassicTvIcon"
+            android:targetActivity="dev.deftu.ferristube.StartActivity"
+            android:icon="@mipmap/classic_tv"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name="dev.deftu.ferristube.SignInActivity"
             android:exported="false"

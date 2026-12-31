@@ -44,6 +44,23 @@
     </array>
     <key>CFBundleIcons</key>
     <dict>
+        <key>CFBundleAlternateIcons</key>
+        <dict>
+            <key>YouTube</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array>
+                    <string>YouTube60x60</string>
+                </array>
+            </dict>
+            <key>ClassicTv</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array>
+                    <string>ClassicTv60x60</string>
+                </array>
+            </dict>
+        </dict>
         <key>CFBundlePrimaryIcon</key>
         <dict>
             <key>CFBundleIconFiles</key>
@@ -54,6 +71,27 @@
     </dict>
     <key>CFBundleIcons~ipad</key>
     <dict>
+        <key>CFBundleAlternateIcons</key>
+        <dict>
+            <key>YouTube</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array>
+                    <string>YouTube60x60</string>
+                    <string>YouTube76x76</string>
+                    <string>YouTube83.5x83.5</string>
+                </array>
+            </dict>
+            <key>ClassicTv</key>
+            <dict>
+                <key>CFBundleIconFiles</key>
+                <array>
+                    <string>ClassicTv60x60</string>
+                    <string>ClassicTv76x76</string>
+                    <string>ClassicTv83.5x83.5</string>
+                </array>
+            </dict>
+        </dict>
         <key>CFBundlePrimaryIcon</key>
         <dict>
             <key>CFBundleIconFiles</key>

@@ -111,9 +111,9 @@ The files are single weights cut out of the variable fonts: Roboto 400, 500 and 
 
 You can switch FerrisTube's icon to one of these. YouTube's name and logo are trademarks of Google.
 
-| Icon | Files in `apps/desktop/assets` and `crates/ferristube-ui/assets` | Where it comes from |
+| Icon | Files in `apps/desktop/assets`, `crates/ferristube-ui/assets` and `apps/mobile/android/res` | Where it comes from |
 | --- | --- | --- |
-| YouTube | `icons/youtube.svg`, `icons/youtube-play.svg`, `youtube.ico` | The YouTube icon from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0, cut into two parts |
+| YouTube | `icons/youtube.svg`, `icons/youtube-play.svg`, `youtube.ico`, `drawable/youtube.xml` | The YouTube icon from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0, cut into two parts |
 | Classic TV | `classic-tv.svg`, `classic-tv.ico` | Redrawn for FerrisTube to look like the YouTube icon on the first iPhones, which Apple designed |
 
 ## Videos in the pictures of the documentation

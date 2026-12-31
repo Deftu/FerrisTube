@@ -2,6 +2,7 @@ mod downloads;
 mod facing;
 mod files;
 mod haptics;
+mod home_icon;
 mod log_privacy;
 mod logging;
 mod paths;
@@ -30,6 +31,7 @@ pub use self::downloads::{
 pub use self::facing::{feel, knows_facing};
 pub use self::files::pick_file;
 pub use self::haptics::haptic;
+pub use self::home_icon::{change_home_icon, changes_icon, home_icon};
 pub use self::paths::{is_on_mobile_data, local_networks, networks};
 pub use self::photos::{save_picture, save_to_gallery, tidy_gallery};
 

@@ -6,10 +6,11 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 use resvg::tiny_skia::Color;
+use resvg::usvg::Tree;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::drawing::{draw, read_drawing};
+use crate::drawing::{draw_all, read_drawing, read_drawing_in};
 use crate::{Folders, VERSION, run};
 
 // What Cargo calls the program, and what it's called in the app.
@@ -18,16 +19,17 @@ const PROGRAM: &str = "FerrisTube";
 const APP: &str = "FerrisTube.app";
 // The oldest iOS that the app runs on. FFmpeg is built for the same one.
 const OLDEST_SYSTEM: &str = "15.0";
-// The names that iOS looks for, and how many pixels their sides have.
-const ICONS: [(&str, u32); 5] = [
-    ("AppIcon60x60@2x.png", 120),
-    ("AppIcon60x60@3x.png", 180),
-    ("AppIcon76x76@2x~ipad.png", 152),
-    ("AppIcon83.5x83.5@2x~ipad.png", 167),
-    ("AppIcon1024x1024.png", 1024),
+// What iOS looks for behind an icon's name, and how many pixels the sides have.
+const SIZES: [(&str, u32); 5] = [
+    ("60x60@2x.png", 120),
+    ("60x60@3x.png", 180),
+    ("76x76@2x~ipad.png", 152),
+    ("83.5x83.5@2x~ipad.png", 167),
+    ("1024x1024.png", 1024),
 ];
 // The same as what a launcher shows on Android.
 const MARGIN: f32 = 1.0 / 9.0;
+const YOUTUBE_MARGIN: f32 = 0.15;
 const RUNNABLE: u32 = 0o755;
 const READABLE: u32 = 0o644;
 
@@ -154,11 +156,44 @@ fn describe(folders: &Folders, kind: &Kind, app: &Path) -> Result<()> {
     run(Command::new("plutil").arg("-lint").arg(path))
 }
 
-// Without anything to see through, which iOS would show as black.
+struct AppIcon {
+    // As in `Info.plist`.
+    name: &'static str,
+    drawings: Vec<Tree>,
+    margin: f32,
+    // iOS would show what's see-through as black.
+    background: Color,
+}
+
 fn add_icons(folders: &Folders, app: &Path) -> Result<()> {
-    let drawing = read_drawing(&folders.repository.join("apps/desktop/assets/logo.svg"))?;
-    for (name, side) in ICONS {
-        write(app.join(name), draw(&drawing, side, MARGIN, Some(Color::WHITE))?)?;
+    let desktop = folders.repository.join("apps/desktop/assets");
+    let shared = folders.repository.join("crates/ferristube-ui/assets/icons");
+    let youtube = vec![
+        read_drawing_in(&shared.join("youtube.svg"), "#ff0033")?,
+        read_drawing_in(&shared.join("youtube-play.svg"), "#ffffff")?,
+    ];
+    // Its corners are rounder than those that iOS cuts, so its rim's own brown goes on behind them.
+    let rim = Color::from_rgba8(0x75, 0x52, 0x34, 0xff);
+    let icons = [
+        AppIcon {
+            name: "AppIcon",
+            drawings: vec![read_drawing(&desktop.join("logo.svg"))?],
+            margin: MARGIN,
+            background: Color::WHITE,
+        },
+        AppIcon { name: "YouTube", drawings: youtube, margin: YOUTUBE_MARGIN, background: Color::WHITE },
+        AppIcon {
+            name: "ClassicTv",
+            drawings: vec![read_drawing(&desktop.join("classic-tv.svg"))?],
+            margin: 0.0,
+            background: rim,
+        },
+    ];
+    for AppIcon { name, drawings, margin, background } in &icons {
+        for (size, side) in SIZES {
+            let picture = draw_all(drawings, side, *margin, Some(*background))?;
+            write(app.join(format!("{name}{size}")), picture)?;
+        }
     }
     Ok(())
 }

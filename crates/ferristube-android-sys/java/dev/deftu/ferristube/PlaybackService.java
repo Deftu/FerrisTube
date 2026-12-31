@@ -3,6 +3,7 @@ package dev.deftu.ferristube;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Handler;
@@ -128,6 +129,11 @@ public final class PlaybackService extends Service {
     // The person swiped the app away.
     @Override
     public void onTaskRemoved(Intent intent) {
+        ComponentName opened = intent == null ? null : intent.getComponent();
+        // The task of a start from the icon goes each time, while the app stays.
+        if (opened != null && !MainActivity.class.getName().equals(opened.getClassName())) {
+            return;
+        }
         Playback.pressed("stop");
         stopSelf();
     }

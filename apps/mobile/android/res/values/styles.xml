@@ -4,4 +4,5 @@
         <item name="android:windowBackground">@color/background</item>
     </style>
     <color name="background">#ffffff</color>
+    <color name="television">#755234</color>
 </resources>

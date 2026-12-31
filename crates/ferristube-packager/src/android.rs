@@ -1,7 +1,7 @@
 use std::env::consts::EXE_SUFFIX;
 use std::env::{args, var_os};
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions, create_dir_all, read_dir, remove_dir_all};
+use std::fs::{File, OpenOptions, create_dir_all, read_dir, remove_dir_all, write};
 use std::io::copy;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,6 +10,7 @@ use anyhow::{Context, Result, ensure};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::drawing::{draw, read_drawing};
 use crate::{Folders, VERSION, run};
 
 const TARGET: &str = "aarch64-linux-android";
@@ -19,6 +20,11 @@ const API: &str = "29";
 const JAVA: [&str; 2] = ["vendor/gpui_platform_android/java", "crates/ferristube-android-sys/java"];
 // Newer phones load memory in pages of this many KiB, and only take libraries that fit them.
 const PAGE: &str = "16";
+
+// The sides of an icon's layers, which are 108 units on every screen.
+const LAYERS: [(&str, u32); 5] = [("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)];
+// What stays free on each side, so that a round icon still has all of the television.
+const MARGIN: f32 = 0.213;
 
 const KEYSTORE: &str = "FERRISTUBE_KEYSTORE";
 const PASSWORD: &str = "FERRISTUBE_KEYSTORE_PASSWORD";
@@ -194,11 +200,25 @@ fn find_files(folder: &Path, ending: &str, files: &mut Vec<PathBuf>) -> Result<(
     Ok(())
 }
 
+// The other icons are drawings in the app's resources. This one is made of pictures, from the same file as on a computer.
+fn draw_television(folders: &Folders, to: &Path) -> Result<()> {
+    let drawing = read_drawing(&folders.repository.join("apps/desktop/assets/classic-tv.svg"))?;
+    for (density, side) in LAYERS {
+        let folder = to.join(format!("drawable-{density}"));
+        create_dir_all(&folder)?;
+        write(folder.join("classic_tv.png"), draw(&drawing, side, MARGIN, None)?)?;
+    }
+    Ok(())
+}
+
 fn link_resources(folders: &Folders, tools: &Tools, work: &Path) -> Result<PathBuf> {
     let app = folders.repository.join("apps/mobile/android");
     let (compiled, package) = (work.join("resources.zip"), work.join("plain.apk"));
     let packer = tools.build_tool("aapt2");
+    let (drawn, pictures) = (work.join("drawn"), work.join("pictures.zip"));
+    draw_television(folders, &drawn)?;
     run(Command::new(&packer).arg("compile").arg("--dir").arg(app.join("res")).arg("-o").arg(&compiled))?;
+    run(Command::new(&packer).arg("compile").arg("--dir").arg(drawn).arg("-o").arg(&pictures))?;
     run(Command::new(packer)
         .arg("link")
         .arg("-I")
@@ -208,7 +228,7 @@ fn link_resources(folders: &Folders, tools: &Tools, work: &Path) -> Result<PathB
         .args(["--version-name", VERSION, "--version-code", &version_code()?])
         .arg("-o")
         .arg(&package)
-        .arg(compiled))?;
+        .args([compiled, pictures]))?;
     Ok(package)
 }
 

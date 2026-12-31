@@ -6,6 +6,7 @@ use ferristube_android_sys::{call_static, call_static_bool, call_static_text, pr
 use gpui::{App, Application, ApplicationHandle, AssetSource};
 use gpui_platform_android::current_platform;
 
+use crate::home_icon::repair_home_icon;
 use crate::{Folders, Haptic, Turn};
 
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
@@ -13,6 +14,7 @@ pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<(
     if let Err(error) = prepare() {
         log::error!("reaching Java: {error:#}");
     }
+    repair_home_icon();
     let platform = current_platform().expect("Android starts apps on the main thread");
     Application::with_platform(platform).with_assets(assets).run_embedded(move |cx| {
         if let Err(error) = Folders::find().and_then(|folders| start(folders, cx)) {

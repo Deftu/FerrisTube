@@ -1,3 +1,4 @@
+mod home_icon;
 mod licences;
 mod lists;
 mod options;
@@ -12,13 +13,14 @@ use std::rc::Rc;
 use ferristube_ambient::INFO as AMBIENT;
 use ferristube_dearrow::INFO as DEARROW;
 use ferristube_extension::Info;
+use ferristube_phone_sys::{HomeIcon, changes_icon, home_icon};
 use ferristube_return_dislike::INFO as DISLIKES;
 use ferristube_sponsorblock::INFO as SPONSORBLOCK;
 use ferristube_tidy::INFO as TIDY;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Appearance, BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, EventEmitter, Role, ScrollHandle, SharedString, Stateful, Window, div, px, rgb};
+use gpui::{App, Context, Div, EventEmitter, Role, ScrollHandle, SharedString, Stateful, Task, Window, div, px, rgb};
 
 use self::licences::Licences;
 use self::lists::Lists;
@@ -64,6 +66,8 @@ const TIDY_UP: usize = 3;
 enum Place {
     Main,
     Tool(usize),
+    // How the app looks among the phone's others.
+    HomeIcon,
     // Of single channels.
     Speeds,
     // What the person installed, and one of them.
@@ -80,6 +84,9 @@ pub struct SettingsPage {
     scroll: ScrollHandle,
     // Of the page behind a row. The main one stays where it was.
     inner_scroll: ScrollHandle,
+    // The one that the system says it shows, and a change that it hasn't answered yet.
+    home_icon: HomeIcon,
+    icon_change: Option<Task<()>>,
     lists: Lists,
     fields: Fields,
     // The id of the extension whose page is open.
@@ -107,6 +114,8 @@ impl SettingsPage {
             place: Place::Main,
             scroll: ScrollHandle::new(),
             inner_scroll: ScrollHandle::new(),
+            home_icon: home_icon(),
+            icon_change: None,
             lists: Lists::new(cx),
             fields: Fields::default(),
             opened: None,
@@ -143,6 +152,7 @@ impl SettingsPage {
         match self.place {
             Place::Main => "Settings".into(),
             Place::Tool(index) => TOOLS[index].name.into(),
+            Place::HomeIcon => "App icon".into(),
             Place::Speeds => "Speed of channels".into(),
             Place::Extensions => "Your extensions".into(),
             Place::Extension => self.extension_name(cx),
@@ -168,6 +178,10 @@ impl SettingsPage {
         let appearance = row("appearance", "Theme".into(), None, theme)
             .child(value(cx.global::<Settings>().appearance.short_name(), theme))
             .on_click(cx.listener(|_, _, _, cx| Self::offer_appearance(cx)));
+        let icon = changes_icon().then(|| {
+            let row = row("app-icon", "App icon".into(), None, theme).child(value(self.home_icon.name(), theme));
+            leads(row, theme).on_click(cx.listener(|this, _, _, cx| this.open(Place::HomeIcon, cx)))
+        });
         let tools = TOOLS.iter().enumerate().map(|(index, tool)| {
             let is_on = Tools::is_on(tool.info, cx);
             let row =
@@ -222,6 +236,7 @@ impl SettingsPage {
         div()
             .child(heading("Look"))
             .child(appearance)
+            .children(icon)
             .child(heading("Playback"))
             .children(Self::render_playback(theme, cx))
             .child(downloads)
@@ -304,6 +319,7 @@ impl Render for SettingsPage {
         let body = match self.place {
             Place::Main => self.render_main(&theme, cx),
             Place::Tool(index) => self.render_tool(&TOOLS[index], &theme, cx),
+            Place::HomeIcon => self.render_home_icons(&theme, cx),
             Place::Speeds => self.render_speeds(&theme, cx),
             Place::Extensions => self.render_extensions(&theme, cx),
             Place::Extension => self.render_one_extension(&theme, cx),

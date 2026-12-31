@@ -169,6 +169,7 @@ It can do this:
 - Go back or forward 10 seconds with a double tap, play at double speed while you hold a finger on the video, and zoom with two fingers
 - Loop a video, a chapter or a part of it, change the picture, turn the volume up to 300%, remember a speed for each channel, and save screenshots to your pictures. A sleep timer is there too.
 - Use one quality on Wi-Fi and another on mobile data
+- Give the app another icon, in Settings under "App icon"
 - Keep playing when you leave the app or lock the phone, with buttons in a notification, or go on in a small window. Both are off at first.
 - Read and write in the live chat
 - Look around in 360-degree videos with a finger, or by turning the phone

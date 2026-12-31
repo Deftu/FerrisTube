@@ -4,6 +4,7 @@ mod downloads;
 mod facing;
 mod files;
 mod gallery;
+mod home_icon;
 #[cfg(target_os = "ios")]
 mod ios;
 mod local_network;
@@ -27,6 +28,7 @@ pub use gallery::{PLACE_OF_SOUNDS, PLACE_OF_VIDEOS, save_to_gallery, tidy_galler
 pub use gpui_platform_android::android_main;
 #[cfg(target_os = "android")]
 pub use gpui_platform_android::keep_gestures;
+pub use home_icon::{HomeIcon, change_home_icon, changes_icon, home_icon};
 #[cfg(target_os = "ios")]
 pub use ios::{device_name, haptic, is_on_mobile_data, keep_gestures, launch, licence, licences, save_picture, turn};
 pub use local_network::{Hearing, local_networks};

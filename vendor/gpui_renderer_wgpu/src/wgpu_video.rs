@@ -87,6 +87,10 @@ impl Videos {
         let adapter = 0;
         let (mut has_hdr, mut has_gap) = (false, false);
         for (index, surface) in surfaces.iter().enumerate() {
+            if surface.video.source.blurs_below().is_some() {
+                self.draws.push(None);
+                continue;
+            }
             let frame = surface.video.source.frame(adapter);
             has_gap |= frame.is_none();
             let draw = frame.and_then(|frame| {

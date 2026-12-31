@@ -11,6 +11,7 @@ use gpui::{Context, FontWeight, Role, div, px, rgb};
 use url::Url;
 
 use super::{Player, Stage};
+use crate::press::Touchable;
 
 impl Player {
     pub(super) fn next_ad(&mut self, cx: &mut Context<Self>) {
@@ -129,7 +130,7 @@ impl Player {
                 button
                     .role(Role::Button)
                     .aria_label("Skip")
-                    .active(|button| button.bg(black(0.8)))
+                    .lights_up_in(white(1.0))
                     .on_click(cx.listener(|this, _, _, cx| this.skip_ad(cx)))
                     .child("Skip")
                     .child(Icon::Next.view(18.0, white(1.0)))

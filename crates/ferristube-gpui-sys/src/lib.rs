@@ -19,6 +19,8 @@ mod shape;
 #[cfg(any(windows, target_os = "macos"))]
 mod sizing;
 mod system;
+#[cfg(not(target_os = "android"))]
+mod unblurred;
 #[cfg(windows)]
 mod windows;
 
@@ -42,6 +44,8 @@ pub use filter::Filter;
 pub use glow::Glow;
 pub use shape::{Shape, Side, Standing, Widths};
 pub use system::{ProgramIcon, System};
+#[cfg(not(target_os = "android"))]
+pub use unblurred::blur_below;
 
 #[derive(Clone)]
 pub struct Picture {

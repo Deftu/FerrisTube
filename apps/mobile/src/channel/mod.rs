@@ -10,7 +10,10 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::TextInput;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, Entity, EventEmitter, FontWeight, Pixels, SharedString, Subscription, Task, Window, div, px};
+use gpui::{
+    Context, Div, Entity, EventEmitter, FontWeight, Hsla, Pixels, SharedString, Stateful, StyleRefinement,
+    Subscription, Task, Window, div, px,
+};
 
 use self::about::About;
 use self::header::{ChannelHeader, HeaderEvent};
@@ -23,7 +26,9 @@ use crate::trailer::Trailer;
 
 const MAX_TABS: usize = 4;
 // From here on, the bar says whose page it is.
-const NAME_AFTER: Pixels = px(100.0);
+const NAME_AFTER: Pixels = px(110.0);
+// Of the dark circle behind a button on the banner.
+const CIRCLE: f32 = 40.0;
 
 pub struct ChannelPage {
     backend: Backend,
@@ -190,9 +195,13 @@ impl ChannelPage {
     }
 
     // One step within the page. Returns whether there was one.
+    pub fn has_step(&self) -> bool {
+        self.about.panel.is_open() || self.field.is_some()
+    }
+
     pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.about.panel.is_open() {
-            self.about.panel.close();
+            self.about.panel.close(cx);
         } else if self.field.take().is_some() {
             window.blur(cx);
             // Back to the tab that the search began on.
@@ -259,11 +268,18 @@ impl ChannelPage {
     }
 
     fn render_bar(&self, is_named: bool, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(cx.listener(|this, _, window, cx| {
-            if !this.go_back(window, cx) {
-                cx.emit(PageEvent::Leave);
+        let round = |button: Stateful<Div>| match is_named {
+            true => button,
+            false => {
+                button.size(px(CIRCLE)).mx(px((TOP_BAR - CIRCLE) / 2.0)).bg(Hsla::from(theme.background).opacity(0.5))
             }
-        }));
+        };
+        let back =
+            round(icon_button("back", Icon::Back, "Back", 24.0, theme)).on_click(cx.listener(|this, _, window, cx| {
+                if !this.go_back(window, cx) {
+                    cx.emit(PageEvent::Leave);
+                }
+            }));
         let bar = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().child(back);
         if let Some((field, _)) = &self.field {
             return bar.pr_3().child(search_field(field, theme, Self::submit, Self::clear, cx));
@@ -272,14 +288,16 @@ impl ChannelPage {
         let title = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::MEDIUM);
         bar.child(title.children(name))
             .child(
-                icon_button("search-channel", Icon::Search, "Search this channel", 27.5, theme)
+                round(icon_button("search-channel", Icon::Search, "Search this channel", 24.0, theme))
                     .on_click(cx.listener(|this, _, window, cx| this.start_search(window, cx))),
             )
-            .child(icon_button("page-menu", Icon::More, "More", 24.0, theme).on_click(cx.listener(|this, _, _, cx| {
-                let path = if this.id.starts_with("UC") { format!("channel/{}", this.id) } else { this.id.clone() };
-                let name = this.name.clone().unwrap_or_default();
-                offer_page(name, format!("https://www.youtube.com/{path}"), cx);
-            })))
+            .child(round(icon_button("page-menu", Icon::More, "More", 24.0, theme)).on_click(cx.listener(
+                |this, _, _, cx| {
+                    let path = if this.id.starts_with("UC") { format!("channel/{}", this.id) } else { this.id.clone() };
+                    let name = this.name.clone().unwrap_or_default();
+                    offer_page(name, format!("https://www.youtube.com/{path}"), cx);
+                },
+            )))
     }
 }
 
@@ -289,31 +307,29 @@ impl Render for ChannelPage {
         let theme = cx.global::<Theme>().clone();
         let Some(open) = self.tabs.last() else { return div() };
         let scrolled = open.feed.read(cx).scrolled();
+        let bar = safe.top + px(TOP_BAR);
         let tabs_top = self.header.read(cx).tabs_top();
         let is_pinned = self.name.is_some() && scrolled.is_none_or(|scrolled| scrolled > tabs_top);
-        let is_named = scrolled.is_none_or(|scrolled| scrolled > NAME_AFTER);
+        let is_named = self.field.is_some() || scrolled.is_none_or(|scrolled| scrolled > NAME_AFTER);
         let tabs = is_pinned.then(|| {
             let tabs = self.header.update(cx, |header, cx| header.render_tabs(true, &theme, cx).into_any_element());
-            div().absolute().top_0().left_0().w_full().occlude().child(tabs)
+            div().absolute().top(bar).left_0().w_full().occlude().child(tabs)
         });
+        let feed = open.feed.clone().cached(StyleRefinement::default().size_full());
+        // The banner lies behind the buttons, until the name takes its place.
+        let above = div().absolute().top_0().left_0().w_full().pt(safe.top);
+        let above = above.when(is_named, |above| above.occlude().bg(theme.background));
+        let above = above.child(self.render_bar(is_named, &theme, cx));
+        let about = div().absolute().top(bar).bottom_0().left_0().w_full();
         div()
+            .relative()
             .size_full()
-            .pt(safe.top)
             .pl(safe.left)
             .pr(safe.right)
-            .flex()
-            .flex_col()
             .bg(theme.background)
-            .child(self.render_bar(is_named, &theme, cx))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .child(open.feed.clone())
-                    .children(tabs)
-                    .children(self.render_about(window, cx)),
-            )
+            .child(feed)
+            .children(tabs)
+            .child(above)
+            .children(self.render_about(window, cx).map(|panel| about.child(panel)))
     }
 }

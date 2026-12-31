@@ -1,22 +1,35 @@
 use std::rc::Rc;
 
+use crate::press::Touchable;
+use ferristube_gpui_sys::blur_below;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Div, ImageSource, ObjectFit, Pixels, Role, Window, div, img, px, rgb};
+use gpui::{App, Div, Hsla, ImageSource, ObjectFit, Pixels, Rgba, Role, Window, canvas, div, fill, img, px, rgb};
 
 // Without what the system has below them.
-pub const TABS: f32 = 48.0;
+pub const TABS: f32 = 58.0;
+// Guessed: how much of the bar's own color covers the blurred page below it, and how wide the blur is.
+const TINTED: f32 = 0.85;
+const BLUR: Pixels = px(9.0);
 // Measured on YouTube's app for Android, from the upper edge of the bar.
 const ICON_MIDDLE: f32 = 17.0;
+const ICON_MIDDLE_ALONE: f32 = 30.0;
 const NAME_MIDDLE: f32 = 37.0;
 const CREATE: f32 = 36.5;
 const PICTURE: f32 = 24.0;
 const DOT: f32 = 8.0;
+// Until October 2026 the subscriptions had a place in the bar, and every place had its name. Both can come back.
+pub const SUBSCRIPTIONS_IN_BAR: bool = false;
+const HAS_NAMES: bool = false;
 // So that what is drawn of the icons is about 22 high, and of the plus 18.5.
 const ICON: f32 = 26.0;
 const PLUS: f32 = 32.0;
 const NAME_LINE: f32 = 12.0;
+// The plus in a ring, where nothing has a name.
+const RING: f32 = 22.0;
+const RIM: f32 = 2.0;
+const PLUS_IN_RING: f32 = 18.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -35,6 +48,11 @@ impl Tab {
             Self::Subscriptions => "Subscriptions",
             Self::You => "You",
         }
+    }
+
+    // The place in the bar that leads to it.
+    pub fn place(self) -> Self {
+        if self == Self::Subscriptions && !SUBSCRIPTIONS_IN_BAR { Self::Home } else { self }
     }
 
     pub fn icon(self, is_open: bool) -> Icon {
@@ -67,10 +85,16 @@ impl Default for Marks {
     }
 }
 
+// How much of a page the bar covers, with what the system has below it.
+pub fn bar_height(window: &Window) -> Pixels {
+    window.insets().safe_area.bottom + px(TABS)
+}
+
 pub fn tab_bar(
     open: Tab,
     marks: &Marks,
     below: Pixels,
+    is_glass: bool,
     theme: &Theme,
     on_open: impl Fn(Tab, &mut Window, &mut App) + 'static,
     on_create: impl Fn(&mut Window, &mut App) + 'static,
@@ -78,7 +102,7 @@ pub fn tab_bar(
     let on_open = Rc::new(on_open);
     let tab = |tab: Tab| {
         let on_open = on_open.clone();
-        let is_open = tab == open;
+        let is_open = tab == open.place();
         let icon = match marks.picture.clone().filter(|_| tab == Tab::You) {
             Some(picture) => div()
                 .flex_none()
@@ -98,24 +122,25 @@ pub fn tab_bar(
             .aria_selected(is_open)
             .flex_1()
             .h_full()
-            .pt(px(ICON_MIDDLE - ICON / 2.0))
+            .pt(px(if HAS_NAMES { ICON_MIDDLE } else { ICON_MIDDLE_ALONE } - ICON / 2.0))
             .flex()
             .flex_col()
             .items_center()
-            .active(|tab| tab.opacity(0.7))
+            .rounded_full()
+            .lights_up(theme)
             .on_click(move |_, window, cx| on_open(tab, window, cx))
             .child(div().relative().child(icon).children(dot))
-            .child(
+            .children(HAS_NAMES.then(|| {
                 div()
                     .mt(px(NAME_MIDDLE - NAME_LINE / 2.0 - ICON_MIDDLE - ICON / 2.0))
                     .text_size(px(10.0))
                     .line_height(px(NAME_LINE))
-                    .child(tab.name()),
-            )
+                    .child(tab.name())
+            }))
     };
     let (home, shorts) = (tab(Tab::Home), marks.has_shorts.then(|| tab(Tab::Shorts)));
-    let after = [Tab::Subscriptions, Tab::You].map(tab);
-    let pressed = theme.chip_hover;
+    let subscriptions = SUBSCRIPTIONS_IN_BAR.then(|| tab(Tab::Subscriptions));
+    let you = tab(Tab::You);
     // Not a tab: it has no page, and stays as it is.
     let create = div()
         .id("create")
@@ -130,14 +155,17 @@ pub fn tab_bar(
         .child(
             div()
                 .id("circle")
-                .size(px(CREATE))
+                .size(px(if HAS_NAMES { CREATE } else { RING }))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .bg(theme.chip)
-                .active(move |circle| circle.bg(pressed))
-                .child(Icon::Add.view(PLUS, theme.text)),
+                .map(|circle| match HAS_NAMES {
+                    true => circle.bg(theme.chip),
+                    false => circle.border(px(RIM)).border_color(theme.text),
+                })
+                .lights_up(theme)
+                .child(Icon::Add.view(if HAS_NAMES { PLUS } else { PLUS_IN_RING }, theme.text)),
         );
     div()
         .flex_none()
@@ -146,10 +174,21 @@ pub fn tab_bar(
         .pb(below)
         .occlude()
         .flex()
-        .bg(theme.background)
+        .relative()
+        .child(ground(theme.background, is_glass))
         .text_color(theme.text)
         .child(home)
         .children(shorts)
         .when(marks.has_create, |bar| bar.child(create))
-        .children(after)
+        .children(subscriptions)
+        .child(you)
+}
+
+// The page shows through it, blurred, where the system can do that.
+fn ground(color: Rgba, is_glass: bool) -> impl IntoElement {
+    let paint = move |bounds, (), window: &mut Window, _: &mut App| {
+        let is_seen_through = is_glass && blur_below(window, bounds, BLUR);
+        window.paint_quad(fill(bounds, Hsla::from(color).opacity(if is_seen_through { TINTED } else { 1.0 })));
+    };
+    canvas(|_, _, _| (), paint).absolute().inset_0()
 }

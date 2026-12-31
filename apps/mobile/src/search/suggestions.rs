@@ -13,13 +13,14 @@ use gpui::{
 
 use super::SearchPage;
 use crate::field::focus;
-use crate::tabs::TABS;
+use crate::press::Touchable;
 use crate::tools::hides;
 use crate::top_bar::icon_button;
 
 // All guessed.
 const ROW: f32 = 48.0;
 const ICON: f32 = 22.0;
+const BEFORE_TEXT: f32 = 28.0;
 const BUTTON: f32 = 44.0;
 
 // What the field offers while someone types.
@@ -87,14 +88,13 @@ impl SearchPage {
 
     pub(super) fn render_suggestions(
         &self,
-        keyboard: Pixels,
+        below: Pixels,
         theme: &Theme,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let list = self.suggestions.list.iter().enumerate();
         let rows = list.map(|(index, suggestion)| self.render_suggestion(index, suggestion, theme, cx));
         let has_clear = self.length == 0 && self.suggestions.list.iter().any(|suggestion| suggestion.is_past);
-        let pressed = theme.chip;
         let clear = has_clear.then(|| {
             div()
                 .id("clear-past-searches")
@@ -105,7 +105,7 @@ impl SearchPage {
                 .px_4()
                 .flex()
                 .items_center()
-                .active(move |row| row.bg(pressed))
+                .ripples(theme)
                 .text_size(px(14.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.link)
@@ -115,8 +115,7 @@ impl SearchPage {
         div()
             .id("suggestions")
             .size_full()
-            // The keyboard also covers the tabs.
-            .pb((keyboard - px(TABS)).max(px(0.0)))
+            .pb(below)
             .flex()
             .flex_col()
             .overflow_y_scroll()
@@ -133,7 +132,6 @@ impl SearchPage {
         theme: &Theme,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let pressed = theme.chip;
         // Its two parts are one text.
         let is_rtl = is_right_to_left(&suggestion.text);
         let direction = if is_rtl { Direction::RightToLeft } else { Direction::LeftToRight };
@@ -161,7 +159,7 @@ impl SearchPage {
             .items_center()
             .justify_center()
             .rounded_full()
-            .active(move |button| button.bg(pressed))
+            .lights_up(theme)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.set_text(taken.clone(), cx);
@@ -180,9 +178,9 @@ impl SearchPage {
             .pr_1()
             .flex()
             .items_center()
-            .gap_4()
+            .gap(px(BEFORE_TEXT))
             .text_size(px(16.0))
-            .active(move |row| row.bg(pressed))
+            .ripples(theme)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.set_text(chosen.clone(), cx);
                 this.submit(window, cx);

@@ -15,6 +15,7 @@ use self::suggestions::Suggestions;
 use crate::destination::{Destination, PageEvent};
 use crate::field::{focus, search_field, search_input};
 use crate::settings::Settings;
+use crate::tabs::bar_height;
 use crate::top_bar::{TOP_BAR, icon_button};
 
 // A single edit that brings this much is a paste, not a word that the keyboard finished.
@@ -121,6 +122,10 @@ impl SearchPage {
 
     // One step within the page: over the results back to them, and from the results to the field. Returns whether there
     // was one.
+    pub fn has_step(&self) -> bool {
+        self.results.is_some() && (self.is_typing || self.has_typed)
+    }
+
     pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match (self.is_typing, &self.results) {
             (true, Some(results)) => {
@@ -172,7 +177,7 @@ impl Render for SearchPage {
         let theme = cx.global::<Theme>().clone();
         let body = match &self.results {
             Some(results) if !self.is_typing => results.feed.clone().into_any_element(),
-            _ => self.render_suggestions(insets.ime.bottom, &theme, cx).into_any_element(),
+            _ => self.render_suggestions(insets.ime.bottom.max(bar_height(window)), &theme, cx).into_any_element(),
         };
         div()
             .size_full()

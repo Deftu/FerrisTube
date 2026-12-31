@@ -1,5 +1,6 @@
 // Changed for FerrisTube. See PATCHES.md.
 use crate::wgpu_backdrop::{self, BackdropPipelines};
+use crate::wgpu_blur::{self, Blur};
 use crate::wgpu_corners::WindowCorners;
 use crate::wgpu_glow::GlowTools;
 #[cfg(not(target_family = "wasm"))]
@@ -9,8 +10,8 @@ use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
 use gpui::{
-    AtlasTextureId, Bounds, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, ScaledPixels,
-    Scene, Size, VideoParams, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
+    AtlasTextureId, Bounds, ContentMask, DevicePixels, GpuSpecs, PaintSurface, PaintedPath, PrimitiveBatch,
+    ScaledPixels, Scene, Size, TransformationMatrix, VideoParams, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
 };
 use gpui_util::collections::FxHashMap;
 use log::warn;
@@ -128,6 +129,22 @@ struct GlobalParams {
     premultiplied_alpha: u32,
     has_backdrop: u32,
     backdrop: [f32; 4],
+    origin: [f32; 2],
+    pad: [f32; 2],
+}
+
+/// What `WgpuRendererCore::draw_batches` draws, and into what.
+#[derive(Clone, Copy)]
+struct Part {
+    size: Size<DevicePixels>,
+    /// The surface that blurs what is below it.
+    blurs: Option<usize>,
+    /// Whether there is something to show for it.
+    has_blurred: bool,
+    /// Only what is below that one, and in this part of the window.
+    below: Option<Bounds<ScaledPixels>>,
+    depth_scale: f32,
+    has_backdrop: bool,
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -262,6 +279,8 @@ struct WgpuResources {
     atlas_sampler: wgpu::Sampler,
     atlas_texture_bind_groups: FxHashMap<AtlasTextureId, CachedTextureBindGroup>,
     videos: Videos,
+    /// Once something in the window has blurred what is below it.
+    blur: Option<Blur>,
     globals_buffer: wgpu::Buffer,
     globals_bind_group: wgpu::BindGroup,
     instance_data: InstanceData,
@@ -1467,6 +1486,7 @@ impl WgpuRendererCore {
                 atlas_sampler,
                 atlas_texture_bind_groups: FxHashMap::default(),
                 videos: Videos::default(),
+                blur: None,
                 globals_buffer,
                 globals_bind_group,
                 instance_data,
@@ -1645,6 +1665,8 @@ impl WgpuRendererCore {
             premultiplied_alpha: premultiplied_alpha as u32,
             has_backdrop: backdrop.is_some() as u32,
             backdrop: backdrop.unwrap_or_default(),
+            origin: [0.0; 2],
+            pad: [0.0; 2],
         };
         self.resources().queue.write_buffer(
             &self.resources().globals_buffer,
@@ -1674,6 +1696,38 @@ impl WgpuRendererCore {
             headroom: self.headroom,
         };
         resources.videos.prepare(&tools, &scene.surfaces);
+        let blurred = wgpu_blur::find(&scene.surfaces);
+        let region = blurred.and_then(|(index, sigma)| {
+            let surface = scene.surfaces.get(index)?;
+            if is_covered(scene, surface, index) {
+                return None;
+            }
+            let blur = match resources.blur.take_if(|blur| blur.fits(&tools)) {
+                Some(blur) => blur,
+                None => {
+                    let gamma = wgpu::BufferBinding {
+                        buffer: &resources.globals_buffer,
+                        offset: self.gamma_offset,
+                        size: NonZeroU64::new(size_of::<GammaParams>() as u64),
+                    };
+                    Blur::new(&tools, size_of::<GlobalParams>(), gamma)
+                }
+            };
+            let blur = resources.blur.insert(blur);
+            let region = blur.prepare(&tools, surface, sigma, size)?;
+            let below = GlobalParams {
+                viewport_size: region.size.map(|side| side as f32),
+                origin: region.origin.map(|side| side as f32),
+                ..globals
+            };
+            resources.queue.write_buffer(&blur.globals, 0, bytemuck::bytes_of(&below));
+            Some(region)
+        });
+        if blurred.is_none()
+            && let Some(blur) = &mut resources.blur
+        {
+            blur.rest();
+        }
         if corner_radius > 0.0 {
             let viewport = (size.width.0 as f32, size.height.0 as f32);
             resources.pipelines.corners.prepare(&resources.queue, viewport, corner_radius);
@@ -1695,6 +1749,18 @@ impl WgpuRendererCore {
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("main_encoder"),
                 });
+        if let (Some((index, _)), Some(region)) = (blurred, region) {
+            let part = Part {
+                size: Size { width: DevicePixels(region.size[0] as i32), height: DevicePixels(region.size[1] as i32) },
+                blurs: Some(index),
+                has_blurred: false,
+                below: Some(region.bounds()),
+                depth_scale,
+                has_backdrop: backdrop.is_some(),
+            };
+            let clear_color = backdrop.map_or(clear_color, wgpu_backdrop::color);
+            self.blur_below(scene, &instance_bindings, part, clear_color, &mut encoder)?;
+        }
 
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1736,119 +1802,18 @@ impl WgpuRendererCore {
                 &mut pass,
             );
 
-            let viewport_width = size.width.0 as f32;
-            let viewport_height = size.height.0 as f32;
-            let mut quad_cursor: u32 = 0;
-            let mut path_tile_cursor = 0;
-            for batch in scene.batches() {
-                // Quad shaders assign each quad its own depth.
-                // In every other batch type, the depth is fixed to the position of the quad cursor.
-                let (minimum_depth, maximum_depth) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
-                    (0.0, 1.0)
-                } else {
-                    let depth = quad_depth(quad_cursor, depth_scale);
-                    (depth, depth)
-                };
-                pass.set_viewport(
-                    0.0,
-                    0.0,
-                    viewport_width,
-                    viewport_height,
-                    minimum_depth,
-                    maximum_depth,
-                );
-
-                match batch {
-                    PrimitiveBatch::Quads(range) => {
-                        quad_cursor += range.len() as u32;
-                        let pipelines = &self.resources().pipelines;
-                        let backdrop = pipelines.backdrop.as_ref().filter(|_| backdrop.is_some());
-                        self.draw_with_backdrop(
-                            &instance_bindings.quads,
-                            &pipelines.quads,
-                            backdrop.map(|backdrop| &backdrop.quads),
-                            range.start,
-                            &scene.quads[range],
-                            |quad| quad.background.shows_backdrop(),
-                            &mut pass,
-                        )
-                    }
-                    PrimitiveBatch::Shadows(range) => {
-                        let pipelines = &self.resources().pipelines;
-                        let backdrop = pipelines.backdrop.as_ref().filter(|_| backdrop.is_some());
-                        self.draw_with_backdrop(
-                            &instance_bindings.shadows,
-                            &pipelines.shadows,
-                            backdrop.map(|backdrop| &backdrop.shadows),
-                            range.start,
-                            &scene.shadows[range],
-                            |shadow| shadow.shows_backdrop.as_bool(),
-                            &mut pass,
-                        )
-                    }
-                    PrimitiveBatch::Paths(range) => {
-                        let tiles_start = path_tile_cursor;
-                        path_tile_cursor += scene.paths[range]
-                            .iter()
-                            .map(PaintedPath::tile_count)
-                            .sum::<usize>();
-                        self.draw_instances(
-                            &instance_bindings.path_tiles.tiles,
-                            &self.resources().pipelines.path_tiles,
-                            instance_range(tiles_start..path_tile_cursor),
-                            &mut pass,
-                        )
-                    }
-                    PrimitiveBatch::Underlines(range) => self.draw_instances(
-                        &instance_bindings.underlines,
-                        &self.resources().pipelines.underlines,
-                        instance_range(range),
-                        &mut pass,
-                    ),
-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                        self.draw_sprites(
-                            &instance_bindings.monochrome_sprites,
-                            texture_id,
-                            &self.resources().pipelines.mono_sprites,
-                            instance_range(range),
-                            &mut pass,
-                        )?;
-                    }
-                    PrimitiveBatch::SubpixelSprites { texture_id, range } => {
-                        let resources = self.resources();
-                        self.draw_sprites(
-                            &instance_bindings.subpixel_sprites,
-                            texture_id,
-                            resources
-                                .pipelines
-                                .subpixel_sprites
-                                .as_ref()
-                                .unwrap_or(&resources.pipelines.mono_sprites),
-                            instance_range(range),
-                            &mut pass,
-                        )?;
-                    }
-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                        self.draw_sprites(
-                            &instance_bindings.polychrome_sprites,
-                            texture_id,
-                            &self.resources().pipelines.poly_sprites,
-                            instance_range(range),
-                            &mut pass,
-                        )?;
-                    }
-                    PrimitiveBatch::Surfaces(range) => {
-                        let resources = self.resources();
-                        for index in range {
-                            resources.videos.draw(index, &resources.pipelines.videos, &mut pass);
-                        }
-                    }
-                    // Native views are only composited by the Metal renderer.
-                    PrimitiveBatch::NativeViews(_) => {}
-                }
-            }
+            let blurs = blurred.map(|(index, _)| index);
+            let part = Part {
+                size,
+                blurs,
+                has_blurred: region.is_some(),
+                below: None,
+                depth_scale,
+                has_backdrop: backdrop.is_some(),
+            };
+            self.draw_batches(scene, &instance_bindings, part, &mut pass)?;
             if corner_radius > 0.0 {
-                pass.set_viewport(0.0, 0.0, viewport_width, viewport_height, 0.0, 1.0);
+                pass.set_viewport(0.0, 0.0, size.width.0 as f32, size.height.0 as f32, 0.0, 1.0);
                 self.resources().pipelines.corners.draw(&mut pass);
             }
             if let Some(queries) = queries {
@@ -1859,6 +1824,187 @@ impl WgpuRendererCore {
         self.resources()
             .queue
             .submit(std::iter::once(encoder.finish()));
+        Ok(())
+    }
+
+    fn draw_batches(
+        &self,
+        scene: &Scene,
+        bindings: &InstanceBindings,
+        part: Part,
+        pass: &mut wgpu::RenderPass<'_>,
+    ) -> Result<()> {
+        let viewport_width = part.size.width.0 as f32;
+        let viewport_height = part.size.height.0 as f32;
+        let mut quad_cursor: u32 = 0;
+        let mut path_tile_cursor = 0;
+        for batch in scene.batches() {
+            if let PrimitiveBatch::Quads(range) = &batch {
+                quad_cursor += range.len() as u32;
+            }
+            if part.below.is_some_and(|region| is_beside(scene, &batch, region)) {
+                continue;
+            }
+            // Quad shaders assign each quad its own depth.
+            // In every other batch type, the depth is fixed to the position of the quad cursor.
+            let (minimum_depth, maximum_depth) = if matches!(&batch, PrimitiveBatch::Quads(_)) {
+                (0.0, 1.0)
+            } else {
+                let depth = quad_depth(quad_cursor, part.depth_scale);
+                (depth, depth)
+            };
+            pass.set_viewport(
+                0.0,
+                0.0,
+                viewport_width,
+                viewport_height,
+                minimum_depth,
+                maximum_depth,
+            );
+
+            match batch {
+                PrimitiveBatch::Quads(range) => {
+                    let pipelines = &self.resources().pipelines;
+                    let backdrop = pipelines.backdrop.as_ref().filter(|_| part.has_backdrop);
+                    self.draw_with_backdrop(
+                        &bindings.quads,
+                        &pipelines.quads,
+                        backdrop.map(|backdrop| &backdrop.quads),
+                        range.start,
+                        &scene.quads[range],
+                        |quad| quad.background.shows_backdrop(),
+                        pass,
+                    )
+                }
+                PrimitiveBatch::Shadows(range) => {
+                    let pipelines = &self.resources().pipelines;
+                    let backdrop = pipelines.backdrop.as_ref().filter(|_| part.has_backdrop);
+                    self.draw_with_backdrop(
+                        &bindings.shadows,
+                        &pipelines.shadows,
+                        backdrop.map(|backdrop| &backdrop.shadows),
+                        range.start,
+                        &scene.shadows[range],
+                        |shadow| shadow.shows_backdrop.as_bool(),
+                        pass,
+                    )
+                }
+                PrimitiveBatch::Paths(range) => {
+                    let tiles_start = path_tile_cursor;
+                    path_tile_cursor += scene.paths[range]
+                        .iter()
+                        .map(PaintedPath::tile_count)
+                        .sum::<usize>();
+                    self.draw_instances(
+                        &bindings.path_tiles.tiles,
+                        &self.resources().pipelines.path_tiles,
+                        instance_range(tiles_start..path_tile_cursor),
+                        pass,
+                    )
+                }
+                PrimitiveBatch::Underlines(range) => self.draw_instances(
+                    &bindings.underlines,
+                    &self.resources().pipelines.underlines,
+                    instance_range(range),
+                    pass,
+                ),
+                PrimitiveBatch::MonochromeSprites { texture_id, range } => {
+                    self.draw_sprites(
+                        &bindings.monochrome_sprites,
+                        texture_id,
+                        &self.resources().pipelines.mono_sprites,
+                        instance_range(range),
+                        pass,
+                    )?;
+                }
+                PrimitiveBatch::SubpixelSprites { texture_id, range } => {
+                    let resources = self.resources();
+                    self.draw_sprites(
+                        &bindings.subpixel_sprites,
+                        texture_id,
+                        resources
+                            .pipelines
+                            .subpixel_sprites
+                            .as_ref()
+                            .unwrap_or(&resources.pipelines.mono_sprites),
+                        instance_range(range),
+                        pass,
+                    )?;
+                }
+                PrimitiveBatch::PolychromeSprites { texture_id, range } => {
+                    self.draw_sprites(
+                        &bindings.polychrome_sprites,
+                        texture_id,
+                        &self.resources().pipelines.poly_sprites,
+                        instance_range(range),
+                        pass,
+                    )?;
+                }
+                PrimitiveBatch::Surfaces(range) => {
+                    let resources = self.resources();
+                    for index in range {
+                        if part.blurs == Some(index) {
+                            if part.below.is_some() {
+                                return Ok(());
+                            }
+                            if let Some(blur) = resources.blur.as_ref().filter(|_| part.has_blurred) {
+                                blur.draw(pass);
+                            }
+                            continue;
+                        }
+                        resources.videos.draw(index, &resources.pipelines.videos, pass);
+                    }
+                }
+                // Native views are only composited by the Metal renderer.
+                PrimitiveBatch::NativeViews(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Draws what lies below the surface that blurs into a picture of its own, and blurs that.
+    fn blur_below(
+        &self,
+        scene: &Scene,
+        bindings: &InstanceBindings,
+        part: Part,
+        clear_color: wgpu::Color,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<()> {
+        let blur = self.resources().blur.as_ref().context("blur missing")?;
+        let (view, depth_view) = blur.whole().context("blur targets missing")?;
+        let quads = part.blurs.map_or(0, |index| quads_below(scene, index));
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("below_blur"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear_color), store: wgpu::StoreOp::Store },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &blur.globals_group, &[]);
+            pass.set_blend_constant(clear_color);
+            // They're drawn from the last to the first, and what lies above must not hide anything here.
+            self.draw_instances(
+                &bindings.quads,
+                &self.resources().pipelines.opaque_quads,
+                instance_range(scene.quads.len() - quads..scene.quads.len()),
+                &mut pass,
+            );
+            self.draw_batches(scene, bindings, part, &mut pass)?;
+        }
+        blur.blur(encoder);
         Ok(())
     }
 
@@ -3135,6 +3281,64 @@ trait FrameQueries {
 
     /// Called right before each of the frame's render passes ends.
     fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>);
+}
+
+// Whether nothing of a batch is in this part of the window. Paths count as if they were, as their tiles are counted one
+// batch after the other.
+fn is_beside(scene: &Scene, batch: &PrimitiveBatch, region: Bounds<ScaledPixels>) -> bool {
+    let touches = |bounds: &Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>| {
+        bounds.intersects(&region) && mask.bounds.intersects(&region)
+    };
+    // The bounds of a turned one are those from before.
+    let is_turned = |matrix: &TransformationMatrix| *matrix != TransformationMatrix::unit();
+    let is_there = match batch {
+        PrimitiveBatch::Quads(range) => {
+            scene.quads[range.clone()].iter().any(|quad| touches(&quad.bounds, &quad.content_mask))
+        }
+        PrimitiveBatch::Shadows(range) => {
+            scene.shadows[range.clone()].iter().any(|shadow| touches(&shadow.bounds, &shadow.content_mask))
+        }
+        PrimitiveBatch::Underlines(range) => {
+            scene.underlines[range.clone()].iter().any(|line| touches(&line.bounds, &line.content_mask))
+        }
+        PrimitiveBatch::MonochromeSprites { range, .. } => scene.monochrome_sprites[range.clone()]
+            .iter()
+            .any(|sprite| is_turned(&sprite.transformation) || touches(&sprite.bounds, &sprite.content_mask)),
+        PrimitiveBatch::SubpixelSprites { range, .. } => scene.subpixel_sprites[range.clone()]
+            .iter()
+            .any(|sprite| is_turned(&sprite.transformation) || touches(&sprite.bounds, &sprite.content_mask)),
+        PrimitiveBatch::PolychromeSprites { range, .. } => {
+            scene.polychrome_sprites[range.clone()].iter().any(|sprite| touches(&sprite.bounds, &sprite.content_mask))
+        }
+        PrimitiveBatch::Paths(_) | PrimitiveBatch::Surfaces(_) | PrimitiveBatch::NativeViews(_) => true,
+    };
+    !is_there
+}
+
+// How many quads lie below the surface with this index.
+fn quads_below(scene: &Scene, index: usize) -> usize {
+    let mut quads = 0;
+    for batch in scene.batches() {
+        match batch {
+            PrimitiveBatch::Quads(range) => quads = range.end,
+            PrimitiveBatch::Surfaces(range) if range.contains(&index) => break,
+            _ => {}
+        }
+    }
+    quads
+}
+
+// Whether a rectangle that nobody sees through lies above all of it, as a page does that fills the window.
+fn is_covered(scene: &Scene, surface: &PaintSurface, index: usize) -> bool {
+    let whole = surface.bounds.intersect(&surface.content_mask.bounds);
+    scene.quads[quads_below(scene, index)..].iter().any(|quad| {
+        let bounds = quad.bounds.intersect(&quad.content_mask.bounds);
+        bounds.contains(&whole.origin)
+            && bounds.right() >= whole.right()
+            && bounds.bottom() >= whole.bottom()
+            && quad.background.as_solid().is_some_and(|color| color.a >= 1.0)
+            && quad.corner_radii == Default::default()
+    })
 }
 
 fn instance_range(range: Range<usize>) -> Range<u32> {

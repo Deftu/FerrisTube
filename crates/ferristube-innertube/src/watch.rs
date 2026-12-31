@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 use crate::api::YouTube;
 use crate::bell::ChannelBell;
-use crate::cards::{Card, collect};
+use crate::cards::{Card, collect, handle};
 use crate::description::{Description, DescriptionSection};
 use crate::end_screen::end_videos;
 use crate::feed::Chip;
@@ -71,6 +71,8 @@ pub enum LikeStatus {
 pub struct Channel {
     pub id: String,
     pub name: String,
+    // Reads like "@somechannel".
+    pub handle: Option<String>,
     pub avatar: Option<String>,
     pub subscribers: Option<String>,
     pub is_verified: bool,
@@ -238,6 +240,10 @@ fn has_privacy_badge(badges: &Value) -> bool {
     icons.iter().filter_map(|icon| icon.as_str()).any(|icon| icon.starts_with("PRIVACY_") && icon != "PRIVACY_PUBLIC")
 }
 
+fn handle_in(details: &str) -> Option<String> {
+    details.split(" • ").find(|part| part.starts_with('@')).map(str::to_owned)
+}
+
 impl Channel {
     fn read(secondary: &Value) -> Self {
         let owner = &secondary["owner"]["videoOwnerRenderer"];
@@ -248,6 +254,7 @@ impl Channel {
             return Self {
                 id: first.id.clone(),
                 name: first.name.clone(),
+                handle: first.details.as_ref().and_then(|details| handle_in(details)),
                 avatar: first.avatar.clone(),
                 subscribers: subscribers.map(|(_, subscribers)| subscribers.to_owned()),
                 is_verified: first.is_verified,
@@ -264,6 +271,7 @@ impl Channel {
                 .unwrap_or_default()
                 .to_owned(),
             name: text(&owner["title"]).unwrap_or_default(),
+            handle: handle(owner),
             avatar: image(&owner["thumbnail"], 80),
             subscribers: text(&owner["subscriberCountText"]),
             is_verified: array(&owner["badges"]).iter().any(|badge| {

@@ -1,27 +1,48 @@
 use std::mem::take;
 
 use ferristube_backend::Clicks;
-use ferristube_innertube::{Chapter, LikeStatus, RichText, Watch as Found};
+use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as Found};
 use ferristube_tidy::Part;
-use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, FontWeight, ImageSource, Role, ScrollHandle, SharedString, div, px};
+use gpui::{AnyElement, Context, Div, FontWeight, ImageSource, Role, ScrollHandle, SharedString, Stateful, div, px};
 
 use super::{PanelKind, Watch};
+use crate::fading_line::fading_line;
+use crate::press::Touchable;
+use crate::subscribe_button::{Shape, subscribe_shape};
 use crate::tools::{Tools, hides};
 use crate::video_row::avatar;
 
+// Measured from the lower edge of the video: the middles of the title, of the line below it and of the row with the
+// channel, and where the card with the comments begins.
+const TITLE: f32 = 31.0;
+const LINE: f32 = 58.0;
+const ROW: f32 = 99.0;
+const CARD: f32 = 130.0;
 const SIDE: f32 = 12.0;
-const AVATAR: f32 = 36.0;
-const BUTTON: f32 = 36.0;
-const TEASER: f32 = 80.0;
+const TITLE_LINE: f32 = 24.0;
+const LINE_LINE: f32 = 16.0;
+const BETWEEN_FACTS: f32 = 6.0;
+const AVATAR: f32 = 32.0;
+const BESIDE_AVATAR: f32 = 8.0;
+// How tall the row is, so that a finger hits its icons.
+const TOUCH: f32 = 48.0;
+const TEASER: f32 = 83.0;
+const TEASER_AVATAR: f32 = 24.0;
+const TEASER_LINES: f32 = 16.0;
+const RADIUS: f32 = 12.0;
+// Until the next video.
+const BELOW: f32 = 16.0;
 
 // What YouTube says about the video, ready to be drawn.
 pub struct Details {
     pub title: SharedString,
+    handle: SharedString,
     // The views and the age.
-    line: SharedString,
+    facts: Vec<SharedString>,
+    pub like_words: Option<SharedString>,
+    like_words_with_yours: Option<SharedString>,
     pub exact_line: SharedString,
     likes: Option<SharedString>,
     likes_with_yours: Option<SharedString>,
@@ -32,9 +53,8 @@ pub struct Details {
     pub description_scroll: ScrollHandle,
     pub chapters: Vec<Chapter>,
     channel: SharedString,
-    subscribers: Option<SharedString>,
     avatar: Option<ImageSource>,
-    is_verified: bool,
+    pub bell: ChannelBell,
     // More than one for a video that several made together.
     pub creators: Vec<Creator>,
 }
@@ -50,7 +70,11 @@ pub struct Creator {
 
 impl Details {
     pub fn new(found: Found) -> Self {
-        let line = [found.views.as_deref(), found.date.as_deref()];
+        let likes = |count: &Option<String>| {
+            count.as_deref().map(|count| format!("{count} {}", if count == "1" { "like" } else { "likes" }).into())
+        };
+        let like_words = likes(&found.likes);
+        let like_words_with_yours = likes(&found.likes_when_liked);
         let exact = [found.exact_views.as_deref(), found.exact_date.as_deref()];
         let mut channel = found.channel;
         let several = take(&mut channel.collaborators).into_iter().filter(|creator| !creator.id.is_empty());
@@ -74,7 +98,10 @@ impl Details {
         }
         Self {
             title: found.title.into(),
-            line: line.into_iter().flatten().collect::<Vec<_>>().join("  ").into(),
+            handle: channel.handle.take().unwrap_or_else(|| channel.name.clone()).into(),
+            facts: [found.views, found.date].into_iter().flatten().map(Into::into).collect(),
+            like_words,
+            like_words_with_yours,
             exact_line: exact.into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
             likes: found.likes.map(Into::into),
             likes_with_yours: found.likes_when_liked.map(Into::into),
@@ -85,9 +112,8 @@ impl Details {
             description_scroll: ScrollHandle::new(),
             chapters: found.chapters,
             channel: channel.credit.unwrap_or(channel.name).into(),
-            subscribers: channel.subscribers.map(Into::into),
             avatar: channel.avatar.map(Into::into),
-            is_verified: channel.is_verified,
+            bell: channel.bell,
             creators,
         }
     }
@@ -95,6 +121,11 @@ impl Details {
     pub fn likes(&self) -> Option<SharedString> {
         let with_yours = self.likes_with_yours.clone().filter(|_| self.like_status == LikeStatus::Liked);
         with_yours.or_else(|| self.likes.clone())
+    }
+
+    fn like_words(&self) -> Option<SharedString> {
+        let with_yours = self.like_words_with_yours.clone().filter(|_| self.like_status == LikeStatus::Liked);
+        with_yours.or_else(|| self.like_words.clone())
     }
 }
 
@@ -106,170 +137,156 @@ impl Watch {
         let title = self.title().or(known.map(|video| video.title.clone())).unwrap_or_default();
         let better = known.and_then(|video| cx.global::<Tools>().branding(&video.id, &title, cx));
         let title = better.and_then(|better| better.title.clone()).unwrap_or(title);
-        let pressed = theme.chip;
+        let above_title = TITLE - TITLE_LINE / 2.0;
+        let below_title = LINE - TITLE - (TITLE_LINE + LINE_LINE) / 2.0;
         let about = div()
             .id("about")
             .role(Role::Button)
             .aria_label("Description")
+            .h(px(ROW - TOUCH / 2.0))
             .px(px(SIDE))
-            .pt(px(SIDE))
-            .pb_2()
+            .pt(px(above_title))
+            .flex()
+            .flex_col()
+            .gap(px(below_title))
             .child(
-                div()
+                fading_line(title, theme, cx)
                     .text_size(px(18.0))
-                    .line_height(px(24.0))
-                    .font_weight(FontWeight::BOLD)
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .child(title),
+                    .line_height(px(TITLE_LINE))
+                    .font_weight(FontWeight::BOLD),
             )
-            .children(details.map(|details| {
-                div()
-                    .mt_1()
-                    .flex()
-                    .text_size(px(12.0))
-                    .line_height(px(18.0))
-                    .text_color(theme.text_secondary)
-                    .child(div().min_w_0().truncate().child(details.line.clone()))
-                    .child(div().pl_2().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("...more"))
-            }))
+            .child(match details {
+                Some(details) => self.render_facts(details, theme, cx).into_any_element(),
+                None => waiting_bar(180.0, theme).into_any_element(),
+            })
             .when(details.is_some(), |about| {
-                about
-                    .active(move |about| about.bg(pressed))
-                    .on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Description, cx)))
+                about.ripples(theme).on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Description, cx)))
             });
-        let head = div().w_full().pb_4().child(about);
+        let row = div().h(px(TOUCH)).pl(px(SIDE)).flex().items_center();
+        let head = div().w_full().pb(px(BELOW)).child(about);
         let Some(details) = details else {
             // The list that the video came from knows this much.
-            let line = known.filter(|video| !video.line.is_empty()).map(|video| {
-                div()
-                    .px(px(SIDE))
-                    .flex()
-                    .items_center()
-                    .gap(px(SIDE))
-                    .child(avatar(video.avatar.clone(), AVATAR, theme))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(13.0))
-                            .text_color(theme.text_secondary)
-                            .child(video.line.clone()),
-                    )
-            });
-            return head.children(line);
+            let picture = known.and_then(|video| video.avatar.clone());
+            return head
+                .child(row.child(avatar(picture, AVATAR, theme)))
+                .child(teaser_card(theme).mt(px(CARD - ROW - TOUCH / 2.0)).children(waiting_teaser(theme)));
         };
+        let who = div()
+            .id("channel")
+            .role(Role::Button)
+            .aria_label(details.channel.clone())
+            .flex_none()
+            .rounded_full()
+            .lights_up(theme)
+            .on_click(cx.listener(|this, _, _, cx| {
+                let creators = this.details.as_ref().map(|details| &details.creators);
+                if let Some(id) = creators.and_then(|creators| creators.first()).map(|creator| creator.id.clone()) {
+                    this.open_channel(&id, cx);
+                }
+            }))
+            .child(avatar(details.avatar.clone(), AVATAR, theme));
         if self.is_saved {
-            return head.child(render_channel(details, false, theme, cx)).child(self.render_saved_actions(theme, cx));
+            let row = row.gap(px(BESIDE_AVATAR)).child(who).children(self.render_download(theme, cx));
+            return head.child(row.child(Self::render_way_online(theme, cx)));
         }
-        head.child(render_channel(details, true, theme, cx))
-            .child(self.render_actions(details, theme, cx))
-            .children(self.render_course(theme, cx))
-            .when(!hides(Part::Comments, cx), |head| head.child(self.render_teaser(theme, cx)))
+        let row = row
+            .child(who)
+            .child(div().flex_1().min_w_0().pl(px(BESIDE_AVATAR)).flex().children(self.render_subscribe(theme, cx)))
+            .child(self.render_actions(details, theme, cx));
+        let between = CARD - ROW - TOUCH / 2.0;
+        head.child(row)
+            .children(self.render_course(theme, cx).map(|course| course.mt(px(between))))
+            .when(!hides(Part::Comments, cx), |head| head.child(self.render_teaser(theme, cx).mt(px(between))))
+    }
+
+    // One line, which ends where "more" begins.
+    fn render_facts(&self, details: &Details, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let loud =
+            |text: SharedString| div().flex_none().text_color(theme.text).font_weight(FontWeight::MEDIUM).child(text);
+        let likes = details.like_words().filter(|_| !hides(Part::LikeButtons, cx));
+        let facts = likes.into_iter().chain(details.facts.iter().cloned());
+        div()
+            .w_full()
+            .flex()
+            .gap(px(BETWEEN_FACTS))
+            .text_size(px(12.0))
+            .line_height(px(LINE_LINE))
+            .text_color(theme.text_secondary)
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .gap(px(BETWEEN_FACTS))
+                    .child(loud(details.handle.clone()))
+                    .children(facts.map(|fact| div().flex_none().child(fact))),
+            )
+            .child(loud("more".into()))
+    }
+
+    // For a video that several made together, the button leads to all of them.
+    fn render_subscribe(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if let Some((button, _)) = &self.subscribe_button {
+            return Some(button.clone().into_any_element());
+        }
+        let creators = &self.details.as_ref()?.creators;
+        let is_on = !creators.is_empty() && creators.iter().all(|creator| creator.is_subscribed);
+        let button = subscribe_shape(is_on, Shape::Small, theme);
+        let button = button.on_click(cx.listener(|this, _, _, cx| this.offer_creators(cx)));
+        (!creators.is_empty()).then(|| button.child(if is_on { "Subscribed" } else { "Subscribe" }).into_any_element())
     }
 
     // The first comment, which leads to the others.
-    fn render_teaser(&self, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn render_teaser(&self, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
         let comments = self.comments.read(cx);
-        let pressed = theme.chip_hover;
-        let teaser = div()
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(BETWEEN_FACTS))
+            .text_size(px(14.0))
+            .line_height(px(20.0))
+            .child(div().font_weight(FontWeight::MEDIUM).child("Comments"))
+            .children(self.comment_count.clone().map(|count| div().text_color(theme.text_secondary).child(count)));
+        let card = teaser_card(theme)
             .id("comments")
             .role(Role::Button)
             .aria_label("Comments")
-            .mx(px(SIDE))
-            .p(px(SIDE))
-            .h(px(TEASER))
-            .rounded(px(12.0))
-            .bg(theme.chip)
-            .flex()
-            .flex_col()
-            .gap_2()
-            .active(move |teaser| teaser.bg(pressed))
-            .on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Comments, cx)))
-            .child(
-                div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM).child(comments.title()),
-            );
+            .ripples(theme)
+            .on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Comments, cx)));
+        let text = div().flex_1().min_w_0().text_size(px(12.0)).line_height(px(TEASER_LINES));
         match (comments.first(), comments.message()) {
-            (Some((picture, text)), _) => teaser.child(
+            (Some((picture, words)), _) => card.child(title).child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .child(avatar(picture, 24.0, theme))
-                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.0)).child(text)),
+                    .gap(px(BESIDE_AVATAR))
+                    .child(avatar(picture, TEASER_AVATAR, theme))
+                    .child(text.line_clamp(2).text_ellipsis().child(words)),
             ),
-            (None, Some(message)) => {
-                teaser.child(div().truncate().text_size(px(13.0)).text_color(theme.text_secondary).child(message))
-            }
-            (None, None) => teaser.child(div().h(px(24.0)).w(px(200.0)).rounded(px(4.0)).bg(theme.chip)),
+            (None, Some(message)) => card.child(title).child(text.text_color(theme.text_secondary).child(message)),
+            (None, None) => card.children(waiting_teaser(theme)),
         }
     }
 }
 
-fn render_channel(
-    details: &Details,
-    can_subscribe: bool,
-    theme: &Theme,
-    cx: &Context<Watch>,
-) -> impl IntoElement + use<> {
-    let is_subscribed = !details.creators.is_empty() && details.creators.iter().all(|creator| creator.is_subscribed);
-    let (background, text) = if is_subscribed { (theme.chip, theme.text) } else { (theme.inverse, theme.inverse_text) };
-    let label = if is_subscribed { "Subscribed" } else { "Subscribe" };
-    let channel = div()
-        .id("channel")
-        .role(Role::Button)
-        .aria_label(details.channel.clone())
-        .flex_1()
-        .min_w_0()
+fn teaser_card(theme: &Theme) -> Div {
+    div()
+        .mx(px(SIDE))
+        .h(px(TEASER))
+        .px(px(SIDE))
+        .pt(px(10.0))
+        .rounded(px(RADIUS))
+        .overflow_hidden()
+        .bg(theme.chip)
         .flex()
-        .items_center()
-        .gap(px(SIDE))
-        .active(|channel| channel.opacity(0.7))
-        .on_click(cx.listener(|this, _, _, cx| {
-            let creators = this.details.as_ref().map(|details| &details.creators);
-            if let Some(id) = creators.and_then(|creators| creators.first()).map(|creator| creator.id.clone()) {
-                this.open_channel(&id, cx);
-            }
-        }))
-        .child(avatar(details.avatar.clone(), AVATAR, theme))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap_1()
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(15.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(details.channel.clone()),
-                )
-                .when(details.is_verified, |name| name.child(Icon::Verified.view(14.0, theme.text_secondary)))
-                .children(details.subscribers.clone().map(|count| {
-                    div().flex_none().pl_1().text_size(px(12.0)).text_color(theme.text_secondary).child(count)
-                })),
-        );
-    let button = can_subscribe.then(|| {
-        div()
-            .id("subscribe")
-            .role(Role::Button)
-            .aria_label(label)
-            .flex_none()
-            .h(px(BUTTON))
-            .px_4()
-            .flex()
-            .items_center()
-            .rounded_full()
-            .bg(background)
-            .text_color(text)
-            .text_size(px(14.0))
-            .font_weight(FontWeight::MEDIUM)
-            .active(|button| button.opacity(0.8))
-            .on_click(cx.listener(|this, _, _, cx| this.subscribe(cx)))
-            .child(label)
-    });
-    div().px(px(SIDE)).py_2().flex().items_center().gap(px(SIDE)).child(channel).children(button)
+        .flex_col()
+        .gap(px(6.0))
+}
+
+fn waiting_bar(width: f32, theme: &Theme) -> Div {
+    div().h(px(12.0)).w(px(width)).rounded(px(4.0)).bg(theme.chip)
+}
+
+fn waiting_teaser(theme: &Theme) -> [Div; 2] {
+    [waiting_bar(90.0, theme).my(px(4.0)), waiting_bar(220.0, theme).my(px(8.0))]
 }

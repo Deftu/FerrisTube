@@ -38,7 +38,7 @@ impl SettingsPage {
             });
             let rows: Vec<_> = rows.collect();
             let title = group.first().filter(|first| matches!(first.kind, Kind::Heading));
-            let title = title.and_then(|title| has(title.id)).map(|words| heading(words.name, theme));
+            let title = title.and_then(|title| has(title.id)).map(|words| heading(words.name));
             (!rows.is_empty()).then(|| div().children(title).children(rows))
         });
         let groups = div().relative().children(groups.collect::<Vec<_>>());

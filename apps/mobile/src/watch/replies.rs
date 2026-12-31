@@ -7,7 +7,7 @@ use super::comment::Comment;
 use super::comments::{Comments, CommentsEvent};
 
 const OVERDRAW: f32 = 600.0;
-const LEFT: f32 = 60.0;
+const LEFT: f32 = 84.0;
 
 // Where a comment is.
 #[derive(Clone, Copy, Debug)]
@@ -171,9 +171,9 @@ impl Comments {
                     .pl(px(LEFT))
                     .flex()
                     .items_center()
-                    .text_size(px(13.0))
+                    .text_size(px(12.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.link)
+                    .text_color(theme.text)
                     .on_click(cx.listener(move |this, _, _, cx| this.load_replies(index, cx)))
                     .child(label)
                     .into_any_element()

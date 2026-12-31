@@ -27,6 +27,9 @@ use crate::{
     Point, Render, ScrollDelta, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled,
     Task, TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
+use super::press::{
+    LongPressListener, PressLook, PressState, listen_for_long_press, listen_for_press, paint_press,
+};
 use crate::direction::Direction;
 use crate::text_selection::ScrollerKind;
 use gpui_scheduler::Instant;
@@ -1662,6 +1665,25 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// How this element looks while a finger is on it. Unlike [`Self::active`], it shows as soon as the finger
+    /// lands, and its motion needs no new layout.
+    fn pressed(mut self, look: PressLook) -> Self
+    where
+        Self: Sized,
+    {
+        self.interactivity().press_look = Some(look);
+        self
+    }
+
+    /// Bind the given callback to a finger that rests on this element. It is no click then.
+    fn on_long_press(mut self, listener: impl Fn(&LongPressEvent, &mut Window, &mut App) + 'static) -> Self
+    where
+        Self: Sized,
+    {
+        self.interactivity().long_press_listener = Some(Rc::new(listener));
+        self
+    }
+
     /// Set the given styles to be applied when this element's group is active.
     fn group_active(
         mut self,
@@ -2298,6 +2320,8 @@ pub struct Interactivity {
     pub(crate) group_hover_style: Option<GroupStyle>,
     pub(crate) active_style: Option<Box<StyleRefinement>>,
     pub(crate) group_active_style: Option<GroupStyle>,
+    pub(crate) press_look: Option<PressLook>,
+    pub(crate) long_press_listener: Option<LongPressListener>,
     pub(crate) drag_over_styles: Vec<(
         TypeId,
         Box<dyn Fn(&dyn Any, &mut Window, &mut App) -> StyleRefinement>,
@@ -2596,6 +2620,8 @@ impl Interactivity {
             || !self.mouse_exit_listeners.is_empty()
             || !self.file_drop_exit_listeners.is_empty()
             || !self.click_listeners.is_empty()
+            || self.press_look.is_some()
+            || self.long_press_listener.is_some()
             || !self.aux_click_listeners.is_empty()
             || !self.scroll_listeners.is_empty()
             || self.has_pinch_listeners()
@@ -2762,7 +2788,19 @@ impl Interactivity {
                                                 window.focused_area = Some((bounds, mask));
                                             }
                                         }
+                                        let mut press = None;
                                         if let Some(hitbox) = hitbox {
+                                            // What is in this element is painted later, so it hears of a press first.
+                                            if let Some((look, element_state)) =
+                                                self.press_look.zip(element_state.as_mut())
+                                            {
+                                                let state = element_state.press.get_or_insert_with(Rc::default);
+                                                listen_for_press(state, hitbox, window);
+                                                press = Some((state.get(), look));
+                                            }
+                                            if let Some(listener) = self.long_press_listener.take() {
+                                                listen_for_long_press(listener, hitbox, window);
+                                            }
                                             #[cfg(debug_assertions)]
                                             self.paint_debug_info(
                                                 global_id, hitbox, &style, window, cx,
@@ -2816,6 +2854,11 @@ impl Interactivity {
                                         }
 
                                         f(&style, window, cx);
+                                        if let Some((press, look)) = press {
+                                            let radii = style.corner_radii.to_pixels(window.rem_size());
+                                            let radii = window.direction().corners(radii);
+                                            paint_press(press, look, bounds, radii, window, cx);
+                                        }
 
                                         if let Some(_hitbox) = hitbox {
                                             #[cfg(any(feature = "inspector", debug_assertions))]
@@ -3865,6 +3908,7 @@ pub struct InteractiveElementState {
     /// or visible tooltip is still hovered after the element has moved.
     tooltip_source_bounds: Option<Rc<Cell<Bounds<Pixels>>>>,
     long_press_tooltip_active: Option<Rc<Cell<bool>>>,
+    press: Option<Rc<Cell<PressState>>>,
 }
 
 /// Whether or not the element or a group that contains it is clicked by the mouse.

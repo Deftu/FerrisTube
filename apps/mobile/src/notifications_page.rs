@@ -13,9 +13,11 @@ use gpui::{
 
 use crate::bell::failed;
 use crate::destination::{Destination, PageEvent};
+use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::small_row::waiting_small_row;
 use crate::soon::{message, wide_button};
+use crate::tabs::bar_height;
 use crate::top_bar::title_bar;
 use crate::video_row::{ASPECT, avatar};
 
@@ -227,7 +229,6 @@ impl NotificationsPage {
     }
 
     fn render_item(index: usize, item: &Item, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let pressed = theme.chip;
         let has_menu = item.sent.hide.is_some() || item.sent.opt_out.is_some();
         let dot = (!item.is_read).then(|| {
             let dot = div().absolute().left(px((SIDE - DOT) / 2.0)).top(px(8.0 + (AVATAR - DOT) / 2.0));
@@ -256,7 +257,7 @@ impl NotificationsPage {
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .active(move |button| button.bg(pressed))
+                .lights_up(theme)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.offer(index, cx);
@@ -274,7 +275,7 @@ impl NotificationsPage {
             .flex()
             .gap_3()
             .when(!has_menu, |row| row.pr(px(SIDE)))
-            .active(move |row| row.bg(pressed))
+            .ripples(theme)
             .on_click(cx.listener(move |this, _, _, cx| this.open(index, cx)))
             .children(dot)
             .child(avatar(item.avatar.clone(), AVATAR, theme))
@@ -346,10 +347,10 @@ impl Render for NotificationsPage {
         let is_empty = self.lines.is_empty() && self.load.is_none() && !self.has_failed;
         let body = if is_empty {
             let text = self.message.clone().unwrap_or("Nothing new".into());
-            message(Some(Icon::Notifications), text, None, &theme).into_any_element()
+            message(Some(Icon::Notifications), text, None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));
-            list(self.list.clone(), lines).size_full().into_any_element()
+            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
         };
         div()
             .size_full()

@@ -5,7 +5,7 @@ use ferristube_backend::Backend;
 use ferristube_phone_sys::{licence, licences};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, ListAlignment, ListState, SharedString, Task, div, list, px};
+use gpui::{AnyElement, Context, ListAlignment, ListState, Pixels, SharedString, Task, div, list, px};
 use tokio::task::spawn_blocking;
 
 use super::rows::{SIDE, leads, row};
@@ -75,7 +75,7 @@ impl SettingsPage {
         div().child(own.child(OWN)).children(names.collect::<Vec<_>>())
     }
 
-    pub(super) fn render_licence(&self, theme: &Theme) -> AnyElement {
+    pub(super) fn render_licence(&self, bar: Pixels, theme: &Theme) -> AnyElement {
         let (text, color) = (self.licences.text.clone(), theme.text_secondary);
         let part = move |index: usize| {
             div()
@@ -87,6 +87,6 @@ impl SettingsPage {
                 .children(text.get(index).cloned())
                 .into_any_element()
         };
-        list(self.licences.list.clone(), move |index, _, _| part(index)).size_full().into_any_element()
+        list(self.licences.list.clone(), move |index, _, _| part(index)).size_full().pb(bar).into_any_element()
     }
 }

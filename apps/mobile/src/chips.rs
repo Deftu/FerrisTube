@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::press::Touchable;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, Role, ScrollHandle, SharedString, Stateful, Window, div, px};
@@ -21,13 +22,9 @@ pub fn chips(
         let on_choose = on_choose.clone();
         let is_chosen = index == chosen;
         let (background, text) = if is_chosen { (theme.inverse, theme.inverse_text) } else { (theme.chip, theme.text) };
-        let pressed = theme.chip_hover;
-        div()
-            .id(index)
-            .role(Role::Tab)
-            .aria_label(name.clone())
-            .aria_selected(is_chosen)
-            .flex_none()
+        let label = name.clone();
+        let chip = div()
+            .id("chip")
             .h(px(CHIP))
             .px(px(SIDE))
             .flex()
@@ -37,9 +34,20 @@ pub fn chips(
             .text_color(text)
             .text_size(px(14.0))
             .font_weight(FontWeight::MEDIUM)
-            .when(!is_chosen, |chip| chip.active(move |chip| chip.bg(pressed)))
+            .when(!is_chosen, |chip| chip.lights_up(theme))
+            .child(name);
+        // A finger can miss the chip, but not the row.
+        div()
+            .id(index)
+            .role(Role::Tab)
+            .aria_label(label)
+            .aria_selected(is_chosen)
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_center()
             .on_click(move |_, window, cx| on_choose(index, window, cx))
-            .child(name)
+            .child(chip)
     });
     div()
         .id("chips")

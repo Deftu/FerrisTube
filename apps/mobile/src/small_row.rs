@@ -5,6 +5,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, Role, SharedString, Stateful, Window, div, px, relative};
 
+use crate::press::Touchable;
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
 
@@ -24,8 +25,9 @@ pub fn small_row(
     on_more: Option<impl Fn(&Rc<Video>, &mut Window, &mut App) + 'static>,
     cx: &App,
 ) -> Stateful<Div> {
-    let (opened, asked) = (video.clone(), video.clone());
-    let pressed = theme.chip;
+    let (opened, asked, held) = (video.clone(), video.clone(), video.clone());
+    let on_more = on_more.map(Rc::new);
+    let on_hold = on_more.clone();
     let has_menu = on_more.is_some();
     let (title, picture) = video.look(cx);
     let more = on_more.map(|on_more| {
@@ -39,12 +41,12 @@ pub fn small_row(
             .items_center()
             .justify_center()
             .rounded_full()
-            .active(move |button| button.bg(pressed))
+            .lights_up(theme)
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 on_more(&asked, window, cx);
             })
-            .child(Icon::More.view(20.0, theme.text))
+            .child(Icon::MoreHorizontal.view(20.0, theme.text))
     });
     div()
         .id(("video", index))
@@ -56,8 +58,9 @@ pub fn small_row(
         .py(px(ABOVE))
         .flex()
         .gap(px(SIDE))
-        .active(move |row| row.bg(pressed))
+        .ripples(theme)
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
+        .when_some(on_hold, |row, on_hold| row.holds(move |window, cx| on_hold(&held, window, cx)))
         .child(thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme))
         .child(words(title, video, theme).flex_1().when(!has_menu, |words| words.pr(px(SIDE))))
         .children(more)
@@ -79,7 +82,7 @@ pub fn small_card(
         .aria_label(title.clone())
         .flex_none()
         .w(px(PICTURE))
-        .active(|card| card.opacity(0.7))
+        .ripples(theme)
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
         .child(thumbnail(video, picture, PICTURE, PICTURE / ASPECT, RADIUS, theme))
         .child(words(title, video, theme).pt_2())

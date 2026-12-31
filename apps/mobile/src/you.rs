@@ -8,21 +8,27 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Role, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, Window, div, px,
+    Stateful, Subscription, Task, Window, div, img, linear_color_stop, linear_gradient, px,
 };
 
 use crate::downloads::DownloadList;
 use crate::list_page::Listing;
+use crate::press::Touchable;
 use crate::small_row::{small_card, waiting_small_row};
 use crate::soon::{message, wide_button};
+use crate::tabs::bar_height;
+use crate::tone::{Tone, is_light, on_tone};
 use crate::top_bar::{TOP_BAR, icon_button};
 use crate::video::Video;
-use crate::video_row::avatar;
+use crate::video_row::avatar_of;
 
-const PICTURE: f32 = 72.0;
+const PICTURE: f32 = 100.0;
+const NAME: (f32, f32) = (26.0, 32.0);
 const HEADING: f32 = 48.0;
 const DOWNLOADS: f32 = 52.0;
 const LAST_SPACE: f32 = 140.0;
+// By eye from YouTube's own drawing: how far down the tint of the person's picture goes.
+const GLOWS: f32 = 330.0;
 
 pub enum YouEvent {
     Open(Rc<Video>),
@@ -41,6 +47,8 @@ pub struct You {
     backend: Backend,
     accounts: Entity<Accounts>,
     lists: Lists,
+    // Of the person's picture.
+    tone: Option<Tone>,
     scroll: ScrollHandle,
     load: Option<Task<()>>,
     _accounts: Subscription,
@@ -87,6 +95,7 @@ impl You {
         Self {
             backend: cx.global::<Backend>().clone(),
             lists: Lists::Waiting,
+            tone: None,
             scroll: ScrollHandle::new(),
             load: None,
             _accounts: cx.observe(&accounts, |_, _, cx| cx.notify()),
@@ -106,6 +115,7 @@ impl You {
     pub fn forget(&mut self, cx: &mut Context<Self>) {
         self.lists = Lists::Waiting;
         self.load = None;
+        self.tone = None;
         cx.notify();
     }
 
@@ -146,27 +156,34 @@ impl You {
         page.child(button).child(there)
     }
 
-    fn render_person(&self, person: Option<&Entry>, theme: &Theme) -> Div {
-        let name = person.map_or_else(|| "YouTube account".into(), |person| person.name.clone());
+    fn tint(&mut self, tone: Option<Tone>, cx: &mut Context<Self>) {
+        self.tone = tone;
+        cx.notify();
+    }
+
+    fn render_person(&self, person: Option<&Entry>, theme: &Theme, cx: &Context<Self>) -> Div {
+        let photo = person.and_then(|person| person.photo.clone());
+        let photo = photo.map(|photo| img(photo).on_image(on_tone(self.tone, Self::tint, cx)));
+        let known = person.map_or_else(|| "YouTube account".into(), |person| person.name.clone());
         let facts = person.into_iter().flat_map(|person| [&person.handle, &person.detail]).flatten();
         let facts: Vec<&str> = facts.map(AsRef::as_ref).collect();
-        let name = div().truncate().text_size(px(22.0)).line_height(px(28.0)).font_weight(FontWeight::BOLD).child(name);
-        let line = div().truncate().text_size(px(13.0)).line_height(px(18.0)).text_color(theme.text_secondary);
-        div()
-            .px_3()
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(avatar(person.and_then(|person| person.photo.clone()), PICTURE, theme))
-            .child(div().flex_1().min_w_0().child(name).child(line.child(SharedString::from(facts.join(" · ")))))
+        let name = div().line_clamp(2).text_ellipsis().text_size(px(NAME.0)).line_height(px(NAME.1));
+        let line = div().truncate().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary);
+        div().px_3().flex().items_center().gap_4().child(avatar_of(photo, PICTURE, theme)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(name.font_weight(FontWeight::BOLD).child(known))
+                .child(line.child(SharedString::from(facts.join(" · ")))),
+        )
     }
 
     fn render_shelf(&self, index: usize, shelf: &Shelf, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let all = shelf.all.clone().map(|listing| {
-            pill("view-all", None, "View all", theme)
+            word("view-all", "View all", theme)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(YouEvent::Go(listing.clone()))))
         });
-        let title = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD);
+        let title = div().flex_1().min_w_0().truncate().text_size(px(20.0)).font_weight(FontWeight::BOLD);
         let cards = shelf.cards.iter().enumerate().map(|(place, (video, listing))| {
             let (this, listing) = (cx.weak_entity(), listing.clone());
             small_card(
@@ -220,7 +237,6 @@ impl You {
 
     // There without an account and without a connection too.
     fn render_downloads(&self, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
-        let pressed = theme.chip;
         div()
             .id("downloads")
             .role(Role::Button)
@@ -232,7 +248,7 @@ impl You {
             .flex()
             .items_center()
             .gap_4()
-            .active(move |row| row.bg(pressed))
+            .ripples(theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Downloads)))
             .child(Icon::Download.view(24.0, theme.text))
             .child(div().flex_1().text_size(px(16.0)).child("Downloads"))
@@ -267,8 +283,25 @@ impl You {
     }
 }
 
+// One that leads somewhere, without a shape of its own.
+fn word(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .flex_none()
+        .h(px(48.0))
+        .px_2()
+        .flex()
+        .items_center()
+        .rounded_full()
+        .text_size(px(14.0))
+        .text_color(theme.link)
+        .lights_up(theme)
+        .child(label)
+}
+
 fn pill(id: &'static str, icon: Option<Icon>, label: &'static str, theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip_hover;
     div()
         .id(id)
         .role(Role::Button)
@@ -281,9 +314,9 @@ fn pill(id: &'static str, icon: Option<Icon>, label: &'static str, theme: &Theme
         .gap(px(6.0))
         .rounded_full()
         .bg(theme.chip)
-        .text_size(px(13.0))
+        .text_size(px(12.0))
         .font_weight(FontWeight::MEDIUM)
-        .active(move |pill| pill.bg(pressed))
+        .lights_up(theme)
         .children(icon.map(|icon| icon.view(18.0, theme.text)))
         .child(label)
 }
@@ -295,14 +328,26 @@ impl Render for You {
         let page = div().size_full().flex().flex_col().pt(safe.top).pl(safe.left).pr(safe.right).bg(theme.background);
         let gear = icon_button("settings", Icon::SettingsOutline, "Settings", 24.0, &theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Settings)));
-        let gear = div().flex_none().w_full().h(px(TOP_BAR)).flex().justify_end().child(gear);
+        let top = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().justify_between();
         let accounts = self.accounts.read(cx);
+        let gear = if accounts.is_signed_in() {
+            let accounts = pill("switch", None, "Accounts", &theme).child(Icon::ExpandMore.view(18.0, theme.text));
+            top.pl_3().child(accounts.on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Switch)))).child(gear)
+        } else {
+            top.child(div()).child(gear)
+        };
         if !accounts.is_signed_in() {
             let page = page.child(gear).child(self.render_downloads(&theme, cx));
-            return page.child(div().flex_1().w_full().child(self.render_signed_out(&theme, cx)));
+            return page
+                .child(div().flex_1().w_full().pb(bar_height(window)).child(self.render_signed_out(&theme, cx)));
         }
-        let switch = pill("switch", Some(Icon::SwitchAccount), "Switch account", &theme)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Switch)));
+        let has_photo = accounts.current().is_some_and(|person| person.photo.is_some());
+        let glow = self.tone.filter(|_| has_photo).map(|tone| {
+            let color = if is_light(&theme) { tone.at(0.88, 0.5) } else { tone.at(0.16, 0.5) };
+            let (from, to) = (linear_color_stop(color, 0.0), linear_color_stop(color.opacity(0.0), 1.0));
+            div().absolute().top_0().left_0().w_full().h(px(GLOWS)).bg(linear_gradient(180.0, from, to))
+        });
+        let page = page.relative().children(glow);
         let sign_out = pill("sign-out", Some(Icon::SignOut), "Sign out", &theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignOut)));
         page.child(gear).child(
@@ -314,11 +359,11 @@ impl Render for You {
                 .overflow_y_scroll()
                 .restrict_scroll_to_axis()
                 .track_scroll(&self.scroll)
-                .child(self.render_person(accounts.current(), &theme))
-                .child(div().px_3().pt_4().flex().gap_2().child(switch).child(sign_out))
+                .child(self.render_person(accounts.current(), &theme, cx))
+                .child(div().px_3().pt_4().flex().gap_2().child(sign_out))
                 .child(div().pt_4().child(self.render_downloads(&theme, cx)))
                 .children(self.render_lists(&theme, cx))
-                .child(div().h(px(LAST_SPACE))),
+                .child(div().h(px(LAST_SPACE) + bar_height(window))),
         )
     }
 }

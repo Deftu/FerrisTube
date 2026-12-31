@@ -6,6 +6,7 @@ use gpui::{Context, Div, FontWeight, Pixels, Role, Task, div, px};
 
 use super::controls::layout;
 use super::{Player, Stage};
+use crate::press::Touchable;
 use crate::tools::Tools;
 
 // Guessed, like the skip button of an ad.
@@ -119,7 +120,7 @@ impl Player {
                     .items_center()
                     .gap_2()
                     .rounded_full()
-                    .active(|button| button.bg(white(0.2)))
+                    .lights_up_in(white(1.0))
                     .on_click(cx.listener(move |this, _, _, cx| this.skip_segment(index, cx)))
                     .child(mark.skip_label.clone())
                     .child(Icon::Next.view(20.0, white(1.0))),
@@ -134,7 +135,7 @@ impl Player {
                     .flex()
                     .items_center()
                     .rounded_full()
-                    .active(|button| button.bg(white(0.2)))
+                    .lights_up_in(white(1.0))
                     .text_color(self.dark.link)
                     .on_click(cx.listener(move |this, _, _, cx| this.undo_skip(index, cx)))
                     .child("Undo"),

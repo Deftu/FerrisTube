@@ -12,6 +12,7 @@ use gpui::{
 use super::panel::PanelKind;
 use super::{Watch, WatchEvent};
 use crate::field::{menu_area, search_input};
+use crate::press::Touchable;
 use crate::soon::{message, wide_button};
 
 const OVERDRAW: f32 = 400.0;
@@ -105,7 +106,7 @@ impl Watch {
         let State::Ready(rows) = &self.transcript.state else { return div().into_any_element() };
         let line = self.transcript.found.get(index).and_then(|(row, part)| Some((rows.get(*row)?, part.clone())));
         let Some((row, part)) = line else { return div().into_any_element() };
-        let (start, pressed) = (row.start, theme.chip);
+        let start = row.start;
         let mark = HighlightStyle { font_weight: Some(FontWeight::BOLD), ..HighlightStyle::color(theme.link.into()) };
         let text = StyledText::new(row.text.clone()).with_highlights(part.map(|part| (part, mark)));
         div()
@@ -116,7 +117,7 @@ impl Watch {
             .px(px(SIDE))
             .py_2()
             .flex()
-            .active(move |line| line.bg(pressed))
+            .ripples(theme)
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(WatchEvent::Seek(start))))
             .child(div().flex_none().w(px(TIME)).text_size(px(13.0)).text_color(theme.link).child(row.time.clone()))
             .child(div().flex_1().min_w_0().text_size(px(14.0)).line_height(px(20.0)).child(text))

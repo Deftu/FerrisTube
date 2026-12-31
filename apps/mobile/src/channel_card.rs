@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::destination::PageEvent;
+use crate::press::Touchable;
 use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::video_row::avatar;
 
@@ -45,7 +46,6 @@ impl ChannelCard {
     }
 
     pub fn view(&self, index: usize, theme: &Theme) -> Stateful<Div> {
-        let pressed = theme.chip;
         let line = |text: SharedString| {
             div().truncate().text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary).child(text)
         };
@@ -75,7 +75,7 @@ impl ChannelCard {
             .flex()
             .items_center()
             .gap(px(SIDE))
-            .active(move |row| row.bg(pressed))
+            .ripples(theme)
             .child(avatar(self.picture.clone(), PICTURE, theme))
             .child(words)
             .children(self.button.as_ref().map(|(button, _)| button.clone()))

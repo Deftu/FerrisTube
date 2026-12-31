@@ -6,12 +6,11 @@ use ferristube_ui::short::Texts;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, FontWeight, Pixels, ScrollHandle, SharedString, StyleRefinement, Window, div, px,
-    relative,
+    AnyElement, App, Context, Div, FontWeight, ScrollHandle, SharedString, StyleRefinement, Window, div, px, relative,
 };
 
 use super::ShortsPage;
-use crate::slide_up::SlideUp;
+use crate::slide_up::{SlideUp, is_up};
 use crate::soon::message;
 
 // Guessed: how much of the page a sheet takes.
@@ -38,8 +37,8 @@ impl PanelState {
         Self { kind: Panel::Comments, sheet: SlideUp::new(), filled_for: None, scroll: ScrollHandle::new() }
     }
 
-    pub fn covers(&self, page: Pixels, cx: &App) -> f32 {
-        self.sheet.shown(page * SHEET, cx)
+    pub fn covers(&self) -> f32 {
+        self.sheet.shown()
     }
 }
 
@@ -47,13 +46,13 @@ impl ShortsPage {
     pub(super) fn open_panel(&mut self, kind: Panel, cx: &mut Context<Self>) {
         self.panel.kind = kind;
         self.panel.scroll = ScrollHandle::new();
-        self.panel.sheet.open();
+        self.panel.sheet.open(cx);
         self.fill_panel(cx);
         cx.notify();
     }
 
     pub(super) fn close_panel(&mut self, cx: &mut Context<Self>) {
-        self.panel.sheet.close();
+        self.panel.sheet.close(cx);
         cx.notify();
     }
 
@@ -81,7 +80,7 @@ impl ShortsPage {
         if has_replies {
             self.comments.update(cx, |comments, cx| comments.close_replies(cx));
         } else {
-            self.panel.sheet.close();
+            self.panel.sheet.close(cx);
         }
         cx.notify();
         true
@@ -151,7 +150,7 @@ impl ShortsPage {
                 ("Description".into(), self.render_description(texts, cx).into_any_element())
             }
             (Panel::Comments, Some(_)) => {
-                let title = if is_replies { "Replies".into() } else { self.comments.read(cx).title() };
+                let title = if is_replies { "Replies" } else { "Comments" }.into();
                 let view = self.comments.clone().cached(StyleRefinement::default().size_full());
                 (title, view.into_any_element())
             }
@@ -161,7 +160,11 @@ impl ShortsPage {
                 this.leave_panel(cx);
             }) as fn(&mut Self, &mut Context<Self>),
         );
-        let sheet = self.panel.sheet.view_with(title, back, body, |this| &mut this.panel.sheet, window, cx)?;
+        let (comments, scroll) = (self.comments.clone(), is_up(&self.panel.scroll));
+        let is_description = self.panel.kind == Panel::Description;
+        let is_at_top = move |cx: &App| if is_description { scroll(cx) } else { comments.read(cx).is_at_top() };
+        let of: fn(&mut Self) -> &mut SlideUp = |this| &mut this.panel.sheet;
+        let sheet = self.panel.sheet.view_with(title, back, body, Rc::new(is_at_top), of, window, cx)?;
         let theme = cx.global::<Theme>();
         Some(div().absolute().left_0().bottom_0().w_full().h(relative(SHEET)).text_color(theme.text).child(sheet))
     }

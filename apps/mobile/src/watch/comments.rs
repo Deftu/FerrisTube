@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_backend::{Backend, CommentPages, Translation};
+use ferristube_backend::{Backend, CommentPages, Translation, short};
 use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, Target};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -14,6 +14,7 @@ use super::replies::{OpenThread, Place};
 use crate::account::Deed;
 use crate::chips::chips;
 use crate::drafts::Writing;
+use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::sheet::Menu;
 
@@ -30,6 +31,16 @@ pub enum CommentsEvent {
     Needs(Deed),
     Menu(Menu),
     Write(Box<Writing>),
+    // The page that knows where they are has to be loaded again.
+    Retry,
+}
+
+// Of the page that says where the comments are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum About {
+    Waiting,
+    Failed,
+    Known,
 }
 
 pub struct Comments {
@@ -39,6 +50,7 @@ pub struct Comments {
     pub(super) about: SharedString,
     // Above everything else, as the post itself.
     header: Option<AnyView>,
+    page: About,
     pub(super) pages: CommentPages,
     // Where the person can write one, once the first page is there.
     pub(super) own_box: Option<CommentBox>,
@@ -69,6 +81,7 @@ impl Comments {
             source: CommentSource::Video,
             about: SharedString::default(),
             header: None,
+            page: About::Known,
             pages: CommentPages::default(),
             own_box: None,
             posted: Vec::new(),
@@ -95,11 +108,25 @@ impl Comments {
     // Without a token, there are none, and `reason` says why.
     pub fn open(&mut self, about: SharedString, token: Option<String>, reason: Option<String>, cx: &mut Context<Self>) {
         self.about = about;
+        self.page = About::Known;
         self.own_box = None;
         self.posted.clear();
         self.pages = CommentPages::new(token);
         self.pages.explain(reason);
         self.start_over(cx);
+    }
+
+    // Until `open` says where they are.
+    pub fn wait(&mut self, about: SharedString, cx: &mut Context<Self>) {
+        self.open(about, None, None, cx);
+        self.page = About::Waiting;
+    }
+
+    // Nobody will say it.
+    pub fn give_up(&mut self, cx: &mut Context<Self>) {
+        self.page = About::Failed;
+        self.list.remeasure_items(0..self.list.item_count());
+        cx.notify();
     }
 
     fn start_over(&mut self, cx: &mut Context<Self>) {
@@ -147,8 +174,16 @@ impl Comments {
         cx.notify();
     }
 
-    pub fn title(&self) -> SharedString {
-        if self.pages.title.is_empty() { "Comments".into() } else { self.pages.title.clone() }
+    pub fn is_at_top(&self) -> bool {
+        let list = self.thread.as_ref().map_or(&self.list, |thread| &thread.list);
+        let top = list.logical_scroll_top();
+        top.item_ix == 0 && top.offset_in_item <= px(0.0)
+    }
+
+    // As short as YouTube writes it.
+    pub fn count(&self) -> Option<SharedString> {
+        let digits: String = self.pages.title.chars().filter(char::is_ascii_digit).collect();
+        digits.parse().ok().map(|count| short(count).into())
     }
 
     // For the page: who wrote the first one, and what.
@@ -157,7 +192,11 @@ impl Comments {
     }
 
     pub fn message(&self) -> Option<SharedString> {
-        self.pages.message(self.comments.is_empty())
+        match self.page {
+            About::Waiting => None,
+            About::Failed => Some("Comments didn't load.".into()),
+            About::Known => self.pages.message(self.comments.is_empty()),
+        }
     }
 
     pub(super) fn find(&self, id: &str) -> Option<Place> {
@@ -307,15 +346,11 @@ impl Comments {
         let chooser = cx.weak_entity();
         let chosen = self.pages.orders.iter().position(|order| order.is_current).unwrap_or(0);
         let names = self.pages.orders.iter().map(|order| order.name.clone());
-        div()
-            .w_full()
-            .children(self.header.clone())
-            .when(!self.pages.orders.is_empty(), |head| {
-                head.child(chips(names, chosen, &self.order_scroll, theme, move |index, _, cx| {
-                    let _ = chooser.update(cx, |this, cx| this.choose_order(index, cx));
-                }))
-            })
-            .children(self.render_box(theme, cx))
+        div().w_full().children(self.header.clone()).when(!self.pages.orders.is_empty(), |head| {
+            head.child(chips(names, chosen, &self.order_scroll, theme, move |index, _, cx| {
+                let _ = chooser.update(cx, |this, cx| this.choose_order(index, cx));
+            }))
+        })
     }
 
     fn render_end(&self, cx: &Context<Self>) -> Div {
@@ -331,11 +366,14 @@ impl Comments {
             .gap_3();
         let end = end.text_size(px(14.0)).text_color(theme.text_secondary);
         if let Some(message) = self.message() {
-            return end.child(message).when(self.pages.has_failed, |end| {
-                end.child(again(theme).on_click(cx.listener(|this, _, _, cx| this.load_next(cx))))
+            return end.child(message).when(self.pages.has_failed || self.page == About::Failed, |end| {
+                end.child(again(theme).on_click(cx.listener(|this, _, _, cx| match this.page {
+                    About::Failed => cx.emit(CommentsEvent::Retry),
+                    _ => this.load_next(cx),
+                })))
             });
         }
-        end.when(self.load.is_some(), |end| end.child("Loading..."))
+        end.when(self.load.is_some() || self.page == About::Waiting, |end| end.child("Loading..."))
     }
 
     fn render_line(&self, index: usize, cx: &Context<Self>) -> AnyElement {
@@ -348,7 +386,6 @@ impl Comments {
 }
 
 pub(super) fn again(theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip_hover;
     div()
         .id("try-again")
         .role(Role::Button)
@@ -360,25 +397,27 @@ pub(super) fn again(theme: &Theme) -> Stateful<Div> {
         .rounded_full()
         .bg(theme.chip)
         .text_color(theme.text)
-        .active(move |button| button.bg(pressed))
+        .lights_up(theme)
         .child("Try again")
 }
 
 impl Render for Comments {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let below = window.insets().safe_area.bottom;
-        let view = div().size_full();
-        match &self.thread {
-            Some(thread) => view.child(
+        // On a page of its own, the bar with the tabs is below.
+        let below = if self.header.is_some() { px(0.0) } else { window.insets().safe_area.bottom };
+        let field = self.render_box(below, cx.global(), cx);
+        let list = match &self.thread {
+            Some(thread) => {
                 list(thread.list.clone(), cx.processor(|this, index: usize, _, cx| this.render_reply_line(index, cx)))
-                    .size_full()
-                    .pb(below),
-            ),
-            None => view.child(
-                list(self.list.clone(), cx.processor(|this, index: usize, _, cx| this.render_line(index, cx)))
-                    .size_full()
-                    .pb(below),
-            ),
-        }
+            }
+            None => list(self.list.clone(), cx.processor(|this, index: usize, _, cx| this.render_line(index, cx))),
+        };
+        let space = if field.is_some() { px(0.0) } else { below };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().w_full().child(list.size_full().pb(space)))
+            .children(field)
     }
 }

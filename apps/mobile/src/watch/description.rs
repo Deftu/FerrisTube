@@ -9,6 +9,7 @@ use gpui::prelude::*;
 use gpui::{App, ClickEvent, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px};
 
 use super::{PanelKind, Watch};
+use crate::press::Touchable;
 use crate::tools::hides;
 
 const SIDE: f32 = 16.0;
@@ -98,7 +99,6 @@ impl Watch {
 
 // To another panel.
 fn way(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip_hover;
     div()
         .id(id)
         .role(Role::Button)
@@ -112,7 +112,7 @@ fn way(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> State
         .gap_2()
         .rounded(px(12.0))
         .bg(theme.chip)
-        .active(move |row| row.bg(pressed))
+        .ripples(theme)
         .child(icon.view(22.0, theme.text))
         .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(name))
 }

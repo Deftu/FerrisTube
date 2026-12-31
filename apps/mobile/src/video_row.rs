@@ -4,25 +4,27 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Div, FontWeight, ImageSource, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb,
+    App, ClickEvent, Div, FontWeight, ImageSource, Img, ObjectFit, Role, Stateful, Window, div, img, px, relative, rgb,
 };
 
+use crate::motion::PICTURE;
+use crate::press::Touchable;
 use crate::video::Video;
 
 pub const ASPECT: f32 = 16.0 / 9.0;
 const SIDE: f32 = 12.0;
 const AVATAR: f32 = 36.0;
-const MORE: f32 = 40.0;
-const TEXT: f32 = 62.0;
+const TITLE_LINE: f32 = 20.0;
+// The middle of the dots is this far from the right edge.
+const MORE: f32 = 48.0;
+const MORE_SIDE: f32 = 4.0;
 const ABOVE_TEXT: f32 = 12.0;
-const BELOW: f32 = 16.0;
+const BELOW: f32 = 24.0;
+const BETWEEN_FACTS: f32 = 8.0;
+const VIEWS: f32 = 12.0;
 const PROGRESS: f32 = 3.0;
 
-pub fn row_height(width: f32) -> f32 {
-    width / ASPECT + ABOVE_TEXT + TEXT + BELOW
-}
-
-// Across the whole page, as in Home.
+// Across the whole page.
 pub fn video_row(
     index: usize,
     video: &Rc<Video>,
@@ -32,18 +34,20 @@ pub fn video_row(
     on_channel: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
     cx: &App,
 ) -> Stateful<Div> {
-    let (opened, asked) = (video.clone(), video.clone());
+    let (opened, asked, held) = (video.clone(), video.clone(), video.clone());
+    let on_more = Rc::new(on_more);
+    let on_hold = on_more.clone();
     let theme = cx.global::<Theme>();
-    let pressed = theme.chip;
     let (title, picture) = video.look(cx);
     div()
         .id(("video", index))
         .w_full()
-        .h(px(row_height(width)))
+        .pb(px(BELOW))
         .role(Role::Button)
         .aria_label(title.clone())
-        .active(move |row| row.bg(pressed))
+        .ripples(theme)
         .on_click(move |_, window, cx| on_open(&opened, window, cx))
+        .holds(move |window, cx| on_hold(&held, window, cx))
         .child(thumbnail(video, picture, width, width / ASPECT, 0.0, theme))
         .child(
             div()
@@ -68,11 +72,10 @@ pub fn video_row(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .h(px(TEXT))
                         .child(
                             div()
-                                .text_size(px(15.0))
-                                .line_height(px(20.0))
+                                .text_size(px(16.0))
+                                .line_height(px(TITLE_LINE))
                                 .font_weight(FontWeight::MEDIUM)
                                 .line_clamp(2)
                                 .text_ellipsis()
@@ -84,8 +87,10 @@ pub fn video_row(
                                 .text_size(px(12.0))
                                 .line_height(px(16.0))
                                 .text_color(theme.text_secondary)
-                                .truncate()
-                                .child(video.line.clone()),
+                                .flex()
+                                .gap(px(BETWEEN_FACTS))
+                                .children(video.channel.clone().map(|name| div().min_w_0().truncate().child(name)))
+                                .child(facts(video, theme).flex_none()),
                         ),
                 )
                 .child(
@@ -95,17 +100,18 @@ pub fn video_row(
                         .aria_label("More")
                         .flex_none()
                         .size(px(MORE))
-                        .mt(px(-8.0))
+                        .mt(px((TITLE_LINE - MORE) / 2.0))
+                        .mr(px(MORE_SIDE))
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded_full()
-                        .active(move |button| button.bg(pressed))
+                        .lights_up(theme)
                         .on_click(move |_, window, cx| {
                             cx.stop_propagation();
                             on_more(&asked, window, cx);
                         })
-                        .child(Icon::More.view(20.0, theme.text)),
+                        .child(Icon::MoreHorizontal.view(22.0, theme.text)),
                 ),
         )
 }
@@ -126,9 +132,8 @@ pub fn thumbnail(
             .flex()
             .items_center()
             .gap_1()
-            .px_1()
-            .py(px(1.0))
-            .rounded(px(4.0))
+            .px(px(6.0))
+            .rounded_full()
             .bg(if video.is_live { rgb(BRAND).into() } else { black(0.6) })
             .text_color(white(1.0))
             .text_size(px(12.0))
@@ -157,36 +162,56 @@ pub fn thumbnail(
         .bg(theme.chip)
         .children(picture.map(|picture| {
             // Without a ratio, GPUI lays the picture out in its own, past the frame.
-            img(picture).size_full().aspect_ratio(width / height).rounded(px(radius)).object_fit(ObjectFit::Cover)
+            img(picture)
+                .id("picture")
+                .size_full()
+                .aspect_ratio(width / height)
+                .rounded(px(radius))
+                .object_fit(ObjectFit::Cover)
+                .fade_in(PICTURE)
         }))
         .children(badge)
         .children(progress)
 }
 
 pub fn avatar(picture: Option<ImageSource>, size: f32, theme: &Theme) -> Div {
-    div()
-        .flex_none()
-        .size(px(size))
-        .rounded_full()
-        .bg(theme.chip)
-        .children(picture.map(|picture| img(picture).size_full().rounded_full().object_fit(ObjectFit::Cover)))
+    avatar_of(picture.map(img), size, theme)
+}
+
+pub fn avatar_of(picture: Option<Img>, size: f32, theme: &Theme) -> Div {
+    div().flex_none().size(px(size)).rounded_full().bg(theme.chip).children(
+        picture.map(|picture| {
+            picture.id("avatar").size_full().rounded_full().object_fit(ObjectFit::Cover).fade_in(PICTURE)
+        }),
+    )
+}
+
+// The views behind a small triangle, and the age.
+pub fn facts(video: &Video, theme: &Theme) -> Div {
+    let views = video.views.clone().map(|views| {
+        let icon = Icon::PlayOutline.view(VIEWS, theme.text_secondary);
+        div().flex_none().flex().items_center().gap(px(1.0)).child(icon).child(views)
+    });
+    let age = video.age.clone().map(|age| div().min_w_0().truncate().child(age));
+    // Lists of other things have one line of their own.
+    let other = (views.is_none() && age.is_none()).then(|| video.other_line());
+    div().flex().gap(px(BETWEEN_FACTS)).children(views).children(age).children(other)
+}
+
+pub fn waiting_bar(share: f32, theme: &Theme) -> Div {
+    div().h(px(12.0)).w(relative(share)).rounded(px(4.0)).bg(theme.chip)
 }
 
 // Where the videos will be, while they load.
 pub fn waiting_row(width: f32, theme: &Theme) -> impl IntoElement + use<> {
-    let bar = |share: f32| div().h(px(14.0)).w(relative(share)).rounded(px(4.0)).bg(theme.chip);
-    div()
-        .flex_none()
-        .w_full()
-        .h(px(row_height(width)))
-        .child(div().w_full().h(px(width / ASPECT)).bg(theme.chip))
-        .child(
-            div()
-                .pt(px(ABOVE_TEXT))
-                .px(px(SIDE))
-                .flex()
-                .gap(px(SIDE))
-                .child(avatar(None, AVATAR, theme))
-                .child(div().flex_1().pt(px(3.0)).flex().flex_col().gap(px(8.0)).child(bar(0.9)).child(bar(0.55))),
-        )
+    let words = div().flex_1().pt(px(4.0)).flex().flex_col().gap(px(10.0));
+    div().flex_none().w_full().pb(px(BELOW)).child(div().w_full().h(px(width / ASPECT)).bg(theme.chip)).child(
+        div()
+            .pt(px(ABOVE_TEXT))
+            .px(px(SIDE))
+            .flex()
+            .gap(px(SIDE))
+            .child(avatar(None, AVATAR, theme))
+            .child(words.child(waiting_bar(0.9, theme)).child(waiting_bar(0.55, theme))),
+    )
 }

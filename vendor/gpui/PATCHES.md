@@ -5,7 +5,8 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 
 ## Video
 
-- `src/video.rs`: `VideoFrame`, with `VideoTransfer` for HDR, the `VideoSource` trait and `PaintedVideo`.
+- `src/video.rs`: `VideoFrame`, with `VideoTransfer` for HDR, the `VideoSource` trait and `PaintedVideo`. With `VideoSource::blurs_below`, it shows what lies below it
+  instead of a picture.
 - `src/video/color.rs`: the colors of a video, for all renderers. `VideoFrame::rgb_rows`, `VideoFilter`, `DisplayLight`, and
   `HdrParams` for the curve of ITU-R BT.2390.
 - `src/video/picture.rs`, `src/video/params.rs`: where a picture is on systems other than Windows (a `CVPixelBuffer` on
@@ -132,3 +133,22 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/elements/text.rs`, `src/text_system/line.rs`, `src/text_selection/shown.rs`: text starts on the right. The spaces
   that a line was wrapped at don't push it away from the edge, and links, selections and underlines are where the glyphs are.
   `TextLayout::row_at` says where a row of text is.
+
+## Touch and motion
+
+- `src/elements/moved.rs`, `src/scene.rs`: `moved` shifts, scales and fades an element while it's drawn. Its layout stays
+  as it is, so a cached view in it is replayed and not rendered. The scene keeps what was painted at its own place, with
+  marks where a move begins and ends. `src/window.rs`: hitboxes move along, and `Frame::hit_test` knows where they're seen.
+  Without `takes_touches`, all of them pass on what hits them.
+- `src/scene.rs`: `Change`, with `Window::with_change` and the element `changing`: quads, images and svgs fade, grow or
+  swell by themselves right before each present, as animated sprites do. `App::animation_clock` is their time.
+- `src/gestures.rs`, `src/window.rs`: `PressEvent` says at once that a finger landed, and when it lets go, scrolls or
+  rests. The mouse press of a tap only comes with its release, so `active` never shows on a touchscreen.
+- `src/elements/press.rs`, `src/elements/div.rs`: `pressed` lights an element up under the finger, as Android's ripple
+  does, and `on_long_press`.
+- `src/elements/img.rs`: `fade_in` for images that had to load, and `on_image`, which hands out the image. `src/assets.rs`:
+  `RenderImage::average_color`, worked out while the image is decoded.
+- `src/window.rs`: `Window::redraw_view` and `Window::request_motion_frame` draw a view again without telling whoever
+  observes it.
+- `src/window.rs`, `src/gestures.rs`: a tap beside a list that still flies counts. It would only stop the list.
+- `src/window.rs`, `src/gestures.rs`: `Window::fling_velocity`.

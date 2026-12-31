@@ -386,6 +386,8 @@ pub struct TouchDragEvent {
     pub start_position: Point<Pixels>,
     /// The touch's current position.
     pub position: Point<Pixels>,
+    /// When it was there.
+    pub time: Instant,
 }
 
 impl Sealed for TouchDragEvent {}
@@ -439,6 +441,25 @@ impl InputEvent for BackGestureEvent {
 }
 impl GestureEvent for BackGestureEvent {}
 impl MouseEvent for BackGestureEvent {}
+
+/// A finger on something that a tap would press. Unlike the synthesized [`MouseDownEvent`], which comes with the
+/// release, it's sent as the finger lands. It's cancelled once the finger scrolls, drags or rests.
+#[derive(Clone, Debug)]
+pub struct PressEvent {
+    /// The phase of the press. It never moves.
+    pub phase: TouchPhase,
+    /// Where the finger landed.
+    pub position: Point<Pixels>,
+}
+
+impl Sealed for PressEvent {}
+impl InputEvent for PressEvent {
+    fn to_platform_input(self) -> PlatformInput {
+        PlatformInput::Touch(TouchEvent { phase: self.phase, position: self.position, ..TouchEvent::default() })
+    }
+}
+impl GestureEvent for PressEvent {}
+impl MouseEvent for PressEvent {}
 
 /// A phased long-press gesture recognized from a touch.
 #[derive(Clone, Debug)]
@@ -637,7 +658,7 @@ impl TouchGestureRecognizer {
         &mut self,
         event: &TouchEvent,
     ) -> SmallVec<[RecognizedTouchGesture; 2]> {
-        self.handle_event_at(event, Instant::now())
+        self.handle_event_at(event, event.time.unwrap_or_else(Instant::now))
     }
 
     fn handle_event_at(
@@ -665,6 +686,7 @@ impl TouchGestureRecognizer {
                         phase: TouchPhase::Cancelled,
                         start_position: touch.start_position,
                         position: touch.last_position,
+                        time: now,
                     }));
                     let touches = [(touch.id, touch.last_position), (event.id, event.position)];
                     recognized.push(pinch_event(&touches, 0., TouchPhase::Started));
@@ -803,6 +825,7 @@ impl TouchGestureRecognizer {
                         phase: TouchPhase::Moved,
                         start_position: touch.start_position,
                         position: event.position,
+                        time: now,
                     }));
                     self.state = TouchGestureState::TouchDragging(touch);
                 }
@@ -940,6 +963,7 @@ impl TouchGestureRecognizer {
                         phase: TouchPhase::Ended,
                         start_position: touch.start_position,
                         position: event.position,
+                        time: now,
                     }));
                 }
                 TouchGestureState::Pinching(touches)
@@ -972,6 +996,7 @@ impl TouchGestureRecognizer {
                         phase: TouchPhase::Cancelled,
                         start_position: touch.start_position,
                         position: event.position,
+                        time: now,
                     }));
                 }
                 TouchGestureState::Pinching(touches)
@@ -1053,6 +1078,7 @@ impl TouchGestureRecognizer {
             phase: TouchPhase::Started,
             start_position: touch.start_position,
             position: touch.last_position,
+            time: touch.velocity_tracker.latest_sample_time().unwrap_or_else(Instant::now),
         }))
     }
 
@@ -1074,6 +1100,28 @@ impl TouchGestureRecognizer {
 
     pub(crate) fn is_touch_dragging(&self) -> bool {
         matches!(self.state, TouchGestureState::TouchDragging(_))
+    }
+
+    pub(crate) fn touch_slop(&self) -> Pixels {
+        self.tuning.touch_slop
+    }
+
+    /// Where the pan began that the fling goes on from.
+    pub(crate) fn momentum_position(&self) -> Option<Point<Pixels>> {
+        self.momentum.as_ref().map(|momentum| momentum.position)
+    }
+
+    /// How fast the finger was that began the fling, in pixels per second.
+    pub(crate) fn momentum_velocity(&self) -> Point<f32> {
+        let Some(momentum) = &self.momentum else { return Point::default() };
+        point(momentum.direction.x * momentum.speed, momentum.direction.y * momentum.speed)
+    }
+
+    /// Ends the fling without a touch on what is flung.
+    pub(crate) fn stop_momentum(&mut self) -> Option<RecognizedTouchGesture> {
+        let momentum = self.momentum.take()?;
+        let end = scroll_event(momentum.position, Point::default(), TouchPhase::Ended);
+        Some(RecognizedTouchGesture::Scroll(end))
     }
 
     pub(crate) fn has_momentum(&self) -> bool {

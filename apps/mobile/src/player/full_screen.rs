@@ -1,8 +1,9 @@
 use std::mem::replace;
 
 use ferristube_phone_sys::{Turn, turn};
-use gpui::{Context, Window, px};
+use gpui::{Context, Task, Window, px};
 
+use super::place::FILL;
 use super::{Player, PlayerEvent};
 
 // A screen whose shorter side has less than this is a phone's. On its side, it has no room for more than the video.
@@ -16,6 +17,7 @@ pub struct FullScreen {
     // Left by hand while the phone is still on its side.
     was_left: bool,
     was_sideways: Option<bool>,
+    turns: Option<Task<()>>,
 }
 
 impl Player {
@@ -32,9 +34,18 @@ impl Player {
     pub fn set_full(&mut self, is_full: bool, cx: &mut Context<Self>) {
         self.full.is_wanted = is_full;
         self.full.was_left = !is_full;
+        self.full.turns = None;
         self.controls_until = None;
         match is_full {
             true if self.is_upright() => {}
+            // The system shows a still picture of the app while it turns. With the video alone on it, the video seems to
+            // turn and grow by itself.
+            true if self.full.was_sideways != Some(true) && !cx.reduce_motion() => {
+                self.full.turns = Some(cx.spawn(async move |_, cx| {
+                    cx.background_executor().timer(FILL).await;
+                    turn(Turn::Sideways);
+                }));
+            }
             true => turn(Turn::Sideways),
             false => turn(Turn::Upright),
         }

@@ -6,7 +6,7 @@ use super::{
     host::Host,
     native_window::NativeWindow,
     surface::{Destroyed, SurfaceOwner, ViewId},
-    touch::Phase,
+    touch::{Phase, Position},
     window::{AndroidWindow, KeyInput, WindowInner},
 };
 use anyhow::{Context as _, Result, anyhow, ensure};
@@ -237,9 +237,9 @@ impl PlatformState {
         }
     }
 
-    pub(crate) fn touch(&self, view: ViewId, phase: Phase, pointer_id: i32, x: f32, y: f32) {
+    pub(crate) fn touch(&self, view: ViewId, phase: Phase, pointer_id: i32, position: Position, time: Instant) {
         if let Some(window) = self.window_of(view) {
-            window.touch(phase, pointer_id, x, y);
+            window.touch(phase, pointer_id, position, time);
         }
     }
 

@@ -1,3 +1,4 @@
+use std::mem::take;
 use std::time::Duration;
 
 use ferristube_phone_sys::{Haptic, haptic};
@@ -7,10 +8,17 @@ use gpui::{Context, Pixels, Point, Window, px};
 
 use super::controls::{GRIP, PLAY};
 use super::{Player, PlayerEvent, Stage};
-use crate::touch::Pull;
+use crate::touch::{Pull, SLOP};
 
 // How long the small player waits for a second tap.
 const SECOND_TAP: Duration = Duration::from_millis(250);
+// On both sides of where the video was, for a finger that seeks. Guessed.
+const TAKES_BACK: f64 = 8.0;
+
+// What the finger went before anybody knew what it wanted would else be a jump.
+fn past_slop(way: Pixels) -> Pixels {
+    way - way.clamp(-SLOP, SLOP)
+}
 
 impl Player {
     // On the video across the page.
@@ -35,28 +43,29 @@ impl Player {
                 self.controls_until = None;
             }
             Pull::Move(way) if self.zoom.is_on() => self.move_zoomed(way, window),
-            Pull::Move(way) if self.is_full() => self.place.stretch(way.y, screen),
+            Pull::Move(way) if self.is_full() => self.place.stretch(past_slop(way.y), screen),
             Pull::Move(way) => {
-                self.place.pull(way.y, screen);
-                self.place.stretch(-way.y, screen);
+                let way = past_slop(way.y);
+                self.place.pull(way, screen);
+                self.place.stretch(-way, screen);
             }
             Pull::End { .. } | Pull::Tap(_) | Pull::Lost if self.end_hold(cx) => {}
             Pull::Lost => {}
             Pull::End { .. } if self.zoom.is_on() => {}
             Pull::End { speed, .. } if self.is_full() => {
-                if self.place.let_go_of_stretch(speed.y) {
+                if self.place.let_go_of_stretch(speed.y, cx) {
                     self.set_full(false, cx);
                 }
             }
             Pull::End { way, speed } if way.y < px(0.0) => {
                 self.place.show(true, cx);
-                if self.place.let_go_of_stretch(-speed.y) {
+                if self.place.let_go_of_stretch(-speed.y, cx) {
                     self.set_full(true, cx);
                 }
             }
             Pull::End { way, speed } => {
                 self.place.stretch(px(0.0), screen);
-                self.place.let_go(way.y, speed.y, screen, cx);
+                self.place.let_go(past_slop(way.y), speed.y, screen, cx);
                 cx.emit(PlayerEvent::Moved);
             }
             // The button in the middle lies where most people pull from, so it doesn't take the finger for itself.
@@ -69,7 +78,7 @@ impl Player {
     }
 
     fn is_on_play(&self, at: Point<Pixels>, window: &Window) -> bool {
-        let is_shown = matches!(self.stage, Stage::Video) && !self.is_waiting(self.status().as_ref());
+        let is_shown = matches!(self.stage, Stage::Video) && !self.is_slow();
         let way = at - self.place.whole(Self::space(window)).center();
         is_shown && way.magnitude() <= f64::from(PLAY / 2.0)
     }
@@ -146,17 +155,27 @@ impl Player {
             }
             Pull::Lost => self.hold_bar(false, cx),
             Pull::Start(at) => {
-                self.sought = Some(self.status().map_or(0.0, |status| status.position));
+                self.bar_from = self.status().map_or(0.0, |status| status.position);
+                (self.has_left, self.is_back) = (false, false);
+                self.sought = Some(self.bar_from);
                 self.bar_start = f64::from((at.x - left) / width) * duration;
             }
             Pull::Move(way) => {
                 let time = self.bar_start + f64::from(way.x / width) * duration;
-                self.sought = Some(time.clamp(0.0, duration));
+                // Close to where it was, the finger can take it all back.
+                let away = (time - self.bar_from) / duration * f64::from(f32::from(width));
+                let is_back = self.has_left && away.abs() < TAKES_BACK;
+                self.has_left |= away.abs() > TAKES_BACK * 2.0;
+                if is_back && !self.is_back {
+                    haptic(Haptic::Confirm);
+                }
+                self.is_back = is_back;
+                self.sought = Some(if is_back { self.bar_from } else { time.clamp(0.0, duration) });
             }
             Pull::End { .. } => {
                 self.hold_bar(false, cx);
-                // The system took the finger for itself, so nobody chose this place.
-                if self.bar.was_taken() {
+                // The system took the finger for itself, or the person did, so nobody chose this place.
+                if self.bar.was_taken() || take(&mut self.is_back) {
                     self.sought = None;
                 }
                 if let Some(time) = self.sought.take() {

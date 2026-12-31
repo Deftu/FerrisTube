@@ -45,16 +45,24 @@ impl Short {
         let status = about.map_or(LikeStatus::None, |about| about.like_status);
         let (is_liked, is_disliked) = (status == LikeStatus::Liked, status == LikeStatus::Disliked);
         let likes = about.map(|about| if is_liked { &about.likes_when_liked } else { &about.likes });
-        let thumb = if is_liked { Icon::Liked } else { Icon::Like }.view(ICON, white(1.0));
-        let thumb = about.map_or_else(|| icon(Icon::Like), |about| about.pop.view(thumb, "like-pop"));
+        let thumb = if is_liked { Icon::Heart } else { Icon::HeartOutline }.view(ICON, white(1.0));
+        let thumb = about.map_or_else(|| icon(Icon::HeartOutline), |about| about.pop.view(thumb, "like-pop"));
         let like = button("like", thumb, "Like", Some(likes.cloned().unwrap_or("Like".into())), is_low)
             .aria_selected(is_liked)
             .on_click(presses(cx, |this, cx| this.rate(LikeStatus::Liked, cx)));
-        let dislikes = self.dislikes.as_ref().map_or("Dislike".into(), |count| count.short.clone());
-        let thumb = icon(if is_disliked { Icon::Disliked } else { Icon::Dislike });
-        let dislike = button("dislike", thumb, "Dislike", Some(dislikes), is_low)
-            .aria_selected(is_disliked)
-            .on_click(presses(cx, |this, cx| this.rate(LikeStatus::Disliked, cx)));
+        // YouTube has it behind the dots. Whoever wants the number sees it here.
+        let dislikes = self.dislikes.as_ref().map(|count| {
+            div()
+                .h(px(LINE))
+                .mt(px(-4.0))
+                .flex()
+                .items_center()
+                .gap(px(3.0))
+                .text_size(px(LABEL))
+                .font_weight(FontWeight::MEDIUM)
+                .child(if is_disliked { Icon::Disliked } else { Icon::Dislike }.view(LABEL, white(1.0)))
+                .child(count.short.clone())
+        });
         let count = about.map_or("Comments".into(), |about| about.comment_count.clone());
         let comments = button("comments", icon(Icon::Comment), "Comments", Some(count), is_low)
             .on_click(presses(cx, |_, cx| cx.emit(ShortEvent::Open(Panel::Comments))));
@@ -65,7 +73,12 @@ impl Short {
         let more =
             button("more", icon(Icon::MoreHorizontal), "More", None, true).on_click(presses(cx, Self::open_menu));
         let room = about.is_none().then(|| div().mt_2().size(px(SOUND)));
-        column.children([like, dislike, comments, save, share, more]).children(self.render_sound(cx)).children(room)
+        column
+            .child(like)
+            .children(dislikes)
+            .children([comments, save, share, more])
+            .children(self.render_sound(cx))
+            .children(room)
     }
 
     fn render_sound(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {

@@ -13,10 +13,12 @@ use gpui::{
 
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
+use crate::press::Touchable;
 use crate::shared_page::offer_page;
-use crate::slide_up::SlideUp;
+use crate::slide_up::{SlideUp, is_up};
 use crate::small_row::{small_row, waiting_small_row};
 use crate::soon::{message, wide_button};
+use crate::tabs::bar_height;
 use crate::top_bar::{TOP_BAR, icon_button};
 use crate::video::{InPlaylist, Video};
 use crate::video_row::{ASPECT, avatar};
@@ -213,10 +215,14 @@ impl PlaylistPage {
     }
 
     // One step within the page. Returns whether there was one.
+    pub fn has_step(&self) -> bool {
+        self.description.is_open()
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
         let is_open = self.description.is_open();
         if is_open {
-            self.description.close();
+            self.description.close(cx);
             cx.notify();
         }
         is_open
@@ -248,7 +254,7 @@ impl PlaylistPage {
                 Some(id) => row
                     .role(Role::Button)
                     .aria_label(name)
-                    .active(|row| row.opacity(0.7))
+                    .ripples(theme)
                     .on_click(emits(PageEvent::Go(Destination::channel(id.to_string())), cx)),
                 None => row,
             }
@@ -262,7 +268,7 @@ impl PlaylistPage {
                 .text_ellipsis()
                 .text_color(secondary)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.description.open();
+                    this.description.open(cx);
                     cx.notify();
                 }))
                 .child(text)
@@ -283,7 +289,6 @@ impl PlaylistPage {
             })
         });
         let hidden = self.hidden.as_ref().map(|hidden| {
-            let pressed = theme.chip;
             div()
                 .id("show-hidden")
                 .role(Role::Button)
@@ -293,7 +298,7 @@ impl PlaylistPage {
                 .flex()
                 .items_center()
                 .gap_3()
-                .active(move |row| row.bg(pressed))
+                .ripples(theme)
                 .on_click(cx.listener(|this, _, _, cx| this.show_hidden(cx)))
                 .child(Icon::Info.view(20.0, secondary))
                 .child(div().flex_1().min_w_0().text_color(secondary).child(SharedString::from(&hidden.text)))
@@ -390,9 +395,24 @@ impl PlaylistPage {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.description_scroll)
-            .child(div().px(px(SIDE)).pb(px(SIDE)).text_size(px(14.0)).line_height(px(20.0)).child(text));
+            .child(
+                div()
+                    .px(px(SIDE))
+                    .pb(px(SIDE) + bar_height(window))
+                    .text_size(px(14.0))
+                    .line_height(px(20.0))
+                    .child(text),
+            );
         let title = "Description".into();
-        self.description.view(title, body.into_any_element(), |page: &mut Self| &mut page.description, window, cx)
+        let is_at_top = is_up(&self.description_scroll);
+        self.description.view(
+            title,
+            body.into_any_element(),
+            is_at_top,
+            |page: &mut Self| &mut page.description,
+            window,
+            cx,
+        )
     }
 }
 
@@ -411,7 +431,7 @@ fn big_button(id: &'static str, icon: Icon, label: &'static str, background: Rgb
         .bg(background)
         .text_color(text)
         .font_weight(FontWeight::MEDIUM)
-        .active(|button| button.opacity(0.8))
+        .lights_up_in(text)
         .child(icon.view(22.0, text))
         .child(label)
 }
@@ -443,7 +463,7 @@ impl Render for PlaylistPage {
         let width = f32::from(window.viewport_size().width - safe.left - safe.right);
         let theme = cx.global::<Theme>().clone();
         let body = if let Some(Trouble::Refused(reason)) = &self.trouble {
-            message(Some(Icon::Playlist), reason.clone(), None, &theme).into_any_element()
+            message(Some(Icon::Playlist), reason.clone(), None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(move |this, index: usize, _, cx| {
                 let theme = cx.global::<Theme>();
@@ -452,7 +472,7 @@ impl Render for PlaylistPage {
                 let offer = Some(emits(PageEvent::Offer(video.clone()), cx));
                 small_row(place, video, theme, emits(PageEvent::Open(video.clone()), cx), offer, cx).into_any_element()
             });
-            list(self.list.clone(), lines).size_full().into_any_element()
+            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
         };
         div()
             .size_full()

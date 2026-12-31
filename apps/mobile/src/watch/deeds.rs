@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
-use ferristube_ui::icons::Icon;
+use ferristube_phone_sys::{Haptic, haptic};
 use gpui::{App, Context, SharedString, Window};
 
 use super::{Watch, WatchEvent};
@@ -11,7 +11,11 @@ use crate::sheet::{Entry, Menu};
 
 // What changes something in the person's account. The page shows it at once, and takes it back if YouTube refuses.
 impl Watch {
-    pub(super) fn rate(&mut self, wanted: LikeStatus, cx: &mut Context<Self>) {
+    pub fn rating(&self) -> LikeStatus {
+        self.details.as_ref().map_or(LikeStatus::None, |details| details.like_status)
+    }
+
+    pub fn rate(&mut self, wanted: LikeStatus, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else {
             let deed = if wanted == LikeStatus::Liked { Deed::Like } else { Deed::Dislike };
             return cx.emit(WatchEvent::Needs(deed));
@@ -19,6 +23,10 @@ impl Watch {
         let (Some(details), Some(video)) = (&mut self.details, &self.video) else { return };
         let after = if details.like_status == wanted { LikeStatus::None } else { wanted };
         details.like_status = after;
+        if after != LikeStatus::None {
+            self.rated = Some((after, cx.animation_clock()));
+            haptic(Haptic::Confirm);
+        }
         let clicks = details.ratings.clone();
         let sent = rate(&clicks, &self.backend, who, video.id.clone(), after, cx);
         self.count_your_dislike();
@@ -39,32 +47,24 @@ impl Watch {
         cx.notify();
     }
 
-    pub(super) fn subscribe(&mut self, cx: &mut Context<Self>) {
+    // Everyone who made the video together.
+    pub(super) fn offer_creators(&mut self, cx: &mut Context<Self>) {
         if !self.backend.youtube.account().is_signed_in() {
             return cx.emit(WatchEvent::Needs(Deed::Subscribe));
         }
         let Some(details) = &self.details else { return };
-        match details.creators.as_slice() {
-            [] => {}
-            [creator] if creator.is_subscribed => {
-                let act = self.changing(creator.id.clone(), false, cx);
-                let title = Some(format!("Unsubscribe from {}?", creator.name).into());
-                let entries = vec![Entry::new(Icon::Unsubscribe, "Unsubscribe", act)];
-                cx.emit(WatchEvent::Menu(Menu { title, entries, ..Menu::default() }));
-            }
-            [creator] => {
-                let id = creator.id.clone();
-                self.change_subscription(id, true, cx);
-            }
-            several => {
-                let entries = several.iter().map(|creator| {
-                    let act = self.changing(creator.id.clone(), !creator.is_subscribed, cx);
-                    let entry = Entry::person(creator.name.clone(), creator.avatar.clone(), act);
-                    entry.set_to(if creator.is_subscribed { "Unsubscribe" } else { "Subscribe" })
-                });
-                let entries = entries.collect();
-                cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));
-            }
+        let entries = details.creators.iter().map(|creator| {
+            let act = self.changing(creator.id.clone(), !creator.is_subscribed, cx);
+            let entry = Entry::person(creator.name.clone(), creator.avatar.clone(), act);
+            entry.set_to(if creator.is_subscribed { "Unsubscribe" } else { "Subscribe" })
+        });
+        let entries = entries.collect();
+        cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));
+    }
+
+    pub fn save_this(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.video.as_ref().map(|video| video.id.clone()) {
+            self.save(id, cx);
         }
     }
 

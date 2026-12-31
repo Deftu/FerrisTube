@@ -39,6 +39,8 @@ pub struct FoundVideo {
     pub title: String,
     pub channel: Option<String>,
     pub channel_id: Option<String>,
+    // Reads like "@somechannel".
+    pub handle: Option<String>,
     pub channel_avatar: Option<String>,
     pub is_verified: bool,
     pub details: Option<String>,
@@ -222,6 +224,7 @@ fn read_video(video: &Value) -> Option<FoundVideo> {
         title: text(&video["title"])?,
         channel: text(owner),
         channel_id: channel_id(owner),
+        handle: handle(owner),
         channel_avatar: avatar.into_iter().find_map(|avatar| picture(avatar, 68)),
         is_verified: is_verified(&video["ownerBadges"]),
         details: join(&details),
@@ -259,6 +262,7 @@ fn read_video_card(card: &Value) -> Option<FoundVideo> {
     let owner = &card["bylineText"];
     video.channel = text(owner);
     video.channel_id = channel_id(owner);
+    video.handle = handle(owner);
     if let Some(facts) = text(&card["metadataText"]).filter(|facts| !facts.is_empty()) {
         let details: Vec<_> = facts.split(" · ").map(str::to_owned).collect();
         video.views_length = views_length(&details, video.is_live);
@@ -304,6 +308,7 @@ fn read_video_lockup(lockup: &Value) -> Option<FoundVideo> {
         title: text(&metadata["title"])?,
         channel: text(&channel["text"]),
         channel_id: channel_id(channel).or_else(|| channel_id(&metadata["image"])),
+        handle: handle(channel).or_else(|| handle(&metadata["image"])),
         channel_avatar: find(&metadata["image"], "avatarViewModel").and_then(|avatar| image(&avatar["image"], 68)),
         is_verified: is_verified_part(channel),
         details: join(&details),
@@ -498,6 +503,14 @@ fn channel_id(value: &Value) -> Option<String> {
     let mut ids = Vec::new();
     find_all(value, "browseId", &mut ids);
     ids.into_iter().filter_map(Value::as_str).find(|id| id.starts_with("UC")).map(str::to_owned)
+}
+
+// Channels without one have their id in the address.
+pub fn handle(value: &Value) -> Option<String> {
+    let mut addresses = Vec::new();
+    find_all(value, "canonicalBaseUrl", &mut addresses);
+    let mut handles = addresses.into_iter().filter_map(|address| address.as_str()?.strip_prefix('/'));
+    handles.find(|handle| handle.starts_with('@')).map(str::to_owned)
 }
 
 // Such as "View full playlist".

@@ -1518,6 +1518,11 @@ impl App {
         self.platform.is_cursor_visible()
     }
 
+    /// The time that [`Change`](crate::Change) counts in.
+    pub fn animation_clock(&self) -> Duration {
+        self.background_executor.now() - self.synced_animation_epoch
+    }
+
     /// Returns whether non-essential animations (e.g. loading spinners) should
     /// be rendered in a static state instead of animating.
     pub fn reduce_motion(&self) -> bool {

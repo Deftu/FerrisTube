@@ -26,12 +26,13 @@ final class Native {
      */
     static native void surfaceDestroyed(int viewId);
 
-    static native void frame(int viewId, long frameTimeNanos);
+    /** Returns whether there was something to draw. */
+    static native boolean frame(int viewId, long frameTimeNanos);
 
-    /** Draws at once, so that a new surface or size never shows up black or stretched. */
-    static native void drawNow(int viewId);
+    /** Draws at once, so that a new surface or size never shows up black or stretched. Returns whether it could. */
+    static native boolean drawNow(int viewId);
 
-    static native void touch(int viewId, int phase, int pointerId, float x, float y);
+    static native void touch(int viewId, int phase, int pointerId, float x, float y, int age);
 
     static native boolean key(int viewId, boolean isDown, int keyCode, int metaState, int character, int plainCharacter,
         boolean isRepeat);

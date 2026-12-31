@@ -3,8 +3,8 @@ use ferristube_innertube::{CommentSource, PostLink, PostPage as Found};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AnyView, Context, Div, Entity, EventEmitter, SharedString, StyleRefinement, Subscription, Task, Window,
-    div, px,
+    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, SharedString, StyleRefinement, Subscription, Task,
+    Window, div, px,
 };
 
 use super::PostCard;
@@ -53,7 +53,8 @@ impl PostPage {
             cx.subscribe(&top, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&comments, |_, _, event, cx| {
                 cx.emit(match event {
-                    CommentsEvent::Changed => return cx.notify(),
+                    // Its comments are only there together with the post.
+                    CommentsEvent::Changed | CommentsEvent::Retry => return cx.notify(),
                     CommentsEvent::Follow(target) => PageEvent::Go(Destination::of(target)),
                     CommentsEvent::Say(text) => PageEvent::Say(text.clone()),
                     CommentsEvent::Needs(deed) => PageEvent::Needs(*deed),
@@ -122,6 +123,10 @@ impl PostPage {
     }
 
     // From the replies to the comments. Returns whether there was a step.
+    pub fn has_step(&self, cx: &App) -> bool {
+        self.comments.read(cx).has_replies_open()
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
         self.comments.read(cx).has_replies_open() && self.comments.update(cx, |comments, cx| comments.close_replies(cx))
     }

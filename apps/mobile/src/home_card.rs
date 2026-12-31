@@ -1,0 +1,196 @@
+use std::rc::Rc;
+use std::time::Duration;
+
+use ferristube_innertube::LikeStatus;
+use ferristube_tidy::Part;
+use ferristube_ui::icons::Icon;
+use ferristube_ui::theme::Theme;
+use gpui::prelude::*;
+use gpui::{App, Change, Div, FontWeight, Hsla, Rgba, Role, Stateful, Window, changing, div, px, rgb};
+
+use crate::motion::{JUMP, JUMP_SWELLS};
+use crate::press::Touchable;
+use crate::tone::is_light;
+use crate::tools::hides;
+use crate::video::Video;
+use crate::video_row::{ASPECT, avatar, facts, thumbnail, waiting_bar};
+
+// Measured on a card of December 2026, from the lower edge of the picture.
+const SIDE: f32 = 16.0;
+const ABOVE_TITLE: f32 = 12.0;
+const TITLE_LINE: f32 = 20.0;
+const ABOVE_ROW: f32 = 10.0;
+const ROW: f32 = 36.0;
+const BELOW_ROW: f32 = 18.0;
+const BESIDE_AVATAR: f32 = 8.0;
+const NAME_LINE: f32 = 18.0;
+const RADIUS: f32 = 12.0;
+// To the next one.
+const GAP: f32 = 20.0;
+// From the middle of one button to the next one's, and what a finger can hit.
+const BUTTON: (f32, f32) = (42.0, 48.0);
+const ICON: f32 = 22.0;
+// How much lighter it is than the page.
+const LIGHTER: f32 = 0.08;
+const LIGHT_GROUND: u32 = 0xf2f2f4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Open,
+    Channel,
+    Like,
+    Comments,
+    Save,
+    More,
+}
+
+pub fn card_color(theme: &Theme) -> Hsla {
+    if is_light(theme) { theme.background.into() } else { Hsla::from(theme.text).opacity(LIGHTER) }
+}
+
+// Of the page that the cards are on. White cards need a darker one.
+pub fn ground(theme: &Theme) -> Rgba {
+    if is_light(theme) { rgb(LIGHT_GROUND) } else { theme.background }
+}
+
+// A video on Home, with its buttons. `liked` is when the person liked it here, if they did.
+pub fn home_card(
+    index: usize,
+    video: &Rc<Video>,
+    width: f32,
+    rating: LikeStatus,
+    liked: Option<Duration>,
+    on_deed: impl Fn(Deed, &Rc<Video>, &mut Window, &mut App) + Clone + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.global::<Theme>();
+    let (title, picture) = video.look(cx);
+    let deed = |deed: Deed| {
+        let (on_deed, video) = (on_deed.clone(), video.clone());
+        move |window: &mut Window, cx: &mut App| on_deed(deed, &video, window, cx)
+    };
+    let button = |id: &'static str, icon: Icon, name: &'static str, change: Option<Change>, act: Deed| {
+        let act = deed(act);
+        let (width, height) = BUTTON;
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(name)
+            .flex_none()
+            .w(px(width))
+            .h(px(height))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .lights_up(theme)
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                act(window, cx);
+            })
+            .child(changing(icon.view(ICON, theme.text), change))
+    };
+    let jump = liked.map(|since| Change { since, lasts: JUMP, swells: JUMP_SWELLS, ..Change::default() });
+    let thumb = if rating == LikeStatus::Liked { Icon::Liked } else { Icon::Like };
+    let (open, channel, hold) = (deed(Deed::Open), deed(Deed::Channel), deed(Deed::More));
+    let who = div()
+        .id("channel")
+        .role(Role::Button)
+        .aria_label(video.channel.clone().unwrap_or_else(|| "Channel".into()))
+        .flex_1()
+        .min_w_0()
+        .h(px(ROW))
+        .flex()
+        .items_center()
+        .gap(px(BESIDE_AVATAR))
+        .rounded_full()
+        .when(video.channel_id.is_some(), |who| {
+            who.lights_up(theme).on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                channel(window, cx);
+            })
+        })
+        .child(avatar(video.avatar.clone(), ROW, theme))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(12.0))
+                .line_height(px(NAME_LINE))
+                .text_color(theme.text_secondary)
+                .children(
+                    video.handle.clone().or_else(|| video.channel.clone()).map(|name| div().truncate().child(name)),
+                )
+                .child(facts(video, theme)),
+        );
+    let row = div()
+        .h(px(ROW))
+        .pl(px(SIDE))
+        .pr(px(SIDE))
+        .flex()
+        .items_center()
+        .child(who)
+        .when(!hides(Part::LikeButtons, cx), |row| row.child(button("like", thumb, "Like", jump, Deed::Like)))
+        .when(!hides(Part::Comments, cx), |row| {
+            row.child(button("comments", Icon::Comment, "Comments", None, Deed::Comments))
+        })
+        .when(!hides(Part::SaveButton, cx), |row| row.child(button("save", Icon::Save, "Save", None, Deed::Save)))
+        .child(button("more", Icon::MoreHorizontal, "More", None, Deed::More));
+    let words = div()
+        .rounded_b(px(RADIUS))
+        .bg(card_color(theme))
+        .pt(px(ABOVE_TITLE))
+        .pb(px(BELOW_ROW))
+        .flex()
+        .flex_col()
+        .gap(px(ABOVE_ROW))
+        .child(
+            div()
+                .px(px(SIDE))
+                .text_size(px(16.0))
+                .line_height(px(TITLE_LINE))
+                .font_weight(FontWeight::MEDIUM)
+                .line_clamp(2)
+                .text_ellipsis()
+                .child(title.clone()),
+        )
+        .child(row);
+    let card = div()
+        .id(("video", index))
+        .role(Role::Button)
+        .aria_label(title)
+        .w_full()
+        .rounded_b(px(RADIUS))
+        .ripples(theme)
+        .on_click(move |_, window, cx| open(window, cx))
+        .holds(move |window, cx| hold(window, cx))
+        .child(thumbnail(video, picture, width, width / ASPECT, 0.0, theme))
+        .child(words);
+    div().id(("card", index)).w_full().pb(px(GAP)).child(card)
+}
+
+pub fn waiting_card(width: f32, theme: &Theme) -> impl IntoElement + use<> {
+    let words =
+        div().flex_1().flex().flex_col().gap(px(6.0)).child(waiting_bar(0.4, theme)).child(waiting_bar(0.3, theme));
+    div().w_full().pb(px(GAP)).child(div().w_full().h(px(width / ASPECT)).bg(theme.chip)).child(
+        div()
+            .rounded_b(px(RADIUS))
+            .bg(card_color(theme))
+            .px(px(SIDE))
+            .pt(px(ABOVE_TITLE))
+            .pb(px(BELOW_ROW))
+            .flex()
+            .flex_col()
+            .gap(px(ABOVE_ROW))
+            .child(div().h(px(TITLE_LINE)).flex().items_center().child(waiting_bar(0.7, theme)))
+            .child(
+                div()
+                    .h(px(ROW))
+                    .flex()
+                    .items_center()
+                    .gap(px(BESIDE_AVATAR))
+                    .child(avatar(None, ROW, theme))
+                    .child(words),
+            ),
+    )
+}

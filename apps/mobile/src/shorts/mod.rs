@@ -32,6 +32,7 @@ use self::short::{Manner, Short, ShortEvent};
 use crate::destination::PageEvent;
 use crate::on_air::{OnAir, Source};
 use crate::player::Player;
+use crate::press::Touchable;
 use crate::strip::Strip;
 use crate::tabs::TABS;
 use crate::tools::Tools;
@@ -118,7 +119,8 @@ impl ShortsPage {
         let comments = cx.new(Comments::new);
         let subscriptions = [
             cx.subscribe(&comments, |this, _, event, cx| match event {
-                CommentsEvent::Changed => cx.notify(),
+                // It opens them once it knows where they are.
+                CommentsEvent::Changed | CommentsEvent::Retry => cx.notify(),
                 CommentsEvent::Follow(target) => this.follow(target, cx),
                 CommentsEvent::Say(text) => cx.emit(PageEvent::Say(text.clone())),
                 CommentsEvent::Needs(deed) => cx.emit(PageEvent::Needs(*deed)),
@@ -533,7 +535,7 @@ impl ShortsPage {
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .active(|button| button.bg(white(0.2)))
+                .lights_up_in(white(1.0))
                 .child(icon.view(26.0, white(1.0)))
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
         };
@@ -553,7 +555,7 @@ impl Render for ShortsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.manner.set(manner(self.manner.get().speed, window));
         let height = space(window).height;
-        let covered = self.panel.covers(height, cx);
+        let covered = self.panel.covers();
         if self.strip.is_moving() && !self.strip.is_held() {
             window.request_animation_frame();
         }

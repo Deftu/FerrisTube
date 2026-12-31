@@ -5,23 +5,33 @@ use ferristube_innertube::{ChannelPage as Found, TabKind, is_same_tab};
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::is_shorts_tab;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, ImageSource, ObjectFit, Pixels, Role, ScrollHandle, SharedString,
-    Subscription, Window, canvas, div, img, px, relative,
+    Context, Div, Entity, EventEmitter, FontWeight, Hsla, ImageSource, Img, ObjectFit, Pixels, Role, ScrollHandle,
+    SharedString, Subscription, Window, canvas, div, img, linear_color_stop, linear_gradient, px,
 };
 
 use crate::destination::{Destination, PageEvent, emits};
+use crate::motion::PICTURE as PICTURE_FADES;
+use crate::press::Touchable;
 use crate::subscribe_button::{Shape, SubscribeButton};
+use crate::tone::{Tone, on_tone};
 use crate::tools::hides;
+use crate::top_bar::TOP_BAR;
 use crate::video_row::avatar;
 
-// The website's own shape. The rest is guessed.
-const BANNER: f32 = 1070.0 / 172.5;
-const SIDE: f32 = 12.0;
-const RADIUS: f32 = 12.0;
+// Measured on YouTube's own drawing of July 2026: the banner reaches up behind the clock and fades into the page, and all
+// the rest is in the middle.
+const BANNER: f32 = 176.0;
+const FADES: f32 = 72.0;
 const PICTURE: f32 = 72.0;
+const RIM: f32 = 3.0;
+const SIDE: f32 = 16.0;
+// Of the channel's name: its size and its line.
+const NAME: (f32, f32) = (26.0, 32.0);
+const LETTERS: f32 = 14.0;
+const LETTERS_LINE: f32 = 20.0;
 pub const TABS: f32 = 48.0;
 const TAB_SPACE: f32 = 12.0;
 const LINE: f32 = 2.0;
@@ -40,7 +50,7 @@ pub struct ChannelHeader {
     tab: Option<String>,
     // What was searched for has no tab.
     is_searching: bool,
-    // How far the tabs are below the top.
+    // How far the tabs are below the bar with the buttons.
     tabs_top: Rc<Cell<Pixels>>,
     scrolls: [ScrollHandle; 2],
 }
@@ -55,6 +65,7 @@ struct Channel {
     more_links: Option<SharedString>,
     avatar: Option<ImageSource>,
     banner: Option<ImageSource>,
+    tone: Option<Tone>,
     button: Entity<SubscribeButton>,
     tabs: Vec<Tab>,
     first_tab: Option<String>,
@@ -92,6 +103,9 @@ impl ChannelHeader {
             let name = name.clone();
             |cx| SubscribeButton::new(id, name, page.is_subscribed, page.bell.clone(), Shape::Wide, cx)
         });
+        // Another tab brings the same banner again. If it's another one, its picture says so once it's there.
+        let tone = self.channel.as_ref().and_then(|known| known.tone).filter(|_| page.banner.is_some());
+        button.update(cx, |button, cx| button.tint(tone, cx));
         let events = cx.subscribe(&button, |_, _, event: &PageEvent, cx| cx.emit(event.clone()));
         let numbers = page.details.as_ref().map(|details| details.replace(SENT_DOT, " · ").into());
         self.channel = Some(Channel {
@@ -107,6 +121,7 @@ impl ChannelHeader {
             more_links: page.more_links.clone().map(Into::into),
             avatar: page.avatar.clone().map(Into::into),
             banner: page.banner.clone().map(Into::into),
+            tone,
             button,
             tabs: page
                 .tabs
@@ -122,6 +137,13 @@ impl ChannelHeader {
         });
         let tab = self.tab.take();
         self.tab = self.tab_key(tab);
+        cx.notify();
+    }
+
+    fn tint(&mut self, tone: Option<Tone>, cx: &mut Context<Self>) {
+        let Some(channel) = &mut self.channel else { return };
+        channel.tone = tone;
+        channel.button.update(cx, |button, cx| button.tint(tone, cx));
         cx.notify();
     }
 
@@ -172,7 +194,7 @@ impl ChannelHeader {
                 .flex()
                 .items_center()
                 .when(!is_selected, |tab| tab.text_color(theme.text_secondary))
-                .active(|tab| tab.opacity(0.7))
+                .ripples(theme)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let Some(tab) = this.channel.as_ref().and_then(|channel| channel.tabs.get(index)) else { return };
                     match tab.params.clone() {
@@ -194,56 +216,52 @@ impl ChannelHeader {
             .bg(theme.background)
             .border_b_1()
             .border_color(theme.outline)
-            .text_size(px(15.0))
+            .text_size(px(16.0))
             .font_weight(FontWeight::MEDIUM)
             .children(tabs)
     }
 
-    fn render_channel(&self, channel: &Channel, theme: &Theme, cx: &Context<Self>) -> Div {
-        let banner = channel.banner.clone().map(|banner| {
-            div().px(px(SIDE)).pb_3().child(
-                div().w_full().aspect_ratio(BANNER).rounded(px(RADIUS)).overflow_hidden().bg(theme.chip).child(
-                    img(banner).size_full().aspect_ratio(BANNER).rounded(px(RADIUS)).object_fit(ObjectFit::Cover),
-                ),
-            )
-        });
+    fn render_channel(&self, channel: &Channel, top: Pixels, theme: &Theme, cx: &Context<Self>) -> Div {
+        let picture = avatar(channel.avatar.clone(), PICTURE, theme);
         let name = div()
+            .px(px(SIDE))
             .flex()
             .items_center()
-            .gap_1()
+            .justify_center()
+            .gap(px(6.0))
             .child(
                 div()
                     .min_w_0()
                     .line_clamp(2)
                     .text_ellipsis()
-                    .text_size(px(22.0))
-                    .line_height(px(28.0))
+                    .text_center()
+                    .text_size(px(NAME.0))
+                    .line_height(px(NAME.1))
                     .font_weight(FontWeight::BOLD)
                     .child(channel.name.clone()),
             )
             .when(channel.is_verified, |name| name.child(Icon::Verified.view(16.0, theme.text_secondary)));
-        let small = |text: SharedString| div().truncate().text_size(px(12.0)).line_height(px(18.0)).child(text);
-        let words = div()
-            .flex_1()
-            .min_w_0()
-            .child(name)
-            .children(channel.handle.clone().map(|handle| small(handle).font_weight(FontWeight::MEDIUM)))
-            .children(channel.numbers.clone().map(|numbers| small(numbers).text_color(theme.text_secondary)));
+        let facts = [channel.handle.clone(), channel.numbers.clone()].into_iter().flatten();
+        let facts = facts.map(|fact| div().min_w_0().truncate().child(fact)).collect::<Vec<_>>();
+        let facts = div().px(px(SIDE)).pt_1().flex().justify_center().gap_2().children(facts);
         let about = div()
             .id("about")
             .role(Role::Button)
             .aria_label("About this channel")
-            .px(px(SIDE))
-            .py_2()
+            .mx(px(SIDE))
+            .my_1()
+            .px_2()
+            .py_1()
+            .rounded(px(8.0))
             .flex()
+            .flex_col()
             .items_center()
-            .text_size(px(14.0))
-            .line_height(px(20.0))
+            .text_center()
             .text_color(theme.text_secondary)
-            .active(|about| about.opacity(0.7))
+            .ripples(theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::About)))
-            .child(div().min_w_0().truncate().child(channel.summary.clone()))
-            .child(div().flex_none().pl_1().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("...more"));
+            .child(div().w_full().line_clamp(2).text_ellipsis().child(channel.summary.clone()))
+            .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("more"));
         let link = channel.link.as_ref().map(|(label, page)| {
             let more = channel.more_links.clone().map(|more| {
                 div()
@@ -256,25 +274,44 @@ impl ChannelHeader {
             let open = emits(PageEvent::Go(page.clone()), cx);
             let link = div().id("link").role(Role::Link).aria_label(label.clone()).min_w_0().truncate();
             let link = link.text_color(theme.link).on_click(open).child(label.clone());
-            div().px(px(SIDE)).pb_2().flex().text_size(px(14.0)).line_height(px(20.0)).child(link).children(more)
+            div().px(px(SIDE)).pb_2().flex().justify_center().child(link).children(more)
         });
+        let banner = channel.banner.clone().map(|banner| img(banner).on_image(on_tone(channel.tone, Self::tint, cx)));
         div()
             .w_full()
-            .pt_1()
-            .children(banner)
-            .child(
-                div()
-                    .px(px(SIDE))
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .child(avatar(channel.avatar.clone(), PICTURE, theme))
-                    .child(words),
-            )
+            .text_size(px(LETTERS))
+            .line_height(px(LETTERS_LINE))
+            .child(render_banner(banner, picture, top, theme))
+            .child(name)
+            .child(facts.text_color(theme.text_secondary))
             .child(about)
             .children(link)
-            .child(div().px(px(SIDE)).py_2().child(channel.button.clone()))
+            .child(div().px(px(SIDE)).pt_1().pb_2().child(channel.button.clone()))
     }
+}
+
+// With the channel's picture halfway over its lower edge. Without one, there's only room for the buttons on top.
+fn render_banner(banner: Option<Img>, picture: Div, top: Pixels, theme: &Theme) -> Div {
+    let height = if banner.is_some() { px(BANNER) } else { top + px(PICTURE / 2.0) };
+    let clear = Hsla::from(theme.background).opacity(0.0);
+    let fade = linear_gradient(180.0, linear_color_stop(clear, 0.0), linear_color_stop(theme.background, 1.0));
+    let banner = banner.map(|banner| {
+        let shade = linear_gradient(180.0, linear_color_stop(black(0.5), 0.0), linear_color_stop(black(0.0), 1.0));
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(height)
+            .overflow_hidden()
+            .child(banner.id("banner").size_full().object_fit(ObjectFit::Cover).fade_in(PICTURE_FADES))
+            .child(div().absolute().top_0().left_0().w_full().h(top).bg(shade))
+            .child(div().absolute().bottom_0().left_0().w_full().h(px(FADES)).bg(fade))
+    });
+    let rim = div().rounded_full().p(px(RIM)).bg(theme.background).child(picture);
+    div().relative().w_full().h(height + px(PICTURE / 2.0 + RIM + 6.0)).children(banner).child(
+        div().absolute().top(height - px(PICTURE / 2.0 + RIM)).left_0().w_full().flex().justify_center().child(rim),
+    )
 }
 
 fn params_of(kind: &TabKind) -> Option<String> {
@@ -285,33 +322,23 @@ fn params_of(kind: &TabKind) -> Option<String> {
 }
 
 // Where everything will be, while it loads.
-fn waiting(theme: &Theme) -> Div {
-    let bar = |share: f32| div().h(px(16.0)).w(relative(share)).rounded(px(4.0)).bg(theme.chip);
-    div()
-        .w_full()
-        .pt_1()
-        .child(div().px(px(SIDE)).pb_3().child(div().w_full().aspect_ratio(BANNER).rounded(px(RADIUS)).bg(theme.chip)))
-        .child(
-            div()
-                .px(px(SIDE))
-                .pb_4()
-                .flex()
-                .items_center()
-                .gap_4()
-                .child(avatar(None, PICTURE, theme))
-                .child(div().flex_1().flex().flex_col().gap_2().child(bar(0.7)).child(bar(0.4))),
-        )
+fn waiting(top: Pixels, theme: &Theme) -> Div {
+    let bar = |width: f32| div().h(px(14.0)).w(px(width)).rounded(px(4.0)).bg(theme.chip);
+    let words =
+        div().flex().flex_col().items_center().gap_3().pb_4().child(bar(160.0)).child(bar(220.0)).child(bar(260.0));
+    div().w_full().child(render_banner(None, avatar(None, PICTURE, theme), top, theme)).child(words)
 }
 
 impl Render for ChannelHeader {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>();
+        let top = window.insets().safe_area.top + px(TOP_BAR);
         let above = match &self.channel {
-            Some(channel) => self.render_channel(channel, theme, cx),
-            None => waiting(theme),
+            Some(channel) => self.render_channel(channel, top, theme, cx),
+            None => waiting(top, theme),
         };
         let tabs_top = self.tabs_top.clone();
-        let measure = canvas(move |bounds, _, _| tabs_top.set(bounds.size.height), |_, (), _, _| {});
+        let measure = canvas(move |bounds, _, _| tabs_top.set(bounds.size.height - top), |_, (), _, _| {});
         div()
             .w_full()
             .child(above.relative().child(measure.absolute().inset_0()))

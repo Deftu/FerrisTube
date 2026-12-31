@@ -26,6 +26,10 @@ video surfaces, for Linux and Android:
 - `src/wgpu_backdrop.rs`, `src/shaders_backdrop.wgsl`: what `Window::set_backdrop` and `showing_backdrop` in `gpui` ask for. The
   frame starts with the backdrop. Rectangles that show it are drawn with the opaque ones, which write their color without
   blending. Everything softer has two pipelines whose blend constant is the backdrop. They're made with the first such frame.
+- `src/wgpu_blur.rs`: what `VideoSource::blurs_below` asks for. `WgpuRendererCore::blur_below` draws that part of the window a second time,
+  only with what lies below, into a texture of that size. It's shrunk to an eighth, blurred in both directions and drawn
+  enlarged. `origin` in the shaders' `GlobalParams` says where such a part begins. If an opaque rectangle above covers all of it,
+  as a page does that fills the window, nothing of this happens. The shared loop over the batches is `draw_batches`.
 - `src/wgpu_renderer.rs`: `WgpuRenderer::can_be_seen_through`. The driver needs a surface with premultiplied alpha, which wgpu has
   with Vulkan and not with OpenGL.
 - `src/wgpu_corners.rs`: `WgpuRenderer::set_corner_radius` rounds the corners of the whole window.

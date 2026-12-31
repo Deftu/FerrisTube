@@ -88,6 +88,8 @@ struct GlobalParams {
     has_backdrop: u32,
     // As it is in the target, so premultiplied where that is.
     backdrop: vec4<f32>,
+    // Where the target begins in the window. Not 0 for a picture of a part of it.
+    origin: vec2<f32>,
 }
 
 struct GammaParams {
@@ -176,8 +178,12 @@ struct TransformationMatrix {
     translation: vec2<f32>,
 }
 
+fn window_position(target_position: vec4<f32>) -> vec2<f32> {
+    return target_position.xy + globals.origin;
+}
+
 fn to_device_position_impl(position: vec2<f32>) -> vec4<f32> {
-    let device_position = position / globals.viewport_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+    let device_position = (position - globals.origin) / globals.viewport_size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
     return vec4<f32>(device_position, 0.0, 1.0);
 }
 
@@ -610,12 +616,12 @@ fn shade_quad(input: QuadVarying) -> vec4<f32> {
     let quad = load_quad(input.quad_id);
     let prepared = PreparedBackground(input.background_color0, input.background_color1,
         input.background_tag);
-    let background = background_color(prepared, quad.background, quad.bounds, input.position.xy);
+    let background = background_color(prepared, quad.background, quad.bounds, window_position(input.position));
     let unrounded = !has_rounded_corners(quad.corner_radii);
 
     let size = quad.bounds.size;
     let half_size = size / 2.0;
-    let point = input.position.xy - quad.bounds.origin;
+    let point = window_position(input.position) - quad.bounds.origin;
     let center_to_point = point - half_size;
 
     // Signed distance field threshold for inclusion of pixels. 0.5 is the
@@ -1127,20 +1133,20 @@ fn shade_shadow(input: ShadowVarying) -> vec4<f32> {
 
     var alpha: f32;
     if (shadow.blur_radius == 0.0) {
-        let distance = quad_sdf(input.position.xy, shadow.shape_bounds, shadow.shape_corner_radii);
+        let distance = quad_sdf(window_position(input.position), shadow.shape_bounds, shadow.shape_corner_radii);
         alpha = saturate(0.5 - distance);
     } else {
         let center = shadow.shape_bounds.origin + shadow.shape_bounds.size / 2.0;
         let blur = PreparedBlurredRoundedRect(input.blur_shape, input.blur_r1,
                                               input.blur_exponent, input.blur_scale);
-        alpha = blurred_rounded_rect(input.position.xy - center, blur);
+        alpha = blurred_rounded_rect(window_position(input.position) - center, blur);
     }
 
     if (shadow.inset != 0u) {
         // The inset shadow is the complement of the (blurred) hole rect, clipped to the element.
         // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
         alpha = 1.0 - alpha;
-        let element_distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
+        let element_distance = quad_sdf(window_position(input.position), shadow.bounds, shadow.corner_radii);
         alpha *= saturate(0.5 - element_distance);
     }
 
@@ -1277,7 +1283,7 @@ fn correct_for_endpoint(endpoint: vec2<f32>, step: f32, reference: vec2<f32>, ce
 
 @fragment
 fn fs_path_tile(input: PathTileVarying) -> @location(0) vec4<f32> {
-    let center = floor(input.position.xy) + 0.5;
+    let center = floor(window_position(input.position)) + 0.5;
     if (input.background_tag == 0u
         && (any(center < input.curve_box.xy) || any(center > input.curve_box.zw))) {
         return blend_color(input.background_color0, 1.0);
@@ -1316,7 +1322,7 @@ fn fs_path_tile(input: PathTileVarying) -> @location(0) vec4<f32> {
 
     let prepared = PreparedBackground(input.background_color0, input.background_color1,
         input.background_tag);
-    let color = background_color(prepared, paint.color, paint.bounds, input.position.xy);
+    let color = background_color(prepared, paint.color, paint.bounds, window_position(input.position));
     return blend_color(color, coverage);
 }
 
@@ -1364,7 +1370,7 @@ fn fs_underline(input: UnderlineVarying) -> @location(0) vec4<f32> {
     let underline = load_underline(input.underline_id);
     let half_thickness = underline.thickness * 0.5;
 
-    let st = (input.position.xy - underline.bounds.origin) / underline.bounds.size.y - vec2<f32>(0.0, 0.5);
+    let st = (window_position(input.position) - underline.bounds.origin) / underline.bounds.size.y - vec2<f32>(0.0, 0.5);
     let frequency = M_PI_F * WAVE_FREQUENCY * underline.thickness / underline.bounds.size.y;
     let amplitude = (underline.thickness * WAVE_HEIGHT_RATIO) / underline.bounds.size.y;
 
@@ -1472,7 +1478,7 @@ fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
     if (sprite.grayscale != 0u) {
         color = vec4<f32>(vec3<f32>(dot(color.rgb, GRAYSCALE_FACTORS)), color.a);
     }
-    let distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
+    let distance = quad_sdf(window_position(input.position), sprite.bounds, sprite.corner_radii);
     return blend_color(color, input.opacity * saturate(0.5 - distance));
 }
 
@@ -1646,7 +1652,7 @@ fn fs_video(input: VideoVarying) -> @location(0) vec4<f32> {
         color = saturate(signal);
     }
     let radii = Corners(video.corner_radii.x, video.corner_radii.y, video.corner_radii.z, video.corner_radii.w);
-    let distance = quad_sdf(input.position.xy, video.bounds, radii);
+    let distance = quad_sdf(window_position(input.position), video.bounds, radii);
     var alpha = saturate(0.5 - distance);
     if (video.options.w > 0.0) {
         let bars = covered_bars();

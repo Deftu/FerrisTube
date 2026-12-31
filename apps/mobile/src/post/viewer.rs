@@ -7,6 +7,7 @@ use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{Context, ObjectFit, Pixels, Point, Role, SharedString, Size, Task, Window, div, img, point, px, size};
 
+use crate::press::Touchable;
 use crate::strip::{SETTLE, Strip};
 use crate::top_bar::TOP_BAR;
 use crate::touch::{Finger, Pull};
@@ -214,7 +215,7 @@ impl Render for Viewer {
             .justify_center()
             .rounded_full()
             .bg(black(0.4))
-            .active(|button| button.bg(white(0.2)))
+            .lights_up_in(white(1.0))
             .on_click(cx.listener(|this, _, _, cx| this.close(cx)))
             .child(Icon::Close.view(24.0, white(1.0)));
         page.child(

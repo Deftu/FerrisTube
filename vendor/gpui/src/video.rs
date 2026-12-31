@@ -79,6 +79,12 @@ pub trait VideoSource: Send + Sync {
     /// Linux that is the graphics card's place on the PCI bus. 0 stands for a card without a place, and
     /// for the only one there is on other systems.
     fn frame(&self, adapter: i64) -> Option<VideoFrame>;
+
+    /// Shows what lies below it instead, blurred by this standard deviation in pixels. Only one of them in a window, and
+    /// only where the renderer can: elsewhere nothing is drawn.
+    fn blurs_below(&self) -> Option<f32> {
+        None
+    }
 }
 
 /// A [`VideoSource`] stored in the scene.

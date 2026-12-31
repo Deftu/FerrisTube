@@ -14,6 +14,7 @@ mod writing;
 
 use std::mem::take;
 use std::rc::Rc;
+use std::time::Duration;
 
 use anyhow::Result;
 use ferristube_backend::downloads::is_unreachable;
@@ -34,12 +35,15 @@ use self::details::Details;
 use self::panel::{Panel, PanelKind};
 use self::transcript::Transcript;
 use crate::account::Deed;
-use crate::destination::Destination;
+use crate::destination::{Destination, PageEvent};
 use crate::downloads::DownloadList;
 use crate::drafts::Writing;
+use crate::piece::{Piece, filled};
+use crate::press::Touchable;
 use crate::rating::count_dislikes;
 use crate::sheet::Menu;
 use crate::shorts_shelf::hider;
+use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::tools::{Tools, hides};
 use crate::video::{Video, first_of};
 use crate::video_row::{video_row, waiting_row};
@@ -78,6 +82,11 @@ pub struct Watch {
     download: Option<(Icon, SharedString)>,
     has_failed: bool,
     dislikes: Option<DislikeCount>,
+    // The last thumb that was pressed, and when.
+    rated: Option<(LikeStatus, Duration)>,
+    // Nothing for a video by several channels.
+    subscribe_button: Option<(Entity<SubscribeButton>, Subscription)>,
+    comment_count: Option<SharedString>,
     up_next: Option<(Rc<Video>, Option<u32>)>,
     sieve: Sieve,
     related: Sifted<Rc<Video>>,
@@ -87,6 +96,9 @@ pub struct Watch {
     list: ListState,
     comments: Entity<Comments>,
     panel: Panel,
+    // Both stay as they were drawn while the panel moves.
+    page_part: Entity<Piece<Self>>,
+    panel_part: Entity<Piece<Self>>,
     transcript: Transcript,
     // The start of the chapter that the player repeats.
     repeated: Option<f64>,
@@ -114,6 +126,7 @@ impl Watch {
         let comments = cx.new(Comments::new);
         let subscription = cx.subscribe(&comments, |this, _, event, cx| match event {
             CommentsEvent::Changed => {
+                this.comment_count = this.comments.read(cx).count();
                 this.list.remeasure_items(0..1);
                 cx.notify();
             }
@@ -122,6 +135,7 @@ impl Watch {
             CommentsEvent::Needs(deed) => cx.emit(WatchEvent::Needs(*deed)),
             CommentsEvent::Menu(menu) => cx.emit(WatchEvent::Menu(menu.clone())),
             CommentsEvent::Write(writing) => cx.emit(WatchEvent::Write(writing.clone())),
+            CommentsEvent::Retry => this.load(cx),
         });
         Self {
             backend: cx.global::<Backend>().clone(),
@@ -132,6 +146,9 @@ impl Watch {
             download: None,
             has_failed: false,
             dislikes: None,
+            rated: None,
+            subscribe_button: None,
+            comment_count: None,
             up_next: None,
             sieve: Sieve::new(Spot::Related),
             related: Sifted::default(),
@@ -140,6 +157,8 @@ impl Watch {
             list,
             comments,
             panel: Panel::default(),
+            page_part: Piece::new(Self::render_list, cx),
+            panel_part: Piece::new(Self::render_panel_body, cx),
             transcript: Transcript::new(cx),
             repeated: None,
             is_seen_through: false,
@@ -171,6 +190,9 @@ impl Watch {
     pub fn open(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
         self.video = Some(video.clone());
         self.details = None;
+        self.rated = None;
+        self.subscribe_button = None;
+        self.comment_count = None;
         self.course = None;
         self.is_saved = false;
         self.follow_download(cx);
@@ -183,7 +205,6 @@ impl Watch {
         self.list.reset(2);
         self.panel = Panel::default();
         self.transcript.forget();
-        self.comments.update(cx, |comments, cx| comments.open(video.id.clone(), None, None, cx));
         self.load(cx);
         if !self.is_saved {
             self.load_votes(cx);
@@ -195,6 +216,7 @@ impl Watch {
         let (id, playlist, comment) =
             (video.id.clone(), video.playlist.clone(), video.comment.as_deref().map(str::to_owned));
         self.has_failed = false;
+        self.comments.update(cx, |comments, cx| comments.wait(video.id.clone(), cx));
         if video.is_download || (DownloadList::of(cx).read(cx).is_offline() && self.is_downloaded(cx)) {
             return self.load_saved(cx);
         }
@@ -217,6 +239,7 @@ impl Watch {
                     Err(error) => {
                         log::error!("the page didn't load: {error:#}");
                         this.has_failed = true;
+                        this.comments.update(cx, Comments::give_up);
                     }
                 }
                 cx.notify();
@@ -227,8 +250,11 @@ impl Watch {
 
     fn show(&mut self, mut page: Found, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone() else { return };
-        self.comments.update(cx, |comments, cx| {
-            comments.open(video.id.clone(), page.comments.take(), page.comments_message.take(), cx);
+        let is_saved = self.is_saved;
+        self.comments.update(cx, |comments, cx| match is_saved {
+            // What was saved with a video says nothing about them.
+            true => comments.give_up(cx),
+            false => comments.open(video.id.clone(), page.comments.take(), page.comments_message.take(), cx),
         });
         self.sieve.renew(cx.global::<Tools>().tidy());
         self.add(take(&mut page.related));
@@ -250,7 +276,23 @@ impl Watch {
             Some(Course::new(&id, &playlist, panel, &page.steps))
         });
         self.transcript.params = page.transcript.take();
-        self.details = Some(Details::new(page));
+        let details = Details::new(page);
+        self.subscribe_button = match details.creators.as_slice() {
+            [one] if !self.is_saved => {
+                let (id, name, is_on) = (one.id.clone().into(), one.name.clone(), one.is_subscribed);
+                let bell = details.bell.clone();
+                let button = cx.new(|cx| SubscribeButton::new(id, name, is_on, bell, Shape::Compact, cx));
+                let events = cx.subscribe(&button, |_, _, event: &PageEvent, cx| match event {
+                    PageEvent::Say(text) => cx.emit(WatchEvent::Say(text.clone())),
+                    PageEvent::Needs(deed) => cx.emit(WatchEvent::Needs(*deed)),
+                    PageEvent::Menu(menu) => cx.emit(WatchEvent::Menu(menu.clone())),
+                    _ => {}
+                });
+                Some((button, events))
+            }
+            _ => None,
+        };
+        self.details = Some(details);
         self.count_your_dislike();
         self.list.remeasure_items(0..1);
         cx.emit(WatchEvent::Loaded);
@@ -419,7 +461,6 @@ impl Watch {
         let theme = cx.global::<Theme>();
         let end = div().w_full().pb(px(LAST_SPACE));
         let trouble = |text: &'static str| {
-            let pressed = theme.chip_hover;
             div().w_full().p_6().flex().flex_col().items_center().gap_4().text_size(px(14.0)).child(text).child(
                 div()
                     .id("try-again")
@@ -432,7 +473,7 @@ impl Watch {
                     .rounded_full()
                     .bg(theme.chip)
                     .font_weight(FontWeight::MEDIUM)
-                    .active(move |button| button.bg(pressed))
+                    .lights_up(theme)
                     .on_click(cx.listener(|this, _, _, cx| this.try_again(cx)))
                     .child("Try again"),
             )
@@ -459,8 +500,8 @@ impl Watch {
     }
 }
 
-impl Render for Watch {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Watch {
+    fn render_list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let safe = window.insets().safe_area;
         let width = f32::from(window.viewport_size().width - safe.left - safe.right);
         let background = cx.global::<Theme>().background;
@@ -477,6 +518,17 @@ impl Render for Watch {
                 .size_full()
                 .pb(safe.bottom),
             )
+            .into_any_element()
+    }
+}
+
+impl Render for Watch {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .child(filled(&self.page_part))
             .children(self.render_panel(window, cx))
     }
 }

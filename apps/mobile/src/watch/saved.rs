@@ -1,9 +1,12 @@
+use std::rc::Rc;
+
 use ferristube_downloads::Saved;
 use ferristube_ui::downloads::{label, page_of};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Context};
+use gpui::{App, Context, Div, Stateful};
 
+use super::actions::pill;
 use super::{Watch, WatchEvent};
 use crate::downloads::DownloadList;
 use crate::tools::Tools;
@@ -51,16 +54,14 @@ impl Watch {
         }
     }
 
-    // YouTube's own buttons have nothing to say about it.
-    pub(super) fn render_saved_actions(&self, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let online =
-            super::actions::pill("watch-online", "Watch on YouTube", theme).on_click(cx.listener(|this, _, _, cx| {
-                if let Some(video) = &this.video {
-                    let mut video = video.clone();
-                    std::rc::Rc::make_mut(&mut video).is_download = false;
-                    cx.emit(WatchEvent::Open { video, start: 0.0 });
-                }
-            }));
-        gpui::div().px_3().pt_1().pb_4().flex().gap_2().children(self.render_download(theme, cx)).child(online)
+    // YouTube's own buttons have nothing to say about a download.
+    pub(super) fn render_way_online(theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        pill("watch-online", "Watch on YouTube", theme).on_click(cx.listener(|this, _, _, cx| {
+            if let Some(video) = &this.video {
+                let mut video = video.clone();
+                Rc::make_mut(&mut video).is_download = false;
+                cx.emit(WatchEvent::Open { video, start: 0.0 });
+            }
+        }))
     }
 }

@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ferristube_backend::location;
-use ferristube_innertube::{AudioTrack, DismissalKind};
+use ferristube_innertube::{AudioTrack, DismissalKind, LikeStatus};
 use ferristube_ui::captions::{CaptionRow, Captioned};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
@@ -33,6 +33,11 @@ impl Short {
         if self.about.is_some() {
             let open = Self::act(cx, |_, cx| cx.emit(ShortEvent::Open(Panel::Description)));
             entries.push(Entry::new(Icon::Info, "Description", open));
+        }
+        if let Some(about) = &self.about {
+            let is_on = about.like_status == LikeStatus::Disliked;
+            let (icon, name) = if is_on { (Icon::Disliked, "Remove dislike") } else { (Icon::Dislike, "Dislike") };
+            entries.push(Entry::new(icon, name, Self::act(cx, |this, cx| this.rate(LikeStatus::Disliked, cx))));
         }
         if self.shows_captions() && self.has_captions() {
             let name = self.captions.choice().map_or_else(|| "Off".into(), |choice| choice.name());

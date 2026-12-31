@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::small_row::{small_row, waiting_small_row};
 use crate::soon::{message, wide_button};
+use crate::tabs::bar_height;
 use crate::top_bar::title_bar;
 use crate::video::Video;
 
@@ -221,10 +222,10 @@ impl Render for ListPage {
         });
         let is_empty = self.lines.is_empty() && self.load.is_none() && !self.has_failed;
         let page = if is_empty {
-            message(None, "There's nothing here yet".into(), None, &theme).into_any_element()
+            message(None, "There's nothing here yet".into(), None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));
-            list(self.list.clone(), lines).size_full().into_any_element()
+            list(self.list.clone(), lines).size_full().pb(bar_height(window)).into_any_element()
         };
         div()
             .size_full()

@@ -1,30 +1,41 @@
-use std::mem::take;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 
 use anyhow::Result;
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, Clicks};
 use ferristube_innertube::{
-    Card, Chip as FoundChip, ExplorePage, Feed, FeedKind, PageLink, Section, YouTube, page_link,
+    Card, ExplorePage, Feed as FoundFeed, FeedKind, LikeStatus, PageLink, Section, YouTube, page_link,
 };
+use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_tidy::{Part, Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, Entity, EventEmitter, HitboxBehavior,
-    ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Role, ScrollEvent, ScrollHandle, SharedString,
-    Subscription, Task, Window, canvas, div, list, px,
+    ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Rgba, Role, ScrollEvent, ScrollHandle, SharedString,
+    Subscription, Task, TouchPhase, Window, canvas, div, list, px,
 };
 
+use crate::account::Deed as NeedsAccount;
 use crate::bell::Unseen;
-use crate::chips::{CHIPS, chips};
+use crate::channel_strip::{Followed, channel_strip};
 use crate::destination::PageEvent;
 use crate::downloads::DownloadList;
+use crate::feed_tabs::{FEED_TABS, FeedTab, feed_tabs};
+use crate::home_card::{Deed, ground, home_card, waiting_card};
+use crate::motion::{CLIMB, HEADER, Spring};
+use crate::over::Over;
 use crate::post::PostCard;
+use crate::press::Touchable;
+use crate::rating::rate;
+use crate::refresh::Refresh;
+use crate::sheet::{Entry, Menu as SheetMenu};
 use crate::shorts_shelf::Shelf;
 use crate::soon::{message, wide_button};
-use crate::tabs::TABS;
+use crate::tabs::{SUBSCRIPTIONS_IN_BAR, TABS, bar_height};
 use crate::tools::{Tools, hides};
 use crate::top_bar::{TOP_BAR, top_bar};
 use crate::video::{Video, first_of};
@@ -40,14 +51,25 @@ const COLUMN: f32 = 360.0;
 const MAX_EMPTY_PAGES: usize = 3;
 // The small player mustn't cover the last video for good.
 const LAST_SPACE: f32 = 140.0;
+// From this line on, it glides to the top.
+const CLIMBS: usize = 4;
 
-// What YouTube shows to people that it knows nothing about, since their Home is empty.
+// Beside the person's own feeds. The last ones are behind "More".
 const TOPICS: [(&str, &str); 4] = [
     ("Music", "https://www.youtube.com/music"),
     ("Live", "https://www.youtube.com/live"),
     ("Gaming", "https://www.youtube.com/gaming"),
     ("Podcasts", "https://www.youtube.com/podcasts"),
 ];
+const TOPICS_SHOWN: usize = 2;
+
+// One of the names on top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feed {
+    Home,
+    Subscriptions,
+    Topic(usize),
+}
 
 pub enum HomeEvent {
     // What a post asks for.
@@ -56,6 +78,14 @@ pub enum HomeEvent {
     Open(Rc<Video>),
     Menu(Rc<Video>),
     Search,
+    // Another name on top was pressed.
+    Turn(Feed),
+    Offer(SheetMenu),
+    // The video, with its comments open.
+    Comments(Rc<Video>),
+    Save(Rc<Video>),
+    Needs(NeedsAccount),
+    Say(SharedString),
     Channel(SharedString),
     // The start of the list is there.
     Loaded,
@@ -69,9 +99,16 @@ pub struct Home {
     backend: Backend,
     kind: FeedKind,
     state: State,
-    chips: Vec<Chip>,
-    chosen: usize,
-    chip_scroll: ScrollHandle,
+    // What shows in it, for Home. The subscriptions have a list of their own.
+    feed: Feed,
+    tabs: Vec<FeedTab>,
+    tab_scroll: ScrollHandle,
+    // Of the subscriptions.
+    channels: Vec<Followed>,
+    channel_scroll: ScrollHandle,
+    _channels: Option<Task<()>>,
+    // What the person liked here, and when. It ends with the list.
+    liked: HashMap<SharedString, Liked>,
     sieve: Sieve,
     items: Sifted<Item>,
     // Which of the items each line of the list shows.
@@ -85,6 +122,12 @@ pub struct Home {
     has_more_failed: bool,
     // How much of the header has gone up.
     hidden: Pixels,
+    // Where it goes by itself, once the finger has left it halfway.
+    settling: Option<Spring>,
+    over: Over,
+    refresh: Refresh,
+    // Glides to the top: the way that is left, and the one at the last frame.
+    climb: Option<(Spring, f32)>,
     // Pages in a row that had nothing to show.
     empty_pages: usize,
     _subscriptions: [Subscription; 3],
@@ -119,23 +162,22 @@ impl Item {
     }
 }
 
-struct Chip {
-    name: SharedString,
-    source: Source,
+struct Liked {
+    status: LikeStatus,
+    clicks: Clicks<LikeStatus>,
+    since: Option<Duration>,
 }
 
 #[derive(Clone)]
 enum Source {
     Feed(FeedKind),
-    Token(String),
     Topic(ExplorePage),
 }
 
 impl Source {
-    async fn load(self, youtube: &YouTube) -> Result<Feed> {
+    async fn load(self, youtube: &YouTube) -> Result<FoundFeed> {
         match self {
             Self::Feed(kind) => youtube.feed(kind).await,
-            Self::Token(token) => youtube.more_feed(&token).await,
             Self::Topic(page) => Ok(youtube.explore(&page).await?.feed),
         }
     }
@@ -156,9 +198,13 @@ impl Home {
             backend: cx.global::<Backend>().clone(),
             kind,
             state: State::Loading,
-            chips: Vec::new(),
-            chosen: 0,
-            chip_scroll: ScrollHandle::new(),
+            feed: if kind == FeedKind::Home { Feed::Home } else { Feed::Subscriptions },
+            tabs: Vec::new(),
+            tab_scroll: ScrollHandle::new(),
+            channels: Vec::new(),
+            channel_scroll: ScrollHandle::new(),
+            _channels: None,
+            liked: HashMap::new(),
             sieve: Sieve::new(if kind == FeedKind::Home { Spot::Home } else { Spot::Subscriptions }),
             items: Sifted::default(),
             lines: Vec::new(),
@@ -169,6 +215,10 @@ impl Home {
             more: None,
             has_more_failed: false,
             hidden: px(0.0),
+            settling: None,
+            over: Over::default(),
+            refresh: Refresh::new(),
+            climb: None,
             empty_pages: 0,
             _subscriptions: [
                 cx.observe_global::<Unseen>(|_, cx| cx.notify()),
@@ -177,6 +227,7 @@ impl Home {
             ],
         };
         this.sieve.renew(cx.global::<Tools>().tidy());
+        this.set_news(false, cx);
         this.start(cx);
         this
     }
@@ -184,6 +235,10 @@ impl Home {
     fn follow_tools(&mut self, cx: &mut Context<Self>) {
         if !self.sieve.renew(cx.global::<Tools>().tidy()) {
             return;
+        }
+        self.set_news(self.tabs.iter().any(|tab| tab.has_news), cx);
+        if self.sieve.hides_chips() && matches!(self.feed, Feed::Topic(_)) {
+            return self.show_feed(Feed::Home, cx);
         }
         let sieve = &self.sieve;
         for item in self.items.all_mut() {
@@ -208,9 +263,80 @@ impl Home {
 
     // Everything anew, also for somebody else.
     pub fn start(&mut self, cx: &mut Context<Self>) {
-        self.chips.clear();
-        self.chosen = 0;
-        self.load(Source::Feed(self.kind), cx);
+        if self.kind == FeedKind::Home {
+            self.feed = Feed::Home;
+        }
+        self.channels.clear();
+        // Nothing of the last person stays, not even until the new list is there.
+        self.refresh.end(cx);
+        self.load(cx);
+        if self.kind != FeedKind::Home && self.backend.youtube.account().is_signed_in() {
+            self.load_channels(cx);
+        }
+    }
+
+    // Whether something new came out in the subscriptions.
+    pub fn set_news(&mut self, has_news: bool, cx: &mut Context<Self>) {
+        let names = [("Home", false), ("Subs", has_news)];
+        let names = names.into_iter().filter(|(name, _)| *name == "Home" || !SUBSCRIPTIONS_IN_BAR);
+        let topics = TOPICS[..TOPICS_SHOWN].iter().map(|(name, _)| (*name, false)).chain([("More", false)]);
+        let all = names.chain(topics.filter(|_| !self.sieve.hides_chips()));
+        self.tabs = all.map(|(name, has_news)| FeedTab { name: name.into(), has_news }).collect();
+        cx.notify();
+    }
+
+    fn feeds(&self) -> impl Iterator<Item = Feed> + use<> {
+        let subscriptions = (!SUBSCRIPTIONS_IN_BAR).then_some(Feed::Subscriptions);
+        let topics = if self.sieve.hides_chips() { 0 } else { TOPICS_SHOWN };
+        [Feed::Home].into_iter().chain(subscriptions).chain((0..topics).map(Feed::Topic))
+    }
+
+    fn chosen(&self) -> usize {
+        self.feeds().position(|feed| feed == self.feed).unwrap_or(self.tabs.len().saturating_sub(1))
+    }
+
+    fn press_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        match self.feeds().nth(index) {
+            Some(feed) if feed == self.feed => self.go_up(cx),
+            Some(feed) => cx.emit(HomeEvent::Turn(feed)),
+            None => {
+                let this = cx.weak_entity();
+                let entries = TOPICS.iter().enumerate().skip(TOPICS_SHOWN).map(|(topic, (name, _))| {
+                    let this = this.clone();
+                    let act = move |_: &mut Window, cx: &mut App| {
+                        let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::Turn(Feed::Topic(topic))));
+                    };
+                    Entry::choice(*name, self.feed == Feed::Topic(topic), Rc::new(act))
+                });
+                cx.emit(HomeEvent::Offer(SheetMenu { entries: entries.collect(), ..SheetMenu::default() }));
+            }
+        }
+    }
+
+    // For Home, which has the topics as well.
+    pub fn show_feed(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        if self.feed != feed {
+            self.feed = feed;
+            self.refresh.end(cx);
+            self.load(cx);
+        }
+    }
+
+    fn load_channels(&mut self, cx: &mut Context<Self>) {
+        let youtube = self.backend.youtube.clone();
+        let guide = self.backend.run(async move { youtube.guide().await });
+        self._channels = Some(cx.spawn(async move |this, cx| {
+            let guide = guide.await;
+            let _ = this.update(cx, |this, cx| {
+                match guide {
+                    Ok(guide) => this.channels = guide.subscriptions.into_iter().map(Followed::from).collect(),
+                    // The videos are what matters.
+                    Err(error) => log::warn!("the channels didn't load: {error:#}"),
+                }
+                this.list.remeasure_items(0..1);
+                cx.notify();
+            });
+        }));
     }
 
     pub fn newest(&self) -> Option<SharedString> {
@@ -218,35 +344,120 @@ impl Home {
     }
 
     fn header(&self) -> f32 {
-        // Home's chips come a moment after the page, and nothing should jump then.
-        let has_chips = self.kind == FeedKind::Home || !self.chips.is_empty();
-        TOP_BAR + if has_chips && !self.sieve.hides_chips() { CHIPS } else { 0.0 }
+        // One name alone says nothing.
+        TOP_BAR + if self.tabs.len() > 1 { FEED_TABS } else { 0.0 }
     }
 
     // For a press on the tab that is open already.
     pub fn go_up(&mut self, cx: &mut Context<Self>) {
-        let is_at_top = self.list.logical_scroll_top().item_ix == 0;
-        self.hidden = px(0.0);
-        self.list.scroll_to(ListOffset::default());
-        if is_at_top {
-            self.reload(cx);
+        let top = self.list.logical_scroll_top();
+        if self.is_at_top() {
+            // What is there stays until the new list has come.
+            self.refresh.start(cx);
+            self.load(cx);
+        } else if cx.reduce_motion() {
+            self.list.scroll_to(ListOffset::default());
+            self.hidden = px(0.0);
+        } else {
+            // From far below it only glides the last part of the way.
+            if top.item_ix > CLIMBS {
+                self.list.scroll_to(ListOffset { item_ix: CLIMBS, offset_in_item: px(0.0) });
+            }
+            let way = self.above_top();
+            let mut climb = Spring::at(way);
+            climb.go(0.0, CLIMB, cx);
+            self.climb = Some((climb, way));
+            self.settle(0.0, cx);
         }
         cx.notify();
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
-        let source = self.chips.get(self.chosen).map_or(Source::Feed(self.kind), |chip| chip.source.clone());
-        self.load(source, cx);
+    fn is_at_top(&self) -> bool {
+        let top = self.list.logical_scroll_top();
+        top.item_ix == 0 && top.offset_in_item <= px(0.0)
     }
 
-    fn choose(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(chip) = self.chips.get(index) else { return };
-        let source = chip.source.clone();
-        self.chosen = index;
-        self.load(source, cx);
+    // How far the list is from its top, as far as that is known.
+    fn above_top(&self) -> f32 {
+        -f32::from(self.list.scroll_px_offset_for_scrollbar().y)
     }
 
-    fn load(&mut self, source: Source, cx: &mut Context<Self>) {
+    fn settle(&mut self, hidden: f32, cx: &App) {
+        let mut spring = Spring::at(f32::from(self.hidden));
+        spring.go(hidden, HEADER, cx);
+        self.settling = Some(spring);
+    }
+
+    fn follow_motion(&mut self, window: &Window) {
+        if let Some((climb, last)) = &mut self.climb {
+            let now = climb.follow(window);
+            self.list.scroll_by(px(now - *last));
+            *last = now;
+            if !climb.is_running() {
+                self.list.scroll_to(ListOffset::default());
+                self.climb = None;
+            }
+        }
+        if let Some(settling) = self.settling {
+            self.hidden = px(settling.follow(window).max(0.0));
+            if !settling.is_running() {
+                self.settling = None;
+            }
+        }
+    }
+
+    // While somebody waits for it with the circle, the old list stays.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let topic = match self.feed {
+            Feed::Topic(topic) => TOPICS.get(topic).and_then(|(_, address)| page_link(address)),
+            Feed::Home | Feed::Subscriptions => None,
+        };
+        let source = match topic {
+            Some(PageLink::Explore(page)) => Source::Topic(page),
+            _ => Source::Feed(self.kind),
+        };
+        let keeps = self.refresh.is_loading() && matches!(self.state, State::Shown);
+        if !keeps {
+            self.clear();
+        }
+        if self.kind != FeedKind::Home && !self.backend.youtube.account().is_signed_in() {
+            self.state = State::SignedOut;
+            self.load = None;
+            self.refresh.end(cx);
+            return cx.notify();
+        }
+        let youtube = self.backend.youtube.clone();
+        let feed = self.backend.run(async move { source.load(&youtube).await });
+        self.load = Some(cx.spawn(async move |this, cx| {
+            let feed = feed.await;
+            let _ = this.update(cx, |this, cx| {
+                this.refresh.end(cx);
+                match feed {
+                    Ok(feed) => {
+                        if keeps {
+                            this.clear();
+                        }
+                        this.show(feed, cx);
+                        this.fill(cx);
+                        cx.emit(HomeEvent::Loaded);
+                    }
+                    Err(error) => {
+                        log::error!("{:?} didn't load: {error:#}", this.kind);
+                        if keeps {
+                            cx.emit(HomeEvent::Say("Couldn't refresh".into()));
+                        } else {
+                            this.state = State::Failed;
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn clear(&mut self) {
+        self.liked.clear();
         self.state = State::Loading;
         self.items.clear();
         self.lines.clear();
@@ -256,38 +467,9 @@ impl Home {
         self.more = None;
         self.has_more_failed = false;
         self.empty_pages = 0;
-        if self.kind != FeedKind::Home && !self.backend.youtube.account().is_signed_in() {
-            self.state = State::SignedOut;
-            self.load = None;
-            return cx.notify();
-        }
-        let youtube = self.backend.youtube.clone();
-        let is_first = matches!(source, Source::Feed(_));
-        let feed = self.backend.run(async move { source.load(&youtube).await });
-        self.load = Some(cx.spawn(async move |this, cx| {
-            let feed = feed.await;
-            let _ = this.update(cx, |this, cx| {
-                match feed {
-                    Ok(feed) => {
-                        this.show(feed, is_first, cx);
-                        this.fill(cx);
-                        cx.emit(HomeEvent::Loaded);
-                    }
-                    Err(error) => {
-                        log::error!("{:?} didn't load: {error:#}", this.kind);
-                        this.state = State::Failed;
-                    }
-                }
-                cx.notify();
-            });
-        }));
-        cx.notify();
     }
 
-    fn show(&mut self, mut feed: Feed, is_first: bool, cx: &mut Context<Self>) {
-        if is_first {
-            self.set_chips(take(&mut feed.chips));
-        }
+    fn show(&mut self, mut feed: FoundFeed, cx: &mut Context<Self>) {
         let message = feed.message.take();
         self.next = feed.next.take();
         self.add(feed.sections, cx);
@@ -296,25 +478,6 @@ impl Home {
             Some(message) => State::Empty { title: message.title.into(), text: message.text.map(Into::into) },
             None => State::Empty { title: "There's nothing here yet".into(), text: None },
         };
-    }
-
-    fn set_chips(&mut self, sent: Vec<FoundChip>) {
-        self.chosen = sent.iter().position(|chip| chip.is_selected).unwrap_or(0);
-        self.chips = sent
-            .into_iter()
-            .map(|chip| Chip {
-                name: chip.name.into(),
-                source: chip.token.map_or(Source::Feed(self.kind), Source::Token),
-            })
-            .collect();
-        if self.chips.is_empty() && self.kind == FeedKind::Home {
-            let topics = TOPICS.into_iter().filter_map(|(name, address)| match page_link(address)? {
-                PageLink::Explore(page) => Some(Chip { name: name.into(), source: Source::Topic(page) }),
-                _ => None,
-            });
-            self.chips.push(Chip { name: "All".into(), source: Source::Feed(self.kind) });
-            self.chips.extend(topics);
-        }
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
@@ -439,37 +602,103 @@ impl Home {
         let width = width / self.columns as f32;
         let videos = items.iter().enumerate().filter_map(|(column, item)| {
             let Item::Video(video) = item else { return None };
-            let (opener, asker) = (cx.weak_entity(), cx.weak_entity());
-            let channel = video.channel_id.clone().map(|id| {
-                let goer = cx.weak_entity();
-                move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                    let _ = goer.update(cx, |_, cx| cx.emit(HomeEvent::Channel(id.clone())));
-                }
-            });
-            Some(div().flex_none().w(px(width)).child(video_row(
-                line * self.columns + column,
-                video,
-                width,
-                move |video, _, cx| {
-                    let _ = opener.update(cx, |_, cx| cx.emit(HomeEvent::Open(video.clone())));
-                },
-                move |video, _, cx| {
-                    let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(video.clone())));
-                },
-                channel,
-                cx,
-            )))
+            let index = line * self.columns + column;
+            let this = cx.weak_entity();
+            let card = if self.kind == FeedKind::Home {
+                let liked = self.liked.get(&video.id);
+                let rating = liked.map_or(LikeStatus::None, |liked| liked.status);
+                let on_deed = move |deed: Deed, video: &Rc<Video>, _: &mut Window, cx: &mut App| {
+                    let _ = this.update(cx, |this, cx| this.on_deed(deed, video, cx));
+                };
+                home_card(index, video, width, rating, liked.and_then(|liked| liked.since), on_deed, cx)
+            } else {
+                let (opener, asker) = (this.clone(), this.clone());
+                let channel = video.channel_id.clone().map(|id| {
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::Channel(id.clone())));
+                    }
+                });
+                video_row(
+                    index,
+                    video,
+                    width,
+                    move |video, _, cx| {
+                        let _ = opener.update(cx, |_, cx| cx.emit(HomeEvent::Open(video.clone())));
+                    },
+                    move |video, _, cx| {
+                        let _ = asker.update(cx, |_, cx| cx.emit(HomeEvent::Menu(video.clone())));
+                    },
+                    channel,
+                    cx,
+                )
+            };
+            Some(div().flex_none().w(px(width)).child(card))
         });
         div().w_full().flex().children(videos.collect::<Vec<_>>()).into_any_element()
+    }
+
+    fn on_deed(&mut self, deed: Deed, video: &Rc<Video>, cx: &mut Context<Self>) {
+        let video = video.clone();
+        match deed {
+            Deed::Open => cx.emit(HomeEvent::Open(video)),
+            Deed::Channel => {
+                if let Some(id) = video.channel_id.clone() {
+                    cx.emit(HomeEvent::Channel(id));
+                }
+            }
+            Deed::Like => self.like(&video, cx),
+            Deed::Comments => cx.emit(HomeEvent::Comments(video)),
+            Deed::Save => cx.emit(HomeEvent::Save(video)),
+            Deed::More => cx.emit(HomeEvent::Menu(video)),
+        }
+    }
+
+    fn like(&mut self, video: &Video, cx: &mut Context<Self>) {
+        let Some(who) = self.backend.youtube.account().identity() else {
+            return cx.emit(HomeEvent::Needs(NeedsAccount::Like));
+        };
+        let id = video.id.clone();
+        let liked = self.liked.entry(id.clone()).or_insert_with(|| Liked {
+            status: LikeStatus::None,
+            clicks: Clicks::new(LikeStatus::None),
+            since: None,
+        });
+        let is_liked = liked.status == LikeStatus::Liked;
+        liked.status = if is_liked { LikeStatus::None } else { LikeStatus::Liked };
+        liked.since = (!is_liked).then(|| cx.animation_clock());
+        if !is_liked {
+            haptic(Haptic::Confirm);
+        }
+        let sent = rate(&liked.clicks, &self.backend, who, id.clone(), liked.status, cx);
+        cx.spawn(async move |this, cx| {
+            let Some(rated) = sent.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(liked) = this.liked.get_mut(&id) {
+                    liked.status = rated.value;
+                }
+                if let Some(trouble) = rated.trouble {
+                    cx.emit(HomeEvent::Say(trouble));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn render_waiting(&self, width: f32, theme: &Theme) -> AnyElement {
+        let width = width / self.columns as f32;
+        match self.kind {
+            FeedKind::Home => waiting_card(width, theme).into_any_element(),
+            _ => waiting_row(width, theme).into_any_element(),
+        }
     }
 
     fn render_end(&self, width: f32, cx: &Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>();
         let end = div().w_full().pb(px(LAST_SPACE));
         match self.state {
-            State::Loading => {
-                end.children((0..3).map(|_| waiting_row(width / self.columns as f32, theme))).into_any_element()
-            }
+            State::Loading => end.children((0..3).map(|_| self.render_waiting(width, theme))).into_any_element(),
             State::Shown if self.has_more_failed => end
                 .child(self.render_retry(
                     "Couldn't load more videos.",
@@ -481,9 +710,7 @@ impl Home {
                     cx,
                 ))
                 .into_any_element(),
-            State::Shown if self.next.is_some() => {
-                end.child(waiting_row(width / self.columns as f32, theme)).into_any_element()
-            }
+            State::Shown if self.next.is_some() => end.child(self.render_waiting(width, theme)).into_any_element(),
             _ => end.into_any_element(),
         }
     }
@@ -495,7 +722,6 @@ impl Home {
         cx: &Context<Self>,
     ) -> Div {
         let theme = cx.global::<Theme>();
-        let pressed = theme.chip_hover;
         div()
             .w_full()
             .p_6()
@@ -518,7 +744,7 @@ impl Home {
                     .items_center()
                     .rounded_full()
                     .bg(theme.chip)
-                    .active(move |button| button.bg(pressed))
+                    .lights_up(theme)
                     .on_click(on_click)
                     .child("Try again"),
             )
@@ -530,9 +756,12 @@ impl Home {
         has_any.then(|| button.on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::Downloads))))
     }
 
+    fn ground(&self, theme: &Theme) -> Rgba {
+        if self.kind == FeedKind::Home { ground(theme) } else { theme.background }
+    }
+
     fn render_header(&self, safe: Edges<Pixels>, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (searcher, chooser, bell) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-        let names = self.chips.iter().map(|chip| chip.name.clone());
         div()
             .absolute()
             .top(-self.hidden)
@@ -541,7 +770,7 @@ impl Home {
             .pt(safe.top)
             .pl(safe.left)
             .pr(safe.right)
-            .bg(theme.background)
+            .bg(self.ground(theme))
             .occlude()
             .child(top_bar(
                 (!hides(Part::Bell, cx))
@@ -555,13 +784,24 @@ impl Home {
                 },
             ))
             .when(self.header() > TOP_BAR, |header| {
-                header.child(chips(names, self.chosen, &self.chip_scroll, theme, move |index, _, cx| {
-                    let _ = chooser.update(cx, |this, cx| this.choose(index, cx));
+                header.child(feed_tabs(&self.tabs, self.chosen(), &self.tab_scroll, theme, move |index, _, cx| {
+                    let _ = chooser.update(cx, |this, cx| this.press_tab(index, cx));
                 }))
             })
     }
 
-    // The header goes up with the videos, and comes back as soon as they go down again.
+    // What the header covers, and the channels.
+    fn render_first(&self, header: Pixels, cx: &Context<Self>) -> AnyElement {
+        let this = cx.weak_entity();
+        let strip = (!self.channels.is_empty()).then(|| {
+            channel_strip(&self.channels, &self.channel_scroll, cx.global(), move |id, _, cx| {
+                let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::Channel(id.clone())));
+            })
+        });
+        div().w_full().pt(header).children(strip).into_any_element()
+    }
+
+    // The header goes up with the videos, and comes back as soon as they go down again. Nothing leaves it halfway.
     fn watch_scroll(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let this = cx.weak_entity();
         canvas(
@@ -572,16 +812,42 @@ impl Home {
                         return;
                     }
                     let way = event.delta.pixel_delta(px(20.0)).y;
-                    if way != px(0.0) {
-                        let _ = this.update(cx, |this, _| {
+                    let has_ended = matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
+                    let _ = this.update(cx, |this, cx| {
+                        if way != px(0.0) {
+                            this.climb = None;
+                            this.settling = None;
                             this.hidden = (this.hidden - way).clamp(px(0.0), px(this.header()));
-                        });
-                    }
+                        }
+                        // The last event can still have a way in it. A throw that follows takes this back.
+                        if has_ended && this.hidden > px(0.0) && this.hidden < px(this.header()) {
+                            let is_near_top = this.list.logical_scroll_top().item_ix == 0;
+                            let is_gone = !is_near_top && this.hidden > px(this.header() / 2.0);
+                            this.settle(if is_gone { this.header() } else { 0.0 }, cx);
+                            cx.notify();
+                        }
+                    });
                 });
             },
         )
         .absolute()
         .inset_0()
+    }
+
+    // Above the list, so that it hears of a finger first.
+    fn pull_area(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (this, puller) = (cx.weak_entity(), cx.weak_entity());
+        self.over.area(
+            move |cx| this.read_with(cx, |this, _| this.is_at_top()).unwrap_or(false),
+            move |pulled, window, cx| {
+                let _ = puller.update(cx, |this, cx| {
+                    if this.refresh.on_pull(pulled, cx) {
+                        this.load(cx);
+                    }
+                    window.redraw_view(cx.entity_id());
+                });
+            },
+        )
     }
 }
 
@@ -590,6 +856,7 @@ impl Render for Home {
         let safe = window.insets().safe_area;
         let width = f32::from(window.viewport_size().width - safe.left - safe.right);
         self.follow_width(width);
+        self.follow_motion(window);
         let top = self.list.logical_scroll_top();
         if top.item_ix == 0 {
             self.hidden = self.hidden.min(top.offset_in_item.max(px(0.0)));
@@ -612,7 +879,7 @@ impl Render for Home {
                     .items_center()
                     .child(self.render_retry(
                         "Something went wrong. Check your connection and try again.",
-                        cx.listener(|this, _, _, cx| this.reload(cx)),
+                        cx.listener(|this, _, _, cx| this.load(cx)),
                         cx,
                     ))
                     .flex_col()
@@ -626,13 +893,15 @@ impl Render for Home {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(theme.background)
+            .bg(self.ground(&theme))
             .child(match middle {
-                Some(middle) => div().size_full().pt(header).pb(px(TABS)).child(middle).into_any_element(),
+                Some(middle) => {
+                    div().size_full().pt(header).pb(px(TABS) + bar_height(window)).child(middle).into_any_element()
+                }
                 None => list(
                     self.list.clone(),
                     cx.processor(move |this, index: usize, _, cx| match index.checked_sub(1) {
-                        None => div().w_full().h(above + header).into_any_element(),
+                        None => this.render_first(above + header, cx),
                         Some(line) if line == this.lines.len() => this.render_end(width, cx),
                         Some(line) => this.render_line(line, width, cx),
                     }),
@@ -640,11 +909,14 @@ impl Render for Home {
                 .size_full()
                 .pl(safe.left)
                 .pr(safe.right)
+                .pb(bar_height(window))
                 .into_any_element(),
             })
             .child(self.watch_scroll(cx))
+            .child(self.pull_area(cx))
+            .children(self.refresh.view(above + header - self.hidden, &theme, window))
             .child(self.render_header(safe, &theme, cx))
             // Whatever the header leaves free, the clock and the battery stay readable.
-            .child(div().absolute().top_0().left_0().w_full().h(above).bg(theme.background))
+            .child(div().absolute().top_0().left_0().w_full().h(above).bg(self.ground(&theme)))
     }
 }

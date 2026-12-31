@@ -6,6 +6,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
 
 use super::Player;
+use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::video::Video;
 use crate::video_row::{ASPECT, thumbnail};
@@ -144,7 +145,7 @@ fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div>
         .justify_center()
         .rounded_full()
         .bg(white(strength))
-        .active(move |button| button.bg(white(strength + 0.15)))
+        .lights_up_in(white(1.0))
         .text_size(px(14.0))
         .font_weight(FontWeight::MEDIUM)
         .child(label)

@@ -15,8 +15,8 @@ use ferristube_ui::{CreateLink, create_links};
 use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Entity, SharedString,
-    StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, px,
+    AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
+    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, px,
 };
 use url::Url;
 
@@ -28,8 +28,9 @@ use crate::computers::{Computers, ComputersPage};
 use crate::destination::{Destination, PageEvent};
 use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entry};
 use crate::drafts::{DraftEvent, Drafts};
-use crate::home::{Home, HomeEvent};
+use crate::home::{Feed, Home, HomeEvent};
 use crate::list_page::{ListPage, ListPageEvent, Listing};
+use crate::motion::{SHEET, Spring};
 use crate::notice::Notice;
 use crate::notifications_page::NotificationsPage;
 use crate::on_air::OnAir;
@@ -43,10 +44,11 @@ use crate::settings_page::{SettingsEvent, SettingsPage};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::shorts::ShortsPage;
 use crate::sound_page::SoundPage;
-use crate::tabs::{Marks, TABS, Tab, tab_bar};
+use crate::tabs::{Marks, Tab, bar_height, tab_bar};
 use crate::tools::{Tools, hides};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
+use crate::turn::{Kind, Lean, Shown, Turn};
 use crate::video::Video;
 use crate::you::{You, YouEvent};
 use crate::{Phone, SharedLinks};
@@ -86,6 +88,11 @@ pub struct Shell {
     notice: Entity<Notice>,
     images: Entity<RecentImages>,
     back: Option<Back>,
+    // From the page that showed before.
+    turn: Option<Turn>,
+    // Of the page that the back gesture would close.
+    lean: Spring,
+    is_from_right: bool,
     _links: Option<Task<()>>,
     _subscriptions: [Subscription; 14],
 }
@@ -121,7 +128,7 @@ impl Shell {
         let player = cx.new(|cx| Player::new(air.clone(), window, cx));
         let shorts = cx.new(|cx| ShortsPage::new(None, air.clone(), window, cx));
         cx.set_global(MainPlayer(player.downgrade()));
-        let sheet = cx.new(|_| Sheet::new());
+        let sheet = cx.new(Sheet::new);
         let composer = cx.new(|_| Composer::new());
         let viewer = cx.new(|_| Viewer::new());
         let listeners = [
@@ -222,6 +229,9 @@ impl Shell {
             notice: cx.new(|_| Notice::new()),
             images: cx.new(|_| RecentImages::default()),
             back: None,
+            turn: None,
+            lean: Spring::at(0.0),
+            is_from_right: false,
             _links: links,
             _subscriptions: listeners,
         };
@@ -246,10 +256,31 @@ impl Shell {
             HomeEvent::Bell => self.open_notifications(window, cx),
             HomeEvent::Menu(video) => self.offer(video, cx),
             HomeEvent::Search => self.open_search(None, window, cx),
+            HomeEvent::Turn(feed) => self.turn_to_feed(*feed, cx),
+            HomeEvent::Offer(menu) => self.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+            HomeEvent::Comments(video) => {
+                self.play(video.clone(), 0.0, cx);
+                let watch = self.player.read(cx).watch().clone();
+                watch.update(cx, |watch, cx| watch.show_comments(cx));
+            }
+            HomeEvent::Save(video) => self.on_page_event(&PageEvent::Save(video.id.clone()), window, cx),
+            HomeEvent::Needs(deed) => self.ask_to_sign_in(*deed, cx),
+            HomeEvent::Say(text) => self.say(text.clone(), cx),
             HomeEvent::Channel(id) => self.go(Destination::channel(id.to_string()), window, cx),
             HomeEvent::Loaded => {}
             HomeEvent::Downloads => self.open_downloads(window, cx),
             HomeEvent::SignIn => self.sign_in(None, cx),
+        }
+    }
+
+    // Another name in the row on top of Home.
+    fn turn_to_feed(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        if feed == Feed::Subscriptions {
+            return self.open_tab(Tab::Subscriptions, cx);
+        }
+        self.home.update(cx, |home, cx| home.show_feed(feed, cx));
+        if self.tab != Tab::Home {
+            self.open_tab(Tab::Home, cx);
         }
     }
 
@@ -259,7 +290,7 @@ impl Shell {
         LeftOff::beside(&Settings::file(cx), cx).follow_account(&backend);
         PastSearches::beside(&Settings::file(cx), cx).follow_account(&backend);
         self.pages = Pages::default();
-        self.marks.has_news = false;
+        self.set_news(false, cx);
         self.looked = SystemTime::now();
         self.home.update(cx, Home::start);
         self.subscriptions.update(cx, Home::start);
@@ -292,6 +323,13 @@ impl Shell {
         }
     }
 
+    fn set_news(&mut self, has_news: bool, cx: &mut Context<Self>) {
+        if self.marks.has_news != has_news {
+            self.marks.has_news = has_news;
+            self.home.update(cx, |home, cx| home.set_news(has_news, cx));
+        }
+    }
+
     // Whether there is a video that the person hasn't had a chance to see.
     fn compare_news(&mut self, cx: &mut Context<Self>) {
         let Some(who) = cx.global::<Backend>().youtube.account().identity() else { return };
@@ -299,7 +337,7 @@ impl Shell {
         let now = Seen { owner: owner_key(&who), video: newest.into() };
         let seen = cx.global::<Settings>().seen.as_ref().filter(|seen| seen.owner == now.owner);
         let is_known = seen.is_none_or(|seen| *seen == now);
-        self.marks.has_news = !is_known && self.tab != Tab::Subscriptions;
+        self.set_news(!is_known && self.tab != Tab::Subscriptions, cx);
         if !self.marks.has_news && cx.global::<Settings>().seen.as_ref() != Some(&now) {
             Settings::change(|settings| settings.seen = Some(now), cx);
         }
@@ -317,7 +355,7 @@ impl Shell {
             ListPageEvent::Go(listing) => this.open_list(listing.clone(), window, cx),
             ListPageEvent::Back => this.close_page(window, cx),
         });
-        self.pages.open(self.tab, Page::List(page), None, [events], cx);
+        self.open_page(Page::List(page), None, [events], cx);
         cx.notify();
     }
 
@@ -325,7 +363,7 @@ impl Shell {
         let from = query.clone().map(Destination::Search);
         let page = cx.new(|cx| SearchPage::new(query, window, cx));
         let events = cx.subscribe_in(&page, window, Self::on_page);
-        self.pages.open(self.tab, Page::Search(page), from, [events], cx);
+        self.open_page(Page::Search(page), from, [events], cx);
         cx.notify();
     }
 
@@ -384,15 +422,15 @@ impl Shell {
             Destination::Search(query) => return self.open_search(Some(query), window, cx),
             Destination::Tab(tab) => {
                 self.pages.rest(self.tab, cx);
+                self.turn_to(tab);
                 self.pages.clear(tab);
-                self.tab = tab;
                 return self.show_tab(cx);
             }
             Destination::Video { .. } | Destination::Short(_) | Destination::Outside(_) | Destination::Missing(_) => {
                 return;
             }
         };
-        self.pages.open(self.tab, page, from, [events], cx);
+        self.open_page(page, from, [events], cx);
     }
 
     // Seeing the list is what makes them seen.
@@ -402,7 +440,7 @@ impl Shell {
         }
         let page = cx.new(NotificationsPage::new);
         let events = cx.subscribe_in(&page, window, Self::on_page);
-        self.pages.open(self.tab, Page::Notifications(page), None, [events], cx);
+        self.open_page(Page::Notifications(page), None, [events], cx);
         self.bell.update(cx, Bell::see);
         cx.notify();
     }
@@ -438,11 +476,44 @@ impl Shell {
         }
     }
 
+    fn shown(&self) -> Shown {
+        self.pages.top(self.tab).map_or(Shown::Tab(self.tab), |page| Shown::Page(page.clone()))
+    }
+
+    fn open_page(
+        &mut self,
+        page: Page,
+        from: Option<Destination>,
+        events: impl IntoIterator<Item = Subscription>,
+        cx: &mut App,
+    ) {
+        // One that just turned to this tab as well leaves the page that was there before.
+        let left = self.turn.take().filter(|turn| turn.kind == Kind::Tab && !turn.is_over(cx)).map(|turn| turn.from);
+        let left = left.unwrap_or_else(|| self.shown());
+        self.pages.open(self.tab, page, from, events, cx);
+        let kind = if self.shown().slides() { Kind::SlideIn } else { Kind::Page };
+        self.turn = Some(Turn::new(kind, left, Lean::default()));
+    }
+
     fn close_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Its field can have the keyboard.
         window.blur(cx);
-        self.pages.close(self.tab);
+        let lean = Lean { share: self.lean.value(), is_from_right: self.is_from_right };
+        self.lean = Spring::at(0.0);
+        self.is_from_right = false;
+        if let Some(page) = self.pages.close(self.tab).map(Shown::Page) {
+            let kind = if page.slides() { Kind::SlideOut } else { Kind::Page };
+            self.turn = Some(Turn::new(kind, page, lean));
+        }
         cx.notify();
+    }
+
+    fn turn_to(&mut self, tab: Tab) {
+        if tab != self.tab {
+            self.turn = Some(Turn::new(Kind::Tab, self.shown(), Lean::default()));
+            self.lean = Spring::at(0.0);
+            self.tab = tab;
+        }
     }
 
     fn open_outside(&self, address: &str, cx: &mut Context<Self>) {
@@ -460,7 +531,7 @@ impl Shell {
             cx.subscribe_in(&page, window, Self::on_page),
             cx.subscribe_in(&page, window, |this, _, _: &SettingsEvent, window, cx| this.open_computers(window, cx)),
         ];
-        self.pages.open(self.tab, Page::Settings(page), None, events, cx);
+        self.open_page(Page::Settings(page), None, events, cx);
         cx.notify();
     }
 
@@ -471,11 +542,11 @@ impl Shell {
             }
         });
         self.pages.rest(self.tab, cx);
-        self.tab = Tab::You;
+        self.turn_to(Tab::You);
         if !matches!(self.pages.top(Tab::You), Some(Page::Computers(_))) {
             let page = cx.new(|cx| ComputersPage::new(self.computers.clone(), cx));
             let events = cx.subscribe_in(&page, window, Self::on_page);
-            self.pages.open(Tab::You, Page::Computers(page), None, [events], cx);
+            self.open_page(Page::Computers(page), None, [events], cx);
         }
         cx.notify();
     }
@@ -491,11 +562,11 @@ impl Shell {
             }
         });
         self.pages.rest(self.tab, cx);
-        self.tab = Tab::You;
+        self.turn_to(Tab::You);
         if !matches!(self.pages.top(Tab::You), Some(Page::Downloads(_))) {
             let page = cx.new(DownloadsPage::new);
             let events = cx.subscribe_in(&page, window, Self::on_page);
-            self.pages.open(Tab::You, Page::Downloads(page), None, [events], cx);
+            self.open_page(Page::Downloads(page), None, [events], cx);
         }
         cx.notify();
     }
@@ -606,7 +677,7 @@ impl Shell {
         if !self.pages.is_at(self.tab, &from) {
             let page = cx.new(|cx| ShortsPage::new(Some(link), self.air.clone(), window, cx));
             let events = cx.subscribe_in(&page, window, Self::on_page);
-            self.pages.open(self.tab, Page::Shorts(page), Some(from), [events], cx);
+            self.open_page(Page::Shorts(page), Some(from), [events], cx);
         }
         cx.notify();
     }
@@ -706,9 +777,13 @@ impl Shell {
     }
 
     fn open_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        let left = self.shown();
         if tab != self.tab {
             self.pages.rest(self.tab, cx);
-        } else if !self.pages.clear(tab) {
+            self.turn_to(tab);
+        } else if self.pages.clear(tab) {
+            self.turn = Some(Turn::new(Kind::Page, left, Lean::default()));
+        } else {
             match tab {
                 Tab::Home => self.home.update(cx, Home::go_up),
                 Tab::Subscriptions => self.subscriptions.update(cx, Home::go_up),
@@ -716,7 +791,6 @@ impl Shell {
                 Tab::You => {}
             }
         }
-        self.tab = tab;
         self.show_tab(cx);
     }
 
@@ -834,10 +908,21 @@ impl Shell {
             Back::Player => self.player.update(cx, |player, cx| player.lean(share * LEANS, cx)),
             Back::Page => {
                 let page = self.pages.top(self.tab).cloned();
-                if !leaves {
-                    page.iter().for_each(|page| page.lean(share, cx));
-                } else if !page.is_some_and(|page| page.go_back(window, cx)) {
+                if page.as_ref().is_some_and(|page| page.has_step(cx)) {
+                    page.iter().for_each(|page| {
+                        if leaves {
+                            page.go_back(window, cx);
+                        } else {
+                            page.lean(share, cx);
+                        }
+                    });
+                } else if leaves {
                     self.close_page(window, cx);
+                } else if is_over {
+                    self.lean.go(0.0, SHEET, cx);
+                } else {
+                    self.is_from_right = event.start_position.x > window.viewport_size().width / 2.0;
+                    self.lean = Spring::at(if cx.reduce_motion() { 0.0 } else { share });
                 }
             }
             Back::Shorts if leaves => {
@@ -853,18 +938,48 @@ impl Shell {
         cx.notify();
     }
 
-    fn render_page(&self) -> AnyElement {
-        if let Some(page) = self.pages.top(self.tab) {
-            return page.view();
-        }
+    fn view(&self, shown: &Shown) -> AnyElement {
         let style = StyleRefinement::default().size_full();
-        match self.tab {
+        match shown {
+            Shown::Page(page) => page.view(),
             // It stays as it was drawn while something else moves.
-            Tab::Home => self.home.clone().cached(style).into_any_element(),
-            Tab::Shorts => self.shorts.clone().cached(style).into_any_element(),
-            Tab::Subscriptions => self.subscriptions.clone().cached(style).into_any_element(),
-            Tab::You => self.you.clone().into_any_element(),
+            Shown::Tab(Tab::Home) => self.home.clone().cached(style).into_any_element(),
+            Shown::Tab(Tab::Shorts) => self.shorts.clone().cached(style).into_any_element(),
+            Shown::Tab(Tab::Subscriptions) => self.subscriptions.clone().cached(style).into_any_element(),
+            Shown::Tab(Tab::You) => self.you.clone().cached(style).into_any_element(),
         }
+    }
+
+    // The page, with the one that it comes from or goes to while it does.
+    fn render_pages(&mut self, window: &Window, cx: &App) -> Div {
+        let width = window.viewport_size().width;
+        self.turn.take_if(|turn| turn.is_over(cx));
+        let layer = |shown: &Shown, by: Move| {
+            let below = if is_behind_bar(shown) { px(0.0) } else { bar_height(window) };
+            div().absolute().top_0().left_0().right_0().bottom(below).child(moved(self.view(shown), by))
+        };
+        let now = self.shown();
+        let room = div().size_full();
+        if let Some(turn) = &self.turn {
+            let places = turn.places(width, window);
+            let from = places.from.map(|place| layer(&turn.from, place));
+            let now = layer(&now, places.to);
+            return if places.is_from_above { room.child(now).children(from) } else { room.children(from).child(now) };
+        }
+        let lean = Lean { share: self.lean.follow(window).clamp(0.0, 1.0), is_from_right: self.is_from_right };
+        if lean.share <= 0.0 {
+            return room.child(layer(&now, Move::default()));
+        }
+        let below = self.pages.below(self.tab).map_or(Shown::Tab(self.tab), |page| Shown::Page(page.clone()));
+        let untouched = Move { takes_touches: false, ..Move::default() };
+        room.child(layer(&below, untouched)).child(layer(&now, lean.place(width)))
+    }
+}
+
+fn is_behind_bar(shown: &Shown) -> bool {
+    match shown {
+        Shown::Tab(tab) => *tab != Tab::Shorts,
+        Shown::Page(page) => page.is_behind_bar(),
     }
 }
 
@@ -909,6 +1024,7 @@ impl Render for Shell {
         if are_dark != self.has_dark_bars {
             cx.defer_in(window, move |this, _, cx| this.follow_bars(are_dark, cx));
         }
+        let pages = self.render_pages(window, cx);
         let theme = cx.global::<Theme>().clone();
         // A black theme stays black.
         let is_light = theme.text != self.dark.text;
@@ -923,11 +1039,12 @@ impl Render for Shell {
             .text_size(px(14.0))
             .bg(theme.background)
             .text_color(theme.text)
-            .child(div().absolute().top_0().left_0().right_0().bottom(safe.bottom + px(TABS)).child(self.render_page()))
+            .child(div().absolute().inset_0().child(pages))
             .child(div().absolute().bottom_0().left_0().w_full().child(tab_bar(
                 self.tab,
                 &self.marks,
                 safe.bottom,
+                is_behind_bar(&self.shown()),
                 bars,
                 move |tab, _, cx| {
                     let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));

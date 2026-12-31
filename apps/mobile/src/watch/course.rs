@@ -4,10 +4,11 @@ use ferristube_innertube::{PlaylistPanel, Step};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, FontWeight, Role, SharedString, div, px};
+use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, div, px};
 
 use super::{Watch, WatchEvent};
 use crate::destination::Destination;
+use crate::press::Touchable;
 use crate::video::{InPlaylist, Video};
 
 // Guessed.
@@ -70,9 +71,8 @@ impl Watch {
         self.course.as_ref()
     }
 
-    pub(super) fn render_course(&self, theme: &Theme, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub(super) fn render_course(&self, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let course = self.course.as_ref()?;
-        let pressed = theme.chip_hover;
         let page = course.has_page.then(|| Destination::Playlist(course.id.clone()));
         let words = div()
             .flex_1()
@@ -98,7 +98,6 @@ impl Watch {
                 .role(Role::Button)
                 .aria_label(course.title.clone())
                 .mx(px(SIDE))
-                .mb(px(SIDE))
                 .h(px(ROW))
                 .px(px(SIDE))
                 .flex()
@@ -109,7 +108,7 @@ impl Watch {
                 .child(Icon::Playlist.view(24.0, theme.text))
                 .child(words)
                 .when_some(page, |row, page| {
-                    row.active(move |row| row.bg(pressed))
+                    row.ripples(theme)
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(WatchEvent::Go(page.clone()))))
                         .child(Icon::Forward.view(20.0, theme.text_secondary))
                 }),

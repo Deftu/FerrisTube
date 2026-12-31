@@ -26,7 +26,7 @@ use std::{
     ptr::null_mut,
     rc::Rc,
     sync::OnceLock,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const CLASS: &str = "dev/deftu/gpui/Native";
@@ -86,9 +86,9 @@ unsafe fn register(vm: *mut c_void) -> anyhow::Result<()> {
                 surface_changed as *mut c_void,
             ),
             method("surfaceDestroyed", "(I)V", surface_destroyed as *mut c_void),
-            method("frame", "(IJ)V", frame as *mut c_void),
-            method("drawNow", "(I)V", draw_now as *mut c_void),
-            method("touch", "(IIIFF)V", touch as *mut c_void),
+            method("frame", "(IJ)Z", frame as *mut c_void),
+            method("drawNow", "(I)Z", draw_now as *mut c_void),
+            method("touch", "(IIIFFI)V", touch as *mut c_void),
             method("key", "(IZIIIIZ)Z", key as *mut c_void),
             method("insets", "(IFIIIII[I)V", insets as *mut c_void),
             method("accessibility", "(Z)V", accessibility as *mut c_void),
@@ -219,16 +219,12 @@ extern "system" fn surface_destroyed(_env: JNIEnv<'_>, _class: JClass<'_>, view_
     platform::with_current(|state| state.surface_destroyed(ViewId(view_id)));
 }
 
-extern "system" fn frame(_env: JNIEnv<'_>, _class: JClass<'_>, view_id: jint, vsync_nanos: jlong) {
-    if let Some(window) = window(view_id) {
-        window.frame(vsync_nanos);
-    }
+extern "system" fn frame(_env: JNIEnv<'_>, _class: JClass<'_>, view_id: jint, vsync_nanos: jlong) -> jboolean {
+    window(view_id).is_some_and(|window| window.frame(vsync_nanos)).into()
 }
 
-extern "system" fn draw_now(_env: JNIEnv<'_>, _class: JClass<'_>, view_id: jint) {
-    if let Some(window) = window(view_id) {
-        window.draw_now();
-    }
+extern "system" fn draw_now(_env: JNIEnv<'_>, _class: JClass<'_>, view_id: jint) -> jboolean {
+    window(view_id).is_some_and(|window| window.draw_now()).into()
 }
 
 extern "system" fn touch(
@@ -239,9 +235,13 @@ extern "system" fn touch(
     pointer_id: jint,
     x: jfloat,
     y: jfloat,
+    // In milliseconds, as Java's clock isn't this one.
+    age: jint,
 ) {
     let phase = Phase::from_code(phase);
-    platform::with_current(|state| state.touch(ViewId(view_id), phase, pointer_id, x, y));
+    let now = Instant::now();
+    let time = now.checked_sub(Duration::from_millis(age.max(0) as u64)).unwrap_or(now);
+    platform::with_current(|state| state.touch(ViewId(view_id), phase, pointer_id, (x, y), time));
 }
 
 extern "system" fn key(

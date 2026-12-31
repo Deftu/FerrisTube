@@ -9,8 +9,7 @@ use gpui::{
 
 use crate::top_bar::icon_button;
 
-// Guessed.
-const HEIGHT: f32 = 40.0;
+const HEIGHT: f32 = 32.0;
 const CONTEXT: &str = "Searching";
 
 actions!(phone_search, [Submit]);

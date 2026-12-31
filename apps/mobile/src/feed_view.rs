@@ -9,7 +9,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, FontWeight, ListAlignment, ListOffset,
+    AnyElement, AnyView, App, Context, Corners, Div, Entity, EventEmitter, FontWeight, ListAlignment, ListOffset,
     ListScrollEvent, ListState, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window, div, list, px,
 };
 
@@ -17,10 +17,12 @@ use crate::channel_card::ChannelCard;
 use crate::chips::chips;
 use crate::destination::{Destination, PageEvent, emits};
 use crate::post::PostCard;
+use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::shorts_shelf::{Shelf, short_card};
 use crate::small_row::{small_card, small_row, waiting_small_row};
 use crate::soon::wide_button;
+use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::trailer::Trailer;
 use crate::video::{InPlaylist, Video};
@@ -504,7 +506,6 @@ impl FeedView {
         let Some(order) = self.orders.iter().find(|order| order.is_selected).or(self.orders.first()) else {
             return div().into_any_element();
         };
-        let pressed = theme.chip;
         let button = div()
             .id("sort")
             .role(Role::Button)
@@ -515,7 +516,7 @@ impl FeedView {
             .items_center()
             .gap_2()
             .rounded_full()
-            .active(move |button| button.bg(pressed))
+            .lights_up(theme)
             .text_size(px(14.0))
             .font_weight(FontWeight::MEDIUM)
             .child(Icon::Sort.view(20.0, theme.text))
@@ -571,7 +572,7 @@ impl FeedView {
                     let Item::Short(short) = item else { return None };
                     let open = emits(PageEvent::Open(short.clone()), cx);
                     let offer = emits(PageEvent::Offer(short.clone()), cx);
-                    Some(short_card(place, short, card, 0.0, open, offer, cx))
+                    Some(short_card(place, short, card, Corners::default(), open, offer, cx))
                 });
                 let shorts = div().w_full().pb(px(SHORTS_GAP)).flex().gap(px(SHORTS_GAP)).children(shorts);
                 shorts.into_any_element()
@@ -718,7 +719,6 @@ fn render_heading(
     theme: &Theme,
     cx: &Context<FeedView>,
 ) -> impl IntoElement + use<> {
-    let pressed = theme.chip;
     let more = more.map(|(label, page)| {
         div()
             .id("view-all")
@@ -730,7 +730,7 @@ fn render_heading(
             .flex()
             .items_center()
             .rounded_full()
-            .active(move |button| button.bg(pressed))
+            .lights_up(theme)
             .text_size(px(14.0))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.link)
@@ -757,6 +757,6 @@ impl Render for FeedView {
             1 => this.render_bar(cx.global::<Theme>(), cx),
             _ => this.render_line(index - ABOVE, width, cx),
         });
-        list(self.list.clone(), lines).size_full()
+        list(self.list.clone(), lines).size_full().pb(bar_height(window))
     }
 }

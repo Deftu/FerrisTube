@@ -3,27 +3,19 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Div, ElementId, FontWeight, Role, SharedString, Stateful, Toggled, div, px, white};
 
+use crate::press::Touchable;
 pub const SIDE: f32 = 16.0;
-// All guessed.
-const ROW: f32 = 52.0;
+const ROW: f32 = 54.0;
+// Guessed.
 const SWITCH: (f32, f32) = (40.0, 24.0);
 const KNOB: f32 = 18.0;
 pub const OFF: f32 = 0.4;
 
-pub fn heading(text: &'static str, theme: &Theme) -> Div {
-    div()
-        .px(px(SIDE))
-        .pt_6()
-        .pb_1()
-        .text_size(px(14.0))
-        .line_height(px(20.0))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.text_secondary)
-        .child(text)
+pub fn heading(text: &'static str) -> Div {
+    div().px(px(SIDE)).pt_6().pb_1().text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD).child(text)
 }
 
 pub fn row(id: impl Into<ElementId>, name: SharedString, note: Option<&'static str>, theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip;
     let note =
         note.map(|note| div().text_size(px(13.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(note));
     div()
@@ -37,7 +29,7 @@ pub fn row(id: impl Into<ElementId>, name: SharedString, note: Option<&'static s
         .flex()
         .items_center()
         .gap_4()
-        .active(move |row| row.bg(pressed))
+        .ripples(theme)
         .child(
             div().flex_1().min_w_0().child(div().text_size(px(16.0)).line_height(px(22.0)).child(name)).children(note),
         )

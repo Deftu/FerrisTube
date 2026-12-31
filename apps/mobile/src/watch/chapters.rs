@@ -8,6 +8,7 @@ use gpui::prelude::*;
 use gpui::{Context, FontWeight, ObjectFit, Role, SharedString, Window, div, img, px, uniform_list};
 
 use super::{Watch, WatchEvent};
+use crate::press::Touchable;
 use crate::tools::hides;
 
 const ROW: f32 = 72.0;
@@ -18,7 +19,6 @@ impl Watch {
     pub(super) fn render_chapters(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let rows = cx.processor(|this, range: Range<usize>, _, cx: &mut Context<Self>| {
             let theme = cx.global::<Theme>();
-            let pressed = theme.chip;
             let can_repeat = !hides(Part::SectionLoop, cx);
             let chapters = this.chapters().get(range.clone()).unwrap_or_default().iter().zip(range);
             let row = |(chapter, index): (&Chapter, usize)| {
@@ -33,7 +33,7 @@ impl Watch {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .active(move |row| row.bg(pressed))
+                    .ripples(theme)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_panel(cx);
                         cx.emit(WatchEvent::Seek(start));
@@ -78,7 +78,7 @@ impl Watch {
                             .items_center()
                             .justify_center()
                             .rounded_full()
-                            .active(move |button| button.bg(pressed));
+                            .lights_up(theme);
                         row.child(button.child(Icon::Loop.view(22.0, color)).on_click(cx.listener(
                             move |_, _, _, cx| {
                                 cx.stop_propagation();

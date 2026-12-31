@@ -5,6 +5,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Hsla, ObjectFit, Role, Stateful, div, img, px, relative, rgb};
 
 use super::{PostCard, SIDE, deed};
+use crate::press::Touchable;
 
 // Guessed, except for the colors, which are the website's.
 const CHOICE: f32 = 44.0;
@@ -79,9 +80,8 @@ impl PostCard {
             .children(picture)
             .child(div().flex_1().min_w_0().child(choice.text.clone()))
             .children(percent.map(|percent| div().flex_none().font_weight(FontWeight::MEDIUM).child(percent)));
-        let pressed = theme.chip;
         Some(row.when(!ballot.is_settled(), |row| {
-            row.active(move |row| row.bg(pressed)).on_click(deed(cx, move |this, cx| this.vote(index, cx)))
+            row.ripples(theme).on_click(deed(cx, move |this, cx| this.vote(index, cx)))
         }))
     }
 }

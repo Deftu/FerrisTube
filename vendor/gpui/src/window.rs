@@ -13,25 +13,26 @@ use crate::ui_scale::UiScale;
 use crate::{
     Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
     AsyncWindowContext, AtlasKey, AtlasTextureId, AtlasTile, AvailableSpace, Background,
-    BorderStyle, Bounds, BoxShadow, Capslock, Context, Corners, CursorHideMode, CursorStyle,
+    BorderStyle, Bounds, BoxShadow, Capslock, Change, Context, Corners, CursorHideMode, CursorStyle,
     Decorations, DevicePixels, DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId,
     Edges, Effect, Entity, EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId,
     GlyphId, GpuSpecs, Hsla, ImageId, InputHandler, InputPreference, IsZero, KeyBinding,
     KeyContext, KeyDownEvent, KeyEvent, Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex,
     Modifiers, ModifiersChangedEvent, MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent,
-    MouseUpEvent, PaintedPath, Path, PathHash, Pixels, PlatformAtlas, PlatformDisplay,
-    PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, Priority,
+    MouseUpEvent, Move, PaintedPath, Path, PathHash, Pixels, PlatformAtlas, PlatformDisplay,
+    PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, PressEvent, Priority,
     PromptButton, PromptLevel, Quad, Render, RenderGlyphParams, RenderImage, RenderImageParams,
     RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X,
     SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, SpriteAnimation,
     SpriteAnimationId, StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
-    SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
+    SystemWindowTabController, TabStopMap, Task, TouchId, TextInputConfiguration, TextInputStateChange,
     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
     Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
     WindowControls, WindowDecorations, WindowInsets, WindowOptions, WindowParams, WindowTextSystem,
     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
 
+use crate::scene::SceneMove;
 use crate::text_selection::{TextItem, TextScope, TextSelection};
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
 use crate::interactive::TouchEvent;
@@ -176,6 +177,19 @@ impl WindowInvalidator {
                 frame_dirty: FrameDirtyAccumulator::default(),
                 platform_waker: None,
             })),
+        }
+    }
+
+    /// Has the view drawn again, without telling whoever observes it that it has changed.
+    fn redraw_view(&self, entity: EntityId) {
+        let mut inner = self.inner.borrow_mut();
+        inner.dirty_views.insert(entity);
+        let became_dirty = inner.draw_phase == DrawPhase::None && !inner.dirty;
+        inner.dirty |= became_dirty;
+        let waker = became_dirty.then(|| inner.platform_waker.clone()).flatten();
+        drop(inner);
+        if let Some(waker) = waker {
+            waker();
         }
     }
 
@@ -1067,6 +1081,8 @@ pub(crate) struct Frame {
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
+    /// Which of the hitboxes are shown elsewhere than they were laid out. An inner part comes before those around it.
+    hitbox_moves: Vec<(Range<usize>, SceneMove)>,
     pub(crate) window_control_hitboxes: Vec<(WindowControlArea, Hitbox)>,
     pub(crate) deferred_draws: Vec<DeferredDraw>,
     pub(crate) input_handlers: Vec<Option<PlatformInputHandler>>,
@@ -1088,6 +1104,7 @@ pub(crate) struct Frame {
 #[derive(Clone, Default)]
 pub(crate) struct PrepaintStateIndex {
     hitboxes_index: usize,
+    hitbox_moves_index: usize,
     tooltips_index: usize,
     text_items_index: usize,
     deferred_draws_index: usize,
@@ -1127,6 +1144,7 @@ impl Frame {
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
+            hitbox_moves: Vec::new(),
             window_control_hitboxes: Vec::new(),
             deferred_draws: Vec::new(),
             input_handlers: Vec::new(),
@@ -1161,6 +1179,7 @@ impl Frame {
         self.cursor_styles.clear();
         self.painted_images.clear();
         self.hitboxes.clear();
+        self.hitbox_moves.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
         self.tab_stops.clear();
@@ -1194,12 +1213,24 @@ impl Frame {
             .into_inner()
     }
 
+    fn is_shown_at(&self, index: usize, bounds: Bounds<Pixels>, position: Point<Pixels>) -> bool {
+        // The positions of a hitbox are kept in the units of the layout, as those of its moves are.
+        let mut seen = Bounds {
+            origin: bounds.origin.map(|at| ScaledPixels(at.0)),
+            size: bounds.size.map(|side| ScaledPixels(side.0)),
+        };
+        for (_, moved) in self.hitbox_moves.iter().filter(|(range, _)| range.contains(&index)) {
+            seen = moved.shown(seen);
+        }
+        seen.contains(&position.map(|at| ScaledPixels(at.0)))
+    }
+
     pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
         let mut set_hover_hitbox_count = false;
         let mut hit_test = HitTest::default();
-        for hitbox in self.hitboxes.iter().rev() {
+        for (index, hitbox) in self.hitboxes.iter().enumerate().rev() {
             let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
-            if bounds.contains(&position) {
+            if self.is_shown_at(index, bounds, position) {
                 hit_test.ids.push(hitbox.id);
                 if !set_hover_hitbox_count
                     && hitbox.behavior == HitboxBehavior::BlockMouseExceptScroll
@@ -1598,6 +1629,8 @@ pub struct Window {
     /// The rendered scene's [`Scene::animation_frame_interval`]. While it is
     /// `Some`, the scene must keep being presented even when nothing is redrawn.
     scene_animation_interval: Rc<Cell<Option<Duration>>>,
+    /// The finger that presses something, and where it landed.
+    pressed_touch: Option<(TouchId, Point<Pixels>)>,
     /// Tracks recent input event timestamps to determine if input is arriving at a high rate.
     /// Used to selectively enable VRR optimization only when input rate exceeds 60fps.
     pub(crate) input_rate_tracker: Rc<RefCell<InputRateTracker>>,
@@ -2808,6 +2841,7 @@ impl Window {
             hovered,
             needs_present,
             scene_animation_interval,
+            pressed_touch: None,
             input_rate_tracker,
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
@@ -3458,9 +3492,24 @@ impl Window {
         self.on_next_frame(move |_, cx| cx.notify(entity));
     }
 
+    /// Draws a view again although nothing in it has changed, because something in it moves. Whoever observes
+    /// it doesn't hear of that.
+    pub fn redraw_view(&self, view: EntityId) {
+        self.invalidator.redraw_view(view);
+        self.platform_window.schedule_frame();
+    }
+
+    /// Like [`Self::request_animation_frame`], with [`Self::redraw_view`].
+    pub fn request_motion_frame(&self) {
+        let view = self.current_view();
+        self.on_next_frame(move |window, _| window.redraw_view(view));
+    }
+
     pub(crate) fn advance_scene_animations(&mut self, cx: &App) {
-        let elapsed = cx.background_executor().now() - cx.synced_animation_epoch;
+        let elapsed = cx.animation_clock();
         self.rendered_frame.scene.advance_animations(elapsed);
+        self.scene_animation_interval
+            .set(self.rendered_frame.scene.animation_frame_interval(elapsed));
     }
 
     /// Runs all callbacks scheduled via [`Self::on_next_frame`], returning how many ran.
@@ -4404,7 +4453,7 @@ impl Window {
         let previous_window_active = self.rendered_frame.window_active;
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
         self.scene_animation_interval
-            .set(self.rendered_frame.scene.animation_frame_interval());
+            .set(self.rendered_frame.scene.animation_frame_interval(cx.animation_clock()));
         self.next_frame.clear();
         self.image_atlas_cache.finish_frame(
             self.sprite_atlas.as_ref(),
@@ -4918,6 +4967,7 @@ impl Window {
     pub(crate) fn prepaint_index(&self) -> PrepaintStateIndex {
         PrepaintStateIndex {
             hitboxes_index: self.next_frame.hitboxes.len(),
+            hitbox_moves_index: self.next_frame.hitbox_moves.len(),
             tooltips_index: self.next_frame.tooltip_requests.len(),
             text_items_index: self.next_frame.text_items.len(),
             deferred_draws_index: self.next_frame.deferred_draws.len(),
@@ -4931,6 +4981,13 @@ impl Window {
         self.reuse_text_items(
             range.start.text_items_index..range.end.text_items_index,
             range.start.hitboxes_index..range.end.hitboxes_index,
+        );
+        let (old, new) = (range.start.hitboxes_index, self.next_frame.hitboxes.len());
+        self.next_frame.hitbox_moves.extend(
+            self.rendered_frame.hitbox_moves
+                [range.start.hitbox_moves_index..range.end.hitbox_moves_index]
+                .iter()
+                .map(|(part, moved)| (part.start - old + new..part.end - old + new, *moved)),
         );
         self.next_frame.hitboxes.extend(
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
@@ -5187,6 +5244,9 @@ impl Window {
         let result = f(self);
         if result.is_err() {
             self.next_frame.hitboxes.truncate(index.hitboxes_index);
+            self.next_frame
+                .hitbox_moves
+                .truncate(index.hitbox_moves_index);
             self.next_frame
                 .tooltip_requests
                 .truncate(index.tooltips_index);
@@ -6481,6 +6541,39 @@ impl Window {
         hitbox
     }
 
+    pub(crate) fn with_moved_hitboxes<R>(
+        &mut self,
+        by: Move,
+        bounds: Bounds<Pixels>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let first = self.next_frame.hitboxes.len();
+        let result = f(self);
+        let last = self.next_frame.hitboxes.len();
+        if last > first {
+            // Nothing is ever hit within an empty area.
+            let clip =
+                if by.takes_touches { self.content_mask().scale(1.0).bounds } else { Bounds::default() };
+            let moved = by.in_scene(bounds, clip, 1.0);
+            self.next_frame.hitbox_moves.push((first..last, moved));
+        }
+        result
+    }
+
+    pub(crate) fn with_moved_scene<R>(
+        &mut self,
+        by: Move,
+        bounds: Bounds<Pixels>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let clip = self.snapped_content_mask().bounds;
+        let moved = by.in_scene(bounds, clip, self.scale_factor());
+        self.next_frame.scene.push_move(moved);
+        let result = f(self);
+        self.next_frame.scene.pop_move();
+        result
+    }
+
     /// Set a hitbox which will act as a control area of the platform window.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
@@ -7014,7 +7107,17 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
+        // A finger beside the list that flies presses whatever is there, instead of only stopping the list.
+        if event.phase == crate::TouchPhase::Started
+            && let Some(flung) = self.touch_gestures.momentum_position()
+            && !self.shares_hitbox(flung, event.position)
+            && let Some(end) = self.touch_gestures.stop_momentum()
+        {
+            self.dispatch_recognized_touch_gesture(end, cx);
+        }
+        let caught_fling = self.touch_gestures.has_momentum();
         let mut recognized_gestures = self.touch_gestures.handle_event(&event);
+        self.follow_press(&event, caught_fling, cx);
         if event.phase == crate::TouchPhase::Started
             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)
         {
@@ -7053,6 +7156,60 @@ impl Window {
         if self.touch_gestures.has_momentum() {
             self.schedule_touch_momentum_tick();
         }
+    }
+
+    /// How fast the finger was that has just thrown something, in pixels per second. For whoever takes the end of
+    /// a scroll.
+    pub fn fling_velocity(&self) -> Point<f32> {
+        self.touch_gestures.momentum_velocity()
+    }
+
+    fn shares_hitbox(&self, one: Point<Pixels>, other: Point<Pixels>) -> bool {
+        let (one, other) = (self.rendered_frame.hit_test(one), self.rendered_frame.hit_test(other));
+        one.ids.iter().any(|id| other.ids.contains(id))
+    }
+
+    fn follow_press(&mut self, event: &TouchEvent, caught_fling: bool, cx: &mut App) {
+        use crate::TouchPhase::{Cancelled, Ended, Moved, Started};
+        let phase = match (self.pressed_touch, event.phase) {
+            (None, Started) if !caught_fling => {
+                self.pressed_touch = Some((event.id, event.position));
+                Started
+            }
+            // A second finger wants something else.
+            (Some(_), Started) => Cancelled,
+            (Some((id, start)), Moved) if id == event.id => {
+                let slop = f64::from(self.touch_gestures.touch_slop());
+                if (event.position - start).magnitude() <= slop {
+                    return;
+                }
+                Cancelled
+            }
+            (Some((id, _)), phase @ (Ended | Cancelled)) if id == event.id => phase,
+            _ => return,
+        };
+        self.dispatch_press(phase, cx);
+    }
+
+    fn dispatch_press(&mut self, phase: crate::TouchPhase, cx: &mut App) {
+        let Some((_, position)) = self.pressed_touch else { return };
+        if phase != crate::TouchPhase::Started {
+            self.pressed_touch = None;
+        }
+        self.mouse_position = position;
+        cx.propagate_event = true;
+        self.dispatch_mouse_event(&PressEvent { phase, position }, cx);
+        cx.propagate_event = true;
+    }
+
+    /// Everything that `f` paints with [`Self::paint_quad`], [`Self::paint_image`] and [`Self::paint_svg`] changes by itself from then
+    /// on, without being drawn again.
+    pub fn with_change<R>(&mut self, change: Change, f: impl FnOnce(&mut Self) -> R) -> R {
+        let change = change.in_scene(self.scale_factor());
+        let outer = self.next_frame.scene.changes.replace(change);
+        let result = f(self);
+        self.next_frame.scene.changes = outer;
+        result
     }
 
     fn dispatch_recognized_touch_gesture(&mut self, gesture: RecognizedTouchGesture, cx: &mut App) {
@@ -7102,6 +7259,9 @@ impl Window {
                 if started {
                     let claimed = self.default_prevented;
                     self.touch_gestures.resolve_long_press(claimed);
+                    if claimed {
+                        self.dispatch_press(crate::TouchPhase::Cancelled, cx);
+                    }
                     if !claimed {
                         self.long_press_capture = None;
                     }

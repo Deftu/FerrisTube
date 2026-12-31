@@ -2,11 +2,35 @@ use ferristube_player::Status;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
-use gpui::{Context, Role, div, px};
+use gpui::{Context, Div, Role, Stateful, div, px};
 
-use super::controls::button;
+use super::controls::BUTTON;
 use super::place::{HANDLE, Side};
 use super::{Player, Stage};
+use crate::press::Touchable;
+
+// Measured in YouTube's app, except for the icon.
+const CIRCLE: f32 = 37.0;
+const ICON: f32 = 24.0;
+
+// A dark circle in the middle of a larger place for the finger.
+fn corner(id: &'static str, icon: Icon, label: &'static str) -> Stateful<Div> {
+    let circle = div().size(px(CIRCLE)).flex().items_center().justify_center().rounded_full().bg(black(0.4));
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .occlude()
+        .absolute()
+        .top_0()
+        .size(px(BUTTON))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .lights_up_in(white(1.0))
+        .child(circle.child(icon.view(ICON, white(1.0))))
+}
 
 impl Player {
     // Over the small player: play at its top left, close at its top right.
@@ -17,26 +41,15 @@ impl Player {
             .inset_0()
             .child(self.small_area(cx))
             .when(!matches!(self.stage, Stage::Failed { .. }), |small| {
-                small.child(
-                    button("small-play", icon, label, 24.0)
-                        .size(px(40.0))
-                        .bg(black(0.4))
-                        .absolute()
-                        .top(px(4.0))
-                        .left(px(4.0))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let is_playing = this.is_playing();
-                            this.set_playing(!is_playing, cx);
-                        })),
-                )
+                let play = corner("small-play", icon, label).left_0().on_click(cx.listener(|this, _, _, cx| {
+                    let is_playing = this.is_playing();
+                    this.set_playing(!is_playing, cx);
+                }));
+                small.child(play)
             })
             .child(
-                button("small-close", Icon::Close, "Close", 24.0)
-                    .size(px(40.0))
-                    .bg(black(0.4))
-                    .absolute()
-                    .top(px(4.0))
-                    .right(px(4.0))
+                corner("small-close", Icon::Close, "Close")
+                    .right_0()
                     .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
             )
     }

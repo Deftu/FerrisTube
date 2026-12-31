@@ -37,6 +37,10 @@ pub fn paced(duration: Duration) -> Duration {
 pub struct Curve(f32, f32, f32, f32);
 
 impl Curve {
+    pub const fn new(x1: f32, y1: f32, x2: f32, y2: f32) -> Self {
+        Self(x1, y1, x2, y2)
+    }
+
     pub fn at(self, time: f32) -> f32 {
         let Self(x1, y1, x2, y2) = self;
         let bezier = |a: f32, b: f32, t: f32| {

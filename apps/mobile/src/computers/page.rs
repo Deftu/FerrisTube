@@ -15,6 +15,7 @@ use super::words::state;
 use super::{Computers, Help, Pairing, is_connected};
 use crate::destination::PageEvent;
 use crate::field::menu_area;
+use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
 use crate::soon::wide_button;
 use crate::top_bar::{icon_button, title_bar};
@@ -62,6 +63,11 @@ impl ComputersPage {
     }
 
     // One step within the page. Returns whether there was one.
+    pub fn has_step(&self, cx: &App) -> bool {
+        let computers = self.computers.read(cx);
+        computers.help != Help::None || computers.pairing != Pairing::None
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
         self.computers.update(cx, |computers, cx| {
             // The session is here already, and only YouTube's answer is missing.
@@ -229,7 +235,6 @@ fn small(text: &'static str, theme: &Theme) -> Div {
 }
 
 fn quiet_button(id: impl Into<ElementId>, label: &'static str, theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip_hover;
     div()
         .id(id)
         .role(Role::Button)
@@ -243,7 +248,7 @@ fn quiet_button(id: impl Into<ElementId>, label: &'static str, theme: &Theme) ->
         .bg(theme.chip)
         .text_size(px(14.0))
         .font_weight(FontWeight::MEDIUM)
-        .active(move |button| button.bg(pressed))
+        .lights_up(theme)
         .child(label)
 }
 

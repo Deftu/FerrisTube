@@ -10,15 +10,17 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, Role, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, Window, div, px, uniform_list,
+    AnyElement, Context, Div, Entity, EventEmitter, FontWeight, Pixels, Role, SharedString, Stateful, Subscription,
+    Task, UniformListScrollHandle, Window, div, px, uniform_list,
 };
 
 use super::DownloadList;
 use super::row::Row;
 use crate::destination::PageEvent;
+use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::soon::message;
+use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::{icon_button, title_bar};
 use crate::video_row::{ASPECT, thumbnail};
@@ -150,7 +152,6 @@ impl DownloadsPage {
             Some(Kind::Failed) => (Icon::Replay, "Try again"),
             _ => (Icon::More, "More"),
         };
-        let pressed = theme.chip;
         let id = row.id;
         let act = cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
@@ -174,7 +175,7 @@ impl DownloadsPage {
             .items_center()
             .justify_center()
             .rounded_full()
-            .active(move |button| button.bg(pressed))
+            .lights_up(theme)
             .on_click(act)
             .child(icon.view(if kind == Some(Kind::Finished) { 20.0 } else { 24.0 }, theme.text));
         let title = div().text_size(px(14.0)).line_height(px(20.0)).font_weight(FontWeight::MEDIUM);
@@ -195,7 +196,7 @@ impl DownloadsPage {
                 .py(px(ABOVE))
                 .flex()
                 .gap(px(SIDE))
-                .active(move |row| row.bg(pressed))
+                .ripples(theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.open(index, cx)))
                 .child(thumbnail(&row.video, row.video.thumbnail.clone(), PICTURE, PICTURE / ASPECT, 8.0, theme))
                 .child(words)
@@ -203,10 +204,12 @@ impl DownloadsPage {
         )
     }
 
-    fn render_list(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn render_list(&self, bar: Pixels, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         if self.rows.is_empty() {
             return match self.list.read(cx).known().snapshot().is_loaded {
-                true => message(Some(Icon::Download), "No downloads yet".into(), None, theme).into_any_element(),
+                true => {
+                    message(Some(Icon::Download), "No downloads yet".into(), None, theme).pb(bar).into_any_element()
+                }
                 false => div().into_any_element(),
             };
         }
@@ -233,7 +236,7 @@ impl DownloadsPage {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .pb(px(LAST_SPACE)),
+                    .pb(px(LAST_SPACE) + bar),
             )
             .into_any_element()
     }
@@ -262,6 +265,6 @@ impl Render for DownloadsPage {
             .flex_col()
             .bg(theme.background)
             .child(bar.pr_0().child(gear))
-            .child(div().flex_1().min_h_0().w_full().child(self.render_list(&theme, cx)))
+            .child(div().flex_1().min_h_0().w_full().child(self.render_list(bar_height(window), &theme, cx)))
     }
 }

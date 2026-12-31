@@ -10,6 +10,7 @@ use gpui::{
 
 use super::Player;
 use super::page::picture_in;
+use crate::press::Touchable;
 use crate::touch::{Pinch, pinch_area};
 
 // Guessed.
@@ -161,7 +162,7 @@ impl Player {
             .role(Role::Button)
             .aria_label("Original size")
             .occlude()
-            .active(|button| button.bg(white(0.3)))
+            .lights_up_in(white(1.0))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.stop_zoom();
                 cx.notify();

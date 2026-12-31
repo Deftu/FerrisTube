@@ -3,7 +3,7 @@ use crate::{
     Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
 };
 use smallvec::SmallVec;
-use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
+use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf, time::Instant};
 
 /// An event from a platform input source.
 pub trait InputEvent: Sealed + 'static {
@@ -134,6 +134,9 @@ pub struct TouchEvent {
     pub predicted_position: Option<Point<Pixels>>,
     /// Normalized touch force in `0.0..=1.0`, if the hardware reports it.
     pub force: Option<f32>,
+    /// When the touch was there, if the platform knows. Speeds are measured by it, as an event can be
+    /// handled long after it happened.
+    pub time: Option<Instant>,
 }
 
 impl Sealed for TouchEvent {}

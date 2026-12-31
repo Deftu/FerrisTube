@@ -1,21 +1,24 @@
 use std::rc::Rc;
-use std::time::Duration;
 
 use ferristube_ui::icons::Icon;
-use ferristube_ui::motion::Presence;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Direction, Div, FontWeight, ImageSource, Pixels, Role, ScrollHandle, SharedString, Window, div, px,
+    AnyElement, App, Context, Direction, Div, Entity, FontWeight, ImageSource, Move, Pixels, Role, ScrollHandle,
+    SharedString, Window, div, moved, point, px,
 };
 
+use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
+use crate::over::{Over, Pulled};
+use crate::piece::{Piece, filled};
+use crate::press::Touchable;
+use crate::slide_up::{OUT, follow, is_up};
 use crate::touch::{Finger, Pull};
 use crate::video_row::avatar;
 
-const OPEN: Duration = Duration::from_millis(250);
-const CLOSE: Duration = Duration::from_millis(200);
 const ENTRY: f32 = 48.0;
 const HANDLE: f32 = 24.0;
+const HANDLE_BAR: (f32, f32) = (40.0, 4.0);
 const TITLE: f32 = 44.0;
 const NOTE_LINE: f32 = 20.0;
 const MOST_NOTE_LINES: usize = 4;
@@ -33,9 +36,16 @@ const SLIDER_BAR: f32 = 4.0;
 const SLIDER_KNOB: f32 = 18.0;
 // Of the screen's height. Longer lists scroll.
 const TALLEST: f32 = 0.7;
-// Pulled down this far, or thrown this fast in pixels per second, it goes away.
-const LET_GO: f32 = 60.0;
-const THROW: f32 = 600.0;
+// Pulled down by this share of its height, or thrown this fast in pixels per second, it goes away.
+const LET_GO: f32 = 0.3;
+const THROW: f32 = 500.0;
+// How much of its height it gives way to the back gesture.
+const LEANS: f32 = 0.15;
+const SHADE: f32 = 0.75;
+const RADIUS: f32 = 12.0;
+// Where the words of an entry begin.
+const WORDS: f32 = 52.0;
+const SIDE: f32 = 16.0;
 
 pub type Slide = Rc<dyn Fn(f32, &mut App)>;
 pub type Act = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -105,25 +115,42 @@ impl Entry {
 // Comes up from below, over everything else.
 pub struct Sheet {
     menu: Menu,
-    presence: Presence,
+    // 0 is out of sight, 1 is up.
+    place: Spring,
+    is_open: bool,
+    held: f32,
     finger: Finger,
+    over: Over,
     fingers: Vec<Finger>,
     // Where on its track a finger took a slider, from 0 to 1.
     slid_from: f32,
     scroll: ScrollHandle,
-    pulled: Pixels,
+    // What is on it stays as it was drawn while it moves.
+    body: Entity<Piece<Self>>,
+}
+
+// Where it is once it's up.
+#[derive(Clone, Copy)]
+struct Room {
+    left: Pixels,
+    width: Pixels,
+    height: Pixels,
+    bottom: Pixels,
 }
 
 impl Sheet {
-    pub fn new() -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             menu: Menu::default(),
-            presence: Presence::hidden().lasting(OPEN, CLOSE),
+            place: Spring::at(0.0),
+            is_open: false,
+            held: 1.0,
             finger: Finger::default(),
+            over: Over::default(),
             fingers: Vec::new(),
             slid_from: 0.0,
             scroll: ScrollHandle::new(),
-            pulled: px(0.0),
+            body: Piece::new(Self::render_body, cx),
         }
     }
 
@@ -131,8 +158,8 @@ impl Sheet {
         self.fingers.resize_with(menu.sliders.len(), Finger::default);
         self.menu = menu;
         self.scroll = ScrollHandle::new();
-        self.pulled = px(0.0);
-        self.presence.set(true);
+        self.is_open = true;
+        self.place.glide(1.0, RISE, RISE_CURVE, cx);
         cx.notify();
     }
 
@@ -148,28 +175,72 @@ impl Sheet {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        self.presence.set(false);
+        self.is_open = false;
+        self.place.glide(0.0, FALL, FALL_CURVE, cx);
         cx.notify();
     }
 
     pub fn is_open(&self) -> bool {
-        self.presence.is_shown()
+        self.is_open
     }
 
     // Follows the back gesture, from 0 to 1.
     pub fn lean(&mut self, share: f32, cx: &mut Context<Self>) {
-        self.pulled = px(LET_GO * share);
+        self.place = Spring::at(1.0 - LEANS * share);
         cx.notify();
     }
 
-    fn on_pull(&mut self, pull: Pull, cx: &mut Context<Self>) {
+    fn pull(&mut self, way: Pixels, height: Pixels) {
+        self.place = Spring::at((self.held - way / height.max(px(1.0))).clamp(0.0, 1.0));
+    }
+
+    fn let_go(&mut self, speed: f32, height: Pixels, cx: &App) {
+        let is_thrown = speed.abs() > THROW;
+        self.is_open = if is_thrown { speed < 0.0 } else { self.place.value() > 1.0 - LET_GO };
+        let speed = -speed / f32::from(height).max(1.0);
+        self.place.throw(if self.is_open { 1.0 } else { 0.0 }, speed, SHEET, cx);
+    }
+
+    fn on_pull(&mut self, pull: Pull, height: Pixels, cx: &App) {
         match pull {
-            Pull::Down | Pull::Start(_) | Pull::Tap(_) | Pull::Lost => return,
-            Pull::Move(way) => self.pulled = way.y.max(px(0.0)),
-            Pull::End { way, speed } if way.y > px(LET_GO) || speed.y > THROW => self.presence.set(false),
-            Pull::End { .. } => self.pulled = px(0.0),
+            Pull::Down | Pull::Tap(_) | Pull::Lost => {}
+            Pull::Start(_) => self.held = self.place.value(),
+            Pull::Move(way) => self.pull(way.y, height),
+            Pull::End { speed, .. } => self.let_go(speed.y, height, cx),
         }
-        cx.notify();
+    }
+
+    fn on_over(&mut self, pulled: Pulled, height: Pixels, cx: &App) {
+        self.held = 1.0;
+        match pulled {
+            Pulled::Move(way) => self.pull(way, height),
+            Pulled::End { speed } => self.let_go(speed, height, cx),
+        }
+    }
+
+    fn above(&self) -> f32 {
+        HANDLE + if self.menu.title.is_some() { TITLE } else { 0.0 } + self.note_height()
+    }
+
+    fn note_lines(&self) -> usize {
+        let lines = self.menu.note.as_ref().map_or(0, |note| note.chars().count().div_ceil(NOTE_WIDTH));
+        lines.min(MOST_NOTE_LINES)
+    }
+
+    #[expect(clippy::cast_precision_loss, reason = "there are few lines")]
+    fn note_height(&self) -> f32 {
+        let lines = self.note_lines();
+        if lines == 0 { 0.0 } else { NOTE_LINE * lines as f32 + MARGIN }
+    }
+
+    #[expect(clippy::cast_precision_loss, reason = "nobody has that many entries")]
+    fn room(&self, window: &Window) -> Room {
+        let (safe, space) = (window.insets().safe_area, window.viewport_size());
+        let waiting = if self.menu.is_waiting { WAITING_ENTRIES } else { 0 };
+        let rows = self.menu.entries.len() + self.menu.sliders.len() + waiting;
+        let height = px(ENTRY * rows as f32 + MARGIN + self.above()).min(space.height * TALLEST);
+        let width = (space.width - safe.left - safe.right - px(2.0 * MARGIN)).min(px(WIDEST));
+        Room { left: (space.width - width) / 2.0, width, height, bottom: safe.bottom + px(MARGIN) }
     }
 
     // The track begins at `left` and is `width` wide.
@@ -254,18 +325,17 @@ impl Sheet {
 
     fn render_entry(&self, index: usize, entry: &Entry, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let act = entry.act.clone();
-        let pressed = theme.chip;
         div()
             .id(index)
             .role(Role::MenuItem)
             .aria_label(entry.name.clone())
             .flex_none()
             .h(px(ENTRY))
-            .px_4()
+            .px(px(SIDE))
             .flex()
             .items_center()
-            .gap_4()
-            .active(move |entry| entry.bg(pressed))
+            .gap(px(WORDS - SIDE - 24.0))
+            .ripples(theme)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.close(cx);
                 act(window, cx);
@@ -281,37 +351,116 @@ impl Sheet {
                 value.text_color(theme.text_secondary)
             }))
     }
+
+    fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.global::<Theme>().clone();
+        let room = self.room(window);
+        let height = room.height;
+        let (puller, over) = (cx.weak_entity(), cx.weak_entity());
+        let sliders = (0..self.menu.sliders.len())
+            .filter_map(|index| self.render_slider(index, room.left, room.width, &theme, cx));
+        let entries = self.menu.entries.iter().enumerate();
+        let waiting = if self.menu.is_waiting { WAITING_ENTRIES } else { 0 };
+        let (bar_width, bar_height) = HANDLE_BAR;
+        let handle = div().w(px(bar_width)).h(px(bar_height)).rounded_full().bg(theme.outline);
+        let title = self.menu.title.clone().map(|title| {
+            div()
+                .h(px(TITLE))
+                .px(px(SIDE))
+                .flex()
+                .items_center()
+                .text_size(px(18.0))
+                .font_weight(FontWeight::BOLD)
+                .child(div().min_w_0().truncate().child(title))
+        });
+        let note = self.menu.note.clone().map(|note| {
+            div()
+                .h(px(self.note_height()))
+                .px(px(SIDE))
+                .text_size(px(14.0))
+                .line_height(px(NOTE_LINE))
+                .text_color(theme.text_secondary)
+                .line_clamp(self.note_lines())
+                .child(note)
+        });
+        let area = self.over.area(is_up(&self.scroll), move |pulled, window, cx| {
+            let _ = over.update(cx, |this, cx| {
+                this.on_over(pulled, height, cx);
+                follow(matches!(pulled, Pulled::Move(_)), window, cx);
+            });
+        });
+        div()
+            .size_full()
+            .occlude()
+            .overflow_hidden()
+            .rounded(px(RADIUS))
+            .bg(theme.menu)
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .h(px(self.above()))
+                    .child(self.finger.area(move |pull, window, cx| {
+                        let _ = puller.update(cx, |this, cx| {
+                            this.on_pull(pull, height, cx);
+                            follow(pull.is_moving(), window, cx);
+                        });
+                    }))
+                    .child(div().h(px(HANDLE)).flex().items_center().justify_center().child(handle))
+                    .children(title)
+                    .children(note),
+            )
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .id("entries")
+                            .size_full()
+                            .pb(px(MARGIN))
+                            .flex()
+                            .flex_col()
+                            .overflow_y_scroll()
+                            .restrict_scroll_to_axis()
+                            .track_scroll(&self.scroll)
+                            .children(sliders)
+                            .children(entries.map(|(index, entry)| self.render_entry(index, entry, &theme, cx)))
+                            .children((0..waiting).map(|_| waiting_entry(&theme))),
+                    )
+                    .child(area),
+            )
+            .into_any_element()
+    }
 }
 
 fn waiting_entry(theme: &Theme) -> impl IntoElement + use<> {
     let bar = |width: f32| div().h(px(14.0)).w(px(width)).rounded(px(4.0)).bg(theme.chip);
-    div().flex_none().h(px(ENTRY)).px_4().flex().items_center().gap_4().child(bar(24.0)).child(bar(120.0))
+    div()
+        .flex_none()
+        .h(px(ENTRY))
+        .px(px(SIDE))
+        .flex()
+        .items_center()
+        .gap(px(WORDS - SIDE - 24.0))
+        .child(bar(24.0))
+        .child(bar(120.0))
 }
 
 impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div().absolute().inset_0();
-        let Some(look) = self.presence.look(cx) else { return page };
-        look.follow(window);
-        let theme = cx.global::<Theme>().clone();
-        let safe = window.insets().safe_area;
-        let space = window.viewport_size();
-        let above = HANDLE + if self.menu.title.is_some() { TITLE } else { 0.0 };
-        let note_lines = self.menu.note.as_ref().map_or(0, |note| note.chars().count().div_ceil(NOTE_WIDTH));
-        let note_lines = note_lines.min(MOST_NOTE_LINES);
-        let note_height = if note_lines == 0 { 0.0 } else { NOTE_LINE * note_lines as f32 + MARGIN };
-        let above = above + note_height;
-        let waiting = if self.menu.is_waiting { WAITING_ENTRIES } else { 0 };
-        let rows = self.menu.entries.len() + self.menu.sliders.len() + waiting;
-        let list = px(ENTRY * rows as f32 + MARGIN);
-        let height = (list + px(above)).min(space.height * TALLEST);
-        let width = (space.width - safe.left - safe.right - px(2.0 * MARGIN)).min(px(WIDEST));
-        let hidden = (height + safe.bottom + px(MARGIN)) * (1.0 - look.value) + self.pulled;
-        let this = cx.weak_entity();
-        let left = (space.width - width) / 2.0;
-        let sliders =
-            (0..self.menu.sliders.len()).filter_map(|index| self.render_slider(index, left, width, &theme, cx));
-        let entries = self.menu.entries.iter().enumerate();
+        if !self.is_open && !(self.place.is_running() && self.place.value() > OUT) {
+            return page;
+        }
+        let shown = self.place.follow(window).clamp(0.0, 1.0);
+        let Room { left, width, height, bottom } = self.room(window);
+        let shift = point(px(0.0), (height + bottom) * (1.0 - shown));
+        let below = Move { shift, opacity: self.place.solid(), ..Move::default() };
+        let body = div().absolute().left(left).w(width).bottom(bottom).h(height).child(filled(&self.body));
         page.child(
             div()
                 .id("shade")
@@ -320,74 +469,9 @@ impl Render for Sheet {
                 .absolute()
                 .inset_0()
                 .occlude()
-                .when(!self.menu.is_clear, |shade| shade.bg(black(0.6 * look.value)))
+                .when(!self.menu.is_clear, |shade| shade.bg(black(SHADE * shown)))
                 .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
         )
-        .child(
-            div()
-                .absolute()
-                .left((space.width - width) / 2.0)
-                .w(width)
-                .bottom(safe.bottom + px(MARGIN) - hidden)
-                .h(height)
-                .occlude()
-                .overflow_hidden()
-                .rounded(px(12.0))
-                .bg(theme.menu)
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .relative()
-                        .flex_none()
-                        .h(px(above))
-                        .child(self.finger.area(move |pull, _, cx| {
-                            let _ = this.update(cx, |this, cx| this.on_pull(pull, cx));
-                        }))
-                        .child(
-                            div()
-                                .h(px(HANDLE))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(div().w(px(36.0)).h(px(4.0)).rounded_full().bg(theme.outline)),
-                        )
-                        .children(self.menu.title.clone().map(|title| {
-                            div()
-                                .h(px(TITLE))
-                                .px_4()
-                                .flex()
-                                .items_center()
-                                .text_size(px(18.0))
-                                .font_weight(FontWeight::BOLD)
-                                .child(div().min_w_0().truncate().child(title))
-                        }))
-                        .children(self.menu.note.clone().map(|note| {
-                            div()
-                                .h(px(note_height))
-                                .px_4()
-                                .text_size(px(14.0))
-                                .line_height(px(20.0))
-                                .text_color(theme.text_secondary)
-                                .line_clamp(note_lines)
-                                .child(note)
-                        })),
-                )
-                .child(
-                    div()
-                        .id("entries")
-                        .flex_1()
-                        .min_h_0()
-                        .pb(px(MARGIN))
-                        .flex()
-                        .flex_col()
-                        .overflow_y_scroll()
-                        .restrict_scroll_to_axis()
-                        .track_scroll(&self.scroll)
-                        .children(sliders)
-                        .children(entries.map(|(index, entry)| self.render_entry(index, entry, &theme, cx)))
-                        .children((0..waiting).map(|_| waiting_entry(&theme))),
-                ),
-        )
+        .child(moved(body, below))
     }
 }

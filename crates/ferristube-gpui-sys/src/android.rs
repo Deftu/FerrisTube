@@ -1,3 +1,4 @@
+mod blur;
 mod display;
 // It only needs the renderer, which is the same as on Linux.
 #[path = "linux/glow.rs"]
@@ -6,6 +7,7 @@ mod phone;
 mod picture;
 mod window;
 
+pub use blur::blur_below;
 pub use display::{shows_hdr, watch_display};
 pub use glow::paint_glow;
 pub use phone::{are_animations_on, is_on_battery, write_date};

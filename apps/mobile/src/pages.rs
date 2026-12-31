@@ -68,6 +68,11 @@ impl Page {
         }
     }
 
+    // Whether it goes on behind the bar with the tabs, and leaves room for that at its end.
+    pub fn is_behind_bar(&self) -> bool {
+        !matches!(self, Self::Shorts(_) | Self::Computers(_) | Self::Post(_))
+    }
+
     // One step within the page. Returns whether there was one.
     pub fn go_back(&self, window: &mut Window, cx: &mut App) -> bool {
         match self {
@@ -78,6 +83,20 @@ impl Page {
             Self::Settings(page) => page.update(cx, SettingsPage::go_back),
             Self::Shorts(page) => page.update(cx, ShortsPage::go_back),
             Self::Post(page) => page.update(cx, PostPage::go_back),
+            Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) | Self::Downloads(_) => false,
+        }
+    }
+
+    // Whether `go_back` would find one.
+    pub fn has_step(&self, cx: &App) -> bool {
+        match self {
+            Self::Search(page) => page.read(cx).has_step(),
+            Self::Channel(page) => page.read(cx).has_step(),
+            Self::Playlist(page) => page.read(cx).has_step(),
+            Self::Computers(page) => page.read(cx).has_step(cx),
+            Self::Settings(page) => page.read(cx).has_step(),
+            Self::Shorts(page) => page.read(cx).has_panel(),
+            Self::Post(page) => page.read(cx).has_step(cx),
             Self::List(_) | Self::Topic(_) | Self::Sound(_) | Self::Notifications(_) | Self::Downloads(_) => false,
         }
     }
@@ -113,6 +132,11 @@ impl Pages {
         self.0[tab as usize].last().map(|opened| &opened.page)
     }
 
+    // What shows once the top one is gone, unless that's the tab's own page.
+    pub fn below(&self, tab: Tab) -> Option<&Page> {
+        self.0[tab as usize].iter().rev().nth(1).map(|opened| &opened.page)
+    }
+
     pub fn is_at(&self, tab: Tab, place: &Destination) -> bool {
         self.0[tab as usize].last().is_some_and(|opened| opened.from.as_ref() == Some(place))
     }
@@ -133,8 +157,8 @@ impl Pages {
         pages.push(Opened { page, from, _events: events.into_iter().collect() });
     }
 
-    pub fn close(&mut self, tab: Tab) {
-        self.0[tab as usize].pop();
+    pub fn close(&mut self, tab: Tab) -> Option<Page> {
+        self.0[tab as usize].pop().map(|opened| opened.page)
     }
 
     // Returns whether there were any.

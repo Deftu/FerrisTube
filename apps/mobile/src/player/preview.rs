@@ -81,7 +81,11 @@ impl Player {
                 .child(text)
         };
         let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap_1();
-        let column = column.children(picture).child(label(self.times.place.clone()));
+        let column = column.children(picture).child(label(if self.is_back {
+            "Release to cancel".into()
+        } else {
+            self.times.place.clone()
+        }));
         Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column))
     }
 }

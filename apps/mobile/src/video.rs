@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::short;
 use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, ShortLink, UpNext, is_mix};
 use ferristube_tidy::{Listed, ListedKind, Part};
 use ferristube_ui::icons::Icon;
@@ -19,6 +20,12 @@ pub struct Video {
     pub title: SharedString,
     pub channel: Option<SharedString>,
     pub channel_id: Option<SharedString>,
+    // Reads like "@somechannel".
+    pub handle: Option<SharedString>,
+    // Reads like "1.2M", or "12K watching" while it's live.
+    pub views: Option<SharedString>,
+    // What else is known of it, above all its age.
+    pub age: Option<SharedString>,
     // The channel, the views and the age.
     pub line: SharedString,
     pub avatar: Option<ImageSource>,
@@ -105,10 +112,30 @@ impl Video {
         (title, picture.or_else(|| self.thumbnail.clone()))
     }
 
+    // For a playlist, whose card has the number of its videos where others have their views.
+    pub fn other_line(&self) -> SharedString {
+        let channel = self.channel.as_deref().unwrap_or_default();
+        let rest = self.line.strip_prefix(channel).map_or(&*self.line, |rest| rest.trim_start_matches(DOT));
+        SharedString::from(rest.to_owned())
+    }
+
     pub fn address(&self) -> String {
         let page = if self.short.is_some() { "shorts/" } else { "watch?v=" };
         format!("https://www.youtube.com/{page}{}", self.id)
     }
+}
+
+// The number of views, and the rest.
+fn views_and_age(details: Option<&str>, views_length: usize) -> (Option<SharedString>, Option<SharedString>) {
+    let Some(details) = details else { return (None, None) };
+    let (views, rest) = details.split_at_checked(views_length).unwrap_or(("", details));
+    let views = views.strip_suffix(" views").or_else(|| views.strip_suffix(" view")).unwrap_or(views);
+    // Some lists have the whole number.
+    let digits: String = views.chars().filter(|sign| *sign != ',').collect();
+    let views = digits.parse().map_or_else(|_| views.to_owned(), short);
+    let rest = rest.trim_start_matches(SENT_DOT).replace(SENT_DOT, DOT);
+    let known = |text: &str| (!text.is_empty()).then(|| SharedString::from(text.to_owned()));
+    (known(&views), known(&rest))
 }
 
 fn line(channel: Option<&str>, details: Option<&str>) -> SharedString {
@@ -118,7 +145,11 @@ fn line(channel: Option<&str>, details: Option<&str>) -> SharedString {
 
 impl From<FoundVideo> for Video {
     fn from(video: FoundVideo) -> Self {
+        let (views, age) = views_and_age(video.details.as_deref(), video.views_length);
         Self {
+            views,
+            age,
+            handle: video.handle.map(Into::into),
             facts: Facts {
                 kind: if video.short.is_some() { ListedKind::Short } else { ListedKind::Video },
                 length: video.length.as_deref().and_then(seconds),

@@ -1,6 +1,6 @@
 // Changed for FerrisTube. See PATCHES.md.
 use crate::{
-    AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
+    AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, Change, DefiniteLength, Element, ElementId,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Length, ObjectFit, Pixels, RenderImage, Resource, SharedString,
     SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image, decode_static_image,
@@ -143,6 +143,7 @@ pub struct ImageStyle {
     object_fit: ObjectFit,
     loading: Option<Box<dyn Fn() -> AnyElement>>,
     fallback: Option<Box<dyn Fn() -> AnyElement>>,
+    fade: Option<Duration>,
 }
 
 impl Default for ImageStyle {
@@ -152,6 +153,7 @@ impl Default for ImageStyle {
             object_fit: ObjectFit::Contain,
             loading: None,
             fallback: None,
+            fade: None,
         }
     }
 }
@@ -164,6 +166,12 @@ pub trait StyledImage: Sized {
     /// Set the image to be displayed in grayscale.
     fn grayscale(mut self, grayscale: bool) -> Self {
         self.image_style().grayscale = grayscale;
+        self
+    }
+
+    /// Lets an image that had to load first fade in. The element needs an id for that.
+    fn fade_in(mut self, lasts: Duration) -> Self {
+        self.image_style().fade = Some(lasts);
         self
     }
 
@@ -206,6 +214,7 @@ pub struct Img {
     source: ImageSource,
     style: ImageStyle,
     image_cache: Option<AnyImageCache>,
+    on_image: Option<Box<dyn Fn(&RenderImage, &mut Window, &mut App)>>,
 }
 
 /// Create a new image element.
@@ -216,6 +225,7 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         source: source.into(),
         style: ImageStyle::default(),
         image_cache: None,
+        on_image: None,
     }
 }
 
@@ -227,6 +237,12 @@ impl Img {
             "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
             "hdr", "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
         ]
+    }
+
+    /// Calls `listener` each time the element is laid out with its image there.
+    pub fn on_image(mut self, listener: impl Fn(&RenderImage, &mut Window, &mut App) + 'static) -> Self {
+        self.on_image = Some(Box::new(listener));
+        self
     }
 
     /// Sets the image cache for the current node.
@@ -266,12 +282,15 @@ struct ImgState {
     frame_index: usize,
     last_frame_time: Option<Instant>,
     started_loading: Option<(Instant, Task<()>)>,
+    /// When it came, for one that wasn't there at first.
+    came: Option<Duration>,
 }
 
 /// The image layout state between frames
 pub struct ImgLayoutState {
     frame_index: usize,
     replacement: Option<AnyElement>,
+    came: Option<Duration>,
 }
 
 impl Element for Img {
@@ -296,6 +315,7 @@ impl Element for Img {
         let mut layout_state = ImgLayoutState {
             frame_index: 0,
             replacement: None,
+            came: None,
         };
 
         window.with_optional_element_state(global_id, |state, window| {
@@ -304,6 +324,7 @@ impl Element for Img {
                     frame_index: 0,
                     last_frame_time: None,
                     started_loading: None,
+                    came: None,
                 })
             });
 
@@ -325,6 +346,9 @@ impl Element for Img {
                         cx,
                     ) {
                         Some(Ok(data)) => {
+                            if let Some(on_image) = &self.on_image {
+                                on_image(&data, window, cx);
+                            }
                             let frame_count = data.frame_count();
                             let max_frame_index = frame_count.saturating_sub(1);
 
@@ -353,7 +377,10 @@ impl Element for Img {
                                 } else {
                                     state.last_frame_time = None;
                                 }
-                                state.started_loading = None;
+                                if state.started_loading.take().is_some() {
+                                    state.came = Some(cx.animation_clock());
+                                }
+                                layout_state.came = state.came;
                                 frame_index = state.frame_index;
                             }
 
@@ -506,16 +533,22 @@ impl Element for Img {
                     let corner_radii = window
                         .direction()
                         .corners(style.corner_radii.to_pixels(window.rem_size()));
-                    window
-                        .paint_image(
-                            bounds,
-                            new_bounds,
-                            corner_radii,
-                            data,
-                            layout_state.frame_index,
-                            self.style.grayscale,
-                        )
-                        .log_err();
+                    let (index, grayscale) = (layout_state.frame_index, self.style.grayscale);
+                    let paint = |window: &mut Window| {
+                        window
+                            .paint_image(bounds, new_bounds, corner_radii, data, index, grayscale)
+                            .log_err();
+                    };
+                    let now = cx.animation_clock();
+                    let fade = layout_state.came.zip(self.style.fade);
+                    let fade = fade.filter(|(came, lasts)| now < *came + *lasts && !cx.reduce_motion());
+                    match fade {
+                        Some((since, lasts)) => {
+                            let change = Change { since, lasts, opacity: (0.0, 1.0), ..Change::default() };
+                            window.with_change(change, paint);
+                        }
+                        None => paint(window),
+                    }
                 } else if let Some(replacement) = &mut layout_state.replacement {
                     replacement.paint(window, cx);
                 }

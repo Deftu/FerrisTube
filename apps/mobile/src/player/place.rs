@@ -1,22 +1,32 @@
-use std::mem::replace;
 use std::time::Duration;
 
-use ferristube_ui::motion::{APPEAR, SLIDE, Transition, VANISH};
+use ferristube_ui::motion::{APPEAR, Curve, Transition, VANISH};
 use gpui::{App, Bounds, Edges, Pixels, Point, Size, point, px, size};
 
+use crate::motion::{RISE, RISE_CURVE, Spring};
 use crate::tabs::TABS;
 use crate::top_bar::TOP_BAR;
 use crate::video_row::ASPECT;
 
-const OPEN: Duration = Duration::from_millis(300);
-const SHRINK: Duration = Duration::from_millis(250);
+// Measured in YouTube's app.
+const SHRINK: Duration = Duration::from_millis(275);
+const SHRINKS: Curve = Curve::new(0.4, 0.0, 0.2, 1.0);
+// The page below the video is gone after this much of the way. Measured only for the way back, not under a finger.
+const PAGE_FADES: f32 = 0.15;
+const PULLED_PAGE_FADES: f32 = 0.5;
+// Never measured.
+const GROW: Duration = Duration::from_millis(275);
+const GROWS: Curve = Curve::new(0.2, 0.0, 0.0, 1.0);
 const SETTLE: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(150);
-const FILL: Duration = Duration::from_millis(250);
+pub const FILL: Duration = Duration::from_millis(160);
+// How stiff the springs are that bring the video to its place, and the small player to its corner.
+const TO_PLACE: f32 = 20.0;
+const TO_CORNER: f32 = 18.0;
 // Around the small player.
-const MARGIN: f32 = 12.0;
+const MARGIN: f32 = 8.0;
 // Of the screen's shorter side.
-const SMALL: f32 = 0.55;
+const SMALL: f32 = 0.5;
 pub const RADIUS: f32 = 12.0;
 // What stays on the screen of a small player that is put aside.
 pub const HANDLE: f32 = 32.0;
@@ -34,16 +44,18 @@ const GIVES: f32 = 0.12;
 // Where the video is: across the page, in a corner, or on its way between them.
 pub struct Place {
     // 0 is small, 1 across the page.
-    shown: Transition,
+    shown: Spring,
+    // Whether a finger moves it, or has thrown it.
+    is_pulled: bool,
     // 0 is below the screen, 1 in its place.
     risen: Transition,
     // 0 leaves room for the page below, 1 fills the screen.
     filled: Transition,
     // What a finger that pulls the video up or, in full screen, down has done of its way.
-    stretched: f32,
+    stretched: Spring,
     // Which part of the free room is on the left of the small player, and which above it.
-    left: Transition,
-    top: Transition,
+    left: Spring,
+    top: Spring,
     width: Transition,
     is_large: bool,
     aside: Option<Side>,
@@ -74,17 +86,20 @@ pub struct Spot {
     pub shown: f32,
     pub below: Pixels,
     pub opacity: f32,
+    // Of the page below the video, which is gone long before the video is small.
+    pub page: f32,
 }
 
 impl Place {
     pub fn new() -> Self {
         Self {
-            shown: Transition::at(1.0),
+            shown: Spring::at(1.0),
+            is_pulled: false,
             risen: Transition::at(0.0),
             filled: Transition::at(0.0),
-            stretched: 0.0,
-            left: Transition::at(1.0),
-            top: Transition::at(1.0),
+            stretched: Spring::at(0.0),
+            left: Spring::at(1.0),
+            top: Spring::at(1.0),
             width: Transition::at(0.0),
             is_large: false,
             aside: None,
@@ -103,12 +118,13 @@ impl Place {
             return self.show(true, cx);
         }
         *self = Self::new();
-        go(&mut self.risen, 1.0, OPEN, cx);
+        go(&mut self.risen, 1.0, RISE, RISE_CURVE, cx);
     }
 
     pub fn show(&mut self, is_whole: bool, cx: &App) {
-        let (to, time) = if is_whole { (1.0, OPEN) } else { (0.0, SHRINK) };
-        go(&mut self.shown, to, time, cx);
+        let (to, time, curve) = if is_whole { (1.0, GROW, GROWS) } else { (0.0, SHRINK, SHRINKS) };
+        self.is_pulled = false;
+        self.shown.glide(to, time, curve, cx);
     }
 
     pub fn close(&mut self, cx: &App) {
@@ -129,9 +145,9 @@ impl Place {
     }
 
     pub fn is_moving(&self) -> bool {
-        let all =
-            [&self.shown, &self.risen, &self.filled, &self.left, &self.top, &self.width, &self.away, &self.fading];
-        all.into_iter().any(Transition::is_running)
+        let timed = [&self.risen, &self.filled, &self.width, &self.away, &self.fading];
+        let springs = [&self.shown, &self.stretched, &self.left, &self.top];
+        timed.into_iter().any(Transition::is_running) || springs.into_iter().any(Spring::is_running)
     }
 
     fn small(&self, screen: Screen) -> Bounds<Pixels> {
@@ -168,13 +184,18 @@ impl Place {
 
     // Follows the phone at once when it has turned, as the system moves the whole screen then.
     pub fn fill(&mut self, is_full: bool, is_turned: bool, cx: &App) {
-        self.stretched = 0.0;
+        self.stretched = Spring::at(0.0);
         let to = f32::from(u8::from(is_full));
         if is_turned {
             self.filled = Transition::at(to);
         } else {
-            go(&mut self.filled, to, FILL, cx);
+            go(&mut self.filled, to, FILL, APPEAR, cx);
         }
+    }
+
+    // On its way between the page and the whole screen.
+    pub fn is_filling(&self) -> bool {
+        self.filled.is_running()
     }
 
     pub fn is_full(&self) -> bool {
@@ -183,12 +204,13 @@ impl Place {
 
     // `way` is how far the finger is in the direction that changes something.
     pub fn stretch(&mut self, way: Pixels, screen: Screen) {
-        self.stretched = (way / (screen.size.height * FULL_WAY)).clamp(0.0, 1.0);
+        self.stretched = Spring::at((way / (screen.size.height * FULL_WAY)).clamp(0.0, 1.0));
     }
 
     // Returns whether that was far or fast enough.
-    pub fn let_go_of_stretch(&mut self, speed: f32) -> bool {
-        let stretched = replace(&mut self.stretched, 0.0);
+    pub fn let_go_of_stretch(&mut self, speed: f32, cx: &App) -> bool {
+        let stretched = self.stretched.value();
+        self.stretched.throw(0.0, 0.0, TO_PLACE, cx);
         if speed.abs() > THROW { speed > 0.0 } else { stretched > FULL_FAR }
     }
 
@@ -201,9 +223,11 @@ impl Place {
             origin: point(mix(small.origin.x, whole.origin.x), mix(small.origin.y, whole.origin.y) + below),
             size: size(mix(small.size.width, whole.size.width), mix(small.size.height, whole.size.height)),
         };
-        let gives = GIVES * self.stretched * if self.is_full() { -1.0 } else { 1.0 };
+        let gives = GIVES * self.stretched.value() * if self.is_full() { -1.0 } else { 1.0 };
         let picture = Bounds::centered_at(picture.center(), picture.size.map(|side| side * (1.0 + gives)));
-        Spot { picture, radius: px(RADIUS * (1.0 - shown)), shown, below, opacity: self.fading.value() }
+        let fades = if self.is_pulled { PULLED_PAGE_FADES } else { PAGE_FADES };
+        let page = 1.0 - ((1.0 - shown) / fades).clamp(0.0, 1.0);
+        Spot { picture, radius: px(RADIUS * (1.0 - shown)), shown, below, opacity: self.fading.value(), page }
     }
 
     // How far the small one is below the whole one, which is how far a finger pulls it down.
@@ -214,19 +238,22 @@ impl Place {
     pub fn pull(&mut self, down: Pixels, screen: Screen) {
         // It's never quite small before the finger lets go, as the small player has gestures of its own.
         let share = (down / self.way(screen)).clamp(0.0, 0.999);
-        self.shown = Transition::at(1.0 - share);
+        self.is_pulled = true;
+        self.shown = Spring::at(1.0 - share);
     }
 
-    // Returns whether it became small.
+    // Returns whether it became small. It goes on as fast as the finger was.
     pub fn let_go(&mut self, down: Pixels, speed: f32, screen: Screen, cx: &App) -> bool {
         let is_small = if speed.abs() > THROW { speed > 0.0 } else { down / self.way(screen) > FAR };
-        self.show(!is_small, cx);
+        let to = if is_small { 0.0 } else { 1.0 };
+        self.shown.throw(to, -speed / f32::from(self.way(screen)), TO_PLACE, cx);
         is_small
     }
 
     // For the back gesture, which goes a part of the way only.
     pub fn lean(&mut self, share: f32) {
-        self.shown = Transition::at(1.0 - share);
+        self.is_pulled = true;
+        self.shown = Spring::at(1.0 - share);
     }
 
     pub fn carry(&mut self, way: Point<Pixels>) {
@@ -245,14 +272,15 @@ impl Place {
         let low = if speed.y.abs() > THROW { speed.y > 0.0 } else { middle.y > screen.size.height / 2.0 };
         let was_there = (self.left.target() == 1.0) == side;
         let is_over = middle.x < px(0.0) || middle.x > screen.size.width;
-        self.start_from(now, room, screen);
-        go(&mut self.left, f32::from(u8::from(side)), SETTLE, cx);
-        go(&mut self.top, f32::from(u8::from(low)), SETTLE, cx);
+        let room = self.start_from(now, room, screen);
+        let share = |speed: f32, room: Pixels| if room > px(1.0) { speed / f32::from(room) } else { 0.0 };
+        self.left.throw(f32::from(u8::from(side)), share(speed.x, room.x), TO_CORNER, cx);
+        self.top.throw(f32::from(u8::from(low)), share(speed.y, room.y), TO_CORNER, cx);
         (is_over || (is_thrown && was_there)).then_some(if side { Side::Right } else { Side::Left })
     }
 
-    // Turns where the finger left it into shares of the room, from where it glides on.
-    fn start_from(&mut self, now: Bounds<Pixels>, settled: Bounds<Pixels>, screen: Screen) {
+    // Turns where the finger left it into shares of the room, from where it glides on. Returns the room.
+    fn start_from(&mut self, now: Bounds<Pixels>, settled: Bounds<Pixels>, screen: Screen) -> Point<Pixels> {
         let Screen { size: whole, safe } = screen;
         let room = point(
             whole.width - safe.left - safe.right - px(2.0 * MARGIN) - now.size.width,
@@ -263,8 +291,9 @@ impl Place {
         };
         let left = share(now.origin.x - settled.origin.x, room.x, self.left.value());
         let top = share(now.origin.y - settled.origin.y, room.y, self.top.value());
-        self.left = Transition::at(left);
-        self.top = Transition::at(top);
+        self.left = Spring::at(left);
+        self.top = Spring::at(top);
+        room
     }
 
     pub fn put_aside(&mut self, side: Option<Side>, cx: &App) {
@@ -272,7 +301,7 @@ impl Place {
         if side.is_some() {
             self.aside = side;
         }
-        go(&mut self.away, f32::from(u8::from(side.is_some())), SETTLE, cx);
+        go(&mut self.away, f32::from(u8::from(side.is_some())), SETTLE, APPEAR, cx);
     }
 
     // Called once it came back.
@@ -288,14 +317,14 @@ impl Place {
 
     pub fn resize(&mut self, cx: &App) {
         self.is_large = !self.is_large;
-        go(&mut self.width, f32::from(u8::from(self.is_large)), SETTLE, cx);
+        go(&mut self.width, f32::from(u8::from(self.is_large)), SETTLE, APPEAR, cx);
     }
 }
 
-fn go(value: &mut Transition, to: f32, time: Duration, cx: &App) {
+fn go(value: &mut Transition, to: f32, time: Duration, curve: Curve, cx: &App) {
     if cx.reduce_motion() {
         *value = Transition::at(to);
     } else {
-        value.go(to, time, if time == OPEN { SLIDE } else { APPEAR });
+        value.go(to, time, curve);
     }
 }

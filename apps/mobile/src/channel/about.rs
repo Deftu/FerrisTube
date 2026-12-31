@@ -8,8 +8,10 @@ use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, SharedStrin
 
 use super::ChannelPage;
 use crate::destination::{Destination, PageEvent};
-use crate::slide_up::SlideUp;
+use crate::press::Touchable;
+use crate::slide_up::{SlideUp, is_up};
 use crate::soon::wide_button;
+use crate::tabs::bar_height;
 
 // Guessed, and the same as for a video's description.
 const SIDE: f32 = 16.0;
@@ -51,7 +53,7 @@ impl About {
 
 impl ChannelPage {
     pub(super) fn open_about(&mut self, cx: &mut Context<Self>) {
-        self.about.panel.open();
+        self.about.panel.open(cx);
         if self.about.details.is_none() && self.about.load.is_none() {
             self.load_about(cx);
         }
@@ -83,7 +85,7 @@ impl ChannelPage {
     fn follow_link(&mut self, index: usize, cx: &mut Context<Self>) {
         let links = self.about.details.as_ref().map(|details| &details.links);
         let Some(url) = links.and_then(|links| links.get(index)).map(|link| link.url.to_string()) else { return };
-        self.about.panel.close();
+        self.about.panel.close(cx);
         cx.emit(PageEvent::Go(Destination::at(&url).unwrap_or(Destination::Outside(url))));
         cx.notify();
     }
@@ -101,7 +103,6 @@ impl ChannelPage {
                 content
             };
         };
-        let pressed = theme.chip;
         let links = details.links.iter().enumerate().map(|(index, link)| {
             div()
                 .id(("link", index))
@@ -111,7 +112,7 @@ impl ChannelPage {
                 .flex()
                 .flex_col()
                 .justify_center()
-                .active(move |row| row.bg(pressed))
+                .ripples(theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.follow_link(index, cx)))
                 .child(div().truncate().font_weight(FontWeight::MEDIUM).child(link.title.clone()))
                 .child(div().truncate().text_color(theme.link).child(link.label.clone()))
@@ -147,14 +148,22 @@ impl ChannelPage {
             .child(
                 div()
                     .px(px(SIDE))
-                    .pb(px(SIDE))
+                    .pb(px(SIDE) + bar_height(window))
                     .text_size(px(14.0))
                     .line_height(px(20.0))
                     .child(text)
                     .child(self.render_details(theme, cx)),
             );
         let title = self.name.clone().unwrap_or_else(|| "About".into());
-        self.about.panel.view(title, body.into_any_element(), |page: &mut Self| &mut page.about.panel, window, cx)
+        let is_at_top = is_up(&self.about.scroll);
+        self.about.panel.view(
+            title,
+            body.into_any_element(),
+            is_at_top,
+            |page: &mut Self| &mut page.about.panel,
+            window,
+            cx,
+        )
     }
 }
 

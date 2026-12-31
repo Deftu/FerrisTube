@@ -13,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.KeyEvent;
@@ -49,6 +50,8 @@ public final class GpuiView extends SurfaceView
     private static final int TOUCH_CANCELLED = 3;
     /** How long the display stays at its highest rate after the last touch. A fling takes less than that. */
     private static final long FAST_MILLIS = 3000;
+    /** Movements closer to each other than this say nothing new. A frame in time has none that are further apart. */
+    private static final long HISTORY_STEP_MILLIS = 12;
 
     private static int nextId;
     /** Whether the app keeps the screen on, also in a view that comes later. */
@@ -65,6 +68,8 @@ public final class GpuiView extends SurfaceView
     private final AccessibilityManager.AccessibilityStateChangeListener readersChanged = Native::accessibility;
     private GpuiInputConnection connection;
     private boolean hasSurface;
+    /** Android waits for this before it shows the surface. Null once it has run. */
+    private Runnable onDrawn;
     private boolean isFrameRequested;
     private boolean isSyncPosted;
     private boolean isFast;
@@ -150,12 +155,32 @@ public final class GpuiView extends SurfaceView
         Native.drawNow(id);
     }
 
+    // While the app starts, its first frame takes longer. The system's start screen stays until then.
+    @Override
+    public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable onDrawn) {
+        sayDrawn();
+        if (Native.drawNow(id)) {
+            onDrawn.run();
+        } else {
+            this.onDrawn = onDrawn;
+        }
+    }
+
+    private void sayDrawn() {
+        Runnable waiting = onDrawn;
+        onDrawn = null;
+        if (waiting != null) {
+            waiting.run();
+        }
+    }
+
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         hasSurface = false;
         isFrameRequested = false;
         Choreographer.getInstance().removeFrameCallback(this);
         Native.surfaceDestroyed(id);
+        sayDrawn();
     }
 
     // Frames
@@ -163,7 +188,9 @@ public final class GpuiView extends SurfaceView
     @Override
     public void doFrame(long frameTimeNanos) {
         isFrameRequested = false;
-        Native.frame(id, frameTimeNanos);
+        if (Native.frame(id, frameTimeNanos)) {
+            sayDrawn();
+        }
     }
 
     private float fastestRate() {
@@ -224,6 +251,7 @@ public final class GpuiView extends SurfaceView
                 sendPointer(event, event.getActionIndex(), TOUCH_STARTED);
                 break;
             case MotionEvent.ACTION_MOVE:
+                sendHistory(event);
                 for (int i = 0; i < event.getPointerCount(); i++) {
                     sendPointer(event, i, TOUCH_MOVED);
                 }
@@ -248,7 +276,27 @@ public final class GpuiView extends SurfaceView
     }
 
     private void sendPointer(MotionEvent event, int index, int phase) {
-        Native.touch(id, phase, event.getPointerId(index), event.getX(index), event.getY(index));
+        int age = (int) (SystemClock.uptimeMillis() - event.getEventTime());
+        Native.touch(id, phase, event.getPointerId(index), event.getX(index), event.getY(index), age);
+    }
+
+    // Android keeps the movements of a whole frame together. After a late frame that's a long way, of which the last
+    // bit says how fast the finger is.
+    private void sendHistory(MotionEvent event) {
+        long now = SystemClock.uptimeMillis();
+        long next = event.getEventTime() - HISTORY_STEP_MILLIS;
+        long last = Long.MIN_VALUE;
+        for (int step = 0; step < event.getHistorySize(); step++) {
+            long time = event.getHistoricalEventTime(step);
+            if (time > next || time < last + HISTORY_STEP_MILLIS) {
+                continue;
+            }
+            last = time;
+            for (int i = 0; i < event.getPointerCount(); i++) {
+                Native.touch(id, TOUCH_MOVED, event.getPointerId(i), event.getHistoricalX(i, step),
+                    event.getHistoricalY(i, step), (int) (now - time));
+            }
+        }
     }
 
     @Override

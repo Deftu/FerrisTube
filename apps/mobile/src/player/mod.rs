@@ -39,10 +39,11 @@ use ferristube_backend::{
     UsualSpeed, explain, normalization,
 };
 use ferristube_downloads::Saved;
-use ferristube_gpui_sys::{request_present, shows_hdr};
+use ferristube_gpui_sys::{are_animations_on, request_present, shows_hdr};
 use ferristube_innertube::{AudioFormat, Av1, PlayState, Player as Found, Reports};
 use ferristube_player::{Options, Phase, Status};
 use ferristube_ui::captions::{CaptionState, Captioned};
+use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Transition;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -78,6 +79,8 @@ use crate::watch::{Watch, WatchEvent};
 const TICK: Duration = Duration::from_millis(250);
 const KEEP_PLACE_EVERY: Duration = Duration::from_secs(30);
 const CONTROLS_STAY: Duration = Duration::from_secs(3);
+// Whoever waits for less than this isn't told about it.
+const PATIENCE: Duration = Duration::from_millis(300);
 // A paused video still has to show the frame it was moved to.
 const SETTLE: Duration = Duration::from_secs(3);
 const MAX_BEFORE: usize = 50;
@@ -120,6 +123,8 @@ struct Shown {
     pixel: u32,
     has_error: bool,
     are_controls_up: bool,
+    is_slow: bool,
+    has_picture: bool,
 }
 
 // One video, from the moment it was picked until it's closed.
@@ -135,6 +140,8 @@ pub struct Player {
     ads: AdBreak,
     breaks: Breaks,
     left_off: LeftOff,
+    // From the first one on, the thumbnail isn't needed.
+    has_picture: bool,
     // Whoever opened the video.
     place_owner: Arc<str>,
     kept_at: Instant,
@@ -178,11 +185,20 @@ pub struct Player {
     sought: Option<f64>,
     // Where it came down.
     bar_start: f64,
+    // Where the video was then, and whether the finger has been elsewhere and is back there.
+    bar_from: f64,
+    has_left: bool,
+    is_back: bool,
     // How wide the bar is, in the screen's own pixels.
     bar_pixels: f64,
     // Around the bar, where the system leaves every finger to the app.
     kept: Option<[i32; 4]>,
     press: Option<Task<()>>,
+    // What the button in the middle shows, what it showed before, and how far one has turned into the other.
+    play_icons: (Icon, Icon),
+    turned: Transition,
+    // Since when there has been nothing to play.
+    waits_since: Option<Instant>,
     controls: Transition,
     controls_until: Option<Instant>,
     times: Times,
@@ -215,6 +231,7 @@ impl Player {
             Tools::redraw_with_brandings(cx),
             cx.observe_global::<Settings>(Self::follow_channel_speed),
         ];
+        cx.set_reduce_motion(!are_animations_on());
         let now = Instant::now();
         let is_hdr = shows_hdr(window);
         Self {
@@ -228,6 +245,7 @@ impl Player {
             ads: AdBreak::default(),
             breaks: Breaks::default(),
             left_off: LeftOff::beside(&Settings::file(cx), cx),
+            has_picture: false,
             place_owner: Arc::default(),
             kept_at: now,
             is_held_back: false,
@@ -261,9 +279,15 @@ impl Player {
             grip: Transition::at(0.0),
             sought: None,
             bar_start: 0.0,
+            bar_from: 0.0,
+            has_left: false,
+            is_back: false,
             bar_pixels: 0.0,
             kept: None,
             press: None,
+            play_icons: (Icon::Pause, Icon::Pause),
+            turned: Transition::at(1.0),
+            waits_since: None,
             controls: Transition::at(0.0),
             controls_until: None,
             times: Times::default(),
@@ -359,6 +383,7 @@ impl Player {
         let Some(video) = self.video.clone() else { return };
         self.stop();
         self.stage = Stage::Loading;
+        self.has_picture = false;
         self.controls = Transition::at(0.0);
         self.controls_until = None;
         if self.plays_download(cx) {
@@ -635,6 +660,8 @@ impl Player {
         self.is_frame_scheduled = false;
         self.is_visible = is_visible;
         if is_visible {
+            // The person can have changed it in the system's settings meanwhile.
+            cx.set_reduce_motion(!are_animations_on());
             // Like on YouTube, it waits for the person to go on.
             self.goes_on = false;
             cx.notify();
@@ -690,6 +717,9 @@ impl Player {
         } else if let Some(status) = &status {
             self.tick_video(status, cx);
         }
+        self.has_picture |= self
+            .screen()
+            .is_some_and(|screen| screen.playback.stats().width > 0 && !screen.playback.is_picture_pending());
         self.tell_system(cx);
         self.prepare_to_leave(cx);
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
@@ -699,6 +729,8 @@ impl Player {
             pixel: status.as_ref().map_or(0, |status| self.pixel_at(status)),
             has_error: status.is_some_and(|status| status.error.is_some()),
             are_controls_up: self.are_controls_up(),
+            is_slow: self.is_slow(),
+            has_picture: self.has_picture,
         };
         if self.shown != Some(shown) {
             self.shown = Some(shown);
@@ -737,6 +769,11 @@ impl Player {
         self.pass_segments(cx);
         self.pass_repeat(cx);
         self.tick_quality(cx);
+    }
+
+    // It has waited long enough for a sign of that.
+    fn is_slow(&self) -> bool {
+        self.waits_since.is_some_and(|since| since.elapsed() >= PATIENCE)
     }
 
     fn on_end(&mut self, cx: &mut Context<Self>) {

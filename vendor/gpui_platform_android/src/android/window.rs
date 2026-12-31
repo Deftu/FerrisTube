@@ -319,8 +319,8 @@ impl WindowInner {
         }
     }
 
-    /// The display is about to refresh.
-    pub(crate) fn frame(&self, vsync_nanos: i64) {
+    /// The display is about to refresh. Returns whether something was drawn.
+    pub(crate) fn frame(&self, vsync_nanos: i64) -> bool {
         self.retry_attach();
         let started = Instant::now();
         self.has_drawn.set(false);
@@ -332,15 +332,18 @@ impl WindowInner {
         if self.force_render.get() || self.needs_present.get() || self.surface.borrow().needs_retry() {
             self.request_refresh();
         }
+        self.has_drawn.get()
     }
 
-    /// Android waits for a frame before it shows the window with its new surface or size.
-    pub(crate) fn draw_now(&self) {
+    /// Android waits for a frame before it shows the window with its new surface or size. Returns whether there is one.
+    pub(crate) fn draw_now(&self) -> bool {
         self.force_render.set(true);
+        self.has_drawn.set(false);
         self.render(true);
         if self.force_render.get() || self.needs_present.get() {
             self.request_refresh();
         }
+        self.has_drawn.get()
     }
 
     fn render(&self, require_presentation: bool) {
@@ -430,13 +433,14 @@ impl WindowInner {
     }
 
     /// One pointer of an Android `MotionEvent`, in physical pixels.
-    pub(crate) fn touch(&self, phase: Phase, pointer_id: i32, x: f32, y: f32) {
-        let resolved = self.touches.borrow_mut().resolve(phase, pointer_id, (x, y));
+    /// `time` is when the finger was there.
+    pub(crate) fn touch(&self, phase: Phase, pointer_id: i32, position: Position, time: Instant) {
+        let resolved = self.touches.borrow_mut().resolve(phase, pointer_id, position);
         let Some(resolved) = resolved else {
             return;
         };
         if let Some((displaced, last_position)) = resolved.displaced {
-            self.send_touch(displaced, TouchPhase::Cancelled, last_position);
+            self.send_touch(displaced, TouchPhase::Cancelled, last_position, time);
         }
         let phase = match phase {
             Phase::Started => TouchPhase::Started,
@@ -444,7 +448,7 @@ impl WindowInner {
             Phase::Ended => TouchPhase::Ended,
             Phase::Cancelled => TouchPhase::Cancelled,
         };
-        self.send_touch(resolved.id, phase, (x, y));
+        self.send_touch(resolved.id, phase, position, time);
     }
 
     /// Cancels every touch in progress: another view now drives the window, so
@@ -452,16 +456,17 @@ impl WindowInner {
     pub(crate) fn cancel_touches(&self) {
         let touches = self.touches.borrow_mut().cancel_all();
         for (id, last_position) in touches {
-            self.send_touch(id, TouchPhase::Cancelled, last_position);
+            self.send_touch(id, TouchPhase::Cancelled, last_position, Instant::now());
         }
     }
 
-    fn send_touch(&self, id: u64, phase: TouchPhase, (x, y): Position) {
+    fn send_touch(&self, id: u64, phase: TouchPhase, (x, y): Position, time: Instant) {
         let scale = self.scale_factor.get();
         let event = TouchEvent {
             id: TouchId(id),
             phase,
             position: Point::new(px(x / scale), px(y / scale)),
+            time: Some(time),
             ..TouchEvent::default()
         };
         self.send(PlatformInput::Touch(event));

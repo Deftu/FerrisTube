@@ -1,27 +1,31 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use ferristube_backend::saved_playback::filter;
 use ferristube_backend::{Hdr, Screen as Picture};
 use ferristube_gpui_sys::{Filter, paint_filtered_video, shows_hdr};
 use ferristube_phone_sys::keep_gestures;
 use ferristube_player::Stats;
-use ferristube_ui::motion::{APPEAR, VANISH};
-use ferristube_ui::theme::{Theme, white};
+use ferristube_ui::motion::{APPEAR, Transition, VANISH};
+use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
-    Bounds, Context, Corners, Direction, Div, Edges, Pixels, Point, Role, SharedString, Stateful, StyleRefinement,
-    Window, canvas, div, px, rgb, size,
+    App, Bounds, Context, Corners, Direction, Div, Edges, Img, Move, ObjectFit, Pixels, Point, Role, SharedString,
+    Stateful, StyleRefinement, Window, canvas, div, img, moved, point, px, rgb, size,
 };
 
-use super::controls::{HIDE, REACH, REACH_BELOW, SHOW, layout};
+use super::controls::{HIDE, REACH, REACH_BELOW, SHOW, TURNS, layout};
 use super::place::{RADIUS, Spot};
 use super::zoom::enlarged;
 use super::{Player, PlayerEvent, Stage};
 use crate::account::Deed;
+use crate::press::Touchable;
 use crate::video_row::ASPECT;
 
-// The page under the video has faded away once the video went this much of its way down.
-const FADED: f32 = 0.6;
+// Over the picture behind the words about what went wrong.
+const TROUBLE_DIM: f32 = 0.7;
+// The buttons of the small player come over the last part of its way.
+const SMALL_BUTTONS: f32 = 0.15;
 // Of the controls to the edges of the screen, in full screen.
 const FULL_EDGE: f32 = 12.0;
 
@@ -30,6 +34,7 @@ impl Player {
         div()
             .absolute()
             .inset_0()
+            .bg(black(TROUBLE_DIM))
             .px(px(if is_small { 12.0 } else { 32.0 }))
             .flex()
             .flex_col()
@@ -53,6 +58,15 @@ impl Player {
             })
     }
 
+    // Until the video has a picture of its own. The list has just shown this one, so it's there at once.
+    fn render_poster(&self, radius: Pixels, cx: &App) -> Option<Img> {
+        if self.has_picture {
+            return None;
+        }
+        let picture = self.video.as_ref()?.look(cx).1?;
+        Some(img(picture).absolute().inset_0().size_full().rounded(radius).object_fit(ObjectFit::Contain))
+    }
+
     fn trouble(&self) -> Option<SharedString> {
         match &self.stage {
             Stage::Failed { message, .. } => Some(message.clone()),
@@ -69,8 +83,8 @@ impl Player {
         let trouble = self.trouble();
         let is_whole = spot.shown == 1.0;
         let is_small = spot.shown == 0.0;
-        let opacity = if is_whole { self.controls.value() } else { 0.0 };
-        let waits = trouble.is_none() && self.is_waiting(status.as_ref());
+        let opacity = if is_whole && !self.place.is_filling() { self.controls.value() } else { 0.0 };
+        let waits = trouble.is_none() && self.is_slow();
         let is_ad = matches!(self.stage, Stage::Ad);
         let bounds = spot.picture;
         let look = filter(self.look.filters);
@@ -103,6 +117,7 @@ impl Player {
             .text_color(white(1.0))
             // In full screen, the sides that the picture leaves free.
             .children((is_whole && self.is_full()).then(|| self.render_glow(bounds, cx)).flatten())
+            .children(self.render_poster(radius, cx))
             .children(self.picture().cloned().map(|screen| {
                 canvas(|_, _, _| (), move |bounds, (), window, _| paint(screen, bounds, radius, look, zoom, window))
                     .absolute()
@@ -125,7 +140,10 @@ impl Player {
             .when(is_plain && self.may_jump(), |video| video.child(self.page_area(cx)))
             .children(captions)
             .children(is_plain.then(|| self.render_prompt(room.right + edge, room.bottom, cx)).flatten())
-            .when(is_small && self.place.aside().is_none(), |video| video.child(self.render_small(status.as_ref(), cx)))
+            .when(spot.shown < SMALL_BUTTONS && self.place.aside().is_none(), |video| {
+                let opacity = 1.0 - spot.shown / SMALL_BUTTONS;
+                video.child(div().absolute().inset_0().opacity(opacity).child(self.render_small(status.as_ref(), cx)))
+            })
             .when(is_ad && (is_whole || is_small), |video| video.children(self.render_ad(is_whole, cx)))
             .children(trouble.clone().map(|message| self.render_trouble(message, !is_whole, cx)))
             .children(status.as_ref().filter(|_| has_bar).map(|status| {
@@ -164,7 +182,8 @@ impl Player {
 
     // On the page, it's halfway over the edge between the video and what is below, where the video can't draw it.
     fn render_page_bar(&self, spot: Spot, cx: &Context<Self>) -> Option<Div> {
-        let is_there = spot.shown == 1.0 && !self.is_full() && !matches!(self.stage, Stage::Ad);
+        let is_filling = self.place.is_filling();
+        let is_there = spot.shown == 1.0 && !self.is_full() && !is_filling && !matches!(self.stage, Stage::Ad);
         if !is_there || self.trouble().is_some() {
             return None;
         }
@@ -212,13 +231,20 @@ impl Player {
         self.wake(cx);
     }
 
-    fn animate(&mut self, window: &Window) {
+    fn animate(&mut self, window: &Window, cx: &App) {
         let is_up = self.are_controls_up();
         let (to, time, curve) = if is_up { (1.0, SHOW, APPEAR) } else { (0.0, HIDE, VANISH) };
         self.controls.go(to, time, curve);
+        let icon = self.play_icon(self.status().as_ref()).0;
+        if self.play_icons.0 != icon {
+            self.play_icons = (icon, self.play_icons.0);
+            // Nobody sees it turn while the controls are away.
+            self.turned = Transition::at(if is_up && !cx.reduce_motion() { 0.0 } else { 1.0 });
+            self.turned.go(1.0, TURNS, APPEAR);
+        }
         self.place.settle();
-        if self.controls.is_running() || self.grip.is_running() || self.place.is_moving() {
-            window.request_animation_frame();
+        if self.controls.is_running() || self.turned.is_running() || self.grip.is_running() || self.place.is_moving() {
+            window.request_motion_frame();
         }
     }
 }
@@ -238,7 +264,7 @@ fn trouble_button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .items_center()
         .rounded_full()
         .bg(white(0.15))
-        .active(|button| button.bg(white(0.3)))
+        .lights_up_in(white(1.0))
         .child(label)
 }
 
@@ -281,7 +307,9 @@ impl Render for Player {
             }
             return page;
         }
-        self.animate(window);
+        self.animate(window, cx);
+        self.waits_since =
+            self.is_waiting(self.status().as_ref()).then(|| self.waits_since.unwrap_or_else(Instant::now));
         self.schedule_frame(window, cx);
         self.load_preview(window, cx);
         // Above other apps, there's only room for the picture.
@@ -302,31 +330,30 @@ impl Render for Player {
         self.keep_bar(spot, window);
         self.bar_pixels = f64::from(spot.picture.size.width) * f64::from(window.scale_factor());
         let theme = cx.global::<Theme>().clone();
-        let has_page = spot.shown > 1.0 - FADED && whole.bottom() + px(1.0) < space.size.height;
+        let has_page = spot.page > 0.0 && whole.bottom() + px(1.0) < space.size.height;
         let is_lit = has_page && spot.shown == 1.0 && self.has_glow(cx);
         self.watch.update(cx, |watch, cx| watch.show_through(is_lit, cx));
         let about = has_page.then(|| {
-            let top = spot.picture.bottom().max(whole.bottom()) - spot.below;
-            // It's only drawn again when it changes, and not for the video's clock.
+            // It's laid out in its place, and only shown elsewhere on the way. So it isn't drawn again for the video's clock,
+            // and not for a step of that way either.
             let watch = self.watch.clone().cached(StyleRefinement::default().size_full());
+            let below = div()
+                .absolute()
+                .top(whole.bottom())
+                .h(space.size.height - whole.bottom())
+                .left(space.safe.left)
+                .right(space.safe.right)
+                .child(watch);
+            let shift = point(px(0.0), spot.picture.bottom().max(whole.bottom()) - whole.bottom());
             div()
                 .absolute()
                 .top(spot.below)
                 .left_0()
                 .size_full()
                 .occlude()
-                .opacity(1.0 - ((1.0 - spot.shown) / FADED).powi(2))
-                .bg(theme.background)
+                .child(div().absolute().size_full().opacity(spot.page).bg(theme.background))
                 .children((spot.shown == 1.0).then(|| self.render_glow(spot.picture, cx)).flatten())
-                .child(
-                    div()
-                        .absolute()
-                        .top(top)
-                        .h(space.size.height - whole.bottom())
-                        .left(space.safe.left)
-                        .right(space.safe.right)
-                        .child(watch),
-                )
+                .child(moved(below, Move { shift, opacity: spot.page, ..Move::default() }))
         });
         page.opacity(spot.opacity)
             .children(about)

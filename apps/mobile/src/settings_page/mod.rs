@@ -24,8 +24,10 @@ use self::rows::{SIDE, heading, leads, row, switch_row, value};
 use self::words::Words;
 use crate::destination::{Destination, PageEvent};
 use crate::downloads::DownloadList;
+use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::sheet::Entry;
+use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::title_bar;
 
@@ -91,6 +93,10 @@ impl SettingsPage {
     }
 
     // One step within the page. Returns whether there was one.
+    pub fn has_step(&self) -> bool {
+        self.place != Place::Main
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
         let was_inside = self.place != Place::Main;
         self.place = if self.place == Place::Licence { Place::Licences } else { Place::Main };
@@ -154,7 +160,6 @@ impl SettingsPage {
         let support =
             leads(row("support", "Support FerrisTube".into(), None, theme).child(value("Ko-fi", theme)), theme)
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SUPPORT.into())))));
-        let pressed = theme.chip;
         let heart = div()
             .id("heart")
             .role(Role::Button)
@@ -164,7 +169,7 @@ impl SettingsPage {
             .items_center()
             .justify_center()
             .rounded_full()
-            .active(move |heart| heart.bg(pressed))
+            .lights_up(theme)
             .child(Icon::Heart.view(20.0, rgb(BRAND)))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SUPPORT.into())))));
         let version = div()
@@ -177,18 +182,18 @@ impl SettingsPage {
             .child(heart)
             .child(value(env!("CARGO_PKG_VERSION"), theme));
         div()
-            .child(heading("Look", theme))
+            .child(heading("Look"))
             .child(appearance)
-            .child(heading("Playback", theme))
+            .child(heading("Playback"))
             .children(Self::render_playback(theme, cx))
             .child(downloads)
-            .child(heading("Shorts", theme))
+            .child(heading("Shorts"))
             .child(hides_shorts)
-            .child(heading("Tools", theme))
+            .child(heading("Tools"))
             .children(tools.collect::<Vec<_>>())
-            .child(heading("Devices", theme))
+            .child(heading("Devices"))
             .child(computers)
-            .child(heading("About", theme))
+            .child(heading("About"))
             .child(version)
             .child(source)
             .child(support)
@@ -270,13 +275,18 @@ impl Render for SettingsPage {
             .pt(safe.top)
             .pl(safe.left)
             .pr(safe.right)
-            .pb((insets.ime.bottom - safe.bottom).max(px(0.0)))
+            .pb(insets.ime.bottom)
             .flex()
             .flex_col()
             .bg(theme.background)
             .child(bar)
             .child(if self.place == Place::Licence {
-                div().flex_1().min_h_0().w_full().child(self.render_licence(&theme)).into_any_element()
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.render_licence(bar_height(window), &theme))
+                    .into_any_element()
             } else {
                 div()
                     .id("settings-page")
@@ -286,7 +296,7 @@ impl Render for SettingsPage {
                     .overflow_y_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(scroll)
-                    .child(body.pb(px(LAST_SPACE)))
+                    .child(body.pb(px(LAST_SPACE) + bar_height(window)))
                     .into_any_element()
             })
     }

@@ -9,7 +9,7 @@ use gpui::{
 };
 
 // A finger that moved less than this only tapped.
-const SLOP: Pixels = px(10.0);
+pub const SLOP: Pixels = px(10.0);
 // Of the time before the finger left, which decides how fast it was.
 const RECENT: Duration = Duration::from_millis(60);
 
@@ -25,6 +25,12 @@ pub enum Pull {
     Tap(Point<Pixels>),
     // The system took it away before it moved.
     Lost,
+}
+
+impl Pull {
+    pub fn is_moving(self) -> bool {
+        matches!(self, Self::Move(_))
+    }
 }
 
 // Lives as long as the view, since the area is built anew for each frame.
@@ -60,7 +66,7 @@ impl Finger {
                     if phase != DispatchPhase::Bubble {
                         return;
                     }
-                    let now = (Instant::now(), event.position);
+                    let now = (event.time, event.position);
                     if event.phase == TouchPhase::Started {
                         if hitbox.is_hovered(window) {
                             window.prevent_default();

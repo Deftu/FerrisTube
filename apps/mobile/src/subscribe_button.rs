@@ -2,24 +2,31 @@ use std::rc::Rc;
 
 use ferristube_backend::{Backend, Subscribed, SubscriptionChange, Turns};
 use ferristube_innertube::{ChannelBell, EditFailure};
+use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::bell_icon;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
-use gpui::{App, Context, EventEmitter, FontWeight, Hsla, Role, SharedString, Window, div, px};
+use gpui::{App, Context, Div, EventEmitter, FontWeight, Hsla, Role, SharedString, Stateful, Window, div, px};
 
 use crate::account::Deed;
 use crate::destination::PageEvent;
+use crate::press::Touchable;
 use crate::sheet::{Entry, Menu};
+use crate::tone::{Tone, is_light};
 
 // Guessed.
 const HEIGHT: f32 = 36.0;
 const LOW: f32 = 32.0;
+const LOW_SIDE: f32 = 13.0;
+const LOW_BELL: f32 = 8.0;
 const ICON: f32 = 20.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
     Small,
+    // Beside a video's channel, where a bell stands for the word.
+    Compact,
     // Across the page, as below a channel's name.
     Wide,
     // White, whatever the theme is.
@@ -38,6 +45,8 @@ pub struct SubscribeButton {
     pending: usize,
     turns: Turns,
     shape: Shape,
+    // Of the channel's banner.
+    tone: Option<Tone>,
 }
 
 impl EventEmitter<PageEvent> for SubscribeButton {}
@@ -62,7 +71,13 @@ impl SubscribeButton {
             pending: 0,
             turns: Turns::default(),
             shape,
+            tone: None,
         }
+    }
+
+    pub fn tint(&mut self, tone: Option<Tone>, cx: &mut Context<Self>) {
+        self.tone = tone;
+        cx.notify();
     }
 
     fn show(&mut self, wanted: Subscribed, cx: &mut Context<Self>) {
@@ -112,6 +127,9 @@ impl SubscribeButton {
 
     fn press(&mut self, cx: &mut Context<Self>) {
         if !self.shown.is_subscribed {
+            if self.backend.youtube.account().is_signed_in() {
+                haptic(Haptic::Confirm);
+            }
             return self.send(SubscriptionChange::Subscribe, cx);
         }
         let act = |change: SubscriptionChange| {
@@ -141,40 +159,70 @@ impl Render for SubscribeButton {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>();
         let is_on = self.shown.is_subscribed;
-        let is_on_video = self.shape == Shape::OnVideo;
-        let (background, text): (Hsla, Hsla) = match (is_on_video, is_on) {
-            (true, true) => (white(0.2), white(1.0)),
-            (true, false) => (white(1.0), black(0.9)),
-            (false, true) => (theme.chip.into(), theme.text.into()),
-            (false, false) => (theme.inverse.into(), theme.inverse_text.into()),
-        };
-        let label = if is_on { "Subscribed" } else { "Subscribe" };
-        let has_bell = is_on && !self.bell.choices.is_empty();
-        div()
-            .id("subscribe")
-            .role(Role::Button)
-            .aria_label(label)
-            .flex_none()
-            .h(px(if is_on_video { LOW } else { HEIGHT }))
-            .px(px(if is_on_video { 12.0 } else { 16.0 }))
-            .when(self.shape == Shape::Wide, Styled::w_full)
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .rounded_full()
+        let (background, text) = tinted(is_on, self.shape, self.tone, theme);
+        let is_compact = self.shape == Shape::Compact;
+        let has_bell = is_on && (is_compact || !self.bell.choices.is_empty());
+        subscribe_shape(is_on, self.shape, theme)
             .bg(background)
             .text_color(text)
-            .text_size(px(14.0))
-            .font_weight(FontWeight::MEDIUM)
-            .active(|button| button.opacity(0.8))
             .on_click(cx.listener(|this, _, _, cx| {
                 // It can be on something that leads to the channel.
                 cx.stop_propagation();
                 this.press(cx);
             }))
             .children(has_bell.then(|| bell_icon(self.bell.level()).view(ICON, text)))
-            .child(label)
+            .children((!is_compact || !is_on).then_some(if is_on { "Subscribed" } else { "Subscribe" }))
             .children(has_bell.then(|| Icon::ExpandMore.view(ICON, text)))
     }
+}
+
+fn colors(is_on: bool, shape: Shape, theme: &Theme) -> (Hsla, Hsla) {
+    match (shape == Shape::OnVideo, is_on) {
+        (true, true) => (white(0.2), white(1.0)),
+        (true, false) => (white(1.0), black(0.9)),
+        (false, true) => (theme.chip.into(), theme.text.into()),
+        (false, false) => (theme.inverse.into(), theme.inverse_text.into()),
+    }
+}
+
+// By eye from YouTube's own drawing of a dark page, where a light tint asks for a press and a dark one is quiet. Guessed
+// for a light page.
+fn tinted(is_on: bool, shape: Shape, tone: Option<Tone>, theme: &Theme) -> (Hsla, Hsla) {
+    let (background, text) = colors(is_on, shape, theme);
+    let Some(tone) = tone else { return (background, text) };
+    let background = match (is_light(theme), is_on) {
+        (false, false) => tone.at(0.76, 0.4),
+        (false, true) => tone.at(0.2, 0.16),
+        (true, false) => tone.at(0.15, 0.5),
+        (true, true) => tone.at(0.9, 0.4),
+    };
+    (background, text)
+}
+
+pub fn subscribe_shape(is_on: bool, shape: Shape, theme: &Theme) -> Stateful<Div> {
+    let (background, text) = colors(is_on, shape, theme);
+    let is_low = matches!(shape, Shape::OnVideo | Shape::Compact);
+    let side = match shape {
+        Shape::Compact if is_on => LOW_BELL,
+        Shape::Compact | Shape::OnVideo => LOW_SIDE,
+        Shape::Small | Shape::Wide => 16.0,
+    };
+    div()
+        .id("subscribe")
+        .role(Role::Button)
+        .aria_label(if is_on { "Subscribed" } else { "Subscribe" })
+        .flex_none()
+        .h(px(if is_low { LOW } else { HEIGHT }))
+        .px(px(side))
+        .when(shape == Shape::Wide, Styled::w_full)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(if shape == Shape::Compact { 0.0 } else { 8.0 }))
+        .rounded_full()
+        .bg(background)
+        .text_color(text)
+        .text_size(px(if is_low { 12.0 } else { 14.0 }))
+        .font_weight(FontWeight::MEDIUM)
+        .lights_up_in(text)
 }

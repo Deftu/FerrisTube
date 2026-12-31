@@ -1,5 +1,5 @@
 // Changed for FerrisTube. See PATCHES.md.
-use crate::{DevicePixels, Pixels, Result, SharedString, Size, decode_still_image, size};
+use crate::{DevicePixels, Hsla, Pixels, Result, Rgba, SharedString, Size, decode_still_image, size};
 use parking_lot::Mutex;
 use smallvec::SmallVec;
 
@@ -55,6 +55,7 @@ pub struct RenderImage {
 struct EncodedImage {
     bytes: Box<[u8]>,
     format: image::ImageFormat,
+    average_color: Option<Hsla>,
     size: Size<DevicePixels>,
     pixels: Mutex<Option<Frame>>,
 }
@@ -94,6 +95,7 @@ impl RenderImage {
         let (width, height) = frame.buffer().dimensions();
         Self {
             encoded: Some(EncodedImage {
+                average_color: average_color(frame.buffer().as_raw()),
                 bytes: bytes.into_boxed_slice(),
                 format,
                 size: size(width.into(), height.into()),
@@ -122,6 +124,12 @@ impl RenderImage {
         self.data
             .get(frame_index)
             .map(|frame| frame.buffer().as_raw().as_slice())
+    }
+
+    /// The color of a still image that was loaded, where vivid parts count more than grey ones. It was worked out when
+    /// the image was decoded.
+    pub fn average_color(&self) -> Option<Hsla> {
+        self.encoded.as_ref()?.average_color
     }
 
     /// Get the size of this image, in pixels.
@@ -160,6 +168,25 @@ impl RenderImage {
             self.data.len()
         }
     }
+}
+
+// Of BGRA pixels, from a few hundred of them.
+fn average_color(pixels: &[u8]) -> Option<Hsla> {
+    const SAMPLES: usize = 512;
+    // A step without a common divisor with most widths, so that the samples don't end up in one column.
+    let step = (pixels.len() / 4 / SAMPLES).max(1) | 1;
+    let (mut sum, mut weights) = ([0.0_f32; 3], 0.0);
+    for pixel in pixels.chunks_exact(4).step_by(step) {
+        let [blue, green, red, alpha] = [pixel[0], pixel[1], pixel[2], pixel[3]].map(|value| f32::from(value) / 255.0);
+        let vivid = red.max(green).max(blue) - red.min(green).min(blue);
+        let weight = alpha * (0.05 + vivid);
+        for (sum, value) in sum.iter_mut().zip([red, green, blue]) {
+            *sum += value * weight;
+        }
+        weights += weight;
+    }
+    let [r, g, b] = sum.map(|sum| sum / weights);
+    (weights > 0.0).then(|| Rgba { r, g, b, a: 1.0 }.into())
 }
 
 impl fmt::Debug for RenderImage {

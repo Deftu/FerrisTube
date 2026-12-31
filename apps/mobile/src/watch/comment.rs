@@ -8,15 +8,23 @@ use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Div, FontWeight, ImageSource, Role, SharedString, Stateful, Window, div, px, rgb};
 
+use crate::press::Touchable;
 use crate::video_row::avatar;
 
-const SIDE: f32 = 16.0;
+// Measured on a drawing of YouTube's own.
+const SIDE: f32 = 12.0;
 const LINE: f32 = 20.0;
 // Longer texts are cut.
 const CLOSED: f32 = 4.0 * LINE;
-const AVATAR: f32 = 32.0;
-const REPLY_AVATAR: f32 = 24.0;
+const AVATAR: f32 = 24.0;
+const BESIDE_AVATAR: f32 = 12.0;
 const BUTTON: f32 = 40.0;
+const ICON: f32 = 17.0;
+const ABOVE: f32 = 12.0;
+// The line from a comment to its replies: below the picture, and how wide its bend is.
+const BELOW_AVATAR: f32 = 6.0;
+const BEND: f32 = 18.0;
+const THREAD: f32 = 1.5;
 const DOT: &str = " · ";
 
 // One comment, ready to be drawn.
@@ -177,30 +185,39 @@ impl Comment {
         let author =
             author.when(self.is_uploader, |line| line.px(px(6.0)).rounded_full().bg(theme.chip).text_color(theme.text));
         let label = |label: SharedString| {
-            div()
-                .text_size(px(13.0))
-                .line_height(px(LINE))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.link)
-                .child(label)
+            div().text_size(px(12.0)).line_height(px(LINE)).font_weight(FontWeight::MEDIUM).child(label)
         };
         let is_reply = self.level > 0;
-        let size = if is_reply { REPLY_AVATAR } else { AVATAR };
+        let replies = self.replies_label.clone().filter(|_| !has_replies_below);
+        let thread = replies.is_some().then(|| {
+            div()
+                .absolute()
+                .left(px(SIDE + (AVATAR - THREAD) / 2.0))
+                .top(px(ABOVE + AVATAR + BELOW_AVATAR))
+                .bottom(px(BUTTON / 2.0))
+                .w(px(BEND))
+                .rounded_bl(px(BEND - 4.0))
+                .border_color(theme.outline)
+                .border_l(px(THREAD))
+                .border_b(px(THREAD))
+        });
         let more = self.is_yours().then(|| {
             button(("more-comment", index), Icon::More, "More", theme).mr(px(-12.0)).on_click(press(Press::More))
         });
         // Whoever is signed out is asked to sign in.
         let can_reply = !is_signed_in || self.actions.reply.is_some();
         div()
+            .relative()
             .w_full()
             .when(self.is_leaving, |row| row.opacity(0.4))
-            .pl(px(SIDE + if is_reply { AVATAR + 12.0 } else { 0.0 }))
+            .pl(px(SIDE + if is_reply { AVATAR + BESIDE_AVATAR } else { 0.0 }))
             .pr(px(SIDE))
-            .pt_3()
+            .pt(px(ABOVE))
             .flex()
-            .gap_3()
+            .gap(px(BESIDE_AVATAR))
+            .children(thread)
             .child(
-                avatar(self.avatar.clone(), size, theme)
+                avatar(self.avatar.clone(), AVATAR, theme)
                     .id(("author", index))
                     .role(Role::Button)
                     .aria_label(self.author.clone())
@@ -249,7 +266,7 @@ impl Comment {
                     }))
                     .child(
                         div()
-                            .ml(px(-10.0))
+                            .ml(px((ICON - BUTTON) / 2.0))
                             .flex()
                             .items_center()
                             .text_size(px(12.0))
@@ -273,15 +290,21 @@ impl Comment {
                             })
                             .when(self.is_loved, |row| row.child(Icon::Heart.view(14.0, rgb(BRAND)))),
                     )
-                    .children(self.replies_label.clone().filter(|_| !has_replies_below).map(|text| {
+                    .children(replies.map(|text| {
                         label(text)
                             .id(("replies", index))
                             .role(Role::Button)
                             .aria_label(SharedString::from(format!("Replies to {}", self.author)))
                             .h(px(BUTTON))
+                            .ml(px(-6.0))
+                            .px(px(6.0))
                             .flex()
                             .items_center()
+                            .gap_1()
+                            .rounded_full()
+                            .lights_up(theme)
                             .on_click(press(Press::Replies))
+                            .child(Icon::Forward.view(14.0, theme.text))
                     })),
             )
             .children(more)
@@ -289,7 +312,6 @@ impl Comment {
 }
 
 fn button(id: (&'static str, usize), icon: Icon, label: &'static str, theme: &Theme) -> Stateful<Div> {
-    let pressed = theme.chip;
     div()
         .id(id)
         .role(Role::Button)
@@ -300,6 +322,6 @@ fn button(id: (&'static str, usize), icon: Icon, label: &'static str, theme: &Th
         .items_center()
         .justify_center()
         .rounded_full()
-        .active(move |button| button.bg(pressed))
-        .child(icon.view(18.0, theme.text))
+        .lights_up(theme)
+        .child(icon.view(ICON, theme.text))
 }

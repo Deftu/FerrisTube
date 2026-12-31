@@ -4,19 +4,22 @@ use ferristube_innertube::{DeleteAction, EditFailure};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Context, Div, Entity, Role, SharedString, Stateful, Subscription, Window, div, px};
+use gpui::{App, Context, Div, Entity, Pixels, Role, SharedString, Subscription, Window, div, px};
 
 use super::comment::Comment;
 use super::comments::{Comments, CommentsEvent};
 use super::replies::Place;
 use crate::account::Deed;
 use crate::drafts::{DraftEvent, Drafts, Stage, Way, Writing};
+use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::sheet::{Entry, Menu};
 use crate::video_row::avatar;
 
-const SIDE: f32 = 16.0;
-const BOX: f32 = 40.0;
+const SIDE: f32 = 12.0;
+const BOX: f32 = 36.0;
+const FIELD_RADIUS: f32 = 8.0;
+const ABOVE_FIELD: f32 = 7.0;
 const AVATAR: f32 = 24.0;
 
 // What the person writes, changes and deletes here.
@@ -226,8 +229,8 @@ impl Comments {
         }
     }
 
-    // Where a comment is written, with what is left of the last try.
-    pub(super) fn render_box(&self, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
+    // Where a comment is written, with what is left of the last try. It stays below the list.
+    pub(super) fn render_box(&self, below: Pixels, theme: &Theme, cx: &Context<Self>) -> Option<Div> {
         let is_signed_in = self.backend.youtube.account().is_signed_in();
         let is_closed = is_signed_in && self.own_box.as_ref().is_some_and(|own_box| own_box.params.is_none());
         if self.pages.is_turned_off || is_closed {
@@ -241,29 +244,35 @@ impl Comments {
             None => ("Add a comment...".into(), theme.text_secondary),
         };
         let picture = self.own_box.as_ref().and_then(|own_box| own_box.avatar.clone()).filter(|_| is_signed_in);
-        let pressed = theme.chip_hover;
+        let field = div()
+            .id("write-comment")
+            .role(Role::Button)
+            .aria_label("Add a comment")
+            .flex_1()
+            .min_w_0()
+            .h(px(BOX))
+            .px(px(SIDE))
+            .flex()
+            .items_center()
+            .rounded(px(FIELD_RADIUS))
+            .bg(theme.chip)
+            .text_size(px(14.0))
+            .text_color(color)
+            .when(!is_sending, |row| row.ripples(theme).on_click(cx.listener(|this, _, _, cx| this.start_comment(cx))))
+            .child(div().min_w_0().truncate().child(text));
         Some(
             div()
-                .id("write-comment")
-                .role(Role::Button)
-                .aria_label("Add a comment")
-                .mx(px(SIDE))
-                .my_2()
-                .h(px(BOX))
-                .px(px(if picture.is_some() { 8.0 } else { SIDE }))
+                .flex_none()
+                .w_full()
+                .px(px(SIDE))
+                .pt(px(ABOVE_FIELD))
+                .pb(px(ABOVE_FIELD) + below)
                 .flex()
                 .items_center()
-                .gap_2()
-                .rounded_full()
-                .bg(theme.chip)
-                .text_size(px(14.0))
-                .text_color(color)
-                .when(!is_sending, |row| {
-                    row.active(move |row| row.bg(pressed))
-                        .on_click(cx.listener(|this, _, _, cx| this.start_comment(cx)))
-                })
-                .children(picture.map(|picture| avatar(Some(picture.into()), AVATAR, theme)))
-                .child(div().min_w_0().truncate().child(text)),
+                .gap(px(SIDE))
+                .bg(theme.menu)
+                .child(avatar(picture.map(Into::into), AVATAR, theme))
+                .child(field),
         )
     }
 }

@@ -23,6 +23,7 @@ use self::pictures::Pictures;
 pub use self::viewer::Viewer;
 use crate::account::Deed;
 use crate::destination::{Destination, PageEvent};
+use crate::press::Touchable;
 use crate::rating::trouble;
 use crate::small_row::small_row;
 use crate::video::Video;
@@ -296,7 +297,6 @@ impl PostCard {
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let (is_liked, is_disliked) = (self.rating == LikeStatus::Liked, self.rating == LikeStatus::Disliked);
         let button = |id: &'static str, icon: Icon, label: &'static str, count: Option<SharedString>| {
-            let pressed = theme.chip;
             div()
                 .id(id)
                 .role(Role::Button)
@@ -308,7 +308,7 @@ impl PostCard {
                 .items_center()
                 .gap(px(6.0))
                 .rounded_full()
-                .active(move |button| button.bg(pressed))
+                .lights_up(theme)
                 .child(icon.view(20.0, theme.text))
                 .children(count)
         };

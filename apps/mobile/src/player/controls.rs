@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_innertube::LikeStatus;
 use ferristube_player::{Phase, Status};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::Captioned;
@@ -7,11 +8,12 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{AD_PROGRESS, BRAND, black, white};
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt, App, ClickEvent, Context, Div, Edges, FontWeight, Pixels, Role, Stateful, Toggled,
-    Transformation, Window, div, linear_color_stop, linear_gradient, percentage, px, relative, rgb,
+    App, ClickEvent, Context, Div, Edges, FontWeight, Pixels, Role, Size, Stateful, TimedTransformation, Toggled,
+    Transformation, Window, div, linear_color_stop, linear_gradient, px, relative, rgb, size,
 };
 
 use super::{Player, Stage};
+use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::tools::hides;
 use crate::watch::Watch;
@@ -20,8 +22,9 @@ pub const SHOW: Duration = Duration::from_millis(200);
 pub const HIDE: Duration = Duration::from_millis(150);
 pub const GRIP: Duration = Duration::from_millis(120);
 pub const PLAY: f32 = 56.0;
-const BUTTON: f32 = 48.0;
+pub const BUTTON: f32 = 48.0;
 const SPINNER: f32 = 48.0;
+const TURN: Duration = Duration::from_millis(1100);
 // Previous and next, and how far their middles are from that of play.
 const STEP: f32 = 40.0;
 const TO_STEP: f32 = 112.0;
@@ -31,10 +34,16 @@ const GLASS: f32 = 0.35;
 // Icons are larger than what they show, as each one has some room around it.
 const PLAY_ICON: f32 = 58.0;
 const PAUSE_ICON: f32 = 50.0;
+// How small one of them is while the other one takes its place.
+const LEAST_ICON: f32 = 0.6;
+pub const TURNS: Duration = Duration::from_millis(150);
 const STEP_ICON: f32 = 32.0;
 const TOP_ICON: f32 = 26.0;
 const CAPTIONS_ICON: f32 = 28.0;
 const FULL_ICON: f32 = 26.0;
+const SAVE_ICON: f32 = 28.0;
+// From the lower edge to the row of what the page has, in full screen.
+const DEEDS: f32 = 12.0;
 // From the upper edge to the row there.
 const TOP_ROW: f32 = 2.0;
 // The dark that lies behind that row, and where it ends, as a share of the height.
@@ -149,14 +158,67 @@ impl Player {
             )
             .child(row.when(has_video, |row| self.fill_low_row(row, cx)))
             .child(full)
+            .children((is_full && has_video).then(|| self.render_deeds(room, cx)))
+    }
+
+    // What the page has below the video, for someone who doesn't see it in full screen.
+    fn render_deeds(&self, room: Edges<Pixels>, cx: &Context<Self>) -> Div {
+        let rating = self.watch.read(cx).rating();
+        let deed = |id, icon, label, size, act: fn(&mut Watch, &mut Context<Watch>)| {
+            button(id, icon, label, size).on_click(cx.listener(move |this, _, _, cx| {
+                this.watch.update(cx, act);
+                this.show_controls(cx);
+            }))
+        };
+        let (is_liked, is_disliked) = (rating == LikeStatus::Liked, rating == LikeStatus::Disliked);
+        let like = if is_liked { Icon::Liked } else { Icon::Like };
+        let dislike = if is_disliked { Icon::Disliked } else { Icon::Dislike };
+        let comments =
+            button("full-comments", Icon::Comment, "Comments", TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
+                this.set_full_off(cx);
+                this.watch.update(cx, Watch::show_comments);
+            }));
+        div()
+            .absolute()
+            .left(room.left)
+            .bottom(room.bottom + px(DEEDS))
+            .flex()
+            .rounded_full()
+            .bg(black(GLASS))
+            .when(!hides(Part::LikeButtons, cx), |row| {
+                let like = deed("full-like", like, "Like", TOP_ICON, |watch, cx| watch.rate(LikeStatus::Liked, cx));
+                let dislike = deed("full-dislike", dislike, "Dislike", TOP_ICON, |watch, cx| {
+                    watch.rate(LikeStatus::Disliked, cx)
+                });
+                row.child(like.aria_selected(is_liked)).child(dislike.aria_selected(is_disliked))
+            })
+            .when(!hides(Part::Comments, cx) && !self.is_saved(), |row| row.child(comments))
+            .when(!hides(Part::SaveButton, cx), |row| {
+                row.child(deed("full-save", Icon::Save, "Save", SAVE_ICON, Watch::save_this))
+            })
+            .when(!hides(Part::ShareButton, cx), |row| {
+                row.child(deed("full-share", Icon::Share, "Share", SAVE_ICON, Watch::share_this))
+            })
     }
 
     fn render_middle(&self, status: Option<&Status>, cx: &Context<Self>) -> Div {
-        let (icon, label) = self.play_icon(status);
-        let size = if icon == Icon::Pause { PAUSE_ICON } else { PLAY_ICON };
-        let play = (!self.is_waiting(status)).then(|| {
+        let play = (!self.is_slow()).then(|| {
             // For screen readers. A finger goes to the area around it.
-            glass("play", icon, label, PLAY, size).on_click(cx.listener(|this, _, _, cx| this.toggle(cx)))
+            let button = round_button("play", self.play_icon(status).1).size(px(PLAY)).bg(black(GLASS));
+            let turned = self.turned.value();
+            let icon = |icon: Icon, share: f32| {
+                let size = if icon == Icon::Pause { PAUSE_ICON } else { PLAY_ICON };
+                let scale = LEAST_ICON + (1.0 - LEAST_ICON) * share;
+                let icon = icon.view(size, white(1.0)).with_transformation(Transformation::scale(size_of(scale)));
+                div().absolute().inset_0().flex().items_center().justify_center().opacity(share).child(icon)
+            };
+            let (now, before) = self.play_icons;
+            let before = (turned < 1.0).then(|| icon(before, 1.0 - turned));
+            button
+                .relative()
+                .on_click(cx.listener(|this, _, _, cx| this.toggle(cx)))
+                .children(before)
+                .child(icon(now, turned))
         });
         let (has_previous, has_next) = (self.has_previous(cx), self.has_next(cx));
         let previous = step(
@@ -353,12 +415,9 @@ impl Player {
     }
 
     pub fn render_spinner(size: f32) -> impl IntoElement + use<> {
-        let turn = Animation::new(Duration::from_millis(1100)).repeat();
-        div().absolute().inset_0().flex().items_center().justify_center().child(
-            Icon::Spinner.view(size.min(SPINNER), white(1.0)).with_animation("spinner", turn, |icon, time| {
-                icon.with_transformation(Transformation::rotate(percentage(time)))
-            }),
-        )
+        let turn = TimedTransformation::rotation(TURN, Transformation::default());
+        let icon = Icon::Spinner.view(size.min(SPINNER), white(1.0)).with_timed_transformation(turn);
+        div().absolute().inset_0().flex().items_center().justify_center().child(icon)
     }
 }
 
@@ -386,7 +445,15 @@ pub fn button(id: &'static str, icon: Icon, label: &'static str, size: f32) -> S
     round(id, icon, label, size).occlude()
 }
 
+fn size_of(scale: f32) -> Size<f32> {
+    size(scale, scale)
+}
+
 fn round(id: &'static str, icon: Icon, label: &'static str, size: f32) -> Stateful<Div> {
+    round_button(id, label).child(icon.view(size, white(1.0)))
+}
+
+fn round_button(id: &'static str, label: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)
@@ -397,6 +464,5 @@ fn round(id: &'static str, icon: Icon, label: &'static str, size: f32) -> Statef
         .items_center()
         .justify_center()
         .rounded_full()
-        .active(|button| button.bg(white(0.2)))
-        .child(icon.view(size, white(1.0)))
+        .lights_up_in(white(1.0))
 }

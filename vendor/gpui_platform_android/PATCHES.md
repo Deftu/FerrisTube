@@ -13,6 +13,8 @@ GPUI has no crate for Android yet. This one began as the draft
 
 ## Added
 
+- The system's start screen stays until the first frame is there (`GpuiView.surfaceRedrawNeededAsync`), so nothing black shows
+  between them.
 - Frames only when GPUI asks for one, up to the display's fastest rate while something moves (`GpuiView.setFast`).
 - The keyboard with composition: `GpuiInputConnection.java`, `text_session.rs`, `text_edits.rs`, `input_settings.rs`. The text
   stays in the GPUI field, and the keyboard asks for it.
@@ -25,6 +27,8 @@ GPUI has no crate for Android yet. This one began as the draft
 - How many times as bright as white the display gets, and a wish for as much as HDR videos need: `HeadroomReporter.java`,
   `headroom.rs`. From Android 15 on, because an older `SurfaceView` can't ask for it. The window's color mode stays as it
   is: it's only about what the window draws itself, and all of ours is in the `SurfaceView`.
+- Each touch has the time at which the finger was there, and after a late frame also the movements in between
+  (`GpuiView.sendHistory`). Else a throw after a late frame would count as a stop.
 - Areas at the edges that the back gesture leaves to the app: `keep_gestures`, `GpuiView.keepGestures`.
 - `host.rs` calls the view, `app_file.rs` opens files in the APK, and `frame_times.rs` measures frames.
 

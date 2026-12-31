@@ -284,10 +284,17 @@ impl VideoTrack {
                 queue.advance(self.clock.position());
                 continue;
             }
-            let mut timeout = Duration::from_millis(if self.clock.control.is_wanted() { 50 } else { 1000 });
-            if eyes.are_busy() {
+            let is_paused = !self.clock.control.is_wanted();
+            let mut timeout = Duration::from_millis(if is_paused { 1000 } else { 50 });
+            let lets_go = is_paused && eyes.may_let_go();
+            if eyes.are_busy() || lets_go {
                 // The window's thread takes the lock too, and mustn't wait for this.
-                MutexGuard::unlocked(&mut queue, || eyes.collect());
+                MutexGuard::unlocked(&mut queue, || {
+                    eyes.collect();
+                    if lets_go {
+                        eyes.let_go();
+                    }
+                });
                 if queue.frames.len() < QUEUE || queue.epoch != epoch {
                     continue;
                 }

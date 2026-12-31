@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc::Sender as AskSender;
 use tokio::sync::watch::Sender;
 
-use crate::bindings::picture::Availability;
+use crate::bindings::picture::{Availability, WatchedArea};
 use crate::bindings::types::{Caption, Card, Chapter, Marker, NowPlaying, Refusal, Setting, Spot};
 use crate::inbox::Inbox;
 use crate::limits::{LOG_LINE, LOG_LINES};
@@ -114,22 +114,29 @@ impl Shared {
         self.asks.try_send(ask).map_err(|_| Refusal::TooOften)
     }
 
-    pub fn watch(&self, wanted: Wanted) {
-        self.inbox.expect_pictures(wanted.revision);
-        self.wanted.send_replace(wanted);
+    pub fn watch(&self, areas: Arc<[WatchedArea]>) {
+        self.want(|_| Some(Wanted::new(areas)));
     }
 
     // For another video, so that nothing of the one before comes after it.
     pub fn watch_anew(&self) {
-        let areas = self.wanted.borrow().areas.clone();
-        if !areas.is_empty() {
-            self.watch(Wanted::new(areas));
-        }
+        self.want(|now| (!now.areas.is_empty()).then(|| Wanted::new(now.areas.clone())));
+    }
+
+    // The app and the extension can both do this at once. In one step, neither brings back what the other has replaced,
+    // and the inbox always expects what is wanted.
+    fn want(&self, change: impl FnOnce(&Wanted) -> Option<Wanted>) {
+        self.wanted.send_if_modified(|wanted| {
+            let Some(new) = change(wanted) else { return false };
+            self.inbox.expect_pictures(new.revision);
+            *wanted = new;
+            true
+        });
     }
 
     // Takes away all that it drew, and what it wanted to see.
     pub fn restart(&self, status: Status) {
-        self.watch(Wanted::default());
+        self.want(|_| Some(Wanted::default()));
         self.shown.send_replace(Shown { status, ..Shown::default() });
     }
 

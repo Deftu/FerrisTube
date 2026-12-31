@@ -102,7 +102,7 @@ FerrisTube's own numbers are in [`limits.rs`](https://github.com/Deftu/FerrisTub
 | Data in one call | 4 MB |
 | Changes of cards, spots and marks | 10 a second together, or 20 at once after a pause |
 | Cards, spots, marks | 3, 50 and 200. See [Showing things](showing.md). |
-| Areas of the video | 16. Together they can be as large as the picture. |
+| Areas of the video | 16. Together they can be as large as the picture. See [Permissions](permissions.md#can-see-parts-of-the-video). |
 | A cut-out | 256 pixels on a side |
 | Cut-outs of one area | One every 0.2 seconds of the video, or fewer if you ask for a longer pause |
 | Calls of `picture::watch` | 5 a second, or 10 at once after a pause |

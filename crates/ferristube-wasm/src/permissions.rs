@@ -1,3 +1,5 @@
+use std::ops::Not;
+
 use serde::{Deserialize, Serialize};
 
 use crate::site::Site;
@@ -30,6 +32,8 @@ pub struct Permissions {
     pub playing: bool,
     pub control: bool,
     pub pages: bool,
+    // An older FerrisTube can't read what is installed if this is there.
+    #[serde(skip_serializing_if = "Not::not")]
     pub picture: bool,
     pub sites: Vec<Site>,
     // Of the ones for cards, the first is where they go until the person moves them.

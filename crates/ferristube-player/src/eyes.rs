@@ -61,6 +61,16 @@ impl Eyes {
         }
     }
 
+    // Whether some watchers may have nobody left. While the video is paused, no picture brings that up.
+    pub fn may_let_go(&self) -> bool {
+        !self.watchers.is_empty() && self.watch.revision() != self.revision
+    }
+
+    pub fn let_go(&mut self) {
+        let (_, viewers) = self.watch.viewers();
+        self.watchers.retain(|watcher| viewers.iter().any(|viewer| watcher.viewer().is_same(viewer)));
+    }
+
     pub fn looks(&mut self, time: f64, colors: Colors, size: [u32; 2]) -> Option<Looks<'_>> {
         (!self.watchers.is_empty()).then(|| Looks { watchers: &mut self.watchers, time, colors, size })
     }
@@ -95,9 +105,11 @@ impl Eyes {
             sleep(CHECK);
             self.collect();
         }
+        self.close();
     }
 
-    // With the graphics device that they belong to. They come back with the next one.
+    // With the graphics device that they belong to, or because there is nothing more to see. The next picture brings
+    // them back.
     pub fn close(&mut self) {
         (self.watchers, self.revision) = (Vec::new(), 0);
     }

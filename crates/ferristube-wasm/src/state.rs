@@ -12,7 +12,7 @@ use crate::bindings::{
 use crate::cards::{check, check_markers, check_time, invalid, slot_of};
 use crate::limits::{CALLS, CARD_CHANGES, CARDS, CONTROLS, MEMORY, REFRESHES, TABLE_ENTRIES, WATCHES};
 use crate::permissions::Slot;
-use crate::picture::{Wanted, check as check_areas};
+use crate::picture::check as check_areas;
 use crate::rate::Rate;
 use crate::shared::{Ask, Shared, Shown, ShownCard};
 use crate::spots::check as check_spots;
@@ -237,7 +237,7 @@ impl picture::Host for State {
         if !self.watches.take() {
             return Err(Refusal::TooOften);
         }
-        self.shared.watch(Wanted::new(areas.into()));
+        self.shared.watch(areas.into());
         Ok(())
     }
 }

@@ -39,7 +39,7 @@ After a crash, FerrisTube starts your extension again. `start` runs, and `playin
 | Field | What to expect |
 | --- | --- |
 | `video.id` | The 11 characters from the address |
-| `video.length` | In seconds. Nothing for a live stream, and wrong during an [ad](#ads). |
+| `video.length` | In seconds. Nothing for a live stream. |
 | `video.channel-id`, `video.channel-name` | Can be empty |
 | `video.is-live` | `true` while it's live |
 | `video.is-short`, `video.is-advert` | Always `false` here |
@@ -61,7 +61,7 @@ The events follow the video's own time. At double speed, `position-changed` come
 
 ### Ads
 
-During an ad, the video counts as `paused`, and the position stays where it is. Nothing tells you directly that there's an ad, but `length` can be the length of the ad until it's over. If you need the length, read it again when the state is `playing`. Your cards beside the video stay, and everything on the video hides until the ad is over.
+During an ad, the video counts as `paused`, or as `ended` if the ad comes after it. Everything else stays as it is, and nothing tells you that there's an ad. Your cards beside the video stay, and everything on the video hides until the ad is over.
 
 ### Private and unlisted videos
 
@@ -123,6 +123,8 @@ The cut-outs arrive in a function of their own, `see` of `picture-hooks`. [One o
 
 FerrisTube compares each frame with the last cut-out you got, in squares of about 10 by 10 pixels in a 1080p video. One square that differs by `threshold` is enough.
 
+That's only true for areas up to about a twentieth of the picture. Larger ones have larger squares, about 45 by 45 pixels if you watch the whole picture, and something small can change without being noticed. Name several small areas instead of a large one.
+
 - 24 of 255 works well for text and icons on a plain background. Compression alone changes less than that.
 - If something moves behind your area, it changes all the time. Then you get a cut-out after each `pause`, and your code has to look for itself.
 - With a threshold of 0 you get one after each `pause` in any case.
@@ -135,7 +137,7 @@ Many things fade or slide in, and the first cut-out then shows them half done. `
 | Field | What to expect |
 | --- | --- |
 | `id` | The one that you gave the area |
-| `cause` | `first`, `changed` or `again`. The first one also comes after a jump and when another quality begins, even if the area looks the same. |
+| `cause` | `first`, `changed` or `again`. `first` means that there was nothing to compare it with. It comes for every area after a jump, when another quality begins, when the window is back after it was minimized, and each time you call `watch` with another list, even for areas that were in the old one. |
 | `time` | The time of the frame, in seconds |
 | `area` | What was cut out, in shares of the picture. It's the area that you asked for. |
 | `columns`, `rows` | The size that you asked for |
@@ -144,7 +146,7 @@ Don't squeeze a large area into a tiny cut-out. If one of its pixels stands for 
 
 The pixels are bytes for red, green and blue, row by row from the top left. The example above gets 128 × 36 × 3 = 13,824 bytes.
 
-FerrisTube decodes a little ahead, so a cut-out usually arrives about a tenth of a second before its frame shows. If you show a card for it, that card can be early.
+FerrisTube decodes a little ahead, so a cut-out usually arrives about six frames before its own shows. That's a tenth of a second at 60 frames a second, and a quarter at 24. If you show a card for it, that card is early by that much. Compare `time` with `playing::now().position` if it matters.
 
 HDR videos come in the colors that a display without HDR shows. In a lower quality the same area has less detail, so compare with some tolerance.
 

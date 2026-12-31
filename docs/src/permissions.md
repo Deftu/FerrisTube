@@ -18,6 +18,14 @@ Below that, FerrisTube always says that it hasn't checked the extension.
 
 ![The window for an update that wants more](images/update.webp)
 
+### Can see parts of the video
+
+This permission goes further than its name sounds. The extension picks the areas itself, and together they can cover the whole picture. It gets small copies of them, up to 5 a second for each area. All 16 areas at their largest size add up to 1024 by 1024 pixels. That's a small and jerky copy of the video, but it's enough to follow what happens in it.
+
+If the manifest has a site too, the extension could send those copies there.
+
+It never sees ads, Shorts, private or unlisted videos, and it never gets the sound. People can't see which areas you watch, so say in the description what you look at, and what for.
+
 ## Which part needs what
 
 | Interface | Needs |

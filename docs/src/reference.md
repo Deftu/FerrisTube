@@ -183,9 +183,10 @@ the window is minimized.
 - `rows`: `u32`
 - `threshold`: `f64`
 
-  How much the area has to change, from 0 to 255. 24 is a good start. FerrisTube compares small squares, about 10
-  by 10 pixels in a picture with 1080 rows, and one that differs by this much from the last cut-out is enough.
-  With 0, there is a cut-out after every pause.
+  How much the area has to change, from 0 to 255. 24 is a good start. FerrisTube compares small squares, about
+  10 by 10 pixels in a picture with 1080 rows, and one that differs by this much from the last cut-out is
+  enough. With 0, there is a cut-out after every pause. In an area larger than about a twentieth of the
+  picture, the squares are larger too, so it can miss small changes.
 
 - `pause`: `f64`
 
@@ -193,14 +194,15 @@ the window is minimized.
 
 - `again`: `option<f64>`
 
-  Asks for a second cut-out so many seconds after a change, from 0 to 1, for something that fades or slides in.
-  It comes even if nothing has changed since then, and is followed by a pause of its own.
+  Asks for a second cut-out so many seconds after a change, from 0 to 1, for something that fades or slides
+  in. It comes even if nothing has changed since then, and is followed by a pause of its own.
 
 #### enum `cause`
 
 - `first`
 
-  The first one of the area. Also after a jump, and when another quality begins.
+  There is nothing to compare it with: after `watch` with another list, after a jump, when another quality
+  begins, and when the window is back after it was minimized. Then it comes for every area.
 
 - `changed`
 - `again`
@@ -220,7 +222,7 @@ the window is minimized.
 - `cause`: `cause`
 - `time`: `f64`
 
-  Of the frame that it's from, in seconds. That frame shows about a tenth of a second later.
+  Of the frame that it's from, in seconds. The screen is about six frames behind that one.
 
 - `area`: `area`
 
@@ -296,11 +298,11 @@ Needs the permission "picture".
 
 - `see(cut-out: cut-out, pixels: list<u8>)`
 
-  One area has changed. It can take a second, but the extension then rests for four times as long. Changes of an area
-  become one while the extension is busy, with the newest picture.
+  One area has changed. It can take a second, but the extension then rests for four times as long. Changes of an
+  area become one while the extension is busy, with the newest picture.
 
-  The pixels go row by row from the top left. Each has three bytes, for red, green and blue. HDR videos come in the
-  colors that a display without HDR shows.
+  The pixels go row by row from the top left. Each has three bytes, for red, green and blue. HDR videos come in
+  the colors that a display without HDR shows.
 
 ## Types
 
@@ -333,8 +335,7 @@ What the player is doing.
 - `channel-name`: `string`
 - `length`: `option<f64>`
 
-  In seconds. Unknown for a live stream, and until the video has loaded. During an advert, it can be the length
-  of that.
+  In seconds. Unknown for a live stream, and until the video has loaded.
 
 - `is-live`: `bool`
 - `is-short`: `bool`

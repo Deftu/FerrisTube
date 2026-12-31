@@ -35,7 +35,7 @@ An extension can know which video plays and where it is, with its chapters, capt
 - Read files, start programs, or reach the local network.
 - Play, pause, seek or skip by themselves. A button on a card can jump to a time when somebody presses it.
 - Change the home page, the search results or any other page.
-- Record the video or its sound. They get small copies of the areas that they name, and only when one changes.
+- Hear the sound of the video. The picture is another matter: with the [permission](permissions.md#can-see-parts-of-the-video) for it, an extension sees enough to follow the whole video.
 - Hear about Shorts, downloads, or which ad is playing. They hear nothing about private and unlisted videos either, unless the person allows it.
 
 The interface already has parts for controlling the player and changing lists of videos. No version of FerrisTube connects them yet, and it refuses to install extensions that ask for them.

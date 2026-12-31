@@ -227,8 +227,10 @@ impl Watcher {
             let compared = &mut self.compared[slot];
             if compared.verdicts.is_none() {
                 let mut verdicts = [0; MOST_WATCHED_AREAS];
+                // Nobody writes the others, which can still have a verdict from when there were more areas.
+                let count = self.viewer.areas.len();
                 let read = |bytes: &[u8]| {
-                    for (verdict, bytes) in verdicts.iter_mut().zip(bytes.as_chunks::<4>().0) {
+                    for (verdict, bytes) in verdicts.iter_mut().zip(bytes.as_chunks::<4>().0).take(count) {
                         *verdict = bytes[0];
                     }
                 };

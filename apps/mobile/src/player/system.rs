@@ -50,15 +50,21 @@ impl Player {
 
     pub(super) fn on_pressed(&mut self, _: Entity<OnAir>, pressed: &Pressed, cx: &mut Context<Self>) {
         if pressed.on == Source::Video {
-            self.on_press(pressed.press, cx);
+            self.on_press(pressed, cx);
         }
     }
 
-    fn on_press(&mut self, press: Press, cx: &mut Context<Self>) {
-        // The sound stays with the app, which the person has to open first.
-        let can_start = self.is_visible || Self::goes_on_unseen(cx) || self.is_playing();
-        if !can_start && !matches!(press, Press::Pause | Press::Stop) {
+    fn on_press(&mut self, &Pressed { press, by_itself, .. }: &Pressed, cx: &mut Context<Self>) {
+        // The sound stays with the app, which the person has to open first. What the notification offers works.
+        let can_start = self.is_visible || self.is_in_background() || self.is_playing();
+        let is_start = !matches!(press, Press::Pause | Press::Stop);
+        if is_start && !can_start {
             return;
+        }
+        match by_itself {
+            Some(why) if is_start && !self.may_go_on(why, cx) => return,
+            None if matches!(press, Press::Play | Press::Toggle | Press::Next | Press::Previous) => self.play_by_hand(),
+            _ => {}
         }
         if !matches!(press, Press::Stop) {
             self.leave_precise(cx);

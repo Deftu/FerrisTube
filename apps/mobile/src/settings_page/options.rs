@@ -104,7 +104,17 @@ impl SettingsPage {
     }
 
     pub(super) fn offer(title: &'static str, entries: Vec<Entry>, cx: &mut Context<Self>) {
-        cx.emit(crate::destination::PageEvent::Menu(Menu { title: Some(title.into()), entries, ..Menu::default() }));
+        Self::offer_with(title, None, entries, cx);
+    }
+
+    pub(super) fn offer_with(
+        title: &'static str,
+        note: Option<&'static str>,
+        entries: Vec<Entry>,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = Menu { title: Some(title.into()), note: note.map(Into::into), entries, ..Menu::default() };
+        cx.emit(crate::destination::PageEvent::Menu(menu));
     }
 
     fn render_list(

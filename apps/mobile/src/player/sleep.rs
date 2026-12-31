@@ -5,6 +5,7 @@ use gpui::{Context, Task};
 
 use super::repeat::Repeat;
 use super::{Player, PlayerEvent};
+use crate::listening::Why;
 use crate::player::up_next::UpNext;
 
 // Pauses the video later on. It outlives the video, and only the app's end forgets it.
@@ -34,6 +35,7 @@ impl Player {
         if self.has_ended {
             return;
         }
+        self.air.update(cx, |air, _| air.note(Why::Other));
         self.set_playing(false, cx);
         cx.emit(PlayerEvent::Say("The sleep timer paused the video.".into()));
     }

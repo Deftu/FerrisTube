@@ -366,7 +366,7 @@ impl Player {
             picked_audio: None,
             chapters: Chapters::default(),
             segments: Segments::default(),
-            outside: Outside::new(cx),
+            outside: Outside::new(&air, cx),
             allowed: Allowed::new(cx),
             unseen: Unseen::default(),
             hdr: Hdr::new(is_hdr, is_hdr),
@@ -637,7 +637,7 @@ impl Player {
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.stop();
         self.before.clear();
-        self.air.update(cx, |air, _| air.clear(Source::Video));
+        self.air.update(cx, |air, cx| air.clear(Source::Video, cx));
         self.place.close(cx);
         self.prepare_to_leave(cx);
         cx.emit(PlayerEvent::Moved);
@@ -851,6 +851,7 @@ impl Player {
             cx.set_reduce_motion(!are_animations_on());
             // Like on YouTube, it waits for the person to go on.
             self.goes_on = false;
+            self.prepare_to_leave(cx);
             if self.follow_sight(cx) {
                 self.wake(cx);
             }

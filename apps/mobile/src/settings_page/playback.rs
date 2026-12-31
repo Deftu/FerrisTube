@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::saved_playback::QUALITIES;
 use ferristube_extension::Value;
+use ferristube_media_sys::Ears;
 use ferristube_tidy::{ALL_SHORTS, INFO as TIDY, Tidy};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -11,10 +12,13 @@ use gpui::{App, Context, Div, SharedString, Stateful, Window, div, px};
 use super::rows::{SIDE, leads, row, value};
 use super::{Field, Place, SettingsPage, field};
 use crate::player::{SPEEDS, speed_label};
-use crate::settings::{ByItself, Settings};
+use crate::settings::{Background, ByItself, Settings};
 use crate::sheet::Entry;
 use crate::tools::Tools;
 use crate::top_bar::icon_button;
+
+// Of the rows that are always there.
+const AFTER_BACKGROUND: usize = 9;
 
 fn name(quality: Option<u32>) -> SharedString {
     quality.map_or("Auto".into(), |rows| format!("{rows}p").into())
@@ -60,6 +64,28 @@ impl SettingsPage {
         row("trailers", "Autoplay trailers".into(), Some("On channel pages, without sound"), theme)
             .child(value(name, theme))
             .on_click(offer)
+    }
+
+    fn render_background(theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
+        const CHOICES: [(Background, &str); 3] =
+            [(Background::Off, "Off"), (Background::WithHeadphones, "With headphones"), (Background::Always, "Always")];
+        const TITLE: &str = "Play in the background";
+        let chosen = cx.global::<Settings>().on_phone.plays_in_background;
+        let name = CHOICES.into_iter().find(|(choice, _)| *choice == chosen).map_or("", |(_, name)| name);
+        let offer = cx.listener(move |_, _, _, cx| {
+            let choices =
+                CHOICES.into_iter().filter(|(choice, _)| Ears::IS_SUPPORTED || *choice != Background::WithHeadphones);
+            let entries = choices.map(|(choice, name)| {
+                let pick = move |_: &mut Window, cx: &mut App| {
+                    Settings::change(|settings| settings.on_phone.plays_in_background = choice, cx);
+                    cx.refresh_windows();
+                };
+                Entry::choice(name, choice == chosen, Rc::new(pick))
+            });
+            let note = Ears::IS_SUPPORTED.then_some("Hearing aids, cars and Bluetooth speakers count as headphones.");
+            Self::offer_with(TITLE, note, entries.collect(), cx);
+        });
+        row("background", TITLE.into(), None, theme).child(value(name, theme)).on_click(offer)
     }
 
     fn offer_speeds(cx: &mut Context<Self>) {
@@ -125,7 +151,7 @@ impl SettingsPage {
             Self::toggle("resumes", "Continue where you left off", None, field!(resumes), cx),
             Self::toggle("autoplay", "Autoplay", None, field!(autoplay), cx),
             Self::render_trailers(theme, cx),
-            Self::toggle("background", "Play in the background", None, field!(on_phone.plays_in_background), cx),
+            Self::render_background(theme, cx),
             Self::toggle(
                 "small-window",
                 "Small window",
@@ -141,6 +167,25 @@ impl SettingsPage {
                 cx,
             ),
         ];
+        if Ears::IS_SUPPORTED {
+            let ears = [
+                Self::toggle(
+                    "headphones",
+                    "Go on when headphones connect",
+                    Some("Up to 10 minutes after a pause"),
+                    field!(on_phone.goes_on_with_headphones),
+                    cx,
+                ),
+                Self::toggle(
+                    "silent",
+                    "Pause when the volume is at zero",
+                    Some("Goes on when you turn it up"),
+                    field!(on_phone.pauses_when_silent),
+                    cx,
+                ),
+            ];
+            rows.splice(AFTER_BACKGROUND..AFTER_BACKGROUND, ears);
+        }
         // Beside the speed of all the others.
         if cx.global::<Settings>().playback.channel_speeds.all().next().is_some() {
             let speeds = leads(row("channel-speeds", "Speed of channels".into(), None, theme), theme);

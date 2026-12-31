@@ -3,6 +3,7 @@ use futures::StreamExt;
 use gpui::{Context, EventEmitter, SharedString, Task};
 
 use crate::Phone;
+use crate::listening::{Listening, Why};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -14,6 +15,8 @@ pub enum Source {
 pub struct Pressed {
     pub on: Source,
     pub press: Press,
+    // Nobody pressed anything: this is why it has to pause, or why it was paused and may go on.
+    pub by_itself: Option<Why>,
 }
 
 // The notification, the lock screen and the buttons of headphones. While something plays, the phone also keeps other apps
@@ -24,8 +27,9 @@ pub struct OnAir {
     presses: Option<Task<()>>,
     awake: Option<(Source, Task<()>)>,
     has_failed: bool,
-    source: Option<Source>,
+    pub source: Option<Source>,
     told: Option<Told>,
+    pub listening: Listening,
 }
 
 // What the phone has to hear about as soon as it changes.
@@ -41,6 +45,12 @@ pub struct Told {
 impl EventEmitter<Pressed> for OnAir {}
 
 impl OnAir {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let mut this = Self { listening: Listening::new(cx), ..Self::default() };
+        this.watch_ears(cx);
+        this
+    }
+
     pub fn knows(&self, source: Source, now: &Told) -> bool {
         self.source == Some(source) && self.told.as_ref() == Some(now)
     }
@@ -56,8 +66,13 @@ impl OnAir {
         if let Some(controls) = &self.controls {
             controls.show(media());
         }
+        if !is_ours {
+            self.listening.forget();
+        }
+        self.listening.follow(now.is_playing);
         self.source = Some(source);
         self.told = Some(now);
+        self.watch_ears(cx);
     }
 
     pub fn stay_awake(&mut self, source: Source, is_playing: bool, cx: &mut Context<Self>) {
@@ -76,12 +91,14 @@ impl OnAir {
         });
     }
 
-    pub fn clear(&mut self, source: Source) {
+    pub fn clear(&mut self, source: Source, cx: &Context<Self>) {
         self.awake.take_if(|(awake, _)| *awake == source);
         if self.source.take_if(|current| *current == source).is_none() {
             return;
         }
         self.told = None;
+        self.listening.forget();
+        self.watch_ears(cx);
         if let Some(controls) = &self.controls {
             controls.clear();
         }
@@ -103,7 +120,7 @@ impl OnAir {
                     while let Some(press) = presses.next().await {
                         let passed = this.update(cx, |this, cx| {
                             if let Some(on) = this.source {
-                                cx.emit(Pressed { on, press });
+                                cx.emit(Pressed { on, press, by_itself: None });
                             }
                         });
                         if passed.is_err() {

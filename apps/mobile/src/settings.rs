@@ -57,14 +57,46 @@ pub enum ByItself {
     Never,
 }
 
+// Whether the sound goes on while nobody sees the app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "SavedBackground")]
+pub enum Background {
+    #[default]
+    Off,
+    WithHeadphones,
+    Always,
+}
+
+// It was a switch at first.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedBackground {
+    Switch(bool),
+    Name(String),
+}
+
+impl From<SavedBackground> for Background {
+    fn from(saved: SavedBackground) -> Self {
+        match saved {
+            SavedBackground::Switch(true) => Self::Always,
+            SavedBackground::Name(name) if name == "Always" => Self::Always,
+            SavedBackground::Name(name) if name == "WithHeadphones" => Self::WithHeadphones,
+            SavedBackground::Switch(false) | SavedBackground::Name(_) => Self::Off,
+        }
+    }
+}
+
 // What a computer has no use for.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OnPhone {
     // The number in a quality's label, while each byte may cost something. Nothing means Auto.
     pub mobile_quality: Option<u32>,
-    // Whether the sound goes on while nobody sees the app.
-    pub plays_in_background: bool,
+    pub plays_in_background: Background,
+    // Whether a video that was just paused goes on once headphones connect.
+    pub goes_on_with_headphones: bool,
+    // Whether a volume of zero pauses what plays.
+    pub pauses_when_silent: bool,
     // Whether the video goes on above other apps.
     pub has_small_window: bool,
     // Whether the videos and links that a channel puts over its video show there.
@@ -88,7 +120,9 @@ impl Default for OnPhone {
     fn default() -> Self {
         Self {
             mobile_quality: None,
-            plays_in_background: false,
+            plays_in_background: Background::default(),
+            goes_on_with_headphones: false,
+            pauses_when_silent: false,
             has_small_window: false,
             has_channel_cards: true,
             trailers: ByItself::default(),

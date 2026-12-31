@@ -166,7 +166,7 @@ impl Shell {
         let home = cx.new(|cx| Home::new(FeedKind::Home, cx));
         let subscriptions = cx.new(|cx| Home::new(FeedKind::Subscriptions, cx));
         let you = cx.new(|cx| You::new(accounts.clone(), cx));
-        let air = cx.new(|_| OnAir::default());
+        let air = cx.new(OnAir::new);
         let player = cx.new(|cx| Player::new(air.clone(), window, cx));
         let shorts = cx.new(|cx| ShortsPage::new(None, air.clone(), window, cx));
         cx.set_global(MainPlayer(player.downgrade()));

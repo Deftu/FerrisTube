@@ -158,7 +158,7 @@ impl ShortsPage {
             }),
             cx.observe_global::<Connection>(Self::follow_limit),
             cx.observe_global::<Settings>(Self::follow_limit),
-            cx.on_release(|this, cx| this.air.update(cx, |air, _| air.clear(Source::Short))),
+            cx.on_release(|this, cx| this.air.update(cx, |air, cx| air.clear(Source::Short, cx))),
         ];
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
@@ -227,7 +227,7 @@ impl ShortsPage {
         for slot in self.slots.iter().filter(|slot| slot.index != self.at) {
             slot.view.update(cx, Short::close);
         }
-        self.air.update(cx, |air, _| air.clear(Source::Short));
+        self.air.update(cx, |air, cx| air.clear(Source::Short, cx));
     }
 
     // Lets go of the last video too, as another one is open now.

@@ -57,7 +57,7 @@ impl ShortsPage {
             Press::Previous => return self.step(-1, 0.0, cx),
             Press::Stop => {
                 self.pause(cx);
-                return self.air.update(cx, |air, _| air.clear(Source::Short));
+                return self.air.update(cx, |air, cx| air.clear(Source::Short, cx));
             }
             _ => {}
         }

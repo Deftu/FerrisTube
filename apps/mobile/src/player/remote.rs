@@ -18,9 +18,9 @@ use super::{Player, PlayerEvent, Stage};
 use crate::computers::PlaySheet;
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
+use crate::listening::Why;
 use crate::play_entries::Places;
 use crate::queue::{MAX_SKIPS, Queue};
-use crate::settings::Settings;
 use crate::tools::hides;
 use crate::video::Video;
 
@@ -79,13 +79,13 @@ impl Player {
     // The sound goes on while nobody sees the app.
     pub fn plays_unseen(&self, cx: &App) -> bool {
         let is_on_its_way = matches!(self.stage, Stage::Loading) && self.video().is_some() && !self.is_held_back;
-        let may_go_on = self.outside.is_small || cx.global::<Settings>().on_phone.plays_in_background;
+        let may_go_on = self.outside.is_small || self.goes_on_unseen(cx);
         !self.is_visible && may_go_on && (self.is_playing() || is_on_its_way)
     }
 
     // Whether a video that comes from a computer may begin now, although nobody has touched it here.
     pub fn may_begin(&self, cx: &App) -> bool {
-        self.is_visible || self.outside.is_small || cx.global::<Settings>().on_phone.plays_in_background
+        self.is_visible || self.outside.is_small || self.goes_on_unseen(cx)
     }
 
     // What the computers see. Nothing while no video is open.
@@ -128,6 +128,7 @@ impl Player {
         let before = self.shared_playback()?;
         let is_watched = before.phase == SharedPhase::Playing;
         self.leave_end();
+        self.air.update(cx, |air, _| air.note(Why::Other));
         self.set_playing(false, cx);
         self.end_view(is_watched);
         self.keep_place();
@@ -259,7 +260,7 @@ impl Player {
     // The queue and a playlist go on by themselves.
     pub(super) fn goes_on_by_itself(&self, cx: &Context<Self>) -> bool {
         let has_course = || self.watch.read(cx).course().is_some_and(|course| course.next.is_some());
-        (self.is_visible || Self::goes_on_unseen(cx)) && (self.queue.read(cx).next().is_some() || has_course())
+        (self.is_visible || self.goes_on_unseen(cx)) && (self.queue.read(cx).next().is_some() || has_course())
     }
 
     pub(super) fn skip_refused(&mut self, error: &Error, cx: &mut Context<Self>) -> bool {
@@ -289,7 +290,7 @@ impl Player {
 
     // Whoever looks at the app reads why a video of a playlist doesn't play. Everybody else wants to go on listening.
     fn skips_in_course(&self, cx: &Context<Self>) -> bool {
-        !self.is_visible && Self::goes_on_unseen(cx) && self.watch.read(cx).course().is_some()
+        !self.is_visible && self.goes_on_unseen(cx) && self.watch.read(cx).course().is_some()
     }
 
     fn go_on_in_course(&mut self, cx: &mut Context<Self>) -> bool {

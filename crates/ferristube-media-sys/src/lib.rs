@@ -2,6 +2,7 @@
 mod absent;
 #[cfg(target_os = "android")]
 mod android;
+mod ears;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -20,6 +21,7 @@ mod worker;
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
 pub use absent::Controls;
+pub use ears::{Ears, Heard, Watched};
 #[cfg(target_os = "macos")]
 pub use macos::Controls;
 pub use media::{Buttons, Media, Picture, Press};

@@ -32,6 +32,8 @@ pub enum Topic {
     LocalNetwork = 6,
     // Where the back of the phone points to, up to a hundred times a second. The number has both angles.
     Facing = 7,
+    // Headphones that come and go, other apps that want to be heard, and a volume of zero. The text says which.
+    Listening = 8,
 }
 
 #[derive(Clone, Debug)]

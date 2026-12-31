@@ -7,6 +7,7 @@ use gpui::{App, Context, Entity};
 
 use super::ShortsPage;
 use super::short::Short;
+use crate::listening::Why;
 
 const FULL_VOLUME: u8 = 100;
 
@@ -46,6 +47,7 @@ impl ShortsPage {
     // A computer goes on with it. The view ends here.
     pub fn hand_over(&mut self, cx: &mut Context<Self>) -> Option<Playback> {
         let before = self.shared_playback(cx)?;
+        self.air.update(cx, |air, _| air.note(Why::Other));
         self.shown_short()?.clone().update(cx, Short::end_view);
         let after = self.shared_playback(cx)?;
         Some(Playback { phase: before.phase, position: after.position, ..after })

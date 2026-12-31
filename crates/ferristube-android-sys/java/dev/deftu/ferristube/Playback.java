@@ -41,7 +41,7 @@ final class Playback {
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            tell("pause", 0);
+            pause("lost", 0);
         }
     };
     private boolean hasFocus;
@@ -69,6 +69,15 @@ final class Playback {
 
     private static void tell(String command, long number) {
         Events.happened(Events.MEDIA, command, number);
+    }
+
+    /** Not by the person. The reason only matters to an app that wants to go on by itself. */
+    private static void pause(String reason, long number) {
+        if (Ears.areWatched()) {
+            Ears.tell(reason, number);
+        } else {
+            tell("pause", 0);
+        }
     }
 
     private static void run(Runnable work) {
@@ -179,7 +188,7 @@ final class Playback {
             if (!hasFocus) {
                 hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
                 if (!hasFocus) {
-                    tell("pause", 0);
+                    pause("interrupted", 1);
                 }
             }
             listenForUnplugging(true);
@@ -215,19 +224,25 @@ final class Playback {
             case AudioManager.AUDIOFOCUS_GAIN:
                 if (isInterrupted) {
                     isInterrupted = false;
-                    tell("play", 0);
+                    if (Ears.areWatched()) {
+                        Ears.tell("interrupted", 0);
+                        // It may stay paused, if the headphones have gone meanwhile.
+                        run(this::updateService);
+                    } else {
+                        tell("play", 0);
+                    }
                 }
                 break;
             case AudioManager.AUDIOFOCUS_LOSS:
                 hasFocus = false;
                 isInterrupted = false;
-                tell("pause", 0);
+                pause("interrupted", 1);
                 // If it was paused already, nothing else tells the service that this pause can take long.
                 run(this::updateService);
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 isInterrupted = isPlaying;
-                tell("pause", 0);
+                pause("interrupted", 1);
                 break;
             default:
                 // Android makes the sound quieter by itself while another app says something short.

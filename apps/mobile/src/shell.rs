@@ -1,3 +1,4 @@
+mod clip;
 mod remote;
 
 use std::mem::replace;
@@ -106,6 +107,7 @@ pub struct Shell {
     // Of the page that the back gesture would close.
     lean: Spring,
     is_from_right: bool,
+    clip_load: Option<Task<()>>,
     _links: Option<Task<()>>,
     _subscriptions: [Subscription; 12],
 }
@@ -291,6 +293,7 @@ impl Shell {
             turn: None,
             lean: Spring::at(0.0),
             is_from_right: false,
+            clip_load: None,
             _links: links,
             _subscriptions: listeners,
         };
@@ -428,6 +431,7 @@ impl Shell {
 
     // Wherever a link leads. The video makes room for a page, as it's over all of them.
     fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        self.clip_load = None;
         let to = match to.video() {
             Ok((video, start)) => return self.play(video, start, cx),
             Err(Destination::Outside(address)) => return self.open_outside(&address, cx),
@@ -435,7 +439,7 @@ impl Shell {
                 return self.play(Rc::new(Video::with_id(link.video_id)), 0.0, cx);
             }
             Err(Destination::Short(link)) => return self.open_short(link, window, cx),
-            Err(Destination::Missing(text)) => return self.say(text, cx),
+            Err(Destination::Clip(id)) => return self.open_clip(id, cx),
             Err(to) => to,
         };
         window.blur(cx);
@@ -479,13 +483,18 @@ impl Shell {
                 (Page::Sound(page), events)
             }
             Destination::Search(query) => return self.open_search(Some(query), window, cx),
+            Destination::List(listing) if self.accounts.read(cx).is_signed_in() => {
+                return self.open_list(listing, window, cx);
+            }
+            // Whose page offers to sign in.
+            Destination::List(_) => return self.go(Destination::Tab(Tab::You), window, cx),
             Destination::Tab(tab) => {
                 self.pages.rest(self.tab, cx);
                 self.turn_to(tab);
                 self.pages.clear(tab);
                 return self.show_tab(cx);
             }
-            Destination::Video { .. } | Destination::Short(_) | Destination::Outside(_) | Destination::Missing(_) => {
+            Destination::Video { .. } | Destination::Short(_) | Destination::Outside(_) | Destination::Clip(_) => {
                 return;
             }
         };
@@ -908,8 +917,8 @@ impl Shell {
 
     // YouTube only lets people do these on its website.
     fn offer_to_create(&mut self, cx: &mut Context<Self>) {
-        // A post needs the person's channel.
-        let entries = create_links(None).map(|CreateLink { icon, label, url }| {
+        let channel = self.accounts.read(cx).current().and_then(|entry| entry.channel_id.clone());
+        let entries = create_links(channel).map(|CreateLink { icon, label, url }| {
             let this = cx.weak_entity();
             let open = move |_: &mut Window, cx: &mut App| {
                 let opened = Url::parse(&url).map_err(Into::into).and_then(|url| Registry::SYSTEM.open(&url, None));

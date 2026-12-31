@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_innertube::{DeleteAction, EditFailure};
+use ferristube_ui::chat::ChatEmojis;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -96,6 +97,11 @@ impl Comments {
         self.remeasure(Place::Comment(comment));
     }
 
+    // The same for each comment here.
+    fn emojis(&self) -> ChatEmojis {
+        ChatEmojis::of_comments(self.own_box.as_ref().map_or(&[][..], |own_box| &own_box.emojis.groups[..]))
+    }
+
     fn start_comment(&mut self, cx: &mut Context<Self>) {
         if !self.backend.youtube.account().is_signed_in() {
             return cx.emit(CommentsEvent::Needs(Deed::Comment));
@@ -109,6 +115,7 @@ impl Comments {
             start: SharedString::default(),
             way: Way::Comment { params },
             check: newest,
+            emojis: self.emojis(),
         };
         cx.emit(CommentsEvent::Write(Box::new(writing)));
     }
@@ -117,7 +124,7 @@ impl Comments {
         if !self.backend.youtube.account().is_signed_in() {
             return cx.emit(CommentsEvent::Needs(Deed::Comment));
         }
-        let source = self.source;
+        let (source, emojis) = (self.source, self.emojis());
         let Some(comment) = self.comment_mut(place) else { return };
         let Some(action) = comment.actions.reply.clone() else { return };
         // A reply to a reply says whom it's for.
@@ -130,12 +137,14 @@ impl Comments {
             start,
             way: Way::Reply(action),
             check: replies.map(|token| (source, token)),
+            emojis,
         };
         cx.emit(CommentsEvent::Write(Box::new(writing)));
     }
 
     // What can be done with one of the person's own, or against somebody else's.
     pub(super) fn offer(&mut self, place: Place, cx: &mut Context<Self>) {
+        let emojis = self.emojis();
         let Some(comment) = self.comment_mut(place).filter(|comment| !comment.is_leaving) else { return };
         let mut entries = Vec::with_capacity(2);
         if let Some(action) = comment.actions.edit.clone() {
@@ -145,6 +154,7 @@ impl Comments {
                 start: action.text.clone().map_or_else(|| comment.text(), Into::into),
                 way: Way::Edit(action),
                 check: None,
+                emojis,
             };
             let this = cx.weak_entity();
             let edit = move |_: &mut Window, cx: &mut App| {

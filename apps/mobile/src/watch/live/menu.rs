@@ -7,6 +7,7 @@ use ferristube_ui::icons::Icon;
 use gpui::{App, ClipboardItem, Context, SharedString, Window};
 
 use super::{LiveChat, LiveChatEvent};
+use crate::report::report;
 use crate::sheet::{Act, Entry, Menu};
 
 impl LiveChat {
@@ -63,7 +64,7 @@ impl LiveChat {
 
     fn choose(&mut self, entry: &ChatMenuEntry, cx: &mut Context<Self>) {
         let action = match &entry.deed {
-            ChatDeed::Report(form) => return self.ask_for_reasons(form.clone(), cx),
+            ChatDeed::Report(form) => return report(form.clone(), cx),
             ChatDeed::Act(action) => action.clone(),
         };
         let Some(question) = &entry.question else { return self.do_it(action, cx) };

@@ -485,7 +485,7 @@ impl Watch {
                 }
             }
             Err(page) => {
-                if !matches!(page, Destination::Outside(_) | Destination::Missing(_)) {
+                if !matches!(page, Destination::Outside(_) | Destination::Clip(_)) {
                     self.close_panel(cx);
                 }
                 cx.emit(WatchEvent::Go(page));

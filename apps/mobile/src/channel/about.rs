@@ -2,6 +2,7 @@ use std::mem::take;
 
 use ferristube_innertube::ChannelAbout;
 use ferristube_ui::ChannelDetails;
+use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, SharedString, Task, Window, div, px};
@@ -10,6 +11,7 @@ use super::ChannelPage;
 use crate::destination::{Destination, PageEvent};
 use crate::letters::Grows;
 use crate::press::Touchable;
+use crate::report::report;
 use crate::slide_up::{SlideUp, is_up};
 use crate::soon::wide_button;
 use crate::tabs::bar_height;
@@ -132,6 +134,20 @@ impl ChannelPage {
             .when(!details.links.is_empty(), |content| content.child(heading("Links")).children(links))
             .child(heading("More info"))
             .children(facts)
+            .children(details.report.clone().map(|form| {
+                div()
+                    .id("report-channel")
+                    .role(Role::Button)
+                    .aria_label("Report channel")
+                    .min_h(px(FACT))
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .ripples(theme)
+                    .child(Icon::ReportHistory.view(24.0, theme.text))
+                    .child("Report channel")
+                    .on_click(move |_, _, cx| report(form.clone(), cx))
+            }))
     }
 
     pub(super) fn render_about(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {

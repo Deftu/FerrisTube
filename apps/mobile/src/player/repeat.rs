@@ -155,6 +155,30 @@ impl Player {
         self.show_controls(cx);
     }
 
+    // For a video that may still be on its way.
+    pub fn repeat_later(&mut self, range: Range<f64>, cx: &mut Context<Self>) {
+        self.repeat.section.wanted = Some(range);
+        self.start_wanted_part(cx);
+    }
+
+    // Belongs at the start of every video.
+    pub(super) fn start_wanted_part(&mut self, cx: &mut Context<Self>) {
+        if self.content.is_none() || !self.can_repeat_part(cx) {
+            return;
+        }
+        let Some(range) = self.repeat.section.wanted.take().filter(|range| range.start < range.end) else { return };
+        let duration = self.duration();
+        self.stop_repeat(cx);
+        self.repeat.section.mark(Edge::Start, range.start, duration);
+        self.repeat.section.mark(Edge::End, range.end, duration);
+        self.repeat.tell();
+        self.mark_bar();
+        if self.status().is_some_and(|status| !range.contains(&status.position)) {
+            self.seek(range.start, cx);
+        }
+        self.show_controls(cx);
+    }
+
     // Whether something other than the whole video repeats.
     pub(super) fn repeats_part(&self) -> bool {
         self.repeat.range().is_some()

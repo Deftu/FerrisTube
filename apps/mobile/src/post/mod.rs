@@ -6,7 +6,9 @@ mod viewer;
 use std::rc::Rc;
 
 use ferristube_backend::{Backend, Translation};
-use ferristube_innertube::{Attachment, EditFailure, LikeStatus, Post, PostActions, PostLink, RichText, Target};
+use ferristube_innertube::{
+    Attachment, EditFailure, LikeStatus, Post, PostActions, PostLink, ReportForm, RichText, Target,
+};
 use ferristube_links_sys::{CAN_SHARE, share};
 use ferristube_ui::Ballot;
 use ferristube_ui::icons::Icon;
@@ -26,6 +28,8 @@ use crate::destination::{Destination, PageEvent};
 use crate::letters::{Grows, TEXT, beside};
 use crate::press::Touchable;
 use crate::rating::trouble;
+use crate::report::report;
+use crate::sheet::{Entry, Menu};
 use crate::small_row::small_row;
 use crate::video::Video;
 use crate::video_row::avatar;
@@ -52,6 +56,7 @@ pub struct PostCard {
     actions: PostActions,
     likes: Option<SharedString>,
     comments: Option<SharedString>,
+    report: Option<ReportForm>,
     // On a page of its own, all of it shows.
     is_whole: bool,
     // A change is on its way, and the next one waits for it.
@@ -119,6 +124,7 @@ impl PostCard {
         let (link, rating, actions) = (post.link.clone(), post.rating, post.actions.clone());
         let translation = post.translate.take().map(Into::into);
         let [likes, comments] = [post.likes.take(), post.comments.take()].map(|count| count.map(Into::into));
+        let report = post.report.take();
         let (body, ballot) = Body::new(post);
         Self {
             backend: cx.global::<Backend>().clone(),
@@ -131,6 +137,7 @@ impl PostCard {
             actions,
             likes,
             comments,
+            report,
             is_whole,
             is_busy: false,
         }
@@ -236,6 +243,13 @@ impl PostCard {
         }
     }
 
+    fn offer(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = self.report.clone() else { return };
+        let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
+        let entries = vec![Entry::new(Icon::ReportHistory, "Report", Rc::new(act))];
+        cx.emit(PageEvent::Menu(Menu { entries, ..Menu::default() }));
+    }
+
     fn opens_links(cx: &Context<Self>) -> OnOpen {
         let this = cx.weak_entity();
         Rc::new(move |target: &Target, _: &mut Window, cx: &mut App| {
@@ -335,6 +349,10 @@ impl PostCard {
                     button("post-comments", Icon::Comment, "Comments", self.comments.clone())
                         .on_click(deed(cx, |this, cx| this.open(cx))),
                 )
+            })
+            .when(self.report.is_some(), |row| {
+                let more = button("post-menu", Icon::More, "More", None).on_click(deed(cx, Self::offer));
+                row.child(div().flex_1()).child(more)
             })
     }
 }

@@ -3,7 +3,6 @@ mod emojis;
 mod facts;
 mod menu;
 mod render;
-mod report;
 
 use std::collections::VecDeque;
 use std::mem::take;
@@ -25,7 +24,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 pub use self::emojis::{Covered, emoji_grid};
 pub use self::facts::LiveClock;
 use crate::account::Deed;
-use crate::drafts::{DraftEvent, Drafts, Stage, ToChat, Way, Writing};
+use crate::drafts::{DraftEvent, Drafts, Stage, Way, Writing};
 use crate::sheet::Menu;
 
 // How often a batch puts more messages on screen. Each time, the chat is laid out once, however many there are.
@@ -504,12 +503,12 @@ impl LiveChat {
 
     fn write(&self, cx: &mut Context<Self>) {
         let Some(form) = self.form.clone() else { return };
-        let to = ToChat { form, emojis: self.emojis.clone() };
         cx.emit(LiveChatEvent::Write(Box::new(Writing {
             about: self.video_id.clone(),
             to: None,
             start: SharedString::default(),
-            way: Way::Chat(Box::new(to)),
+            way: Way::Chat(Box::new(form)),
+            emojis: self.emojis.clone(),
             check: None,
         })));
     }

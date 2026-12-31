@@ -41,6 +41,8 @@ pub struct Writing {
     pub way: Way,
     // Where a comment shows up that YouTube took without saying so.
     pub check: Option<(CommentSource, String)>,
+    // What the person can pick instead of the keyboard's.
+    pub emojis: ChatEmojis,
 }
 
 #[derive(Clone)]
@@ -48,14 +50,7 @@ pub enum Way {
     Comment { params: String },
     Reply(ReplyAction),
     Edit(EditAction),
-    Chat(Box<ToChat>),
-}
-
-// What a message in a live chat needs.
-#[derive(Clone)]
-pub struct ToChat {
-    pub form: ChatForm,
-    pub emojis: ChatEmojis,
+    Chat(Box<ChatForm>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -431,7 +426,7 @@ impl Writing {
                 Way::Comment { params } => Outcome::of(youtube.post_comment(who, params, text).await, posted),
                 Way::Reply(action) => Outcome::of(youtube.post_reply(who, action, text).await, posted),
                 Way::Edit(action) => Outcome::of(youtube.edit_comment(who, action, text).await, Outcome::Changed),
-                Way::Chat(to) => youtube.send_to_chat(who, &to.form, text).await.into(),
+                Way::Chat(form) => youtube.send_to_chat(who, form, text).await.into(),
             }
         };
         match timeout(PATIENCE, sent).await.unwrap_or_else(|late| Outcome::Lost(late.into())) {

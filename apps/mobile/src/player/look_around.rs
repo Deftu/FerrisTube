@@ -126,6 +126,12 @@ impl Player {
         self.turn_view([-f32::from(moved.x) * scale, f32::from(moved.y) * scale, 0.0], window);
     }
 
+    // How far to the right and up something is that shows this far from the picture's middle, in degrees.
+    fn angles_to(&self, away: Point<Pixels>, window: &Window) -> [f32; 2] {
+        let scale = self.view_scale(window).to_radians();
+        [away.x, -away.y].map(|way| (f32::from(way) * scale).atan().to_degrees())
+    }
+
     // `speed` is the finger's, in pixels per second.
     pub(super) fn let_go_of_view(&mut self, speed: Point<f32>, window: &Window, cx: &Context<Self>) {
         self.around.finger = Finger::Usual;
@@ -184,7 +190,11 @@ impl Player {
                 self.drag_view(moved, window);
                 let Some(view) = self.screen().map(|screen| screen.view()) else { return };
                 let field = 2.0 * (view.reach() / times).atan().to_degrees();
+                let away = middle - self.place.whole(Self::space(window)).center();
+                let before = self.angles_to(away, window);
                 self.turn_view([0.0, 0.0, field - view.field], window);
+                let after = self.angles_to(away, window);
+                self.turn_view([before[0] - after[0], before[1] - after[1], 0.0], window);
             }
             Pinch::End => {}
         }

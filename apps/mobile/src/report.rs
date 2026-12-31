@@ -25,7 +25,7 @@ struct Reporter {
 // the last button pressed.
 pub fn report(form: ReportForm, cx: &mut App) {
     let backend = cx.global::<Backend>().clone();
-    let Some(who) = backend.youtube.account().identity() else { return };
+    let Some(who) = backend.youtube.account().identity() else { return Notice::tell("Sign in to report", cx) };
     let id = Some(SHEETS.fetch_add(1, Ordering::Relaxed));
     let menu = Menu { id, title: Some("Report".into()), ..Menu::default() };
     Sheet::ask(Menu { is_waiting: true, ..menu.clone() }, cx);

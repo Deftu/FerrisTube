@@ -564,6 +564,7 @@ impl Player {
         self.mark_bar();
         self.load_segments(cx);
         self.grant_quality(cx);
+        self.start_wanted_part(cx);
         self.next_ad(cx);
         Ok(())
     }

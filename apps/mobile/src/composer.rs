@@ -1,6 +1,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_innertube::ChatForm;
+use ferristube_ui::chat::ChatEmojis;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::text_input::{Edited, TextInput};
@@ -12,7 +14,7 @@ use gpui::{
 };
 
 use crate::destination::PageEvent;
-use crate::drafts::{Drafts, Stage, ToChat, Way, Writing};
+use crate::drafts::{Drafts, Stage, Way, Writing};
 use crate::field::{focus, menu_area};
 use crate::letters::beside;
 use crate::sheet::{Entry, Menu};
@@ -78,7 +80,7 @@ impl Composer {
             Way::Comment { .. } => "Add a comment...".into(),
             Way::Reply(_) => "Add a reply...".into(),
             Way::Edit(_) => "".into(),
-            Way::Chat(to) => to.form.placeholder.clone().map_or("Chat...".into(), SharedString::from),
+            Way::Chat(form) => form.placeholder.clone().map_or("Chat...".into(), SharedString::from),
         };
         let input = cx.new(|cx| {
             let mut input = TextInput::with_lines(placeholder, cx).with_keyboard(keyboard);
@@ -127,7 +129,7 @@ impl Composer {
         let Some(Open { writing, input, .. }) = &self.open else { return false };
         let text = input.read(cx).text();
         let fits = match &writing.way {
-            Way::Chat(to) => length(to, text) <= to.form.longest && self.wait(cx).is_none(),
+            Way::Chat(form) => length(form, &writing.emojis, text) <= form.longest && self.wait(cx).is_none(),
             _ => true,
         };
         self.is_open() && fits && !text.trim().is_empty() && (writing.is_once() || *text != writing.start)
@@ -190,9 +192,10 @@ impl Composer {
     }
 
     // Beside the field of a chat: how long the text is, or how long to wait.
-    fn count(&self, to: &ToChat, theme: &Theme, cx: &App) -> Option<impl IntoElement + use<>> {
-        let count = length(to, self.open.as_ref()?.input.read(cx).text());
-        let longest = to.form.longest;
+    fn count(&self, form: &ChatForm, theme: &Theme, cx: &App) -> Option<impl IntoElement + use<>> {
+        let Open { writing, input, .. } = self.open.as_ref()?;
+        let count = length(form, &writing.emojis, input.read(cx).text());
+        let longest = form.longest;
         let text = match self.wait(cx) {
             Some(seconds) => format!("{seconds} s"),
             None if count > 0 => format!("{count}/{longest}"),
@@ -209,16 +212,9 @@ impl Composer {
         Some(count.child(text))
     }
 
-    fn render_emojis(
-        &self,
-        open: &Open,
-        to: &ToChat,
-        width: Pixels,
-        theme: &Theme,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn render_emojis(&self, open: &Open, width: Pixels, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let this = cx.weak_entity();
-        let grid = emoji_grid(&to.emojis, width, &open.emojis, theme, move |emoji, window, cx| {
+        let grid = emoji_grid(&open.writing.emojis, width, &open.emojis, theme, move |emoji, window, cx| {
             let _ = this.update(cx, |this, cx| this.pick(emoji, window, cx));
         });
         // From edge to edge, beyond what is free beside the field.
@@ -226,8 +222,8 @@ impl Composer {
     }
 }
 
-fn length(to: &ToChat, text: &str) -> usize {
-    to.form.length(text.trim(), &to.emojis.shortcuts)
+fn length(form: &ChatForm, emojis: &ChatEmojis, text: &str) -> usize {
+    form.length(text.trim(), &emojis.shortcuts)
 }
 
 impl Render for Composer {
@@ -267,18 +263,16 @@ impl Render for Composer {
             .line_height(px(LINE))
             .child(div().relative().w_full().child(open.input.clone()).child(menu_area(open.input.clone())));
         let chat = match &open.writing.way {
-            Way::Chat(to) => Some(to.as_ref()),
+            Way::Chat(form) => Some(form.as_ref()),
             _ => None,
         };
         let is_picking = open.is_picking;
         let width = window.viewport_size().width - safe.left - safe.right;
-        let emojis = chat.filter(|_| is_picking).map(|to| self.render_emojis(open, to, width, &theme, cx));
-        let emoji_button = chat.map(|_| {
-            let (icon, label) = if is_picking { (Icon::Keyboard, "Keyboard") } else { (Icon::Emoji, "Emoji") };
-            icon_button("emoji", icon, label, 24.0, &theme)
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_emojis(window, cx)))
-        });
-        let count = chat.and_then(|to| self.count(to, &theme, cx));
+        let emojis = is_picking.then(|| self.render_emojis(open, width, &theme, cx));
+        let (icon, label) = if is_picking { (Icon::Keyboard, "Keyboard") } else { (Icon::Emoji, "Emoji") };
+        let emoji_button = icon_button("emoji", icon, label, 24.0, &theme)
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_emojis(window, cx)));
+        let count = chat.and_then(|form| self.count(form, &theme, cx));
         // The chat goes on above the field, and people want to see it.
         let shade = if chat.is_some() { 0.0 } else { SHADE };
         let heading = self.heading().map(|heading| {
@@ -308,9 +302,7 @@ impl Render for Composer {
                 .pr(safe.right)
                 .bg(theme.menu)
                 .children(heading)
-                .child(
-                    div().w_full().flex().items_end().child(field).children(count).children(emoji_button).child(send),
-                )
+                .child(div().w_full().flex().items_end().child(field).children(count).child(emoji_button).child(send))
                 .children(emojis),
         )
         // What is below it, as the system's bar or the keyboard while it comes up.

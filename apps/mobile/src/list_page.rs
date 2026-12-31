@@ -31,7 +31,7 @@ const NEW: f32 = 56.0;
 const LAST_SPACE: f32 = 140.0;
 
 // One of the person's lists.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Listing {
     History,
     Playlists,

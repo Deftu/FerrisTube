@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use ferristube_innertube::ChatEmoji;
+use ferristube_innertube::{ChatEmoji, EmojiGroup};
 use gpui::SharedString;
 
 const STANDARD: &str = "😀 😃 😄 😁 😆 😅 😂 🤣 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😜 🤪 🤗 🤭 🤫 🤔 😐 😏 😒 🙄 😬 😌 😴 😷 🤒 \
     🤯 🤠 🥳 😎 🤓 😕 😮 😳 🥺 😢 😭 😱 😤 😡 💀 💩 🤡 👻 👽 🤖 👍 👎 👏 🙌 🤝 🙏 💪 👀 👋 ✌️ 🤞 👌 🤘 👇 👆 \
     ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💯 💥 🔥 ✨ ⭐ 🎉 🎊 🎁 🏆 🎮 🎵 🎤 🎬 🚀 ☕ 🍕 🍿 🐐 🐸 🐶 🐱 ✅ ❌ ❓ ❗";
 
-// What a chat lets people pick: its own ones first, and then the usual ones.
+// What a chat or a comment lets people pick: its own ones first, and then the usual ones.
 #[derive(Clone)]
 pub struct ChatEmojis {
     pub all: Arc<[EmojiChoice]>,
@@ -31,13 +31,27 @@ impl ChatEmojis {
             let picture = Some(emoji.picture.clone()?.into());
             Some(EmojiChoice { text: name.clone(), picture, name, is_locked: emoji.is_locked })
         });
+        let shortcuts = custom().flat_map(|emoji| &emoji.shortcuts).map(SharedString::from);
+        Self::before_usual(choices, shortcuts.collect())
+    }
+
+    // Those of the channel and of YouTube. The rest of the groups are on every keyboard.
+    pub fn of_comments(groups: &[EmojiGroup]) -> Self {
+        let choices = groups.iter().flat_map(|group| &group.emojis).filter_map(|emoji| {
+            let name = SharedString::from(&emoji.text);
+            let picture = Some(emoji.picture.clone()?.into());
+            Some(EmojiChoice { text: name.clone(), picture, name, is_locked: emoji.is_locked })
+        });
+        Self::before_usual(choices, Arc::default())
+    }
+
+    fn before_usual(own: impl Iterator<Item = EmojiChoice>, shortcuts: Arc<[SharedString]>) -> Self {
         let standard = STANDARD.split_whitespace().map(|emoji| EmojiChoice {
             text: emoji.into(),
             picture: None,
             name: SharedString::default(),
             is_locked: false,
         });
-        let shortcuts = custom().flat_map(|emoji| &emoji.shortcuts).map(SharedString::from);
-        Self { all: choices.chain(standard).collect(), shortcuts: shortcuts.collect() }
+        Self { all: own.chain(standard).collect(), shortcuts }
     }
 }

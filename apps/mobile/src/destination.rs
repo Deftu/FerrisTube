@@ -5,6 +5,7 @@ use gpui::{App, Context, EventEmitter, SharedString, Window};
 
 use crate::account::Deed;
 use crate::drafts::Writing;
+use crate::list_page::Listing;
 use crate::sheet::{Entry, Menu};
 use crate::tabs::Tab;
 use crate::video::{InPlaylist, Video};
@@ -34,8 +35,10 @@ pub enum Destination {
     Tab(Tab),
     // Another website.
     Outside(String),
-    // A page that phones don't have yet, and what to say about it.
-    Missing(&'static str),
+    // A part of a video that somebody cut out.
+    Clip(String),
+    // One of the person's own.
+    List(Listing),
 }
 
 #[derive(Debug, PartialEq)]
@@ -132,8 +135,10 @@ impl From<PageLink> for Destination {
             PageLink::Explore(page) => Self::Explore(page),
             PageLink::Feed(FeedKind::Home) => Self::Tab(Tab::Home),
             PageLink::Feed(FeedKind::Subscriptions) | PageLink::AllSubscriptions => Self::Tab(Tab::Subscriptions),
-            PageLink::Feed(_) => Self::Tab(Tab::You),
-            PageLink::Clip(_) => Self::Missing("Clips aren't here yet"),
+            PageLink::Feed(FeedKind::History) => Self::List(Listing::History),
+            PageLink::Feed(FeedKind::Playlists) => Self::List(Listing::Playlists),
+            PageLink::Feed(FeedKind::YourVideos | FeedKind::You) => Self::Tab(Tab::You),
+            PageLink::Clip(id) => Self::Clip(id),
             PageLink::Post(link) => Self::Post(link),
         }
     }

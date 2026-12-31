@@ -16,13 +16,14 @@ const PICTURE: f32 = 28.0;
 const SIDE: f32 = 8.0;
 const LOCKED: f32 = 0.35;
 
-// How much of the screen the emojis cover, in place of a keyboard. The chat makes room for them.
+// How much of the screen the emojis cover, in place of a keyboard. A chat makes room for them.
 #[derive(Default)]
 pub struct Covered(pub Pixels);
 
 impl Global for Covered {}
 
-// What a chat lets people pick, in rows across `width`. Members' emojis are there for others too, but do nothing.
+// What a chat or a comment lets people pick, in rows across `width`. Members' emojis are there for others too, but do
+// nothing.
 pub fn emoji_grid(
     emojis: &ChatEmojis,
     width: Pixels,

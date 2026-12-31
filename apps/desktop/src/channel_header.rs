@@ -15,7 +15,8 @@ use crate::buttons::{BUTTON_ICON, pill};
 use crate::cards::{avatar, hides_counts};
 use crate::context_menu::ContextMenu;
 use crate::extensions::hides;
-use crate::feed_view::MARGIN;
+use crate::feed_view::{HEAD_SPOT, MARGIN};
+use crate::find::Texts;
 use crate::fonts::Headline;
 use crate::form::{focusable, reachable_text};
 use crate::guide::page_width;
@@ -390,6 +391,17 @@ impl ChannelHeader {
             })
     }
 
+    // As others may see it.
+    pub fn tell(&self, texts: &mut Texts, cx: &App) {
+        let Some(channel) = &self.channel else { return };
+        if is_hidden_channel(Some(&channel.id), cx) {
+            return;
+        }
+        texts.add_at(HEAD_SPOT, &channel.name);
+        channel.handle.iter().for_each(|handle| texts.add_at(HEAD_SPOT, handle));
+        texts.add_at(HEAD_SPOT, &without_handles(&channel.summary, cx));
+    }
+
     fn render_summary(&self, channel: &Channel, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
         reachable_text(div().id("summary"), theme.text)
             .flex()
@@ -467,6 +479,7 @@ impl Render for ChannelHeader {
                     })
                     .child(
                         self.render_info(channel, is_large, theme, cx)
+                            .text_spot(HEAD_SPOT)
                             .children(beside)
                             .when(is_large, |info| info.pb(px(BELOW_INFO))),
                     ),

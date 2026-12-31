@@ -273,6 +273,12 @@ impl Thread {
         self.items.get_mut(index)
     }
 
+    // Also those that are folded away, but not the ones that the person hides.
+    pub fn readable_items(&mut self) -> impl Iterator<Item = &mut Item> {
+        let count = if self.hidden.has(Part::Replies) { 1 } else { self.items.len() };
+        self.items.iter_mut().take(count)
+    }
+
     pub fn find(&self, key: u64) -> Option<usize> {
         self.items.iter().position(|item| item.key == key)
     }

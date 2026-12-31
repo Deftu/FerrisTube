@@ -5,8 +5,9 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    Context, CursorStyle, Div, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, ScrollHandle, Stateful, Subscription, Window, div, point, px, transparent_black,
+    App, Context, CursorStyle, Div, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, ScrollHandle, Stateful, Subscription, TextSpot, Window, div, point, px,
+    transparent_black,
 };
 
 use super::hold_page;
@@ -16,6 +17,7 @@ use crate::backend::Backend;
 use crate::cards::VideoCard;
 use crate::context_menu::ContextMenu;
 use crate::extensions::Extensions;
+use crate::find::{Texts, tell_video};
 use crate::fonts::Headline;
 use crate::icons::Icon;
 use crate::motion::{GLIDE_TIME, SLIDE, Transition};
@@ -26,6 +28,8 @@ use crate::row_drag::{DragWatch, RowDrag};
 use crate::scrollbar::scrollbar;
 use crate::theme::Theme;
 use crate::tooltip::tooltip;
+
+pub(super) const ROWS: &str = "queue";
 
 const BAR: f32 = 52.0;
 // The top and the bottom one, together.
@@ -123,6 +127,22 @@ impl QueuePanel {
             Beside::Miniplayer => self.is_open_in_mini,
             Beside::FullScreen => true,
         }
+    }
+
+    pub fn tell(&self, texts: &mut Texts, cx: &App) {
+        if self.is_shown() && self.has_rows() {
+            let lines = self.lines.iter().enumerate();
+            lines.for_each(|(index, line)| tell_video(&line.video, row_spot(index), texts, cx));
+        }
+    }
+
+    pub fn find_scroller(&self) -> Scroller {
+        Scroller::Page(self.scroll.clone())
+    }
+
+    pub fn show_row(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.wanted = Some(row);
+        cx.notify();
     }
 
     pub fn reveal_current(&mut self, cx: &mut Context<Self>) {
@@ -430,6 +450,7 @@ impl QueuePanel {
         let hover = theme.chip;
         let frame = div()
             .id(id)
+            .text_spot(row_spot(index))
             .group(GROUP)
             .px_2()
             .border_2()
@@ -591,6 +612,10 @@ impl Line {
     fn place(&self) -> Place {
         Place::video(self.video.video_id.to_string())
     }
+}
+
+fn row_spot(index: usize) -> TextSpot {
+    TextSpot { part: ROWS, row: index as u64 }
 }
 
 impl Render for QueuePanel {

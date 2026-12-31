@@ -18,6 +18,7 @@ use super::CommentsEvent;
 use super::branches::{button_left, text_left};
 use super::composer::{Composer, ComposerEvent, EmojiShelf, Purpose};
 use super::entry::{Entry, Handlers, Press};
+use super::find::comment_spot;
 use super::parts::{STRONG, spinner};
 use super::popup::{Choice, Content, Popup};
 use super::thread::{CommentItem, Item, Keys, Kind, OpenBox, Row, Thread};
@@ -39,7 +40,9 @@ const LINE_AREA: f32 = 36.0;
 pub struct ThreadList {
     backend: Backend,
     popup: Entity<Popup>,
-    threads: Vec<Thread>,
+    pub(super) threads: Vec<Thread>,
+    // Where the first one began in the last frame.
+    pub(super) top: Pixels,
     keys: Keys,
     // Comments from here, which later pages bring again.
     posted: Vec<String>,
@@ -70,6 +73,7 @@ impl ThreadList {
             backend: cx.global::<Backend>().clone(),
             popup,
             threads: Vec::new(),
+            top: px(0.0),
             keys: Keys::default(),
             posted: Vec::new(),
             handlers: Handlers {
@@ -153,6 +157,7 @@ impl ThreadList {
         let is_signed_in = self.backend.youtube.account().is_signed_in();
         let mut placed = Vec::new();
         let mut y = bounds.top();
+        self.top = y;
         let list = cx.entity_id().as_u64();
         window.insert_text_rows(list);
         if !self.threads.is_empty() && take(&mut self.reveals_first) {
@@ -309,6 +314,7 @@ impl ThreadList {
         comment
             .entry
             .render(key, &self.handlers, is_signed_in, editor, cx)
+            .text_spot(comment_spot(key))
             .when(!is_edited, |row| {
                 row.on_mouse_down(
                     MouseButton::Right,
@@ -365,7 +371,7 @@ impl ThreadList {
         line.child(button).into_any_element()
     }
 
-    fn find(&self, key: u64) -> Option<(usize, usize)> {
+    pub(super) fn find(&self, key: u64) -> Option<(usize, usize)> {
         self.threads.iter().enumerate().find_map(|(index, thread)| Some((index, thread.find(key)?)))
     }
 

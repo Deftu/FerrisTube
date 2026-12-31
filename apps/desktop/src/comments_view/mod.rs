@@ -1,6 +1,7 @@
 mod branches;
 mod composer;
 mod entry;
+mod find;
 mod glide;
 mod list;
 mod parts;
@@ -23,6 +24,7 @@ use gpui::{
 };
 
 use self::composer::{Composer, ComposerEvent, EmojiShelf, Purpose};
+pub use self::find::COMMENT;
 use self::list::ThreadList;
 use self::parts::{STRONG, picture, spinner, underline};
 use self::popup::{Content, Popup};

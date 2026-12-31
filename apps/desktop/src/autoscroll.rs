@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use gpui::prelude::*;
 use gpui::{
-    App, CursorStyle, Direction, Div, Keystroke, ListState, Pixels, Point, ScrollHandle, Window, div, point, px,
+    App, Bounds, CursorStyle, Direction, Div, Keystroke, ListState, Pixels, Point, ScrollHandle, Window, div, point, px,
 };
 
 use crate::icons::Icon;
@@ -88,7 +88,15 @@ impl Scroller {
         }
     }
 
-    fn scroll_by(&self, distance: Pixels) {
+    // Where it is in the window.
+    pub fn viewport(&self) -> Bounds<Pixels> {
+        match self {
+            Self::Page(handle) => handle.bounds(),
+            Self::List(list) => list.viewport_bounds(),
+        }
+    }
+
+    pub fn scroll_by(&self, distance: Pixels) {
         match self {
             Self::Page(handle) => {
                 let offset = handle.offset();

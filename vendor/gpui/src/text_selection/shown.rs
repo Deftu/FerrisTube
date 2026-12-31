@@ -79,8 +79,15 @@ impl TextLayoutInner {
     }
 
     pub(crate) fn to_shown(&self, range: Range<usize>) -> Range<usize> {
+        let mut range = range;
+        self.map_to_shown([&mut range].into_iter());
+        range
+    }
+
+    // The same for several ranges of the text, which is compared with the shown one only once.
+    pub(crate) fn map_to_shown<'a>(&self, ranges: impl Iterator<Item = &'a mut Range<usize>>) {
         let Some(cut) = self.cut() else {
-            return range;
+            return;
         };
         let (len, shown) = (self.source.len(), self.shown_len());
         let place = |index: usize, hidden: usize| {
@@ -92,7 +99,9 @@ impl TextLayoutInner {
                 hidden
             }
         };
-        place(range.start, cut.prefix)..place(range.end, shown - cut.suffix)
+        for range in ranges {
+            *range = place(range.start, cut.prefix)..place(range.end, shown - cut.suffix);
+        }
     }
 
     // The part of the text at a point, which has no length for `Character`.
@@ -178,6 +187,39 @@ impl TextLayoutInner {
             if let Some((left, right)) = open {
                 paint(left, right);
             }
+        });
+    }
+
+    // The boxes behind several parts of the shown text, which come in its order and don't overlap.
+    pub(crate) fn each_box_of<T: Copy>(
+        &self,
+        parts: &[(Range<usize>, T)],
+        mut paint: impl FnMut(Bounds<Pixels>, T),
+    ) {
+        let Some(bounds) = self.bounds else {
+            return;
+        };
+        self.each_row(bounds, |row| {
+            let mut open: Option<(usize, Pixels, Pixels)> = None;
+            let mut close = |open: Option<(usize, Pixels, Pixels)>| {
+                if let Some((part, left, right)) = open {
+                    let box_size = size(right - left, self.line_height);
+                    paint(Bounds::new(point(left, row.top), box_size), parts[part].1);
+                }
+            };
+            for cell in &row.cells {
+                let at = cell.text.start;
+                let index = parts.partition_point(|(part, _)| part.end <= at);
+                let is_marked = parts.get(index).is_some_and(|(part, _)| part.contains(&at));
+                match &mut open {
+                    Some((part, _, right)) if is_marked && *part == index => *right = cell.right,
+                    _ => {
+                        close(open.take());
+                        open = is_marked.then_some((index, cell.left, cell.right));
+                    }
+                }
+            }
+            close(open);
         });
     }
 

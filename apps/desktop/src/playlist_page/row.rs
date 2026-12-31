@@ -7,6 +7,7 @@ use gpui::{
 
 use super::PlaylistPage;
 use super::changes::Undo;
+use super::find::row_spot;
 use crate::card_details::CardDetails;
 use crate::cards::{HOVER_MARGIN, SMALL_RADIUS, Subject, VIDEO_ASPECT, VideoCard, channel_name, hides_counts};
 use crate::icons::Icon;
@@ -211,6 +212,7 @@ impl PlaylistPage {
         };
         div()
             .id(("playlist-row", index))
+            .text_spot(row_spot(index))
             .group(GROUP)
             .relative()
             .h(px(ROW - GAP))

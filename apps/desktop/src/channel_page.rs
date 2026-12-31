@@ -4,7 +4,9 @@ use ferristube_innertube::ChannelPage;
 use ferristube_streamer::Cover;
 use ferristube_ui::is_shorts_tab;
 use gpui::prelude::*;
-use gpui::{App, Context, Entity, EventEmitter, Global, Pixels, SharedString, Subscription, Task, Window, div};
+use gpui::{
+    App, Context, Entity, EventEmitter, Global, Pixels, SharedString, Subscription, Task, TextSpot, Window, div,
+};
 
 use crate::autoscroll::Scroller;
 use crate::backend::Backend;
@@ -12,6 +14,7 @@ use crate::card_list::Spot;
 use crate::channel_about::{AboutEvent, AboutPanel};
 use crate::channel_header::{ChannelHeader, HeaderEvent, PINNED_TABS, channel_margin};
 use crate::feed_view::{FeedView, Outside, Placeholder, Reorder, Retry};
+use crate::find::{Findable, More, Texts};
 use crate::navigation::{PageEvent, Place};
 use crate::placeholder::GridOf;
 use crate::scrollbar::page_scrollbar;
@@ -345,6 +348,41 @@ impl OpenTab {
             }),
         ];
         Self { shown, feed, is_loaded: false, order: None, load: None, _feed: events }
+    }
+}
+
+impl Findable for ChannelView {
+    fn texts(&mut self, texts: &mut Texts, cx: &mut Context<Self>) {
+        if let Some(channel) = self.channels.last() {
+            channel.header.read(cx).tell(texts, cx);
+        }
+        if let Some(feed) = self.feed() {
+            feed.update(cx, |feed, cx| feed.texts(texts, cx));
+        }
+    }
+
+    fn scrollers(&self, _: TextSpot, cx: &Context<Self>) -> Vec<Scroller> {
+        self.scroller(cx).into_iter().collect()
+    }
+
+    fn show(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) -> Option<Pixels> {
+        self.feed()?.update(cx, |feed, cx| feed.show(spot, window, cx))
+    }
+
+    fn unfold(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(feed) = self.feed() {
+            feed.update(cx, |feed, cx| feed.unfold(spot, window, cx));
+        }
+    }
+
+    fn more(&self, cx: &Context<Self>) -> More {
+        self.feed().map_or(More::Nothing, |feed| feed.read(cx).what_follows())
+    }
+
+    fn load_next(&mut self, cx: &mut Context<Self>) {
+        if let Some(feed) = self.feed() {
+            feed.update(cx, Findable::load_next);
+        }
     }
 }
 

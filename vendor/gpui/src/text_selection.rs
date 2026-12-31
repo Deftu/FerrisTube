@@ -8,6 +8,7 @@ pub(crate) mod shown;
 
 use crate::element::PathHash;
 use crate::elements::{ListState, TextLayout};
+use crate::text_marks::{MarkableSpot, MarkableText, TextSpot};
 use crate::{
     App, Bounds, CursorStyle, ElementId, EntityId, Hitbox, HitboxBehavior, Hsla, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Window, fill, point,
@@ -44,6 +45,8 @@ pub(crate) struct TextScope {
     row_path: PathHash,
     pub(crate) is_blocked: bool,
     is_deferred: bool,
+    // What the texts belong to, for marks.
+    pub(crate) spot: Option<TextSpot>,
 }
 
 impl Default for TextScope {
@@ -54,6 +57,7 @@ impl Default for TextScope {
             row_path: PathHash::EMPTY,
             is_blocked: false,
             is_deferred: false,
+            spot: None,
         }
     }
 }
@@ -64,7 +68,7 @@ impl TextScope {
     }
 
     pub(crate) fn deferred(self) -> Self {
-        Self { row: None, is_deferred: true, ..self }
+        Self { row: None, is_deferred: true, spot: None, ..self }
     }
 
     // What a press on a hitbox made here does to the selection.
@@ -91,6 +95,8 @@ pub(crate) enum TextItem {
     Rows { list: u64, area: PathHash },
     Scroller(Scroller),
     Text(TextRecord),
+    Markable(MarkableText),
+    Spot(MarkableSpot),
 }
 
 #[derive(Clone)]
@@ -739,7 +745,11 @@ impl Window {
                     record.hitboxes = shift(record.hitboxes);
                     record.is_reused = true;
                 }
-                TextItem::Area(_) | TextItem::Rows { .. } | TextItem::Scroller(_) => {}
+                TextItem::Area(_)
+                | TextItem::Rows { .. }
+                | TextItem::Scroller(_)
+                | TextItem::Markable(_)
+                | TextItem::Spot(_) => {}
             }
             item
         });
@@ -802,6 +812,16 @@ impl Window {
             Ok(views) => views.into_iter().for_each(|view| cx.notify(view)),
             Err(Changed) => self.clear_text_selection(cx),
         }
+    }
+
+    /// Whether something that is drawn on top of everything else keeps the mouse from all of the
+    /// area, such as a dialog.
+    pub fn is_covered(&self, area: Bounds<Pixels>) -> bool {
+        self.rendered_frame.hitboxes.iter().any(|hitbox| {
+            hitbox.behavior == HitboxBehavior::BlockMouse
+                && hitbox.text_scope.is_deferred
+                && hitbox.bounds.intersect(&area) == area
+        })
     }
 
     fn text_at(&self, at: Point<Pixels>) -> Option<&TextRecord> {

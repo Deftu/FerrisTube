@@ -1,6 +1,7 @@
 mod add_videos;
 mod changes;
 mod description;
+mod find;
 mod header;
 mod menus;
 mod row;

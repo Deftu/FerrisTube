@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ferristube_backend::Translation;
 use ferristube_innertube::{Attachment, LikeStatus, MemberBadge, Post, PostActions, PostLink, ReportForm, RichText};
-use gpui::{App, ImageSource, Pixels, Point, SharedString};
+use gpui::{App, ImageSource, Pixels, Point, SharedString, TextSpot};
 
 pub use self::body::{POST_GAP, POST_WIDTH, post_card};
 use self::pictures::Pictures;
@@ -18,10 +18,11 @@ pub use self::tile::{TILE_HEIGHT, TILE_WIDTH, post_tile};
 use crate::card_state::CardState;
 use crate::cards::CardView;
 use crate::context_menu::ContextMenu;
+use crate::find::{Texts, tell_card};
 use crate::motion::Pop;
 use crate::navigation::Place;
 use crate::share_dialog::Shared;
-use crate::streamer::{channel_label, is_hidden_channel};
+use crate::streamer::{channel_label, is_hidden_channel, without_handles};
 
 const PADDING: f32 = 16.0;
 const RADIUS: f32 = 12.0;
@@ -136,6 +137,17 @@ impl PostCard {
         let menu = ContextMenu::link(position, self.link.url());
         let menu = if self.plain.is_empty() { menu } else { menu.with_text(self.plain.to_string()) };
         menu.with_report(self.report.clone())
+    }
+
+    pub fn tell(&self, spot: TextSpot, texts: &mut Texts, cx: &App) {
+        texts.add_at(spot, &self.author_label(cx));
+        texts.add_at(spot, &without_handles(&self.shown_text().text.into(), cx));
+        if let Some(card) = &self.attached {
+            tell_card(card, spot, texts, cx);
+        }
+        if let Some(shared) = &self.shared {
+            shared.tell(spot, texts, cx);
+        }
     }
 
     pub fn unfold(&self) {

@@ -266,6 +266,13 @@ impl TextInput {
         self.select_to(self.content.len(), window, cx)
     }
 
+    // For a field that shows what was typed the last time, which the next letter replaces.
+    pub fn select_everything(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        cx.notify();
+    }
+
     fn row_around_cursor(&self) -> Range<usize> {
         let layout = self.last_layout.as_ref().filter(|_| self.has_lines);
         layout.map_or(0..self.content.len(), |layout| layout.row_around(self.cursor_offset()))

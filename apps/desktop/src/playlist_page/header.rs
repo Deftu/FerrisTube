@@ -6,6 +6,7 @@ use gpui::{
     SharedString, Stateful, Window, div, img, linear_color_stop, linear_gradient, px, rgb, rgba,
 };
 
+use super::find::HEAD_SPOT;
 use super::{FADE_FROM, MARGIN, PANEL, PlaylistPage};
 use crate::buttons::BUTTON;
 use crate::cards::{VIDEO_ASPECT, avatar, channel_name, channel_picture, hides_counts};
@@ -30,14 +31,14 @@ const PICTURE: &str = "playlist-picture";
 #[derive(Clone)]
 pub struct Header {
     pub title: SharedString,
-    owner: Option<SharedString>,
-    owner_id: Option<SharedString>,
+    pub owner: Option<SharedString>,
+    pub owner_id: Option<SharedString>,
     owner_avatar: Option<ImageSource>,
     // As they came, before anything was removed.
     all_details: Option<SharedString>,
     details: Option<SharedString>,
     details_without_views: Option<SharedString>,
-    description: Option<SharedString>,
+    pub description: Option<SharedString>,
     picture: Option<ImageSource>,
     // From the picture. YouTube chooses it.
     color: Option<Rgba>,
@@ -219,6 +220,7 @@ impl PlaylistPage {
             .gap(px(2.0))
             .text_size(px(12.0))
             .line_height(px(18.0))
+            .text_spot(HEAD_SPOT)
             .child(title)
             .children(header.owner.as_ref().map(|owner| render_owner(owner, header, theme, cx)))
             .children(privacy)

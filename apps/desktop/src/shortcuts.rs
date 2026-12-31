@@ -31,6 +31,9 @@ pub enum Shortcut {
     Louder,
     Quieter,
     Search,
+    Find,
+    FindNext,
+    FindPrevious,
     VoiceSearch,
     GoBack,
     GoForward,
@@ -144,6 +147,9 @@ pub const GROUPS: &[Group] = &[
             entry(Shortcut::Quieter, "quieter", "Decrease volume 5%", &[key("down")]),
             entry(Shortcut::AmbientLight, "ambient_light", "Toggle ambient light", &[key("g")]),
             entry(Shortcut::Search, "search", "Go to search box", &[key("/")]),
+            entry(Shortcut::Find, "find", "Find on the page", &[with(Held::CONTROL, "f")]),
+            entry(Shortcut::FindNext, "find_next", "Find the next place", &[key("f3")]),
+            entry(Shortcut::FindPrevious, "find_previous", "Find the previous place", &[with(Held::SHIFT, "f3")]),
             entry(Shortcut::VoiceSearch, "voice_search", "Search with your voice", &[]),
             entry(Shortcut::Screenshot, "screenshot", "Take a screenshot of the video", &[]),
             entry(Shortcut::Stats, "stats", "Toggle stats for nerds", &[]),
@@ -288,9 +294,9 @@ impl Entry {
 
     fn works_in_shorts(&self) -> bool {
         use Shortcut::{
-            Back5, Back10, CaptionOpacity, CaptionWindow, Captions, Close, Faster, Forward5, Forward10, FullScreen,
-            GoBack, GoForward, LargerCaptions, LargerSize, Mute, Part, PlayPause, Reload, Search, Shortcuts, Slower,
-            SmallerCaptions, SmallerSize, StreamerMode, UsualSize, VoiceSearch,
+            Back5, Back10, CaptionOpacity, CaptionWindow, Captions, Close, Faster, Find, FindNext, FindPrevious,
+            Forward5, Forward10, FullScreen, GoBack, GoForward, LargerCaptions, LargerSize, Mute, Part, PlayPause,
+            Reload, Search, Shortcuts, Slower, SmallerCaptions, SmallerSize, StreamerMode, UsualSize, VoiceSearch,
         };
         matches!(
             self.shortcut,
@@ -306,6 +312,9 @@ impl Entry {
                 | Mute
                 | Close
                 | Search
+                | Find
+                | FindNext
+                | FindPrevious
                 | VoiceSearch
                 | GoBack
                 | GoForward

@@ -323,6 +323,7 @@ Press `?` in the app to see all of them. You can change them under Settings, Sho
 | `]` / `[`, or `+` / `-` on the number pad | Zoom in or out in a 360-degree video |
 | `Enter` | Press SponsorBlock's skip or undo button |
 | `/` | Go to the search box |
+| `Ctrl` + `F` | Find words in lists of videos, on channels, playlists and posts, and below a video. `Enter` or `F3` goes to the next place, and `Shift` with either of them goes back. |
 | `Ctrl` + `+` / `-` | Make everything larger or smaller |
 | `Ctrl` + `0` | Go back to the usual size |
 | `Alt` + `Left` / `Right` | Go back to the last page, or forward again |

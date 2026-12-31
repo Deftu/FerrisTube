@@ -2,8 +2,8 @@ use ferristube_innertube::{Artist, ArtistColors, ArtistIcon, ArtistLink};
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Entity, EventEmitter, ImageSource, MouseButton, MouseDownEvent, ObjectFit, Rgba, SharedString,
-    Stateful, Subscription, Window, div, img, linear_color_stop, linear_gradient, px, rgba,
+    App, Context, Div, Entity, EventEmitter, ImageSource, MouseButton, MouseDownEvent, ObjectFit, Rgba, SharedString,
+    Stateful, Subscription, TextSpot, Window, div, img, linear_color_stop, linear_gradient, px, rgba,
 };
 
 use crate::browser::open_in_browser;
@@ -12,9 +12,11 @@ use crate::card_list::{CardList, Sieve};
 use crate::cards::{CardView, VIDEO_ASPECT, avatar, compact_card, hides_counts};
 use crate::context_menu::ContextMenu;
 use crate::extensions::hides;
+use crate::find::{Texts, tell_card};
 use crate::fonts::Headline;
 use crate::icons::Icon;
 use crate::navigation::{PageEvent, Place};
+use crate::streamer::channel_label;
 use crate::strip::{ARROW, Strip};
 use crate::subscribe_button::{SubscribeButton, SubscribeEvent};
 use crate::theme::Theme;
@@ -31,6 +33,9 @@ const CARD_GAP: f32 = 16.0;
 const MIN_CARD: f32 = 280.0;
 const GREY: ArtistColors = ArtistColors { top: 0xff3d3d3d, bottom: 0xff0f0f0f, text: 0xfff1f1f1, outline: 0x3ff1f1f1 };
 
+pub const ARTIST: &str = "artist";
+pub const ARTIST_CARD: &str = "artist-card";
+
 pub struct ArtistPanel {
     id: SharedString,
     name: SharedString,
@@ -46,6 +51,8 @@ pub struct ArtistPanel {
     theme: Theme,
     bottom: Rgba,
     pub width: f32,
+    // Its number among the results.
+    pub place: usize,
     _subscribe: Subscription,
 }
 
@@ -100,12 +107,34 @@ impl ArtistPanel {
             theme,
             bottom,
             width: 0.0,
+            place: 0,
             _subscribe: events,
         }
     }
 
     pub fn sift(&mut self, sieve: &Sieve) {
         self.cards.sift(Some(sieve), false);
+    }
+
+    pub fn tell(&self, place: usize, texts: &mut Texts, cx: &App) {
+        texts.add(ARTIST, place as u64, &channel_label(&self.name, Some(&self.id), cx));
+        for (index, card) in self.cards.iter().enumerate() {
+            tell_card(card, card_spot(place, index), texts, cx);
+        }
+    }
+
+    // Slides the line to the card.
+    pub fn reveal_card(&self, index: usize) {
+        let (_, card_width) = self.card_size();
+        let start = (card_width + CARD_GAP) * index as f32;
+        self.strip.reveal(start, start + card_width);
+    }
+
+    // The room for the line, and the width of a card in it.
+    fn card_size(&self) -> (f32, f32) {
+        let room = self.width - 2.0 * PADDING;
+        let columns = ((room + CARD_GAP) / (MIN_CARD + CARD_GAP)).floor().max(1.0);
+        (room, (room - CARD_GAP * (columns - 1.0)) / columns)
     }
 }
 
@@ -148,7 +177,7 @@ impl Render for ArtistPanel {
             .children(backdrop)
             .child(shade)
             .child(self.render_header(width, cx))
-            .when(!self.cards.is_empty(), |panel| panel.child(self.render_cards(width, window, cx)))
+            .when(!self.cards.is_empty(), |panel| panel.child(self.render_cards(window, cx)))
     }
 }
 
@@ -172,6 +201,7 @@ impl ArtistPanel {
         };
         let picture = avatar(self.avatar.as_ref(), if is_large { AVATAR } else { SMALL_AVATAR }, theme);
         let name = go("artist-name")
+            .text_spot(TextSpot { part: ARTIST, row: self.place as u64 })
             .flex()
             .max_w_full()
             .items_center()
@@ -227,12 +257,11 @@ impl ArtistPanel {
             }))
     }
 
-    fn render_cards(&self, width: f32, window: &Window, cx: &Context<Self>) -> Div {
-        let room = width - 2.0 * PADDING;
-        let columns = ((room + CARD_GAP) / (MIN_CARD + CARD_GAP)).floor().max(1.0);
-        let card_width = (room - CARD_GAP * (columns - 1.0)) / columns;
-        let cards =
-            self.cards.iter().enumerate().map(|(index, card)| compact_card(index, card, card_width, &self.theme, cx));
+    fn render_cards(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let (room, card_width) = self.card_size();
+        let cards = self.cards.iter().enumerate().map(|(index, card)| {
+            compact_card(index, card, card_width, &self.theme, cx).text_spot(card_spot(self.place, index))
+        });
         let line = div().gap(px(CARD_GAP)).children(cards);
         let size = [room, room + CARD_GAP, (card_width / VIDEO_ASPECT - ARROW) / 2.0];
         div().relative().px(px(PADDING)).pt_3().child(self.strip.view_in(
@@ -253,6 +282,10 @@ impl From<ArtistLink> for Link {
         });
         Self { label: link.label.into(), icon, url: link.url.into() }
     }
+}
+
+fn card_spot(place: usize, index: usize) -> TextSpot {
+    TextSpot { part: ARTIST_CARD, row: (place as u64) << 32 | index as u64 }
 }
 
 fn argb(color: u32) -> Rgba {

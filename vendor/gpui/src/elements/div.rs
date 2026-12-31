@@ -25,7 +25,7 @@ use crate::{
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
     Point, Render, ScrollDelta, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled,
-    Task, TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+    Task, TextSpot, TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
 use super::press::{
     LongPressListener, PressLook, PressState, listen_for_long_press, listen_for_press, paint_press,
@@ -788,6 +788,12 @@ impl Interactivity {
         self.text_area = Some(id.into());
     }
 
+    /// Names this element for whoever looks for text in it.
+    /// The imperative API equivalent to [`InteractiveElement::text_spot`]
+    pub fn text_spot(&mut self, spot: TextSpot) {
+        self.text_spot = Some(spot);
+    }
+
     fn has_blocked_text(&self, style: &Style, window: &Window) -> bool {
         if style.visibility == Visibility::Hidden {
             return true;
@@ -1348,6 +1354,13 @@ pub trait InteractiveElement: Sized {
     /// The fluent API equivalent to [`Interactivity::text_area`].
     fn text_area(mut self, id: impl Into<ElementId>) -> Self {
         self.interactivity().text_area(id);
+        self
+    }
+
+    /// Names this element, so that [`Window::set_text_marks`] can mark letters in it.
+    /// The fluent API equivalent to [`Interactivity::text_spot`].
+    fn text_spot(mut self, spot: TextSpot) -> Self {
+        self.interactivity().text_spot(spot);
         self
     }
 
@@ -2353,6 +2366,7 @@ pub struct Interactivity {
     pub(crate) hitbox_behavior: HitboxBehavior,
     pub(crate) has_selectable_text: Option<bool>,
     pub(crate) text_area: Option<ElementId>,
+    pub(crate) text_spot: Option<TextSpot>,
     pub(crate) tab_index: Option<isize>,
     pub(crate) tab_group: bool,
     pub(crate) tab_stop: bool,
@@ -2561,6 +2575,11 @@ impl Interactivity {
                 window.text_scope.is_blocked = self.has_blocked_text(&style, window);
                 if let Some(id) = &self.text_area {
                     window.insert_text_area(id);
+                }
+                if style.visibility == Visibility::Hidden {
+                    window.text_scope.spot = None;
+                } else if let Some(spot) = self.text_spot {
+                    window.begin_text_spot(spot, bounds);
                 }
 
                 let result = window.with_text_style(style.text_style().cloned(), |window| {
@@ -2854,6 +2873,9 @@ impl Interactivity {
                                         }
 
                                         f(&style, window, cx);
+                                        if let Some(spot) = self.text_spot {
+                                            window.paint_text_spot(spot, bounds);
+                                        }
                                         if let Some((press, look)) = press {
                                             let radii = style.corner_radii.to_pixels(window.rem_size());
                                             let radii = window.direction().corners(radii);

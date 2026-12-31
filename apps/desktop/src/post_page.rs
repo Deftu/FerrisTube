@@ -2,16 +2,19 @@ use std::rc::Rc;
 
 use ferristube_innertube::{CommentSource, PostLink, PostPage};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, Entity, EventEmitter, ScrollHandle, Subscription, Task, Window, div, point, px};
+use gpui::{
+    App, Context, Div, Entity, EventEmitter, Pixels, ScrollHandle, Subscription, Task, TextSpot, Window, div, point, px,
+};
 
 use crate::autoscroll::Scroller;
 use crate::backend::Backend;
 use crate::browser::open_in_browser;
 use crate::buttons::pill;
 use crate::cards::{RADIUS, failure, notice};
-use crate::comments_view::{CommentsEvent, CommentsView};
+use crate::comments_view::{COMMENT, CommentsEvent, CommentsView};
 use crate::extensions::{Extensions, hides};
 use crate::feed_view::MARGIN;
+use crate::find::{Findable, More, Texts};
 use crate::guide::page_width;
 use crate::icons::Icon;
 use crate::navigation::PageEvent;
@@ -26,6 +29,7 @@ use ferristube_tidy::Part;
 const AVATAR: f32 = 40.0;
 // Of a post that nobody has seen yet.
 const PICTURE: f32 = 360.0;
+const POST: TextSpot = TextSpot { part: "open-post", row: 0 };
 
 // One post, with what people say about it.
 pub struct PostView {
@@ -153,6 +157,41 @@ fn placeholder(theme: &Theme) -> Div {
     card.flex().gap_4().child(circle(AVATAR, theme)).child(text)
 }
 
+impl Findable for PostView {
+    fn texts(&mut self, texts: &mut Texts, cx: &mut Context<Self>) {
+        let Some(post) = &self.post else { return };
+        post.tell(POST, texts, cx);
+        if !hides(Part::Comments, cx) {
+            self.comments.update(cx, |comments, cx| comments.tell(texts, cx));
+        }
+    }
+
+    fn scrollers(&self, _: TextSpot, _: &Context<Self>) -> Vec<Scroller> {
+        vec![self.scroller()]
+    }
+
+    fn show(&mut self, spot: TextSpot, _: &mut Window, cx: &mut Context<Self>) -> Option<Pixels> {
+        let is_comment = spot.part == COMMENT;
+        is_comment.then(|| self.comments.update(cx, |comments, cx| comments.show_comment(spot, cx)))?
+    }
+
+    fn unfold(&mut self, spot: TextSpot, _: &mut Window, cx: &mut Context<Self>) {
+        match &self.post {
+            Some(post) if spot == POST => post.unfold(),
+            _ => self.comments.update(cx, |comments, cx| comments.unfold_comment(spot, cx)),
+        }
+        cx.notify();
+    }
+
+    fn more(&self, cx: &Context<Self>) -> More {
+        if hides(Part::Comments, cx) { More::Nothing } else { self.comments.read(cx).what_follows() }
+    }
+
+    fn load_next(&mut self, cx: &mut Context<Self>) {
+        self.comments.update(cx, |comments, cx| comments.load_next_page(cx));
+    }
+}
+
 impl Render for PostView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = div().relative().size_full();
@@ -183,7 +222,7 @@ impl Render for PostView {
             .w(px(width))
             .mx_auto()
             .py(px(MARGIN))
-            .child(post_card("post", post, width, theme, cx))
+            .child(post_card("post", post, width, theme, cx).text_spot(POST))
             .children(comments);
         let content =
             div().id("post-page").size_full().overflow_y_scroll().restrict_scroll_to_axis().track_scroll(&self.scroll);

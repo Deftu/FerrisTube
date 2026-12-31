@@ -34,6 +34,7 @@ use crate::{
 };
 
 use crate::scene::SceneMove;
+use crate::text_marks::MarkState;
 use crate::text_selection::{TextItem, TextScope, TextSelection};
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
 use crate::interactive::TouchEvent;
@@ -1669,6 +1670,7 @@ pub struct Window {
     captured_hitbox: Option<HitboxId>,
     pub(crate) text_scope: TextScope,
     pub(crate) text_selection: TextSelection,
+    pub(crate) text_marks: MarkState,
     #[cfg(any(feature = "inspector", debug_assertions))]
     inspector: Option<Entity<Inspector>>,
     #[cfg(feature = "profiler")]
@@ -2884,6 +2886,7 @@ impl Window {
             captured_hitbox: None,
             text_scope: TextScope::default(),
             text_selection: TextSelection::default(),
+            text_marks: MarkState::default(),
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -4738,6 +4741,7 @@ impl Window {
         }
         self.text_scope = TextScope::default();
         self.place_selected_text();
+        self.place_text_marks();
 
         self.mouse_hit_test = self.next_frame.hit_test(self.mouse_position);
 

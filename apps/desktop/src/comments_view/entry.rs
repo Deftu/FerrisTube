@@ -7,8 +7,8 @@ use ferristube_innertube::{
 };
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, Entity, MouseButton, Pixels, Point, SharedString, Stateful, Window,
-    div, px, rgb,
+    AnyElement, App, ClickEvent, Div, ElementId, Entity, MouseButton, Pixels, Point, SharedString, Stateful, TextSpot,
+    Window, div, px, rgb,
 };
 
 use super::branches::{avatar_left, avatar_size, text_left};
@@ -17,6 +17,7 @@ use super::glide::{Glide, step};
 use super::parts::{HEART, STRONG, picture};
 use crate::argb::{color, readable_on};
 use crate::cards::hides_counts;
+use crate::find::Texts;
 use crate::form::{reachable, reachable_text};
 use crate::icons::Icon;
 use crate::member_badge::member_badge;
@@ -260,6 +261,18 @@ impl Entry {
 
     pub fn text(&self) -> Arc<str> {
         self.current().text.clone()
+    }
+
+    // Goes after `disguise`.
+    pub fn tell(&self, spot: TextSpot, texts: &mut Texts) {
+        if !self.disguise.is_own {
+            texts.add_at(spot, &self.author);
+        }
+        texts.add_at(spot, &self.shown_content().text.clone().into());
+    }
+
+    pub fn is_folded(&self) -> bool {
+        self.is_long && !self.is_expanded
     }
 
     pub fn measured_text(&self, on_open: &OnOpen) -> Div {

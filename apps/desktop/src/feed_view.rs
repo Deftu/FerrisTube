@@ -6,7 +6,8 @@ use ferristube_innertube::{Card, CardSize, Chip, Feed, FeedOrder, FeedbackToken,
 use gpui::prelude::*;
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent,
-    ListAlignment, ListOffset, ListState, Pixels, SharedString, Stateful, Subscription, Task, Window, div, list, px,
+    ListAlignment, ListOffset, ListState, Pixels, SharedString, Stateful, Subscription, Task, TextSpot, Window, div,
+    list, px,
 };
 
 use crate::autoscroll::Scroller;
@@ -23,6 +24,7 @@ use crate::downloads_page::go_button;
 use crate::extensions::Extensions;
 use crate::feed_row::{feed_row, remove_button};
 use crate::feel::PerRow;
+use crate::find::{Findable, More, Texts, tell_card};
 use crate::fonts::Headline;
 use crate::form::{focusable, reachable};
 use crate::guide::page_width;
@@ -73,6 +75,11 @@ const OVERDRAW: f32 = 400.0;
 const LOAD_AHEAD: usize = 4;
 // YouTube can send page after page with nothing this app shows.
 const MAX_EMPTY_PAGES: usize = 3;
+
+// Of what is above all rows.
+pub const HEAD_SPOT: TextSpot = TextSpot { part: "feed-head", row: 0 };
+const TITLE: &str = "feed-title";
+const CARD: &str = "feed-card";
 
 // Shows a feed's chips and sections, and loads more of it while scrolling.
 pub struct FeedView {
@@ -713,17 +720,26 @@ impl FeedView {
             Some((section, content.cards.iter().position(|card| card.has_focus(&focus))?))
         });
         let Some((section, index)) = found else { return };
-        let row = self.rows.iter().position(|row| match *row {
+        let Some(row) = self.row_of(section, index) else { return };
+        reveal_row(&self.list, row, &mut self.focused_row);
+        self.reveal_on_shelf(section, index, window, cx);
+    }
+
+    fn row_of(&self, section: usize, index: usize) -> Option<usize> {
+        self.rows.iter().position(|row| match *row {
             Row::Line { section: own, first, count, borrowed } => {
                 own == section && (first..first + count).contains(&index) || own + 2 == section && index < borrowed
             }
             Row::Shelf { section: own, .. } => own == section,
             Row::Item { section: own, index: shown } => own == section && shown == index,
             _ => false,
-        });
-        let Some(row) = row else { return };
-        reveal_row(&self.list, row, &mut self.focused_row);
-        if let (Row::Shelf { .. }, Some(content)) = (&self.rows[row], self.sections.get(section)) {
+        })
+    }
+
+    // Slides the shelf to the card, if it's on one.
+    fn reveal_on_shelf(&self, section: usize, index: usize, window: &Window, cx: &App) {
+        let is_on_shelf = |row: &Row| matches!(*row, Row::Shelf { section: own, .. } if own == section);
+        if let Some(content) = self.sections.get(section).filter(|_| self.rows.iter().any(is_on_shelf)) {
             let width = page_width(window, cx) - 2.0 * (self.margin)(window, cx);
             let (card, gap) = match small_gap(content.size) {
                 Some(gap) if section_has_posts(content) => (TILE_WIDTH, gap),
@@ -908,6 +924,7 @@ impl FeedView {
             Row::Status if self.is_waiting() => self.render_placeholder(width, window, cx),
             Row::Status => div().py_16().flex().justify_center().child(self.render_status(theme, cx)),
             Row::Title(section) => {
+                let spot = TextSpot { part: TITLE, row: section as u64 };
                 let Some(section) = self.sections.get(section) else { return div().into_any_element() };
                 let room = width;
                 let width = match self.layout_of(section) {
@@ -915,7 +932,7 @@ impl FeedView {
                     _ if small_gap(section.size).is_some() => small_width(width + 2.0 * MARGIN, section.size),
                     _ => width,
                 };
-                centred(self.render_title(row_index, section, width, cx), width, room)
+                centred(self.render_title(row_index, section, width, cx).text_spot(spot), width, room)
             }
             Row::Fold { section, is_unfolded } => {
                 let is_last = matches!(self.rows.get(row_index + 1), Some(Row::End));
@@ -925,24 +942,28 @@ impl FeedView {
                 let Some(section) = self.sections.get(index) else { return div().into_any_element() };
                 let card_width = card_width(width, self.columns.of(section));
                 let lender = self.sections.get(index + 2).map_or(&[][..], |section| &section.cards);
-                let cards =
-                    section.cards.iter().skip(first).take(count).chain(lender.iter().take(borrowed)).enumerate();
+                let own = section.cards.iter().enumerate().skip(first).take(count);
+                let own = own.map(|(place, card)| (card_spot(index, place), card));
+                let lent = lender.iter().take(borrowed).enumerate();
+                let lent = lent.map(|(place, card)| (card_spot(index + 2, place), card));
+                let cards = own.chain(lent).enumerate();
                 let is_before_fold = matches!(self.rows.get(row_index + 1), Some(Row::Fold { .. }));
                 let bottom = if is_before_fold { FOLD_GAP } else { LINE_GAP };
-                div().flex().items_start().gap(px(GAP)).pb(px(bottom)).children(
-                    cards.map(|(index, card)| mixed_card(index, card, section.is_shorts, card_width, theme, cx)),
-                )
+                div().flex().items_start().gap(px(GAP)).pb(px(bottom)).children(cards.map(|(index, (spot, card))| {
+                    mixed_card(index, card, section.is_shorts, card_width, theme, cx).text_spot(spot)
+                }))
             }
             Row::Shelf { section, .. } => {
+                let place = section;
                 let Some(section) = self.sections.get(section) else { return div().into_any_element() };
                 let room = width;
                 let bottom = if section.size == CardSize::Dense { LINE_ABOVE } else { LINE_GAP };
                 let shelf = match small_gap(section.size) {
                     Some(gap) => {
                         let small = small_width(width + 2.0 * MARGIN, section.size);
-                        centred(render_small_shelf(section, small, gap, window, cx), small, room)
+                        centred(render_small_shelf(place, section, small, gap, window, cx), small, room)
                     }
-                    None => div().child(self.render_shelf(section, width, window, cx)),
+                    None => div().child(self.render_shelf(place, section, width, window, cx)),
                 };
                 shelf.pb(px(bottom))
             }
@@ -950,9 +971,10 @@ impl FeedView {
                 let cards = self.sections.get(section).map_or(&[][..], |section| &section.cards);
                 let Some(card) = cards.get(index) else { return div().into_any_element() };
                 let width = self.item_width(window, cx);
+                let spot = card_spot(section, index);
                 match card {
                     CardView::Post(post) => {
-                        let post = post_card("item", post, POST_WIDTH.min(width), theme, cx);
+                        let post = post_card("item", post, POST_WIDTH.min(width), theme, cx).text_spot(spot);
                         return self.frame_row(
                             row_index,
                             div().w(px(width)).mx_auto().pb(px(POST_GAP)).child(post),
@@ -969,7 +991,10 @@ impl FeedView {
                             }
                         };
                         let theme = cx.global::<Theme>();
-                        let trailer = trailer_card(video, &player, width, theme, cx).mx_auto().pb(px(TRAILER_GAP));
+                        let trailer = trailer_card(video, &player, width, theme, cx)
+                            .text_spot(spot)
+                            .mx_auto()
+                            .pb(px(TRAILER_GAP));
                         self.trailer = Some(player);
                         return self.frame_row(row_index, trailer, margin);
                     }
@@ -985,7 +1010,7 @@ impl FeedView {
                         }
                     }))
                 });
-                let card = row_card("item", card, picture, theme, cx);
+                let card = row_card("item", card, picture, theme, cx).text_spot(spot);
                 div().pb(px(gap)).child(feed_row(card, remove, width))
             }
             Row::End if self.status == Status::MoreFailed => {
@@ -1041,7 +1066,14 @@ impl FeedView {
         }
     }
 
-    fn render_shelf(&self, section: &SectionView, width: f32, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn render_shelf(
+        &self,
+        place: usize,
+        section: &SectionView,
+        width: f32,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let theme = cx.global::<Theme>();
         let is_shorts = section.is_shorts;
         let columns = self.columns.of(section);
@@ -1053,10 +1085,9 @@ impl FeedView {
         };
         let step = (card_width + GAP) * f32::from(u16::try_from(columns).unwrap_or(1));
         let cards = section.cards.iter().enumerate();
-        let line = div()
-            .items_start()
-            .gap(px(GAP))
-            .children(cards.map(|(index, card)| mixed_card(index, card, is_shorts, card_width, theme, cx)));
+        let line = div().items_start().gap(px(GAP)).children(cards.map(|(index, card)| {
+            mixed_card(index, card, is_shorts, card_width, theme, cx).text_spot(card_spot(place, index))
+        }));
         section.strip.view("shelf", line, [width, step, (picture_height - ARROW) / 2.0], window, cx).into_any_element()
     }
 
@@ -1200,6 +1231,73 @@ impl Render for FeedView {
     }
 }
 
+fn card_spot(section: usize, index: usize) -> TextSpot {
+    TextSpot { part: CARD, row: (section as u64) << 32 | index as u64 }
+}
+
+impl FeedView {
+    pub fn what_follows(&self) -> More {
+        More::of(self.next.is_some(), self.load.is_some())
+    }
+}
+
+impl Findable for FeedView {
+    fn texts(&mut self, texts: &mut Texts, cx: &mut Context<Self>) {
+        for (place, section) in self.sections.iter().enumerate().filter(|(place, _)| self.is_visible(*place)) {
+            let title = TextSpot { part: TITLE, row: place as u64 };
+            [&section.title, &section.subtitle].into_iter().flatten().for_each(|text| texts.add_at(title, text));
+            for (index, card) in section.cards.iter().enumerate().filter(|(index, _)| !self.is_removed(place, *index)) {
+                tell_card(card, card_spot(place, index), texts, cx);
+            }
+        }
+    }
+
+    fn scrollers(&self, _: TextSpot, _: &Context<Self>) -> Vec<Scroller> {
+        self.scroller().into_iter().collect()
+    }
+
+    fn show(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) -> Option<Pixels> {
+        let (section, index) = ((spot.row >> 32) as usize, (spot.row & u64::from(u32::MAX)) as usize);
+        let row = match spot.part {
+            CARD => self.row_of(section, index).or_else(|| {
+                // Only a section with a button for the rest leaves cards out.
+                self.sections.get_mut(section)?.is_unfolded = true;
+                self.lay_out();
+                self.row_of(section, index)
+            }),
+            TITLE => self.rows.iter().position(|row| *row == Row::Title(spot.row as usize)),
+            _ => Some(0),
+        };
+        self.list.scroll_to(ListOffset { item_ix: row?, offset_in_item: px(0.0) });
+        self.unfold(spot, window, cx);
+        None
+    }
+
+    fn unfold(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) {
+        if spot.part == CARD {
+            let (section, index) = ((spot.row >> 32) as usize, (spot.row & u64::from(u32::MAX)) as usize);
+            self.reveal_on_shelf(section, index, window, cx);
+            let card = self.sections.get(section).and_then(|section| section.cards.get(index));
+            if let Some(CardView::Post(post)) = card {
+                post.unfold();
+            }
+        }
+        cx.notify();
+    }
+
+    fn more(&self, _: &Context<Self>) -> More {
+        self.what_follows()
+    }
+
+    fn load_next(&mut self, cx: &mut Context<Self>) {
+        if self.load.is_none() {
+            self.empty_pages = 0;
+            self.load_more(cx);
+            cx.notify();
+        }
+    }
+}
+
 fn is_first_page(chip: &Chip) -> bool {
     chip.is_selected && chip.token.is_none()
 }
@@ -1275,6 +1373,7 @@ fn shaped(mut card: CardView, size: CardSize) -> CardView {
 }
 
 fn render_small_shelf(
+    place: usize,
     section: &SectionView,
     width: f32,
     gap: f32,
@@ -1282,7 +1381,11 @@ fn render_small_shelf(
     cx: &Context<FeedView>,
 ) -> Stateful<Div> {
     let theme = cx.global::<Theme>();
-    let cards = section.cards.iter().enumerate().map(|(index, card)| small_card(index, card, theme, cx));
+    let cards = section
+        .cards
+        .iter()
+        .enumerate()
+        .map(|(index, card)| small_card(index, card, theme, cx).text_spot(card_spot(place, index)));
     let line = div().items_start().gap(px(gap)).children(cards);
     let picture_height = match section.cards.first() {
         Some(CardView::Game(_)) => BOX_HEIGHT,

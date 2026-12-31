@@ -10,13 +10,16 @@ use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ClipboardItem, Context, Div, Entity, EventEmitter, FocusHandle,
     Focusable, FontWeight, HighlightStyle, ImageSource, KeyDownEvent, ListAlignment, ListState, MouseButton, ObjectFit,
-    ScrollHandle, SharedString, Stateful, StyledText, Subscription, Task, Transformation, Window, div, img, list,
-    percentage, px,
+    ScrollHandle, SharedString, Stateful, StyledText, Subscription, Task, TextSpot, Transformation, Window, div, img,
+    list, percentage, px,
 };
 
+use super::find::row_at_top;
 use super::hold_page;
+use crate::autoscroll::Scroller;
 use crate::backend::Backend;
 use crate::buttons::pill;
+use crate::find::Texts;
 use crate::fonts::Headline;
 use crate::form::focusable;
 use crate::icons::Icon;
@@ -29,6 +32,7 @@ use crate::theme::Theme;
 use crate::tooltip::tooltip;
 
 const HEADER: f32 = 56.0;
+pub(super) const ROWS: &str = "side-panel";
 const COPIED_TIME: Duration = Duration::from_secs(2);
 
 pub enum SideEvent {
@@ -212,6 +216,31 @@ impl SidePanel {
         cx.notify();
     }
 
+    // The rows that show now: chapters, or the lines that the panel's own search has left.
+    pub fn tell(&self, texts: &mut Texts) {
+        match &self.content {
+            Content::Chapters(chapters) => {
+                let chapters = chapters.iter().enumerate();
+                chapters.for_each(|(index, chapter)| texts.add(ROWS, index as u64, &chapter.title));
+            }
+            Content::Transcript { state: Transcript::Ready { lines, found }, .. } => {
+                for (index, found) in found.iter().enumerate() {
+                    lines.get(found.line).iter().for_each(|line| texts.add(ROWS, index as u64, &line.text));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn find_scroller(&self) -> Scroller {
+        Scroller::List(self.list.clone())
+    }
+
+    pub fn show_row(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.list.scroll_to(row_at_top(row));
+        cx.notify();
+    }
+
     fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search.update(cx, |search, cx| search.set_text("", cx));
         window.focus(&self.search.focus_handle(cx), cx);
@@ -298,6 +327,7 @@ impl SidePanel {
         let row = |start: f64| {
             div()
                 .id(index)
+                .text_spot(TextSpot { part: ROWS, row: index as u64 })
                 .w_full()
                 .flex()
                 .px_4()

@@ -7,8 +7,8 @@ use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
     Anchor, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, MouseDownEvent,
-    ObjectFit, Pixels, Point, Rgba, SharedString, Stateful, Window, anchored, deferred, div, img, is_right_to_left,
-    linear_color_stop, linear_gradient, px, transparent_black,
+    ObjectFit, Pixels, Point, Rgba, SharedString, Stateful, TextSpot, Window, anchored, deferred, div, img,
+    is_right_to_left, linear_color_stop, linear_gradient, px, transparent_black,
 };
 
 use super::WatchPage;
@@ -28,6 +28,7 @@ use crate::context_menu::ContextMenu;
 use crate::downloads::{DownloadList, ListOrder, VideoOrder};
 use crate::exact_dates::local_date;
 use crate::extensions::{Extensions, hides};
+use crate::find::{Texts, drawn};
 use crate::fonts::Headline;
 use crate::form::{focusable, reachable, reachable_text};
 use crate::icons::Icon;
@@ -56,9 +57,17 @@ const LINE: f32 = 20.0;
 const CLOSED_LINES: f32 = 3.0;
 const FADE: f32 = 16.0;
 const CHAPTER_WIDTH: f32 = 168.0;
+const CHAPTER_GAP: f32 = 8.0;
 const CHAPTER_HEIGHT: f32 = CHAPTER_WIDTH * 9.0 / 16.0;
 // Long videos have hundreds. "View all" shows the rest.
 const MAX_CHAPTER_CARDS: usize = 30;
+
+const HEAD: &str = "video-head";
+pub(super) const HEAD_SPOT: TextSpot = TextSpot { part: HEAD, row: 0 };
+pub(super) const DESCRIPTION_TEXT: &str = "description";
+pub(super) const CHAPTERS: &str = "chapter-card";
+// What YouTube puts below the description, which is only there while that is open.
+pub(super) const SECTIONS: &str = "description-sections";
 
 pub struct Details {
     pub title: SharedString,
@@ -227,7 +236,40 @@ impl Details {
     }
 }
 
+impl Details {
+    // `title` is the one that shows.
+    pub(super) fn tell(&self, title: SharedString, is_covered: bool, texts: &mut Texts, cx: &App) {
+        let channel = &self.channel;
+        if !is_covered {
+            texts.add(HEAD, 0, &title);
+        }
+        texts.add(HEAD, 0, &channel_label(&channel.name, Some(&channel.id), cx));
+        if is_covered || hides(Part::Description, cx) {
+            return;
+        }
+        texts.add(DESCRIPTION_TEXT, 0, &without_handles(&self.hashtags.text.clone().into(), cx));
+        texts.add(DESCRIPTION_TEXT, 0, &without_handles(&self.description.text.clone().into(), cx));
+        if !hides(Part::Chapters, cx) {
+            let chapters = self.chapters.iter().take(MAX_CHAPTER_CARDS).enumerate();
+            chapters.for_each(|(index, chapter)| texts.add(CHAPTERS, index as u64, &chapter.title));
+        }
+    }
+}
+
 impl WatchPage {
+    pub(super) fn unfold_description(&mut self, cx: &mut Context<Self>) {
+        if !self.is_description_open && !self.full_screen.shows_description() {
+            self.set_description_open(true, cx);
+        }
+    }
+
+    pub(super) fn reveal_chapter(&self, index: usize) {
+        if let Some(details) = &self.details {
+            let start = (CHAPTER_WIDTH + CHAPTER_GAP) * index as f32;
+            details.chapter_strip.reveal(start, start + CHAPTER_WIDTH);
+        }
+    }
+
     fn is_signed_in(&self) -> bool {
         self.backend.youtube.account().is_signed_in()
     }
@@ -396,6 +438,7 @@ impl WatchPage {
                     shade
                         .soft(div())
                         .id("video-title")
+                        .text_spot(HEAD_SPOT)
                         .when(!is_right_to_left(&title), |line| line.self_start().max_w_full())
                         .text_size(px(20.0))
                         .line_height(px(28.0))
@@ -412,7 +455,7 @@ impl WatchPage {
                     .items_center()
                     .justify_between()
                     .gap_3()
-                    .child(shade.soft(self.render_channel(details, theme, cx)))
+                    .child(shade.soft(self.render_channel(details, theme, cx)).text_spot(HEAD_SPOT))
                     .children(self.render_actions(details, width, theme, cx).map(|actions| shade.soft(actions))),
             )
             .child(
@@ -712,6 +755,7 @@ impl WatchPage {
         let on_open = self.opens_links(cx);
         let plain = div()
             .id("description")
+            .text_spot(TextSpot { part: DESCRIPTION_TEXT, row: 0 })
             .selectable(true)
             .p(px(PADDING))
             .rounded(px(12.0))
@@ -766,7 +810,8 @@ impl WatchPage {
             )
             .children(counts.map(|counts| div().text_color(theme.text_secondary).child(counts)))
             .child(details.description_size.view(div().child(text).when(has_rest, |description| {
-                description.pb_4().children(self.render_sections(details, width - 2.0 * PADDING, &on_open, window, cx))
+                let sections = self.render_sections(details, width - 2.0 * PADDING, &on_open, window, cx);
+                description.pb_4().child(div().text_spot(drawn(SECTIONS)).children(sections))
             })))
             .when(is_open && !has_own_panel, |description| {
                 description.child(
@@ -799,6 +844,7 @@ impl WatchPage {
         let card = |(index, chapter): (usize, &ChapterRow)| {
             let start = chapter.start;
             reachable(div().id(("chapter", index)), theme.text)
+                .text_spot(TextSpot { part: CHAPTERS, row: index as u64 })
                 .w(px(CHAPTER_WIDTH))
                 .flex_none()
                 .flex()
@@ -836,7 +882,7 @@ impl WatchPage {
             })),
         );
         let size = [width, width - CHAPTER_WIDTH, CHAPTER_HEIGHT / 2.0 - 20.0];
-        let row = details.chapter_strip.view("chapters", div().gap_2().children(cards), size, window, cx);
+        let row = details.chapter_strip.view("chapters", div().gap(px(CHAPTER_GAP)).children(cards), size, window, cx);
         Some(div().pt_6().flex().flex_col().gap_2().child(header).child(row))
     }
 

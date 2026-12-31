@@ -44,6 +44,7 @@ mod feed_page;
 mod feed_row;
 mod feed_view;
 mod feel;
+mod find;
 mod focus_scope;
 mod focus_scroll;
 mod form;

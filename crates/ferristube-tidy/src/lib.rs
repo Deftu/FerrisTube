@@ -1,4 +1,5 @@
 mod hiding;
+mod needle;
 mod options;
 mod part;
 mod sieve;
@@ -9,6 +10,7 @@ mod words;
 use ferristube_extension::{Choice, Entries, Extension, Info, Kind, OptionInfo, Options};
 
 pub use hiding::{Hiding, Listed, ListedKind};
+pub use needle::Needle;
 pub use options::{Frame, Tidy};
 pub use part::{Part, Parts};
 pub use sieve::{Sieve, Spot};

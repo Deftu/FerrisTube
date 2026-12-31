@@ -7,7 +7,7 @@ use ferristube_innertube::{
 };
 use ferristube_tidy::Part;
 use gpui::prelude::*;
-use gpui::{App, Context, Entity, EventEmitter, Subscription, Task, Window, div, px};
+use gpui::{App, Context, Entity, EventEmitter, Pixels, Subscription, Task, TextSpot, Window, div, px};
 
 use crate::autoscroll::Scroller;
 use crate::backend::Backend;
@@ -16,6 +16,7 @@ use crate::cards::notice;
 use crate::extensions::{Extensions, hides};
 use crate::feed_heading::{FeedHeading, HeadingEvent};
 use crate::feed_view::{FeedView, Placeholder, Removal, Retry};
+use crate::find::{Findable, More, Texts};
 use crate::history_column::{HistoryColumn, HistoryEvent};
 use crate::left_off::left_off;
 use crate::library::{Subscriptions, library_changes};
@@ -364,6 +365,38 @@ async fn read(
         (Some(who), Some((search, query))) => youtube.search_history(&who, &search, &query).await,
         (Some(who), None) => youtube.history(&who).await,
         (None, _) => Ok(History { feed: youtube.feed(kind).await?, ..History::default() }),
+    }
+}
+
+impl Findable for FeedPage {
+    fn texts(&mut self, texts: &mut Texts, cx: &mut Context<Self>) {
+        if let Some(feed) = self.current().map(|feed| &feed.view).filter(|_| !self.is_hidden()) {
+            feed.update(cx, |feed, cx| feed.texts(texts, cx));
+        }
+    }
+
+    fn scrollers(&self, _: TextSpot, _: &Context<Self>) -> Vec<Scroller> {
+        self.scroller().into_iter().collect()
+    }
+
+    fn show(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) -> Option<Pixels> {
+        self.current()?.view.update(cx, |feed, cx| feed.show(spot, window, cx))
+    }
+
+    fn unfold(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(feed) = self.current().map(|feed| &feed.view) {
+            feed.update(cx, |feed, cx| feed.unfold(spot, window, cx));
+        }
+    }
+
+    fn more(&self, cx: &Context<Self>) -> More {
+        self.current().map(|feed| &feed.view).map_or(More::Nothing, |feed| feed.read(cx).what_follows())
+    }
+
+    fn load_next(&mut self, cx: &mut Context<Self>) {
+        if let Some(feed) = self.current().map(|feed| &feed.view) {
+            feed.update(cx, Findable::load_next);
+        }
     }
 }
 

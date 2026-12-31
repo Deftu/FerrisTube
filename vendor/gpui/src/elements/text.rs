@@ -601,6 +601,8 @@ pub(crate) struct TextLayoutInner {
     pub(crate) bounds: Option<Bounds<Pixels>>,
     // Where the frame lists the text as selectable. The frame holds on to the layout then.
     text_item: Option<usize>,
+    // The same for marks.
+    markable: Option<usize>,
     pub(crate) align: TextAlign,
 }
 
@@ -793,6 +795,7 @@ impl TextMeasure {
                 size: Some(size),
                 bounds: None,
                 text_item: None,
+                markable: None,
                 align: text_style.direction.align(text_style.text_align),
             });
         }
@@ -821,6 +824,7 @@ impl TextLayoutInner {
             size: self.size,
             bounds: None,
             text_item: None,
+            markable: None,
             align: self.align,
         }
     }
@@ -874,6 +878,7 @@ impl TextLayout {
     }
 
     fn prepaint(&self, bounds: Bounds<Pixels>, text: &str, window: &mut Window) {
+        let markable = window.insert_markable_text(self);
         let text_item = window.insert_text(self);
         let mut element_state = self.0.borrow_mut();
         let element_state = element_state
@@ -882,16 +887,26 @@ impl TextLayout {
             .unwrap();
         element_state.bounds = Some(bounds);
         element_state.text_item = text_item;
+        element_state.markable = markable;
     }
 
     fn paint(&self, text: &str, window: &mut Window, cx: &mut App) {
-        let text_item = self.0.borrow().as_ref().and_then(|inner| inner.text_item);
-        let painted = match text_item.and_then(|index| window.selected_part(index)) {
-            Some(part) => self.paint_background(window, cx).and_then(|()| {
-                window.paint_selected_part(self, part);
+        let items = self.0.borrow().as_ref().map(|inner| (inner.text_item, inner.markable));
+        let (text_item, markable) = items.unwrap_or_default();
+        let marked = markable.and_then(|index| window.take_marked_parts(index));
+        let selected = text_item.and_then(|index| window.selected_part(index));
+        let painted = if marked.is_some() || selected.is_some() {
+            self.paint_background(window, cx).and_then(|()| {
+                if let Some(parts) = marked {
+                    window.paint_marked_parts(self, &parts);
+                }
+                if let Some(part) = selected {
+                    window.paint_selected_part(self, part);
+                }
                 self.paint_foreground(window, cx)
-            }),
-            None => self.paint_lines(TextPaintPass::All, window, cx),
+            })
+        } else {
+            self.paint_lines(TextPaintPass::All, window, cx)
         };
         painted
             .with_context(|| format!("failed to paint {text}"))

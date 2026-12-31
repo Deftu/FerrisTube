@@ -6,16 +6,17 @@ use ferristube_tidy::Part as TidyPart;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, FontWeight, ListAlignment, ListOffset, ListState,
-    SharedString, Stateful, Subscription, Task, Window, anchored, deferred, div, list, point, px,
+    Pixels, SharedString, Stateful, Subscription, Task, TextSpot, Window, anchored, deferred, div, list, point, px,
 };
 
-use crate::artist_panel::ArtistPanel;
+use crate::artist_panel::{ARTIST, ARTIST_CARD, ArtistPanel};
 use crate::autoscroll::Scroller;
 use crate::backend::Backend;
 use crate::buttons::{BUTTON, BUTTON_ICON, outlined, plain};
 use crate::card_list::{CardList, Sieve, Spot, reveal_row};
 use crate::cards::{CardView, VideoCard, all_hidden, failure, mixed_card, notice, pause, row_card_with, spinner};
 use crate::extensions::{Extensions, hides};
+use crate::find::{Findable, More, Texts, tell_card};
 use crate::focus_scope::FocusScope;
 use crate::fonts::Headline;
 use crate::form::{reachable, reachable_text};
@@ -45,6 +46,8 @@ const LOAD_AHEAD: usize = 5;
 // YouTube can send page after page with nothing this app shows.
 const MAX_EMPTY_PAGES: usize = 3;
 const MAX_SEARCHES: usize = 5;
+const TITLE: &str = "results-title";
+const CARD: &str = "result";
 
 pub struct SearchPage {
     backend: Backend,
@@ -301,7 +304,7 @@ impl SearchPage {
             Some(Row::Artist(part)) => match search.parts.get(part) {
                 Some(Part::Artist { panel, .. }) => {
                     let panel = panel.clone();
-                    panel.update(cx, |panel, _| panel.width = width);
+                    panel.update(cx, |panel, _| (panel.width, panel.place) = (width, part));
                     div().pb_6().child(panel).into_any_element()
                 }
                 _ => div().into_any_element(),
@@ -313,12 +316,14 @@ impl SearchPage {
                 .text_size(px(20.0))
                 .line_height(px(28.0))
                 .headline()
+                .text_spot(TextSpot { part: TITLE, row: part as u64 })
                 .children(search.results(part).and_then(|results| results.title.clone()))
                 .into_any_element(),
             Some(Row::Card { part, index: card }) => {
+                let spot = card_spot(part, card);
                 match search.results(part).and_then(|results| results.cards.get(card)) {
                     Some(CardView::Post(post)) => {
-                        post_card(index, post, POST_WIDTH.min(width), theme, cx).into_any_element()
+                        post_card(index, post, POST_WIDTH.min(width), theme, cx).text_spot(spot).into_any_element()
                     }
                     Some(card) => {
                         let button = match card {
@@ -337,13 +342,13 @@ impl SearchPage {
                             ),
                             None => render_summary(index, card, theme, cx),
                         };
-                        row_card_with(index, card, below, picture_width, theme, cx).into_any_element()
+                        row_card_with(index, card, below, picture_width, theme, cx).text_spot(spot).into_any_element()
                     }
                     None => div().into_any_element(),
                 }
             }
             Some(Row::Grid(part)) => match search.results(part) {
-                Some(results) => render_grid(index, results, width, theme, cx).into_any_element(),
+                Some(results) => render_grid(index, part, results, width, theme, cx).into_any_element(),
                 None => div().into_any_element(),
             },
             Some(Row::More(part)) => wide_button(
@@ -862,23 +867,25 @@ fn render_summary(row: usize, card: &CardView, theme: &Theme, cx: &Context<Searc
     Some(div().pt_2().child(summary.view("summary", theme, toggle)))
 }
 
-fn render_grid(index: usize, results: &Results, width: f32, theme: &Theme, cx: &Context<SearchPage>) -> Div {
+fn render_grid(
+    index: usize,
+    part: usize,
+    results: &Results,
+    width: f32,
+    theme: &Theme,
+    cx: &Context<SearchPage>,
+) -> Div {
     let Results { cards, is_shorts, is_expanded, .. } = results;
     let (is_shorts, is_expanded) = (*is_shorts, *is_expanded);
-    let columns = ((width + GRID_GAP) / (MIN_GRID_CARD + GRID_GAP)).floor().clamp(2.0, MAX_COLUMNS);
+    let columns = grid_columns(width);
     let card_width = ((width - (columns - 1.0) * GRID_GAP) / columns).floor();
     let collapsed = columns as usize * COLLAPSED_LINES;
     let shown = if is_expanded { cards.len() } else { collapsed.min(cards.len()) };
     let (label, icon) = if is_expanded { ("Show less", Icon::ExpandLess) } else { ("Show more", Icon::ExpandMore) };
     div()
-        .child(
-            div().flex().flex_wrap().gap_x(px(GRID_GAP)).gap_y_6().children(
-                cards[..shown]
-                    .iter()
-                    .enumerate()
-                    .map(|(index, card)| mixed_card(index, card, is_shorts, card_width, theme, cx)),
-            ),
-        )
+        .child(div().flex().flex_wrap().gap_x(px(GRID_GAP)).gap_y_6().children(cards[..shown].iter().enumerate().map(
+            |(index, card)| mixed_card(index, card, is_shorts, card_width, theme, cx).text_spot(card_spot(part, index)),
+        )))
         .when(cards.len() > collapsed, |grid| {
             grid.child(wide_button(index, label.into(), icon, theme).mt_4().on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -889,6 +896,90 @@ fn render_grid(index: usize, results: &Results, width: f32, theme: &Theme, cx: &
                 },
             )))
         })
+}
+
+fn grid_columns(width: f32) -> f32 {
+    ((width + GRID_GAP) / (MIN_GRID_CARD + GRID_GAP)).floor().clamp(2.0, MAX_COLUMNS)
+}
+
+fn card_spot(part: usize, index: usize) -> TextSpot {
+    TextSpot { part: CARD, row: (part as u64) << 32 | index as u64 }
+}
+
+impl Findable for SearchPage {
+    fn texts(&mut self, texts: &mut Texts, cx: &mut Context<Self>) {
+        let Some(search) = self.searches.last() else { return };
+        for (place, part) in search.parts.iter().enumerate() {
+            match part {
+                Part::Artist { panel, .. } => panel.read(cx).tell(place, texts, cx),
+                Part::Correction { .. } => {}
+                Part::Results(results) => {
+                    if let Some(title) = results.title.as_ref().filter(|_| !results.cards.is_empty()) {
+                        texts.add(TITLE, place as u64, title);
+                    }
+                    for (index, card) in results.cards.iter().enumerate() {
+                        tell_card(card, card_spot(place, index), texts, cx);
+                    }
+                }
+            }
+        }
+    }
+
+    fn scrollers(&self, _: TextSpot, _: &Context<Self>) -> Vec<Scroller> {
+        self.scroller().into_iter().collect()
+    }
+
+    fn show(&mut self, spot: TextSpot, window: &mut Window, cx: &mut Context<Self>) -> Option<Pixels> {
+        let width = (page_width(window, cx) - 2.0 * MARGIN).min(MAX_WIDTH);
+        let search = self.searches.last_mut()?;
+        let (part, index) = ((spot.row >> 32) as usize, (spot.row & u64::from(u32::MAX)) as usize);
+        let is_it = |row: &Row| match *row {
+            Row::Title(own) => spot.part == TITLE && own as u64 == spot.row,
+            Row::Card { part: own, index: shown } => spot.part == CARD && own == part && shown == index,
+            Row::Grid(own) => spot.part == CARD && own == part,
+            Row::Artist(own) => spot.part == ARTIST_CARD && own == part || spot.part == ARTIST && own == index,
+            _ => false,
+        };
+        // The rest of a shelf is behind a button, and so is that of a grid.
+        if !search.rows.iter().any(is_it)
+            && let Some(more) = search.rows.iter().position(|row| matches!(*row, Row::More(own) if own == part))
+        {
+            search.expand(more);
+        }
+        let row = search.rows.iter().position(is_it)?;
+        let is_folded = search.results(part).is_some_and(|results| !results.is_expanded);
+        let shown = grid_columns(width) as usize * COLLAPSED_LINES;
+        if matches!(search.rows[row], Row::Grid(_)) && is_folded && index >= shown {
+            search.expand(row);
+        }
+        search.list.scroll_to(ListOffset { item_ix: row, offset_in_item: px(0.0) });
+        cx.notify();
+        None
+    }
+
+    fn unfold(&mut self, spot: TextSpot, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(search) = self.searches.last() else { return };
+        let (part, index) = ((spot.row >> 32) as usize, (spot.row & u64::from(u32::MAX)) as usize);
+        if spot.part == ARTIST_CARD {
+            if let Some(Part::Artist { panel, .. }) = search.parts.get(part) {
+                panel.read(cx).reveal_card(index);
+            }
+        } else if let Some(CardView::Post(post)) = search.results(part).and_then(|results| results.cards.get(index)) {
+            post.unfold();
+        }
+        cx.notify();
+    }
+
+    fn more(&self, _: &Context<Self>) -> More {
+        let search = self.searches.last();
+        search.map_or(More::Nothing, |search| More::of(matches!(search.next, Next::More(_)), search.load.is_some()))
+    }
+
+    fn load_next(&mut self, cx: &mut Context<Self>) {
+        if self.searches.last().is_some_and(|search| search.load.is_none()) {
+            self.retry(cx);
+        }
+    }
 }
 
 fn wide_button(index: usize, label: SharedString, icon: Icon, theme: &Theme) -> Stateful<Div> {

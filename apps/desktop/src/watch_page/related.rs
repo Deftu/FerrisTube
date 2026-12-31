@@ -5,8 +5,8 @@ use ferristube_innertube::{Related, UpNext};
 use ferristube_tidy::{Listed, Part};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AvailableSpace, Bounds, Context, Div, EventEmitter, FontWeight, Hsla, Pixels, SharedString, Stateful,
-    Subscription, Task, Window, WindowAppearance, canvas, div, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, Context, Div, EventEmitter, FontWeight, Hsla, Pixels, SharedString,
+    Stateful, Subscription, Task, TextSpot, Window, WindowAppearance, canvas, div, point, px, size,
 };
 
 pub use self::grid::Grid;
@@ -20,6 +20,7 @@ use crate::cards::{
     more_button, spinner,
 };
 use crate::extensions::{Extensions, hides};
+use crate::find::{More, Texts, tell_card};
 use crate::form::reachable;
 use crate::navigation::PageEvent;
 use crate::placeholder::{bar, block, chips};
@@ -38,9 +39,12 @@ const END: f32 = 96.0;
 const AHEAD: f32 = 300.0;
 // This many pages in a row can have only hidden videos before it takes a click to go on.
 const MAX_HIDDEN_PAGES: usize = 3;
+pub(super) const ROWS: &str = "related";
 
 pub struct RelatedView {
     backend: Backend,
+    // Where the first row began in the last frame.
+    top: Pixels,
     rows: CardList,
     sieve: Sieve,
     hidden_pages: usize,
@@ -75,6 +79,7 @@ impl RelatedView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             backend: cx.global::<Backend>().clone(),
+            top: px(0.0),
             rows: CardList::default(),
             sieve: Sieve::new(Spot::Related),
             hidden_pages: 0,
@@ -250,7 +255,25 @@ impl RelatedView {
         self.load_more(cx);
     }
 
+    pub fn tell(&self, texts: &mut Texts, cx: &App) {
+        self.rows.iter().enumerate().for_each(|(index, card)| tell_card(card, row_spot(index), texts, cx));
+    }
+
+    // In the window.
+    pub fn top_of(&self, row: usize) -> Pixels {
+        self.top + px(row as f32 * ROW)
+    }
+
+    pub fn what_follows(&self) -> More {
+        More::of(self.next.is_some(), self.load.is_some())
+    }
+
+    pub fn load_next_page(&mut self, cx: &mut Context<Self>) {
+        self.go_on(cx);
+    }
+
     fn place(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.top = bounds.top();
         let visible = window.content_mask().bounds;
         let row_at = |y: Pixels| ((y - bounds.top()) / px(ROW)).max(0.0) as usize;
         let first = row_at(visible.top() - px(AHEAD));
@@ -258,7 +281,8 @@ impl RelatedView {
         let mut rows = Vec::with_capacity(end.saturating_sub(first));
         for index in first..end {
             let Some(card) = self.rows.get(index) else { break };
-            let mut row = render_row(index, card, cx.global::<Theme>(), cx).into_any_element();
+            let mut row =
+                render_row(index, card, cx.global::<Theme>(), cx).text_spot(row_spot(index)).into_any_element();
             let space = size(bounds.size.width, px(ROW - ROW_GAP)).map(AvailableSpace::Definite);
             row.prepaint_as_root(bounds.origin + point(px(0.0), px(index as f32 * ROW)), space, window, cx);
             rows.push(row);
@@ -347,6 +371,10 @@ impl Render for RelatedView {
             )
             .when(self.has_end(), |view| view.child(self.render_end(theme, cx)))
     }
+}
+
+fn row_spot(index: usize) -> TextSpot {
+    TextSpot { part: ROWS, row: index as u64 }
 }
 
 fn render_row(index: usize, card: &CardView, theme: &Theme, cx: &Context<RelatedView>) -> Stateful<Div> {

@@ -91,6 +91,16 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/elements/list.rs` and `src/elements/uniform_list.rs` mark rows.
 - `src/element.rs` has `PathHash::as_u64`, and `src/gpui.rs` exports `TextRow`.
 
+## Finding text
+
+- `src/text_marks.rs`: marks behind letters that somebody looks for. `InteractiveElement::text_spot` names a part of a
+  view, and `Window::set_text_marks` takes what knows the letters to mark in each one. `Window::marked_text` says where the
+  current one is, `each_markable_text` which texts there are, and `first_markable_text` which is the first in view.
+- `src/text_selection.rs`: these texts are in the frame's `TextItem`s, so that a view that is drawn from its cache keeps
+  them. `Window::is_covered` says whether a dialog or the like lies over an area.
+- `src/text_selection/shown.rs`: `each_box_of` finds the boxes of many parts in one pass.
+- `src/elements/text.rs`, `src/elements/div.rs`, `src/window.rs`: register the texts and parts, and paint the marks.
+
 ## Android
 
 - `src/gpui.rs`: the priority queue for tasks is there on Android too.

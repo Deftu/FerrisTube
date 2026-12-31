@@ -8,6 +8,7 @@ use gpui::{
 
 use super::buttons::{ROUND, more_button, render_buttons};
 use super::{PADDING, PostCard, PostDeed, RADIUS};
+use crate::card_margin::Margin;
 use crate::cards::{CardView, avatar, card_frame, channel_link};
 use crate::context_menu::Action;
 use crate::extensions::hides;
@@ -251,7 +252,10 @@ fn render_attachment<T: EventEmitter<PageEvent>>(
         )
         .children(channel.map(|channel| div().truncate().child(channel)))
         .children(details);
-    Some(div().child(card_frame("attached", &subject, theme, cx).flex().gap_3().child(picture).child(text)))
+    Some(
+        div()
+            .child(card_frame("attached", &subject, Margin::NEAR, theme, cx).flex().gap_3().child(picture).child(text)),
+    )
 }
 
 pub fn attached_picture<T>(card: &CardView, width: f32, theme: &Theme, cx: &Context<T>) -> Option<Div> {

@@ -12,6 +12,7 @@ mod card_deeds;
 mod card_details;
 mod card_hover;
 mod card_list;
+mod card_margin;
 mod card_state;
 mod cards;
 mod channel_about;

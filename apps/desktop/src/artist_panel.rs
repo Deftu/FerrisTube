@@ -9,6 +9,7 @@ use gpui::{
 use crate::browser::open_in_browser;
 use crate::buttons::{BUTTON_ICON, outlined};
 use crate::card_list::{CardList, Sieve};
+use crate::card_margin::Margin;
 use crate::cards::{CardView, VIDEO_ASPECT, avatar, compact_card, hides_counts};
 use crate::context_menu::ContextMenu;
 use crate::extensions::hides;
@@ -259,8 +260,9 @@ impl ArtistPanel {
 
     fn render_cards(&self, window: &Window, cx: &Context<Self>) -> Div {
         let (room, card_width) = self.card_size();
+        let margin = Margin::in_grid(CARD_GAP);
         let cards = self.cards.iter().enumerate().map(|(index, card)| {
-            compact_card(index, card, card_width, &self.theme, cx).text_spot(card_spot(self.place, index))
+            compact_card(index, card, card_width, margin, &self.theme, cx).text_spot(card_spot(self.place, index))
         });
         let line = div().gap(px(CARD_GAP)).children(cards);
         let size = [room, room + CARD_GAP, (card_width / VIDEO_ASPECT - ARROW) / 2.0];
@@ -268,6 +270,7 @@ impl ArtistPanel {
             "artist-cards",
             line,
             size,
+            margin.around,
             window,
             &self.theme,
         ))

@@ -5,6 +5,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, EventEmitter, FontWeight, SharedString, Task, Window, canvas, div, px};
 
 use crate::backend::Backend;
+use crate::card_margin::Margin;
 use crate::cards::{CardView, failure, grid_card, spinner};
 use crate::navigation::PageEvent;
 use crate::streamer::{channel_label, without_handles};
@@ -131,14 +132,11 @@ impl Render for SoundView {
                         div().text_size(px(14.0)).line_height(px(20.0)).text_color(theme.text_secondary).child(owner)
                     })),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_x(px(GAP))
-                    .gap_y_4()
-                    .children(cards.map(|(index, card)| grid_card(("sound-short", index), card, width, theme, cx))),
-            )
+            .child(div().flex().flex_wrap().gap_x(px(GAP)).gap_y_4().children(
+                cards.map(|(index, card)| {
+                    grid_card(("sound-short", index), card, width, Margin::in_grid(GAP), theme, cx)
+                }),
+            ))
             .children(self.render_end(theme, cx))
     }
 }

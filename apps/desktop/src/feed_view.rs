@@ -16,6 +16,7 @@ use crate::browser::open_in_browser;
 use crate::buttons::{BUTTON_ICON, chip_colors, pill, plain};
 use crate::card_hover::TrailerPlayer;
 use crate::card_list::{CardList, Sieve, Spot, reveal_row};
+use crate::card_margin::{HOVER_MARGIN, Margin};
 use crate::cards::{
     CardView, STACK_HEIGHT, VIDEO_ASPECT, VideoCard, all_hidden, failure, mixed_card, notice, pause, row_card, spinner,
 };
@@ -55,6 +56,8 @@ const MIN_SHORT: f32 = 200.0;
 const FIXED_GAP: f32 = 8.0;
 const DENSE_GAP: f32 = 4.0;
 const MAX_SUBTITLE: f32 = 624.0;
+// Below the button that sorts a list.
+const BELOW_ORDER: f32 = 8.0;
 // Around the button that unfolds a section.
 const FOLD_GAP: f32 = 14.0;
 const FOLD_WIDTH: f32 = 360.0;
@@ -816,7 +819,6 @@ impl FeedView {
         let is_first = index == usize::from(self.header.is_some());
         let is_dense = section.size == CardSize::Dense;
         let is_folded = section.layout == Layout::Folded;
-        let has_stack = matches!(section.cards.first(), Some(CardView::Playlist(_)));
         let more = section.more.as_ref().map(|(label, place)| {
             let (place, hover) = (place.clone(), theme.link.opacity(0.15));
             focusable(("section-more", index), theme)
@@ -834,6 +836,7 @@ impl FeedView {
         });
         let has_subtitle = section.subtitle.is_some();
         let beside_more = if more.is_some() { BESIDE_MORE } else { 0.0 };
+        let below = room_below_title(section);
         let title =
             div().text_size(px(20.0)).line_height(px(28.0)).headline().truncate().children(section.title.clone());
         let play = section.play.as_ref().map(|(label, event)| {
@@ -866,13 +869,22 @@ impl FeedView {
         let title = div().w(px(width));
         if is_dense {
             let above = div().h(px(1.0)).mb(px(LINE_BELOW)).bg(theme.outline);
-            title.when(!is_first, |title| title.child(above)).child(line).pb(px(if has_stack { 11.0 } else { 15.0 }))
+            title.when(!is_first, |title| title.child(above)).child(line).pb(px(below))
         } else if is_folded {
             let top = if is_first { 0.0 } else { FOLDED_TOP };
-            let stack = if has_stack { STACK_HEIGHT } else { 0.0 };
-            title.pt(px(top + beside_more)).pb(px(14.0 + beside_more - stack)).child(line)
+            title.pt(px(top + beside_more)).pb(px(below)).child(line)
         } else {
-            title.pt_2().pb_4().child(line)
+            title.pt_2().pb(px(below)).child(line)
+        }
+    }
+
+    // How much is free above the cards in this row.
+    fn room_above(&self, row: usize) -> f32 {
+        match row.checked_sub(1).and_then(|above| self.rows.get(above)) {
+            Some(Row::Fold { .. }) => 0.0,
+            Some(Row::Order) => BELOW_ORDER,
+            Some(Row::Title(section)) => self.sections.get(*section).map_or(GAP, room_below_title),
+            _ => GAP,
         }
     }
 
@@ -919,7 +931,7 @@ impl FeedView {
                     .child(Icon::Sort.view(BUTTON_ICON, theme.text))
                     .child("Sort by")
                     .on_click(cx.listener(|this, event, window, cx| this.open_order_menu(event, window, cx)));
-                div().flex().justify_end().pb_2().child(button).child(self.order_menu.clone())
+                div().flex().justify_end().pb(px(BELOW_ORDER)).child(button).child(self.order_menu.clone())
             }
             Row::Status if self.is_waiting() => self.render_placeholder(width, window, cx),
             Row::Status => div().py_16().flex().justify_center().child(self.render_status(theme, cx)),
@@ -949,8 +961,9 @@ impl FeedView {
                 let cards = own.chain(lent).enumerate();
                 let is_before_fold = matches!(self.rows.get(row_index + 1), Some(Row::Fold { .. }));
                 let bottom = if is_before_fold { FOLD_GAP } else { LINE_GAP };
+                let margin = Margin::in_grid(GAP).below(self.room_above(row_index));
                 div().flex().items_start().gap(px(GAP)).pb(px(bottom)).children(cards.map(|(index, (spot, card))| {
-                    mixed_card(index, card, section.is_shorts, card_width, theme, cx).text_spot(spot)
+                    mixed_card(index, card, section.is_shorts, card_width, margin, theme, cx).text_spot(spot)
                 }))
             }
             Row::Shelf { section, .. } => {
@@ -963,7 +976,10 @@ impl FeedView {
                         let small = small_width(width + 2.0 * MARGIN, section.size);
                         centred(render_small_shelf(place, section, small, gap, window, cx), small, room)
                     }
-                    None => div().child(self.render_shelf(place, section, width, window, cx)),
+                    None => {
+                        let room_above = self.room_above(row_index);
+                        div().child(self.render_shelf(place, section, width, room_above, window, cx))
+                    }
                 };
                 shelf.pb(px(bottom))
             }
@@ -1010,7 +1026,9 @@ impl FeedView {
                         }
                     }))
                 });
-                let card = row_card("item", card, picture, theme, cx).text_spot(spot);
+                let reach = if remove.is_some() { Margin::BESIDE_BUTTON } else { Margin::ROW };
+                let reach = reach.below(self.room_above(row_index));
+                let card = row_card("item", card, picture, reach, theme, cx).text_spot(spot);
                 div().pb(px(gap)).child(feed_row(card, remove, width))
             }
             Row::End if self.status == Status::MoreFailed => {
@@ -1071,6 +1089,7 @@ impl FeedView {
         place: usize,
         section: &SectionView,
         width: f32,
+        room_above: f32,
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -1083,12 +1102,14 @@ impl FeedView {
             false if section_has_posts(section) => TILE_HEIGHT,
             false => card_width * 9.0 / 16.0,
         };
+        let margin = Margin::in_grid(GAP).below(room_above);
         let step = (card_width + GAP) * f32::from(u16::try_from(columns).unwrap_or(1));
         let cards = section.cards.iter().enumerate();
         let line = div().items_start().gap(px(GAP)).children(cards.map(|(index, card)| {
-            mixed_card(index, card, is_shorts, card_width, theme, cx).text_spot(card_spot(place, index))
+            mixed_card(index, card, is_shorts, card_width, margin, theme, cx).text_spot(card_spot(place, index))
         }));
-        section.strip.view("shelf", line, [width, step, (picture_height - ARROW) / 2.0], window, cx).into_any_element()
+        let size = [width, step, (picture_height - ARROW) / 2.0];
+        section.strip.view_cards("shelf", line, size, margin.around, window, cx).into_any_element()
     }
 
     fn render_chips(&self, width: f32, window: &Window, cx: &Context<Self>) -> Div {
@@ -1227,7 +1248,7 @@ impl Render for FeedView {
             return page.child(div().flex_1().flex().items_center().justify_center().px(px(margin)).child(status));
         }
         let rows = list(self.list.clone(), cx.processor(Self::render_row));
-        page.on_key_down(cx.listener(Self::on_key)).child(rows.w_full().flex_1())
+        page.on_key_down(cx.listener(Self::on_key)).child(rows.with_overhang(px(HOVER_MARGIN)).w_full().flex_1())
     }
 }
 
@@ -1381,11 +1402,12 @@ fn render_small_shelf(
     cx: &Context<FeedView>,
 ) -> Stateful<Div> {
     let theme = cx.global::<Theme>();
+    let margin = Margin::in_grid(gap);
     let cards = section
         .cards
         .iter()
         .enumerate()
-        .map(|(index, card)| small_card(index, card, theme, cx).text_spot(card_spot(place, index)));
+        .map(|(index, card)| small_card(index, card, margin, theme, cx).text_spot(card_spot(place, index)));
     let line = div().items_start().gap(px(gap)).children(cards);
     let picture_height = match section.cards.first() {
         Some(CardView::Game(_)) => BOX_HEIGHT,
@@ -1398,6 +1420,18 @@ fn render_small_shelf(
 // It can be wider than the room, and then reaches out of it on both sides.
 fn centred(child: impl IntoElement, width: f32, room: f32) -> Div {
     div().ml(px((room - width) / 2.0)).w(px(width)).child(child)
+}
+
+fn room_below_title(section: &SectionView) -> f32 {
+    let has_stack = matches!(section.cards.first(), Some(CardView::Playlist(_)));
+    if section.size == CardSize::Dense {
+        return if has_stack { 11.0 } else { 15.0 };
+    }
+    if section.layout != Layout::Folded {
+        return 16.0;
+    }
+    let beside_more = if section.more.is_some() { BESIDE_MORE } else { 0.0 };
+    14.0 + beside_more - if has_stack { STACK_HEIGHT } else { 0.0 }
 }
 
 fn section_has_posts(section: &SectionView) -> bool {

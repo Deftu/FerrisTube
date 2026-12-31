@@ -14,6 +14,7 @@ use crate::autoscroll::Scroller;
 use crate::backend::Backend;
 use crate::buttons::{BUTTON, BUTTON_ICON, outlined, plain};
 use crate::card_list::{CardList, Sieve, Spot, reveal_row};
+use crate::card_margin::Margin;
 use crate::cards::{CardView, VideoCard, all_hidden, failure, mixed_card, notice, pause, row_card_with, spinner};
 use crate::extensions::{Extensions, hides};
 use crate::find::{Findable, More, Texts, tell_card};
@@ -38,6 +39,8 @@ const THUMBNAIL_SHARE: f32 = 0.4;
 const MIN_THUMBNAIL: f32 = 240.0;
 const MAX_THUMBNAIL: f32 = 360.0;
 const GRID_GAP: f32 = 16.0;
+// Up to the text of the button for filters.
+const BELOW_FILTERS: f32 = 8.0;
 const MIN_GRID_CARD: f32 = 190.0;
 const MAX_COLUMNS: f32 = 5.0;
 const COLLAPSED_LINES: usize = 2;
@@ -342,7 +345,12 @@ impl SearchPage {
                             ),
                             None => render_summary(index, card, theme, cx),
                         };
-                        row_card_with(index, card, below, picture_width, theme, cx).text_spot(spot).into_any_element()
+                        let is_first =
+                            matches!(index.checked_sub(1).and_then(|above| search.rows.get(above)), Some(Row::Filters));
+                        let margin = if is_first { Margin::ROW.below(BELOW_FILTERS) } else { Margin::ROW };
+                        row_card_with(index, card, below, picture_width, margin, theme, cx)
+                            .text_spot(spot)
+                            .into_any_element()
                     }
                     None => div().into_any_element(),
                 }
@@ -884,7 +892,10 @@ fn render_grid(
     let (label, icon) = if is_expanded { ("Show less", Icon::ExpandLess) } else { ("Show more", Icon::ExpandMore) };
     div()
         .child(div().flex().flex_wrap().gap_x(px(GRID_GAP)).gap_y_6().children(cards[..shown].iter().enumerate().map(
-            |(index, card)| mixed_card(index, card, is_shorts, card_width, theme, cx).text_spot(card_spot(part, index)),
+            |(index, card)| {
+                mixed_card(index, card, is_shorts, card_width, Margin::in_grid(GRID_GAP), theme, cx)
+                    .text_spot(card_spot(part, index))
+            },
         )))
         .when(cards.len() > collapsed, |grid| {
             grid.child(wide_button(index, label.into(), icon, theme).mt_4().on_click(cx.listener(

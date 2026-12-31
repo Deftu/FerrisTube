@@ -4,6 +4,7 @@ use gpui::{
 };
 
 use crate::card_hover::TrailerPlayer;
+use crate::card_margin::Margin;
 use crate::cards::{GROUP, VIDEO_ASPECT, VideoCard, card_frame, more_button};
 use crate::form::{focusable, reachable_text};
 use crate::navigation::PageEvent;
@@ -32,7 +33,11 @@ pub fn trailer_card<T: EventEmitter<PageEvent>>(
     let (name, image) = video.look(cx);
     let picture = video.thumbnail.view_of(image, picture_width, picture_width / VIDEO_ASPECT, theme);
     let picture: AnyElement = if player.read(cx).is_unfit() {
-        card_frame("trailer", &subject, theme, cx).flex_none().w(px(picture_width)).child(picture).into_any_element()
+        card_frame("trailer", &subject, Margin::NEAR, theme, cx)
+            .flex_none()
+            .w(px(picture_width))
+            .child(picture)
+            .into_any_element()
     } else {
         let asked = subject.clone();
         // Not inside the picture, which would cut the ring of the focus off.

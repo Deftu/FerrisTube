@@ -2,9 +2,10 @@ use gpui::prelude::*;
 use gpui::{Context, Div, ElementId, EventEmitter, FontWeight, ObjectFit, SharedString, Stateful, div, img, px};
 
 use crate::card_hover::{hover_layer, hovering};
+use crate::card_margin::Margin;
 use crate::card_state::gone_card;
 use crate::cards::{
-    CardView, SMALL_RADIUS, VIDEO_ASPECT, beside_title, card_frame, channel_name, hides_counts, mixed_card, more_button,
+    CardView, SMALL_RADIUS, VIDEO_ASPECT, beside_title, card_frame, channel_name, hides_counts, mixed_card, more_below,
 };
 use crate::game_card::GameCard;
 use crate::navigation::PageEvent;
@@ -18,6 +19,7 @@ pub const BOX_HEIGHT: f32 = 290.0;
 pub fn small_card<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     card: &CardView,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
@@ -49,9 +51,11 @@ pub fn small_card<T: EventEmitter<PageEvent>>(
                     .child(name.clone()),
             )
     };
-    let more = || more_button(&subject, theme, cx).opacity(1.0).mr(px(-10.0)).ml(px(-8.0));
+    let more = || more_below(&subject, margin, theme, cx);
     let line = |text: &SharedString| div().truncate().child(text.clone());
-    let frame = |id: ElementId| card_frame(id, &subject, theme, cx).w(px(SMALL_CARD)).flex_none().flex().flex_col();
+    let frame = |id: ElementId| {
+        card_frame(id, &subject, margin, theme, cx).w(px(SMALL_CARD + margin.reach)).flex_none().flex().flex_col()
+    };
     match card {
         CardView::Video(video) => {
             let (name, image) = video.look(cx);
@@ -87,8 +91,8 @@ pub fn small_card<T: EventEmitter<PageEvent>>(
             let text = text.children(short.visible_details(cx).map(line));
             frame(id.into()).child(picture).child(div().flex().child(text).child(more()))
         }
-        CardView::Post(post) => post_tile(id, post, TILE_WIDTH, theme, cx),
-        CardView::Channel(_) => mixed_card(id, card, false, SMALL_CARD, theme, cx),
+        CardView::Post(post) => post_tile(id, post, TILE_WIDTH, margin, theme, cx),
+        CardView::Channel(_) => mixed_card(id, card, false, SMALL_CARD, margin, theme, cx),
     }
 }
 

@@ -14,6 +14,7 @@ use crate::backend::Backend;
 use crate::buttons::{chip_colors, outlined};
 use crate::card_hover::{hover_layer, hovering};
 use crate::card_list::{CardList, Sieve, Spot};
+use crate::card_margin::Margin;
 use crate::card_state::gone_card;
 use crate::cards::{
     CardView, GROUP, SMALL_RADIUS, VIDEO_ASPECT, VideoCard, beside_title, card_frame, channel_name, failure,
@@ -397,16 +398,17 @@ fn render_row(index: usize, card: &CardView, theme: &Theme, cx: &Context<Related
             ((short.label(cx), short.picture(cx)), &short.thumbnail, None, short.visible_details(cx).map(line))
         }
         CardView::Channel(channel) => {
-            return card_frame(("related", index), &subject, theme, cx).child(line(&channel.label(cx)));
+            return card_frame(("related", index), &subject, Margin::NEAR, theme, cx).child(line(&channel.label(cx)));
         }
         CardView::Game(game) => {
-            return card_frame(("related", index), &subject, theme, cx).child(line(&game.name));
+            return card_frame(("related", index), &subject, Margin::NEAR, theme, cx).child(line(&game.name));
         }
         CardView::Post(post) => {
-            return card_frame(("related", index), &subject, theme, cx).child(line(&post.author_label(cx)));
+            return card_frame(("related", index), &subject, Margin::NEAR, theme, cx)
+                .child(line(&post.author_label(cx)));
         }
     };
-    let frame = card_frame(("related", index), &subject, theme, cx);
+    let frame = card_frame(("related", index), &subject, Margin::NEAR, theme, cx);
     let (frame, layer) = match subject.state() {
         Some(state) => (hovering(frame, state, true, cx), hover_layer(state, image.as_ref(), cx)),
         None => (frame, None),

@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::browser::open_in_browser;
 use crate::card_list::{Sieve, Spot, is_sifted_out};
+use crate::card_margin::Margin;
 use crate::cards::{CardView, SMALL_RADIUS, card_frame, channel_name, hides_counts};
 use crate::extensions::{Extensions, hides};
 use crate::form::focusable;
@@ -196,7 +197,7 @@ fn render_card<T: EventEmitter<PageEvent>>(
     theme: &Theme,
     cx: &Context<T>,
 ) -> AnyElement {
-    let frame = card_frame(("info-card", index), &card.subject(), theme, cx).flex().gap_3();
+    let frame = card_frame(("info-card", index), &card.subject(), Margin::NEAR, theme, cx).flex().gap_3();
     let line = |text: &SharedString| div().truncate().child(text.clone());
     let owner = |name: &Option<SharedString>, id: Option<&SharedString>| {
         name.as_ref().map(|name| channel_name(name, id, false, theme, cx))

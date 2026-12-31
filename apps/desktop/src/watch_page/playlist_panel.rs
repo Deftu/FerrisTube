@@ -12,6 +12,7 @@ use gpui::{
 
 use super::hold_page;
 use crate::autoscroll::Scroller;
+use crate::card_margin::Margin;
 use crate::cards::{Subject, VIDEO_ASPECT, VideoCard, card_frame, channel_name, more_button};
 use crate::extensions::Extensions;
 use crate::find::{Texts, tell_video};
@@ -462,7 +463,7 @@ fn render_row(index: usize, row: &Row, is_current: bool, theme: &Theme, cx: &Con
     } else {
         row.number.clone().into_any_element()
     };
-    let card = card_frame(("playlist-video", index), &row.subject, theme, cx).text_spot(row_spot(index));
+    let card = card_frame(("playlist-video", index), &row.subject, Margin::NEAR, theme, cx).text_spot(row_spot(index));
     let card = fill_row(card, number, &row.video, theme, cx).child(more_button(&row.subject, theme, cx));
     div().w_full().h(px(ROW)).px_2().py(px(6.0)).when(is_current, |row| row.bg(theme.chip)).child(card)
 }

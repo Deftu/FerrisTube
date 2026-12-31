@@ -33,6 +33,7 @@ pub fn list(
         style: StyleRefinement::default(),
         has_selectable_rows: false,
         sizing_behavior: ListSizingBehavior::default(),
+        overhang: px(0.),
     }
 }
 
@@ -43,6 +44,7 @@ pub struct List {
     style: StyleRefinement,
     sizing_behavior: ListSizingBehavior,
     has_selectable_rows: bool,
+    overhang: Pixels,
 }
 
 impl List {
@@ -50,6 +52,12 @@ impl List {
     /// only the rows that have been in view while they were selected are copied.
     pub fn with_selectable_rows(mut self) -> Self {
         self.has_selectable_rows = true;
+        self
+    }
+
+    /// How far the first row can draw above the list, for as long as it's at its start.
+    pub fn with_overhang(mut self, overhang: Pixels) -> Self {
+        self.overhang = overhang;
         self
     }
 
@@ -1447,6 +1455,7 @@ impl StateInner {
         list: u64,
         bounds: Bounds<Pixels>,
         padding: Edges<Pixels>,
+        overhang: Pixels,
         autoscroll: bool,
         render_item: &mut RenderItemFn,
         window: &mut Window,
@@ -1475,6 +1484,7 @@ impl StateInner {
 
             // Only paint the visible items, if there is actually any space for them (taking padding into account)
             if bounds.size.height > padding.top + padding.bottom {
+                let mask = row_mask(bounds, overhang, &layout_response.scroll_top);
                 let mut item_origin = bounds.origin + Point::new(padding.left, padding.top);
                 item_origin.y -= layout_response.scroll_top.offset_in_item;
                 for item in &mut layout_response.item_layouts {
@@ -1482,7 +1492,7 @@ impl StateInner {
                         list,
                         index: item.index as u64,
                     };
-                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    window.with_content_mask(Some(mask.clone()), |window| {
                         let mut origin = item_origin;
                         if window.is_rtl() {
                             origin.x = bounds.right() - padding.right - item.size.width;
@@ -1774,6 +1784,7 @@ impl Element for List {
                 list,
                 bounds,
                 padding,
+                self.overhang,
                 autoscroll,
                 &mut self.render_item,
                 window,
@@ -1867,12 +1878,22 @@ impl Element for List {
             }
         });
 
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        let mask = row_mask(bounds, self.overhang, &scroll_top);
+        window.with_content_mask(Some(mask), |window| {
             for item in &mut prepaint.layout.item_layouts {
                 item.element.paint(window, cx);
             }
         });
     }
+}
+
+fn row_mask(bounds: Bounds<Pixels>, overhang: Pixels, scroll_top: &ListOffset) -> ContentMask<Pixels> {
+    let mut mask = ContentMask { bounds };
+    if scroll_top.item_ix == 0 && scroll_top.offset_in_item <= px(0.) {
+        mask.bounds.origin.y -= overhang;
+        mask.bounds.size.height += overhang;
+    }
+    mask
 }
 
 fn content_insets(style: &Style, size: Size<Pixels>, rem_size: Pixels) -> Edges<Pixels> {

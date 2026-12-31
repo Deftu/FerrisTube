@@ -4,7 +4,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::{App, Div, ElementId, ScrollHandle, Stateful, Window, div, point, px};
 
-use crate::cards::HOVER_MARGIN;
+use crate::card_margin::NEAR_MARGIN;
 use crate::focus_scroll::FocusScroll;
 use crate::icons::Icon;
 use crate::theme::Theme;
@@ -32,8 +32,21 @@ impl Strip {
         window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
+        self.view_cards(id, line, size, NEAR_MARGIN, window, cx)
+    }
+
+    // For cards with a hover background that reaches `margin` past them.
+    pub fn view_cards(
+        &self,
+        id: impl Into<ElementId>,
+        line: Div,
+        size: [f32; 3],
+        margin: f32,
+        window: &Window,
+        cx: &App,
+    ) -> Stateful<Div> {
         self.focus.follow(&self.handle, window, cx);
-        self.view_in(id, line, size, window, cx.global::<Theme>())
+        self.view_in(id, line, size, margin, window, cx.global::<Theme>())
     }
 
     // With arrows in other colours than the app's.
@@ -42,6 +55,7 @@ impl Strip {
         id: impl Into<ElementId>,
         line: Div,
         [room, step, arrow_top]: [f32; 3],
+        margin: f32,
         window: &Window,
         theme: &Theme,
     ) -> Stateful<Div> {
@@ -59,8 +73,8 @@ impl Strip {
             .child(
                 div()
                     .id("line")
-                    .m(px(-HOVER_MARGIN))
-                    .p(px(HOVER_MARGIN))
+                    .m(px(-margin))
+                    .p(px(margin))
                     .flex()
                     .overflow_x_scroll()
                     .restrict_scroll_to_axis()

@@ -120,6 +120,7 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   window follow it, with the heights of its lines, in `Window::text_style`. `App::text_sizes` is what the system wants, from
   `Platform::text_sizes`. Upstream only has the factor, and nothing that uses it.
 - `src/elements/list.rs`: a list measures its lines anew once the sizes of text have changed.
+- `src/elements/list.rs`: `List::with_overhang`, for a first row whose background reaches above the list.
 
 ## Text from right to left
 

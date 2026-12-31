@@ -14,6 +14,7 @@ use gpui::{
 
 use super::CardHover;
 use crate::backend::Backend;
+use crate::card_margin::Margin;
 use crate::card_state::CardState;
 use crate::cards::{RADIUS, focus_ring};
 use crate::form::reachable;
@@ -554,6 +555,6 @@ impl Render for TrailerPlayer {
             .child(picture.absolute().inset_0())
             .children(begin)
             .children(controls)
-            .child(focus_ring(focus, ring.into()))
+            .child(focus_ring(focus, ring.into(), Margin::NEAR))
     }
 }

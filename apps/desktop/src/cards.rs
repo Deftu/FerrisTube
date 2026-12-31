@@ -20,6 +20,7 @@ use crate::backend::Backend;
 use crate::buttons::pill;
 use crate::card_details::{CardDetails, DOT};
 use crate::card_hover::{CardHover, hover_layer, hovering};
+use crate::card_margin::Margin;
 use crate::card_state::{CardState, gone_card};
 use crate::collaborators::{Collaborators, opens_collaborators};
 use crate::context_menu::ContextMenu;
@@ -44,10 +45,10 @@ pub const RADIUS: f32 = 12.0;
 const PROGRESS_HEIGHT: f32 = 4.0;
 // Room above a playlist's thumbnail for the edges of what lies behind it.
 pub const STACK_HEIGHT: f32 = 8.0;
-// How far a card's hover background reaches past it.
-pub const HOVER_MARGIN: f32 = 6.0;
 const LINE: f32 = 18.0;
 const MORE_SIZE: f32 = 40.0;
+// Between the text of a card and the end of its picture, without what the button lies over.
+const MORE_ROOM: f32 = 22.0;
 // Smaller pictures have less round corners.
 const LARGE: f32 = 300.0;
 pub const SMALL_RADIUS: f32 = 8.0;
@@ -635,6 +636,7 @@ impl CardView {
 pub fn card_frame<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     subject: &Subject,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
@@ -648,6 +650,7 @@ pub fn card_frame<T: EventEmitter<PageEvent>>(
             Some(state) => frame.track_focus(state.focus(cx)),
             None => frame,
         })
+        .when(margin.reach > 0.0, |frame| frame.pr(px(margin.reach)).mr(px(-margin.reach)))
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Go(opened.clicked(cx)))))
         .on_mouse_down(
             MouseButton::Right,
@@ -659,24 +662,41 @@ pub fn card_frame<T: EventEmitter<PageEvent>>(
         .child(
             div()
                 .absolute()
-                .inset(px(-HOVER_MARGIN))
-                .rounded(px(RADIUS + HOVER_MARGIN))
+                .inset(px(-margin.around))
+                .top(px(-margin.top))
+                .right(px(margin.reach - margin.end))
+                .rounded(px(RADIUS + margin.around))
                 .bg(Hsla::from(theme.chip).opacity(0.5))
                 .invisible()
                 .group_hover(GROUP, |style| style.visible()),
         )
-        .children(subject.state().map(|state| focus_ring(state.focus(cx).clone(), theme.text.into())))
+        .children(subject.state().map(|state| focus_ring(state.focus(cx).clone(), theme.text.into(), margin)))
 }
 
 // Around the card that the keys are on.
-pub fn focus_ring(focus: FocusHandle, color: Hsla) -> impl IntoElement {
+pub fn focus_ring(focus: FocusHandle, color: Hsla, margin: Margin) -> impl IntoElement {
     let ring = move |bounds, (), window: &mut Window, _: &mut App| {
         if focus.is_focused(window) && window.last_input_was_keyboard() {
-            let radius = px(RADIUS + HOVER_MARGIN);
+            let radius = px(RADIUS + margin.around);
             window.paint_quad(outline(bounds, color, BorderStyle::Solid).corner_radii(radius).border_widths(px(2.0)));
         }
     };
-    canvas(|_, _, _| (), ring).absolute().inset(px(-HOVER_MARGIN))
+    canvas(|_, _, _| (), ring)
+        .absolute()
+        .inset(px(-margin.around))
+        .top(px(-margin.top))
+        .right(px(margin.reach - margin.end))
+}
+
+// For the end of the line under a card's picture. The text keeps its width, wherever the button ends.
+pub fn more_below<T: EventEmitter<PageEvent>>(
+    subject: &Subject,
+    margin: Margin,
+    theme: &Theme,
+    cx: &Context<T>,
+) -> Stateful<Div> {
+    let over_text = MORE_ROOM + margin.reach - MORE_SIZE;
+    more_button(subject, theme, cx).opacity(1.0).mr(px(-margin.reach)).ml(px(over_text))
 }
 
 // Belongs inside a `card_frame`, which shows it while the mouse is over the card.
@@ -709,10 +729,11 @@ pub fn grid_card<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     card: &CardView,
     width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
-    mixed_card(id, card, true, width, theme, cx)
+    mixed_card(id, card, true, width, margin, theme, cx)
 }
 
 // Like `grid_card`, but a Short is only tall among Shorts.
@@ -721,10 +742,11 @@ pub fn mixed_card<T: EventEmitter<PageEvent>>(
     card: &CardView,
     is_among_shorts: bool,
     width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
-    full_card(id, card, Shape { is_among_shorts, is_compact: false }, width, theme, cx)
+    full_card(id, card, Shape { is_among_shorts, is_compact: false, width, margin }, theme, cx)
 }
 
 // With one small line below the title.
@@ -732,27 +754,29 @@ pub fn compact_card<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     card: &CardView,
     width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
-    full_card(id, card, Shape { is_among_shorts: false, is_compact: true }, width, theme, cx)
+    full_card(id, card, Shape { is_among_shorts: false, is_compact: true, width, margin }, theme, cx)
 }
 
 struct Shape {
     is_among_shorts: bool,
     is_compact: bool,
+    width: f32,
+    margin: Margin,
 }
 
 fn full_card<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     card: &CardView,
-    Shape { is_among_shorts, is_compact }: Shape,
-    width: f32,
+    Shape { is_among_shorts, is_compact, width, margin }: Shape,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
     if let CardView::Post(post) = card {
-        return post_tile(id, post, width, theme, cx);
+        return post_tile(id, post, width, margin, theme, cx);
     }
     let subject = card.subject();
     if let Some((state, gone)) = subject.state().and_then(|state| Some((state, state.gone()?))) {
@@ -760,7 +784,7 @@ fn full_card<T: EventEmitter<PageEvent>>(
         let gone = gone_card(state, &gone, theme, cx).size_full();
         return div().id(id).flex_none().w(px(width)).h(px(width / aspect)).child(gone);
     }
-    let frame = card_frame(id, &subject, theme, cx).w(px(width)).flex_none().flex().flex_col();
+    let frame = card_frame(id, &subject, margin, theme, cx).w(px(width + margin.reach)).flex_none().flex().flex_col();
     let text = div()
         .flex()
         .flex_col()
@@ -769,7 +793,7 @@ fn full_card<T: EventEmitter<PageEvent>>(
         .text_size(px(14.0))
         .line_height(px(20.0))
         .text_color(theme.text_secondary);
-    let more = more_button(&subject, theme, cx).opacity(1.0).mt(px(-6.0)).mr(px(-10.0)).ml(px(-8.0));
+    let more = more_below(&subject, margin, theme, cx).mt(px(-6.0));
     let above_text = px(if is_compact { 8.0 } else { 12.0 });
     let facts = || {
         let line = div().when(is_compact, |line| line.flex().gap_x_2().text_size(px(12.0)).line_height(px(18.0)));
@@ -849,10 +873,11 @@ pub fn row_card<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     card: &CardView,
     picture_width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
-    row_card_with(id, card, None, picture_width, theme, cx)
+    row_card_with(id, card, None, picture_width, margin, theme, cx)
 }
 
 // `below` goes under the text of a video, or beside that of a channel.
@@ -861,6 +886,7 @@ pub fn row_card_with<T: EventEmitter<PageEvent>>(
     card: &CardView,
     below: Option<Div>,
     picture_width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
@@ -872,7 +898,7 @@ pub fn row_card_with<T: EventEmitter<PageEvent>>(
         let gone = gone_card(state, &gone, theme, cx).w(px(picture_width)).h(px(picture_width / VIDEO_ASPECT));
         return div().id(id).flex().child(gone);
     }
-    let frame = card_frame(id, &subject, theme, cx).flex().gap_4();
+    let frame = card_frame(id, &subject, margin, theme, cx).flex().gap_4();
     let text = div()
         .flex()
         .flex_col()

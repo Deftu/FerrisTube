@@ -8,6 +8,7 @@ use super::body::{attached_picture, render_author};
 use super::buttons::render_buttons;
 use super::pictures::Pictures;
 use super::{PADDING, PostCard, RADIUS};
+use crate::card_margin::Margin;
 use crate::cards::{CardView, avatar, card_frame};
 use crate::extensions::hides;
 use crate::icons::Icon;
@@ -27,6 +28,7 @@ pub fn post_tile<T: EventEmitter<PageEvent>>(
     id: impl Into<ElementId>,
     post: &Rc<PostCard>,
     width: f32,
+    margin: Margin,
     theme: &Theme,
     cx: &Context<T>,
 ) -> Stateful<Div> {
@@ -59,7 +61,7 @@ pub fn post_tile<T: EventEmitter<PageEvent>>(
         .when(has_avatar, |head| head.child(avatar(post.author_picture(cx), AVATAR, theme)))
         .child(render_author(post, theme, cx).flex_1().min_w_0())
         .children(post.audience.as_ref().map(|_| Icon::Memberships.view(16.0, theme.text_secondary)));
-    card_frame(id, &CardView::Post(post.clone()).subject(), theme, cx)
+    card_frame(id, &CardView::Post(post.clone()).subject(), Margin::even(margin.around), theme, cx)
         .w(px(width))
         .h(px(TILE_HEIGHT))
         .flex_none()

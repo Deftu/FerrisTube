@@ -4,6 +4,10 @@ const START: &str =
     "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F";
 const LANDING: &str = "https://www.youtube.com/";
 
+// For a phone, above the page. The systems only give an app the passkeys of sites that name it, and Google's don't name
+// this one.
+pub const NO_PASSKEYS: &str = "Passkeys don't work here. Tap \"Try another way\".";
+
 pub struct SignInPage {
     pub title: String,
     pub start: String,

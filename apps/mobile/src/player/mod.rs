@@ -215,6 +215,10 @@ pub struct Player {
     has_ended: bool,
     // From the end of a video until the next one begins to load.
     is_going_on: bool,
+    // Videos that YouTube refused, one right after the other.
+    skips: usize,
+    // What to say about the last of them, if its page doesn't lead any further.
+    refused: Option<(SharedString, bool)>,
     repeat: Repeat,
     look: PictureLook,
     speed: f64,
@@ -345,6 +349,8 @@ impl Player {
             page_seen: (false, false, false),
             has_ended: false,
             is_going_on: false,
+            skips: 0,
+            refused: None,
             repeat: Repeat::default(),
             look: PictureLook::default(),
             speed: 1.0,
@@ -524,7 +530,7 @@ impl Player {
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx))
                     && !this.load_saved_instead(&error, cx)
-                    && !this.skip_refused(cx)
+                    && !this.skip_refused(&error, cx)
                 {
                     let (message, needs_sign_in) = explain(&error, this.backend.youtube.account().is_signed_in());
                     this.stage = Stage::Failed { message, needs_sign_in };
@@ -561,6 +567,7 @@ impl Player {
             None => loaded.open(&self.backend, &options, None)?,
         };
         self.queue.update(cx, |queue, _| queue.on_loaded());
+        self.skips = 0;
         let found = Arc::new(loaded.player);
         self.ads = AdBreak::new(found.ads.clone());
         self.breaks = Breaks::new(&found, self.start);
@@ -618,6 +625,7 @@ impl Player {
         self.goes_on = false;
         self.has_ended = false;
         self.is_going_on = false;
+        self.refused = None;
         self.sought = None;
         self.precise.stop();
         self.replays.stop();
@@ -705,6 +713,7 @@ impl Player {
 
     // In full screen, the page isn't there to have the player drawn again with it.
     fn look_at_page(&mut self, cx: &mut Context<Self>) {
+        self.pass_refused(cx);
         let watch = self.watch.read(cx);
         let has_chat = watch.has_chat_instead(cx);
         let now = OfPage {

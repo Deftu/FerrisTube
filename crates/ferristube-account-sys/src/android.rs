@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use ferristube_android_sys::Argument::{Bytes, Text};
 use ferristube_android_sys::{call_static, call_static_bytes, call_static_text};
 use ferristube_links_sys::Program;
-use ferristube_sign_in_page::{SignIn, SignInPage};
+use ferristube_sign_in_page::{LANDING_HOSTS, NO_PASSKEYS, SignIn, SignInPage};
 
 const VAULT: &str = "Vault";
 
@@ -30,7 +30,8 @@ pub fn delete_all(prefix: &str) -> Result<()> {
 // Android has one for the whole app, which is emptied before and after.
 pub fn sign_in(page: SignInPage) -> Result<SignIn> {
     let SignInPage { title, start, landing, proof_cookie, .. } = page;
-    let arguments = [Text(&title), Text(&start), Text(&landing), Text(&proof_cookie)];
+    let hosts = LANDING_HOSTS.join(" ");
+    let arguments = [Text(&title), Text(&start), Text(&landing), Text(&hosts), Text(&proof_cookie), Text(NO_PASSKEYS)];
     let cookies = call_static_text("SignInActivity", "signIn", &arguments)?;
     Ok(cookies.map_or(SignIn::Cancelled, SignIn::Cookies))
 }

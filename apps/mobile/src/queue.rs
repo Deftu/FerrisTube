@@ -11,7 +11,7 @@ use tokio::sync::Semaphore;
 use crate::video::Video;
 
 // Videos that can't be played, one right after the other, before it gives up.
-const MAX_SKIPS: usize = 5;
+pub const MAX_SKIPS: usize = 5;
 // A computer can hand over a whole queue at once.
 static LOOKUPS: Semaphore = Semaphore::const_new(4);
 

@@ -477,6 +477,10 @@ impl Watch {
         }));
     }
 
+    pub fn is_loading(&self) -> bool {
+        self.load.is_some()
+    }
+
     pub fn title(&self) -> Option<SharedString> {
         self.details.as_ref().map(|details| details.title.clone()).filter(|title| !title.is_empty())
     }

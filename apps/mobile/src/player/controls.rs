@@ -39,7 +39,7 @@ const PAUSE_ICON: f32 = 50.0;
 const LEAST_ICON: f32 = 0.6;
 pub const TURNS: Duration = Duration::from_millis(150);
 const STEP_ICON: f32 = 32.0;
-const TOP_ICON: f32 = 26.0;
+pub const TOP_ICON: f32 = 26.0;
 const CAPTIONS_ICON: f32 = 28.0;
 const FULL_ICON: f32 = 26.0;
 const SAVE_ICON: f32 = 28.0;
@@ -179,18 +179,19 @@ impl Player {
         let (is_liked, is_disliked) = (rating == LikeStatus::Liked, rating == LikeStatus::Disliked);
         let like = if is_liked { Icon::Liked } else { Icon::Like };
         let dislike = if is_disliked { Icon::Disliked } else { Icon::Dislike };
-        let talk = if self.of_page.has_chat { "Live chat" } else { "Comments" };
+        let to_talk = |id, icon, label| {
+            button(id, icon, label, TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
+                this.set_full_off(cx);
+                this.watch.update(cx, Watch::show_talk);
+            }))
+        };
+        let (has_talk, has_chat) = (self.of_page.has_talk && !self.is_saved(), self.of_page.has_chat);
         // On its side, the screen has room for the chat beside the video.
-        let is_beside = self.of_page.has_chat && self.can_show_chat();
-        let talk = button("full-comments", Icon::Comment, talk, TOP_ICON).aria_selected(is_beside && self.chat.is_on());
-        let talk = talk.on_click(cx.listener(move |this, _, _, cx| {
-            if is_beside {
-                this.toggle_chat(cx);
-                return this.show_controls(cx);
-            }
-            this.set_full_off(cx);
-            this.watch.update(cx, Watch::show_talk);
-        }));
+        let chat = match self.render_chat_button(cx) {
+            None if has_talk && has_chat => Some(to_talk("full-chat", Icon::Forum, "Live chat")),
+            beside => beside,
+        };
+        let comments = (has_talk && !has_chat).then(|| to_talk("full-comments", Icon::Comment, "Comments"));
         div()
             .absolute()
             .left(room.left)
@@ -205,7 +206,8 @@ impl Player {
                 });
                 row.child(like.aria_selected(is_liked)).child(dislike.aria_selected(is_disliked))
             })
-            .when(self.of_page.has_talk && !self.is_saved(), |row| row.child(talk))
+            .children(comments)
+            .children(chat)
             .when(!hides(Part::SaveButton, cx), |row| {
                 row.child(deed("full-save", Icon::Save, "Save", SAVE_ICON, Watch::save_this))
             })

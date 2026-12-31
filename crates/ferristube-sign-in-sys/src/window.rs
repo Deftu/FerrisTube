@@ -5,7 +5,7 @@ mod strip;
 use anyhow::{Context, Result};
 #[cfg(target_os = "macos")]
 use ferristube_sign_in_page::is_sent_to;
-use ferristube_sign_in_page::{SignIn, SignInPage};
+use ferristube_sign_in_page::{SignIn, SignInPage, has_landed};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -44,11 +44,10 @@ pub fn sign_in(page: SignInPage) -> Result<SignIn> {
         .context("opening the sign-in window")?;
 
     let landed = events.create_proxy();
-    let landing = page.landing.clone();
     let mut context = WebContext::new(Some(page.profile));
     let builder = WebViewBuilder::new_with_web_context(&mut context).with_url(&page.start).with_on_page_load_handler(
         move |event, url| {
-            if matches!(event, PageLoadEvent::Finished) && url.starts_with(&landing) {
+            if matches!(event, PageLoadEvent::Finished) && has_landed(&url) {
                 let _ = landed.send_event(Told::Landed);
             }
         },

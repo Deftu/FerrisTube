@@ -66,6 +66,7 @@ icons! {
     Feedback = "feedback.svg",
     Filters = "filters.svg",
     Folder = "folder.svg",
+    Forum = "forum.svg",
     Forward = "forward.svg",
     Fullscreen = "fullscreen.svg",
     FullscreenExit = "fullscreen-exit.svg",

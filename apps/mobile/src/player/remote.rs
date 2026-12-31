@@ -2,11 +2,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use anyhow::Error;
 use ferristube_backend::devices::{
     Prepared, Wish, Wishes, catch_up, for_quality, seconds, shared_captions, shared_phase, start_of,
 };
-use ferristube_backend::{Rows, Screen as Picture};
-use ferristube_innertube::{Av1, PlayState, Reports};
+use ferristube_backend::{Rows, Screen as Picture, explain};
+use ferristube_innertube::{Av1, PlayState, Refused, Reports};
 use ferristube_link::{CaptionId, Captions, Phase as SharedPhase, Playback, Video as SharedVideo, VideoId};
 use ferristube_player::Phase;
 use ferristube_tidy::Part;
@@ -18,7 +19,7 @@ use crate::computers::PlaySheet;
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
 use crate::play_entries::Places;
-use crate::queue::Queue;
+use crate::queue::{MAX_SKIPS, Queue};
 use crate::settings::Settings;
 use crate::tools::hides;
 use crate::video::Video;
@@ -261,9 +262,55 @@ impl Player {
         (self.is_visible || Self::goes_on_unseen(cx)) && (self.queue.read(cx).next().is_some() || has_course())
     }
 
-    pub(super) fn skip_refused(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(next) = self.queue.update(cx, Queue::on_refused) else { return false };
-        self.show_video(next, 0.0, cx);
+    pub(super) fn skip_refused(&mut self, error: &Error, cx: &mut Context<Self>) -> bool {
+        if let Some(next) = self.queue.update(cx, Queue::on_refused) {
+            self.show_video(next, 0.0, cx);
+            return true;
+        }
+        // Without a connection, or if YouTube takes the app for a bot, the others wouldn't load either.
+        let is_its_own = error.downcast_ref::<Refused>().is_some_and(|refused| !refused.is_bot_check());
+        if !is_its_own || !self.skips_in_course(cx) {
+            return false;
+        }
+        self.skips += 1;
+        if self.skips > MAX_SKIPS {
+            self.skips = 0;
+            return false;
+        }
+        if !self.go_on_in_course(cx) {
+            // In a shuffled playlist, only its page knows what comes next.
+            if !self.watch.read(cx).is_loading() {
+                return false;
+            }
+            self.refused = Some(explain(error, self.backend.youtube.account().is_signed_in()));
+        }
         true
+    }
+
+    // Whoever looks at the app reads why a video of a playlist doesn't play. Everybody else wants to go on listening.
+    fn skips_in_course(&self, cx: &Context<Self>) -> bool {
+        !self.is_visible && Self::goes_on_unseen(cx) && self.watch.read(cx).course().is_some()
+    }
+
+    fn go_on_in_course(&mut self, cx: &mut Context<Self>) -> bool {
+        let next = self.watch.read(cx).course().and_then(|course| course.next.clone());
+        let Some(next) = next else { return false };
+        // Somebody can have paused it meanwhile.
+        let is_held_back = self.is_held_back;
+        self.show_video(next, 0.0, cx);
+        self.is_held_back = is_held_back;
+        true
+    }
+
+    // Once the page of a refused video is there, or didn't load either.
+    pub(super) fn pass_refused(&mut self, cx: &mut Context<Self>) {
+        if self.refused.is_none() || self.watch.read(cx).is_loading() {
+            return;
+        }
+        let Some((message, needs_sign_in)) = self.refused.take() else { return };
+        if !self.skips_in_course(cx) || !self.go_on_in_course(cx) {
+            self.stage = Stage::Failed { message, needs_sign_in };
+            self.wake(cx);
+        }
     }
 }

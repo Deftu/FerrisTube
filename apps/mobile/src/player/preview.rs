@@ -4,7 +4,7 @@ use gpui::prelude::*;
 use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
 
 use super::Player;
-use crate::letters::{Grows, beside};
+use crate::letters::{Grows, around};
 
 // The one that shows and its neighbours.
 const MAX_SHEETS: usize = 3;
@@ -90,7 +90,7 @@ impl Player {
         let above = self.preview.picture.as_ref().map_or(0.0, |_| WIDTH / self.preview.aspect.max(0.1) + GAP);
         // Only a video with pictures has it.
         let hint = (!self.is_back && self.film().is_some()).then(|| {
-            let place = div().absolute().left_0().w_full().bottom(px(beside(13.0, TIME) + above + GAP));
+            let place = div().absolute().left_0().w_full().bottom(px(around(TIME, 13.0) + above + GAP));
             place.flex().justify_center().opacity(self.grip.value()).child(label("Pull up for precise seeking".into()))
         });
         let picture = self.preview.picture.clone().map(|picture| {

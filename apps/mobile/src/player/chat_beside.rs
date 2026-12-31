@@ -5,12 +5,12 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::{APPEAR, Transition};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, Move, Pixels, Window, div, moved, point, px};
+use gpui::{Context, Div, FontWeight, Move, Pixels, Stateful, Window, div, moved, point, px};
 
 use super::Player;
+use super::controls::{TOP_ICON, button};
 use crate::piece::filled;
 use crate::settings::Settings;
-use crate::sheet::Entry;
 use crate::top_bar::icon_button;
 
 // Of the screen's width, and how wide it is at least and at most. All of it is guessed.
@@ -83,12 +83,16 @@ impl Player {
         cx.notify();
     }
 
-    // A live stream has a button for it. Here, that one leads to the comments.
-    pub(super) fn chat_entry(&self, cx: &Context<Self>) -> Option<Entry> {
-        (self.can_show_chat() && !self.of_page.has_chat).then(|| {
-            let title = self.watch.read(cx).chat().read(cx).title();
-            let is_on = if self.chat.is_on { "On" } else { "Off" };
-            Entry::new(Icon::Comment, title, Self::act(cx, Self::toggle_chat)).set_to(is_on)
+    pub(super) fn render_chat_button(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        self.can_show_chat().then(|| {
+            let is_replay = self.watch.read(cx).chat().read(cx).is_replay();
+            let label = if is_replay { "Live chat replay" } else { "Live chat" };
+            button("full-chat", Icon::Forum, label, TOP_ICON).aria_selected(self.chat.is_on).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.toggle_chat(cx);
+                    this.show_controls(cx);
+                },
+            ))
         })
     }
 

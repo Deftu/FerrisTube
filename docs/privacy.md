@@ -1,0 +1,50 @@
+# Privacy
+
+FerrisTube doesn't collect any data. To work, it contacts these services:
+
+| Service | What it gets | When |
+| --- | --- | --- |
+| YouTube | What you watch, what you search for and which ads you see, as on the website. If search suggestions are on, also what you type in the search box. If you're signed in, this goes to your account. | Always |
+| Return YouTube Dislike | Every video you open, and your likes and dislikes | While the extension is on. It's on from the start. |
+| SponsorBlock | The start of a hash that many videos share, so it can't tell which one you're watching | While the extension is on |
+| DeArrow | The same kind of hash for titles. Its thumbnail service learns which videos it makes pictures for. | While the extension is on |
+| Wikidata and Wikipedia | The channel of the video | When you open Context |
+| Google Fact Check | The title of the video, or what you search for | When you open Context, and only if you added a Google key |
+| Discord | The video you're watching, or only that you're watching something | While Discord status is on. The Discord app on your computer passes it on. |
+| Hugging Face | That you download the file for voice search | Once |
+| YouTube, for a TV | Which videos you play on the TV, what you press, and the name "FerrisTube". It doesn't get your account. | While FerrisTube is connected to the TV |
+| Sites of an extension you installed | Whatever the extension sends. That can include the video you're watching, and parts of its picture if you allowed that. The install window names the sites. | While that extension is on |
+
+Like any website, all of them see your IP address.
+
+Return YouTube Dislike stores your ratings under a random ID, together with your IP address. It doesn't learn your name or your YouTube account. You can turn off "Share your likes and dislikes" and still see the counts.
+
+Context loads when you open it. You can also set it to load for every video.
+
+## Search history
+
+FerrisTube keeps your past searches in a file next to its settings, separately for each account. "Remove" and "Clear all" only change that file. Signing out deletes the list for that account. FerrisTube adds nothing to it while your YouTube history is paused.
+
+## Your sign-in
+
+FerrisTube signs in with YouTube's cookies and sends them only to `youtube.com` and its subdomains, over HTTPS. Anyone who has these cookies can use your YouTube session, so protect them like a password.
+
+| System | Where FerrisTube keeps them |
+| --- | --- |
+| Windows | Windows Credential Manager, in entries whose names contain `ferristube` |
+| Mac | An encrypted file, with its key in the Keychain |
+| Linux | Your desktop's keyring |
+| Android | Encrypted files, with the key in Android's Keystore |
+| iPhone | The Keychain |
+
+The names, email addresses and channels in your account menu are stored in the same place. So are your Google key for fact-checks and the cookies YouTube sets while you're signed out. None of it goes into the settings file, the backup file or your phone's backups.
+
+FerrisTube renews the cookies every 10 minutes for the account you're using. Google can tie a session to the browser it was made in, and FerrisTube turns that off, because a tied session would stop working after a few hours.
+
+"Sign out" deletes the current account's cookies from your device, and "Sign out of all accounts" deletes all of them. The session itself stays open on Google's side. You can end it in the list of devices in your Google account.
+
+## Paired devices
+
+Paired devices talk to each other directly over an encrypted connection. They exchange their names, the video and its position, your queue and the buttons you press. They never share the account you're signed in with. The one exception is when you use a computer to [sign in on your phone](guide.md#signing-in-on-a-phone-with-your-computer), which creates a separate session for the phone.
+
+FerrisTube doesn't listen for other devices until you open the pairing window. After you've paired one, your computer announces FerrisTube on the network whenever a paired device isn't connected. Others on that network can see that someone uses FerrisTube, but not your name, what you watch or how many devices you have. A phone doesn't announce itself, but others can see it looking for FerrisTube.

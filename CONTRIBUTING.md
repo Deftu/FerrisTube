@@ -1,8 +1,8 @@
 # Contributing
 
-Thanks for wanting to help. This page is for people who want to report a bug in FerrisTube or change it.
+You can help by reporting bugs or by changing the code.
 
-If you want to add something of your own to the video page, write an extension instead. You don't need to build FerrisTube for that. [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html) takes about 15 minutes.
+To add something of your own to the video page, you can write an extension without building FerrisTube. [Your first extension](https://deftu.github.io/FerrisTube/first-extension.html) takes about 15 minutes.
 
 ## Report a bug
 
@@ -14,67 +14,158 @@ If you want to add something of your own to the video page, write an extension i
 - Whether it also happens on youtube.com, and with your extensions turned off.
 - A link to a public video where it happens, if it depends on the video.
 
-One bug for each issue. A screenshot helps, but check that it doesn't show your name or your account.
+Report each bug in its own issue. A screenshot helps, but check that it doesn't show your name or account.
 
-FerrisTube can also write down what goes wrong. On Windows, quit it first, also from the icons beside the clock. Then start it from PowerShell, and close it when the bug has happened:
+A log helps too. On Windows, quit FerrisTube first, including its icon next to the clock. Then start it from PowerShell, and close it once the bug has happened:
 
 ```powershell
 $env:RUST_LOG = "info"
 Start-Process -Wait -RedirectStandardError log.txt "$env:LOCALAPPDATA\Programs\FerrisTube\ferristube.exe"
 ```
 
-Read `log.txt` before you share it. It can have the names or addresses of videos in it. Never share cookies.
+Read `log.txt` before you share it. It can contain titles or links of videos you watched. Never share cookies.
 
-If you've found a way to get at somebody's account or computer, don't write it into a public issue. [Report it privately](https://github.com/Deftu/FerrisTube/security/advisories/new) instead. Only the people who maintain FerrisTube can read that.
+If you find a security problem, don't open a public issue. [Report it privately](https://github.com/Deftu/FerrisTube/security/advisories/new), where only the maintainers can read it.
 
 ## Before you write code
 
-For a small fix, just open a pull request. For anything that people will see, or that touches many files, open an issue first, so you don't build something that doesn't fit.
+For a small fix, just open a pull request. If users will notice the change, or it touches many files, open an issue first so we can agree on it before you put work into it.
 
-## Build it
+## Build FerrisTube
 
-The README has [what you need and the commands](README.md#building). It builds on Windows, Linux and macOS, but Windows is the only system where it's used every day. [`.github/actions/prepare`](.github/actions/prepare/action.yml) has the exact steps for a clean computer with each system.
+FerrisTube builds on Windows, Linux and macOS, but we only use it every day on Windows. On Windows you need:
 
-The first build takes a while. After that, this is the quickest way to see a change:
+- The stable Rust toolchain, recent enough for edition 2024
+- Visual Studio's C++ build tools and the Windows SDK, which includes the `fxc.exe` shader compiler
+- A shared development build of FFmpeg, with headers, import libraries and DLLs
+- libclang, which bindgen uses to read FFmpeg's headers
+- [CMake](https://cmake.org), which builds the speech recognizer
+
+Use FFmpeg 6.1.1 if you can, because we haven't tested any other version. The Rust bindings support 3.4 to 9.1. Without `libdav1d` in it, AV1 videos need a graphics card that can decode them.
+
+Set these variables before you build:
+
+| Variable | Value |
+| --- | --- |
+| `FFMPEG_DIR` | The FFmpeg folder that contains `bin`, `include` and `lib` |
+| `LIBCLANG_PATH` | The folder that contains `libclang.dll` |
+
+Then build and start it:
 
 ```sh
 cargo run -p ferristube
 ```
 
-## How the code hangs together
+The first build takes a while. Add `--release` for a build that's as fast as the published one. On Linux, also run `cargo build -p ferristube-sign-in-sys`, or signing in only works through your browser.
 
-The README lists [every folder](README.md#folder-layout). From the outside in:
+For Linux and macOS, [`.github/actions/prepare`](.github/actions/prepare/action.yml) has the exact steps for a clean computer.
 
-- `apps/desktop` and `apps/mobile` draw the interface with GPUI. Pages and controls are here, and as little else as possible.
-- `crates/ferristube-ui` and `crates/ferristube-backend` are what both apps share.
-- The other crates each do one job and know nothing about the interface. `ferristube-innertube` reads YouTube's pages, and `ferristube-player` plays videos.
-- Crates that end in `-sys` hold everything that depends on a system or a graphics API.
-- `vendor` has copies of GPUI's crates with changes of ours. Each has a `PATCHES.md` that lists them. If you change something there, add it to that list.
+## Build a package
+
+`ferristube-packager` writes finished packages to `target/dist`. All of them need [cargo-about](https://github.com/EmbarkStudios/cargo-about), which collects the licences of the crates. Install it with `cargo install cargo-about`.
+
+### Windows
+
+```sh
+cargo run -p ferristube-packager
+```
+
+This creates the installer and the portable zip. You need [Inno Setup](https://jrsoftware.org/isinfo.php) 6 or 7, which you can get with `winget install JRSoftware.InnoSetup`. If it's in an unusual folder, set `INNO_SETUP_DIR`. The FFmpeg folder has to include FFmpeg's `LICENSE` and `README.txt`.
+
+### Android
+
+```sh
+cargo run -p ferristube-packager -- android
+```
+
+You need Rust's `aarch64-linux-android` target and these variables:
+
+| Variable | Value |
+| --- | --- |
+| `ANDROID_HOME` | Android's SDK, with a platform, the build tools and the NDK |
+| `ANDROID_NDK_HOME` | The NDK, if it isn't in the SDK's `ndk` folder |
+| `JAVA_HOME` | A JDK, version 17 or later |
+| `FFMPEG_DIR` | The output of `crates/ferristube-build-sys/android/ffmpeg.sh`. The script explains how to run it. |
+| `FERRISTUBE_KEYSTORE`, `FERRISTUBE_KEYSTORE_PASSWORD` | The key to sign with. If you leave them out, the packager uses a test key. |
+
+Android only installs an update that has the same key as the app it replaces.
+
+### iPhone
+
+```sh
+cargo run -p ferristube-packager -- ios
+```
+
+This creates an unsigned `.ipa`. You need a Mac with Xcode, Rust's `aarch64-apple-ios` target, and `FFMPEG_DIR` set to the output of `crates/ferristube-build-sys/ios/ffmpeg.sh`.
+
+### On GitHub
+
+The "Packages" workflow builds packages for every system. You can start it by hand and find the files under "Artifacts" for two weeks. Its APK has a test key and says so in its name. Never publish that one, because people couldn't update from it.
+
+## Publish a release
+
+This is for maintainers.
+
+1. Set the version in `Cargo.toml`.
+2. Push a tag with the same number, such as `v0.1.0`.
+3. GitHub builds all packages and puts them into a draft release. If a job fails, choose "Re-run failed jobs".
+4. Try the packages and publish the draft.
+
+The release workflow signs the APK with the real key. It needs two secrets in the environment `android-signing`: `ANDROID_KEYSTORE`, which is the key file as Base64, and `ANDROID_KEYSTORE_PASSWORD`. If they're missing, the workflow stops before it builds anything.
+
+## How the code is organized
+
+`apps/desktop` and `apps/mobile` draw the interface with GPUI and contain little else. `ferristube-ui` and `ferristube-backend` hold what both apps share. Every other crate has one job and doesn't know about the interface. Code that depends on a system or a graphics API goes into a crate that ends in `-sys`.
+
+`vendor` has copies of GPUI's crates with our changes. Each has a `PATCHES.md` that lists them, so add yours there if you change something.
+
+| Folder | Contents |
+| --- | --- |
+| `apps/desktop` | The app: window, pages and player controls |
+| `apps/mobile` | The app for phones |
+| `crates/ferristube-ui` | What both apps look like: colours, icons, fonts and motion |
+| `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
+| `crates/ferristube-player` | Downloading, decoding, audio and timing |
+| `crates/ferristube-innertube` | YouTube's internal API: pages, streams, ads and reports |
+| `crates/ferristube-challenge` | Solves the JavaScript challenges in stream links |
+| `crates/ferristube-account` | Sign-in sessions and request signing |
+| `crates/ferristube-downloads` | Saves videos and exports them as files |
+| `crates/ferristube-link` | Pairing with your other devices, and handing videos over |
+| `crates/ferristube-cast` | Finding TVs and playing videos on them |
+| `crates/ferristube-extension` | The interface that every built-in extension uses |
+| `crates/ferristube-sign-in-page`, `-sign-in-sys` | The sign-in window. On Linux it's a program of its own, `ferristube-sign-in`. |
+| `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
+| `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
+| `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
+| `crates/ferristube-packager` | Builds the packages for all systems |
+| `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
+| `vendor` | Patched copies of eight GPUI crates |
+| `licenses` | Licence texts for third-party code |
 
 ## Rules for code
 
 - `cargo fmt --all` changes nothing, and `cargo clippy --workspace` has no warnings.
-- Nothing slow runs on the thread that draws: no network, no disk, no decoding.
-- Code that runs for each frame, each audio buffer or each row of a list doesn't allocate memory. Work things out once, when something changes.
+- Network, disk and decoding never run on the thread that draws.
+- Code that runs for each frame, each audio buffer or each row of a list doesn't allocate memory. Compute results once, when something changes.
 - Every cache has a limit.
 - Data from the network, a file or a decoder never crashes the app. Return an error with a sentence that says what was being done. `expect` is for things that can't happen, and its message says why.
 - Code for one system goes into a `-sys` crate, and looks the same from outside on every system.
 - Every `unsafe` block has a `SAFETY:` comment.
-- One file is about one thing. Import names instead of writing whole paths.
-- Comment only what the code can't say itself, such as why something odd is needed.
+- Each file covers one topic. Import names instead of writing whole paths.
+- Only comment what the code can't show, such as the reason for a workaround.
 - Use a maintained crate for parsing, cryptography and codecs. Its licence has to fit GPL-3.0.
 - Words in the app are short and plain.
 
-There are no unit tests in the repository, and pull requests can't add any. Say in the pull request how you tried your change, and on which system. For anything that people see, add a picture from before and after.
+We don't keep unit tests in the repository, so please don't add any. In the pull request, say how you tried your change and on which system. If it changes how something looks, add screenshots from before and after.
 
 ## Commits and pull requests
 
 - One change for each commit, and one topic for each pull request.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), such as `fix(player): keep the sound going when the speed stays the same`. The types are `feat`, `fix`, `refactor`, `perf`, `docs`, `style`, `build`, `ci`, `chore` and `revert`.
-- The first line is an order in small letters, without a period, and has about 72 characters at most. If the reason isn't clear from it, explain it below.
+- Write the first line in the imperative and in small letters, without a period, and keep it to about 72 characters. If the reason isn't obvious, explain it below.
 - Leave out lines that name an AI tool, such as `Co-Authored-By` or "Generated with".
 
-GitHub then checks these, and all have to pass:
+These checks have to pass on GitHub:
 
 | Check | What it does |
 | --- | --- |

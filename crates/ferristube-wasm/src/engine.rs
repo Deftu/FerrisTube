@@ -7,8 +7,8 @@ use wasmtime::component::{Component, HasSelf, InstancePre, Linker};
 use wasmtime::{Config, Engine as Wasmtime};
 
 use crate::bindings::{
-    ExtensionPre, WithPageHooksPre, WithPlaybackHooksPre, cards, clock, control, log, markers, pages, playing,
-    settings, spots, store, types, web,
+    ExtensionPre, WithPageHooksPre, WithPictureHooksPre, WithPlaybackHooksPre, cards, clock, control, log, markers,
+    pages, picture, playing, settings, spots, store, types, web,
 };
 use crate::limits::TICK;
 use crate::package::Package;
@@ -27,6 +27,7 @@ pub struct Prepared {
     pub instance: InstancePre<State>,
     pub has_playback_hooks: bool,
     pub has_page_hooks: bool,
+    pub has_picture_hooks: bool,
 }
 
 // Moves the clock that calls are interrupted by, and only while there is one.
@@ -92,7 +93,12 @@ impl Engine {
             ensure!(permissions.pages, "it wants to change pages, but its manifest doesn't ask for it");
             WithPageHooksPre::new(instance.clone()).map_err(plain)?;
         }
-        Ok(Prepared { instance, has_playback_hooks, has_page_hooks })
+        let has_picture_hooks = exports("picture-hooks");
+        if has_picture_hooks {
+            ensure!(permissions.picture, "it wants to see the video, but its manifest doesn't ask for \"picture\"");
+            WithPictureHooksPre::new(instance.clone()).map_err(plain)?;
+        }
+        Ok(Prepared { instance, has_playback_hooks, has_page_hooks, has_picture_hooks })
     }
 
     // Only for a better message. What it may not use isn't linked, so it could never start.
@@ -104,6 +110,7 @@ impl Engine {
             let is_allowed = match name {
                 "types" | "cards" | "settings" | "store" | "clock" | "log" => true,
                 "playing" => permissions.playing,
+                "picture" => permissions.picture,
                 "spots" => permissions.playing && permissions.slots.contains(&Slot::Video),
                 "markers" => permissions.playing && permissions.slots.contains(&Slot::Bar),
                 "web" => !permissions.sites.is_empty(),
@@ -133,6 +140,9 @@ impl Engine {
             if permissions.slots.contains(&Slot::Bar) {
                 markers::add_to_linker::<_, HasSelf<State>>(&mut linker, state)?;
             }
+        }
+        if permissions.picture {
+            picture::add_to_linker::<_, HasSelf<State>>(&mut linker, state)?;
         }
         if !permissions.sites.is_empty() {
             web::add_to_linker::<_, HasSelf<State>>(&mut linker, state)?;

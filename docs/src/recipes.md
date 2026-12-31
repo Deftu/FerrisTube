@@ -68,6 +68,60 @@ index out of bounds: the len is 0 but the index is 3
 
 If FerrisTube has turned your extension off, turn it on again and open the log. It begins with "Before the restart:" and the last words.
 
+## Notice when a corner of the video changes
+
+This watches the upper left corner and writes its brightness to the log each time it changes. The manifest needs `"playing": true` and `"picture": true`. [Seeing parts of the video](events.md#seeing-parts-of-the-video) explains the numbers.
+
+<!-- from examples/extensions/recipes/src/corner.rs -->
+```rust
+use crate::ferristube::extension::picture::{Cause, CutOut, WatchedArea};
+use crate::ferristube::extension::types::Area;
+use crate::ferristube::extension::{log, picture};
+
+const CORNER: u32 = 1;
+
+// The upper left corner, a tenth of the picture each way.
+pub fn watch() {
+    let corner = WatchedArea {
+        id: CORNER,
+        area: Area { x: 0.0, y: 0.0, width: 0.1, height: 0.1 },
+        columns: 16,
+        rows: 9,
+        threshold: 24.0,
+        pause: 1.0,
+        again: None,
+    };
+    if let Err(refusal) = picture::watch(&[corner]) {
+        log::write(&format!("The corner can't be watched: {refusal:?}"));
+    }
+}
+
+pub fn see(cut_out: CutOut, pixels: &[u8]) {
+    if cut_out.id != CORNER || cut_out.cause == Cause::First {
+        return;
+    }
+    // Red, green and blue of each pixel, one after the other.
+    let sum: usize = pixels.iter().copied().map(usize::from).sum();
+    let brightness = sum / pixels.len().max(1);
+    log::write(&format!("At {:.1} s, the corner changed. Its brightness is {brightness} of 255.", cut_out.time));
+}
+```
+
+Call `corner::watch()` once, in `start`. The cut-outs come to a function of their own, so your `lib.rs` needs another world and one more `impl`, with the name of your own type instead of `MyExtension`:
+
+```rust
+use exports::ferristube::extension::picture_hooks::Guest as PictureGuest;
+use ferristube::extension::picture::CutOut;
+
+wit_bindgen::generate!({ path: "wit", world: "extension-with-picture" });
+
+impl PictureGuest for MyExtension {
+    fn see(cut_out: CutOut, pixels: Vec<u8>) {
+        corner::see(cut_out, &pixels);
+    }
+}
+```
+
 ## A spot that follows something
 
 This one follows a balloon that crosses the picture in 30 seconds and comes back. Call `spot::place()` for every `playing-changed`. Your extension needs `"slots": ["video"]`.

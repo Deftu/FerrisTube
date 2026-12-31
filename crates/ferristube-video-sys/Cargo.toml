@@ -12,12 +12,18 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 ffmpeg-next.workspace = true
+parking_lot.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+find-msvc-tools = "0.1.11"
 
 [target.'cfg(target_os = "android")'.dependencies]
 ferristube-android-sys.workspace = true
 log.workspace = true
 ndk-sys = { version = "0.6", features = ["media"] }
-parking_lot.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 log.workspace = true

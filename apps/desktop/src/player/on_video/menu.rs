@@ -67,12 +67,15 @@ impl PlayerView {
             let has_cards = !extension.shows.cards.is_empty();
             let hides_spots = UserExtensions::preference(&extension.id, cx).hides_spots;
             let is_hidden = if has_cards { place == CardPlace::Hidden } else { hides_spots };
+            let is_in = |place| extension.cards_in(place, cx).next().is_some();
             let name = match place {
                 _ if is_hidden => "Hidden",
                 _ if !has_cards => CardPlace::Video.name(),
-                place => place.name(),
+                _ if is_in(CardPlace::Video) && is_in(CardPlace::Beside) => "On and beside the video",
+                _ if is_in(CardPlace::Beside) => CardPlace::Beside.name(),
+                _ => CardPlace::Video.name(),
             };
-            let (id, first) = (extension.id.clone(), extension.places().next());
+            let id = extension.id.clone();
             setting_row(("extension", index))
                 .child(img(extension.icon.clone()).flex_none().size(px(24.0)).rounded(px(4.0)))
                 .child(div().flex_1().min_w_0().truncate().child(extension.name.clone()))
@@ -84,7 +87,7 @@ impl PlayerView {
                             &id,
                             |preference| {
                                 preference.hides_spots = !is_hidden;
-                                preference.place = if is_hidden { first } else { Some(CardPlace::Hidden) };
+                                preference.place = if is_hidden { None } else { Some(CardPlace::Hidden) };
                             },
                             cx,
                         );

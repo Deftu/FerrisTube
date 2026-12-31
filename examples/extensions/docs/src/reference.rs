@@ -38,7 +38,7 @@ pub fn page(wit: &Path) -> Result<String> {
     }
     writeln!(page, "## Types\n")?;
     for (name, id) in &resolve.interfaces[types].types {
-        write_type(&mut page, &resolve, name, &resolve.types[*id])?;
+        write_type(&mut page, &resolve, name, &resolve.types[*id], "###")?;
     }
     writeln!(page, "## Worlds\n")?;
     for (name, id) in &package.worlds {
@@ -72,6 +72,12 @@ fn write_interface(page: &mut String, resolve: &Resolve, name: &str, interface: 
         write_item_docs(page, &function.docs)?;
     }
     page.push('\n');
+    for (name, id) in &interface.types {
+        // The others only stand for one of "Types", which are listed there.
+        if !matches!(resolve.types[*id].kind, TypeDefKind::Type(_)) {
+            write_type(page, resolve, name, &resolve.types[*id], "####")?;
+        }
+    }
     Ok(())
 }
 
@@ -81,9 +87,9 @@ fn signature(resolve: &Resolve, function: &Function) -> String {
     format!("{}({}){result}", function.name, parameters.collect::<Vec<_>>().join(", "))
 }
 
-fn write_type(page: &mut String, resolve: &Resolve, name: &str, definition: &TypeDef) -> Result<()> {
+fn write_type(page: &mut String, resolve: &Resolve, name: &str, definition: &TypeDef, heading: &str) -> Result<()> {
     let kind = definition.kind.as_str();
-    writeln!(page, "### {kind} `{name}`\n")?;
+    writeln!(page, "{heading} {kind} `{name}`\n")?;
     write_docs(page, &definition.docs, "")?;
     let typed = |name: &str, ty: Option<&Type>| match ty {
         Some(ty) => format!("- `{name}`: `{}`", type_name(resolve, ty)),

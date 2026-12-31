@@ -6,9 +6,12 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc::Sender as AskSender;
 use tokio::sync::watch::Sender;
 
+use crate::bindings::picture::Availability;
 use crate::bindings::types::{Caption, Card, Chapter, Marker, NowPlaying, Refusal, Setting, Spot};
 use crate::inbox::Inbox;
 use crate::limits::{LOG_LINE, LOG_LINES};
+use crate::permissions::Slot;
+use crate::picture::Wanted;
 use crate::store::Store;
 use crate::text::{clean, is_longer};
 use crate::trouble::Trouble;
@@ -17,10 +20,17 @@ use crate::trouble::Trouble;
 pub struct Shown {
     pub status: Status,
     // In the order in which they first appeared.
-    pub cards: Vec<Arc<Card>>,
+    pub cards: Vec<ShownCard>,
     // For the video that plays.
     pub spots: Arc<[Spot]>,
     pub markers: Arc<[Marker]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShownCard {
+    pub card: Arc<Card>,
+    // Where it goes until the person moves it, if that isn't the extension's first slot.
+    pub slot: Option<Slot>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +64,8 @@ pub struct Shared {
     pub settings: Mutex<BTreeMap<String, Setting>>,
     pub store: Mutex<Store>,
     pub shown: Sender<Shown>,
+    pub wanted: Sender<Wanted>,
+    pub availability: Mutex<Availability>,
     log: Mutex<VecDeque<String>>,
     asks: AskSender<Ask>,
     // Before that, the thread compiles and has nothing to save.
@@ -68,6 +80,9 @@ pub struct Playing {
     pub chapters: Arc<[Chapter]>,
     pub captions: Option<Arc<[Caption]>>,
     pub has_asked_for_captions: bool,
+    // Nothing until the page has loaded.
+    pub description: Option<Arc<str>>,
+    pub published: Option<Arc<str>>,
 }
 
 impl Shared {
@@ -78,6 +93,8 @@ impl Shared {
             settings: Mutex::new(settings),
             store: Mutex::new(store),
             shown: Sender::new(Shown::default()),
+            wanted: Sender::new(Wanted::default()),
+            availability: Mutex::new(Availability::Nothing),
             log: Mutex::default(),
             asks,
             is_compiled: AtomicBool::default(),
@@ -97,8 +114,22 @@ impl Shared {
         self.asks.try_send(ask).map_err(|_| Refusal::TooOften)
     }
 
-    // Takes away all that it drew.
+    pub fn watch(&self, wanted: Wanted) {
+        self.inbox.expect_pictures(wanted.revision);
+        self.wanted.send_replace(wanted);
+    }
+
+    // For another video, so that nothing of the one before comes after it.
+    pub fn watch_anew(&self) {
+        let areas = self.wanted.borrow().areas.clone();
+        if !areas.is_empty() {
+            self.watch(Wanted::new(areas));
+        }
+    }
+
+    // Takes away all that it drew, and what it wanted to see.
     pub fn restart(&self, status: Status) {
+        self.watch(Wanted::default());
         self.shown.send_replace(Shown { status, ..Shown::default() });
     }
 

@@ -4,9 +4,10 @@ use wasmtime::component::Instance;
 use wasmtime::{CallHook, Error, Result as WasmResult, Store, Trap, UpdateDeadline};
 
 use crate::bindings::types::{Change, Decision, Event, ItemChange, PageItem, Place, Upcoming, Verdict};
-use crate::bindings::{Extension, WithPageHooks, WithPlaybackHooks};
+use crate::bindings::{Extension, WithPageHooks, WithPictureHooks, WithPlaybackHooks};
 use crate::cards::check_time;
 use crate::engine::{Engine, Prepared};
+use crate::inbox::PictureMail;
 use crate::limits::{CALL, COPIED, LABEL, START};
 use crate::state::State;
 use crate::text::{clean, is_longer};
@@ -19,6 +20,7 @@ pub struct Guest<'a> {
     extension: Extension,
     playback: Option<WithPlaybackHooks>,
     page: Option<WithPageHooks>,
+    picture: Option<WithPictureHooks>,
 }
 
 impl<'a> Guest<'a> {
@@ -49,7 +51,16 @@ impl<'a> Guest<'a> {
         let page = hooks(prepared.has_page_hooks, &mut store, &instance, |store, instance| {
             WithPageHooks::new(store, instance)
         })?;
-        Ok(Self { engine, store, extension, playback, page })
+        let picture = hooks(prepared.has_picture_hooks, &mut store, &instance, |store, instance| {
+            WithPictureHooks::new(store, instance)
+        })?;
+        Ok(Self { engine, store, extension, playback, page, picture })
+    }
+
+    pub fn see(&mut self, mail: &PictureMail) -> Result<(), Halt> {
+        let Some(picture) = &self.picture else { return Ok(()) };
+        let hooks = picture.ferristube_extension_picture_hooks();
+        limited(self.engine, &mut self.store, CALL, |store| hooks.call_see(store, mail.cut_out, &mail.pixels))
     }
 
     pub fn tell(&mut self, event: &Event) -> Result<(), Halt> {

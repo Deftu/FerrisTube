@@ -3,21 +3,22 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Error, Result, bail};
-use ferristube_video_sys::{Colors, Gpu, Sphere, Texture, hardware_decoder};
+use ferristube_video_sys::{Colors, Gpu, Looks, Sphere, Texture, Visible, Watch, hardware_decoder};
 use ffmpeg_next::codec::decoder::Video as Decoder;
 use ffmpeg_next::codec::threading::{Config as Threading, Type as ThreadingType};
-use ffmpeg_next::codec::{Context as CodecContext, Id};
+use ffmpeg_next::codec::{Context as CodecContext, Flags as CodecFlags, Id};
 use ffmpeg_next::ffi::AVMediaType;
 use ffmpeg_next::format::Pixel;
 use ffmpeg_next::frame::Video;
 use ffmpeg_next::software::scaling::{Context as Scaler, Flags};
 use ffmpeg_next::{Packet, codec, decoder};
-use parking_lot::{Condvar, Mutex};
+use parking_lot::{Condvar, Mutex, MutexGuard};
 use reqwest::Client;
 use tokio::runtime::Handle;
 
 use crate::clock::{Clock, VideoJob};
 use crate::demux::Read;
+use crate::eyes::Eyes;
 use crate::file_colors::FileColors;
 use crate::input::Input;
 use crate::source::{self, Place, Source};
@@ -28,6 +29,8 @@ const NEEDED_AFTER_STALL: usize = 3;
 // Shows a frame on the refresh closest to its time instead of the one after it.
 const LEAD: f64 = 0.004;
 const LATE: f64 = 0.1;
+// How soon to look again for cut-outs that the graphics card is about to finish, if no picture wakes the thread.
+const CUTTING: Duration = Duration::from_millis(4);
 const MAX_FAILURES: u32 = 10;
 const ADAPTER_TIMEOUT: Duration = Duration::from_secs(1);
 // Windows needs a moment to bring a graphics card back.
@@ -124,6 +127,7 @@ impl VideoTrack {
         place: Place,
         clock: Arc<Clock>,
         adapter: Arc<Adapter>,
+        watch: Arc<Watch>,
     ) -> Result<Arc<Self>> {
         let source = source::open(runtime, client, place, AVMediaType::AVMEDIA_TYPE_VIDEO, LEAST_AHEAD);
         clock.add_video_source(&source);
@@ -140,6 +144,7 @@ impl VideoTrack {
                     software: false,
                     recoveries: 0,
                     pipeline: None,
+                    eyes: Eyes::new(watch),
                 };
                 worker.run();
             })
@@ -258,8 +263,14 @@ impl VideoTrack {
         changed
     }
 
+    // A new quality that isn't on screen yet would show everything a second time. While the video is paused, nothing
+    // that comes in changes.
+    fn is_seen(&self) -> bool {
+        self.clock.control.is_wanted() && self.queue.lock().active
+    }
+
     // Returns false once the epoch is over.
-    fn push(&self, epoch: u64, pts: f64, frame: Frame) -> bool {
+    fn push(&self, epoch: u64, pts: f64, frame: Frame, eyes: &mut Eyes) -> bool {
         let mut queue = self.queue.lock();
         loop {
             if queue.epoch != epoch || self.source.is_closed() {
@@ -273,7 +284,17 @@ impl VideoTrack {
                 queue.advance(self.clock.position());
                 continue;
             }
-            let timeout = Duration::from_millis(if self.clock.control.is_wanted() { 50 } else { 1000 });
+            let mut timeout = Duration::from_millis(if self.clock.control.is_wanted() { 50 } else { 1000 });
+            if eyes.are_busy() {
+                // The window's thread takes the lock too, and mustn't wait for this.
+                MutexGuard::unlocked(&mut queue, || eyes.collect());
+                if queue.frames.len() < QUEUE || queue.epoch != epoch {
+                    continue;
+                }
+                if eyes.are_busy() {
+                    timeout = CUTTING;
+                }
+            }
             self.space.wait_for(&mut queue, timeout);
         }
         queue.frames.push_back((pts, frame));
@@ -334,6 +355,7 @@ struct Worker {
     software: bool,
     recoveries: u32,
     pipeline: Option<Pipeline>,
+    eyes: Eyes,
 }
 
 struct Pipeline {
@@ -380,6 +402,7 @@ impl Worker {
                     }
                 }
                 self.pipeline = None;
+                self.eyes.close();
                 self.track.restart(job.epoch);
                 job.place = job.place.map(|_| self.track.clock.position());
             }
@@ -422,6 +445,7 @@ impl Worker {
             pipeline.input.seek(start)?;
         }
         pipeline.decoder.flush();
+        self.eyes.forget();
 
         let mut packet = Packet::empty();
         let mut decoded = Video::empty();
@@ -481,7 +505,17 @@ impl Worker {
                 }
                 let sphere = pipeline.sphere.clone();
                 let colors = pipeline.colors.of(&decoded);
-                let converted = pipeline.converter.convert(&mut pipeline.gpu, &decoded, colors, sphere);
+                let Visible { width, height, .. } = Visible::of(&decoded);
+                let mut looks = None;
+                // The flat picture of a video that goes all around the person looks like nothing on screen.
+                if !self.eyes.are_closed() && sphere.is_none() {
+                    self.eyes.collect();
+                    if self.track.is_seen() {
+                        self.eyes.follow(&pipeline.gpu);
+                        looks = self.eyes.looks(pts, colors, [width, height]);
+                    }
+                }
+                let converted = pipeline.converter.convert(&mut pipeline.gpu, &decoded, colors, sphere, looks);
                 if pipeline.gpu.is_lost() {
                     return Ok(Outcome::Recover);
                 }
@@ -505,13 +539,13 @@ impl Worker {
                     let stats = &mut self.track.queue.lock().stats;
                     stats.codec = codec_name(pipeline.decoder.id());
                     stats.is_hardware = is_hardware;
-                    (stats.width, stats.height) = (decoded.width(), decoded.height());
+                    (stats.width, stats.height) = (width, height);
                     stats.is_sphere = pipeline.sphere.is_some();
                     stats.frame_rate = frame_rate;
                     stats.transfer = decoded.color_transfer_characteristic().name().unwrap_or_default();
                     stats.primaries = decoded.color_primaries().name().unwrap_or_default();
                 }
-                if !self.track.push(job.epoch, pts, frame) {
+                if !self.track.push(job.epoch, pts, frame, &mut self.eyes) {
                     return Ok(Outcome::Done);
                 }
                 last_push = Instant::now();
@@ -525,6 +559,7 @@ impl Worker {
                 }
                 Read::End => {
                     self.track.finish(job.epoch, end);
+                    self.eyes.finish();
                     return Ok(Outcome::Done);
                 }
                 _ => {}
@@ -557,6 +592,8 @@ fn open_decoder(input: &Input, gpu: &Gpu, software: bool) -> Result<Decoder> {
     let codec = codec.context("FFmpeg has no decoder for this video")?;
     if software {
         context.set_threading(Threading { kind: ThreadingType::Frame, count: 0 });
+        // Otherwise it leaves in some of what is cropped on the left, to keep its rows aligned.
+        context.set_flags(CodecFlags::UNALIGNED);
     } else {
         context.set_threading(Threading { kind: ThreadingType::None, count: 1 });
         gpu.attach(&mut context);
@@ -574,18 +611,26 @@ struct Converter {
 }
 
 impl Converter {
-    fn convert(&mut self, gpu: &mut Gpu, frame: &Video, colors: Colors, sphere: Option<Arc<Sphere>>) -> Result<Frame> {
+    fn convert(
+        &mut self,
+        gpu: &mut Gpu,
+        frame: &Video,
+        colors: Colors,
+        sphere: Option<Arc<Sphere>>,
+        looks: Option<Looks<'_>>,
+    ) -> Result<Frame> {
         let texture = if Gpu::is_hardware_frame(frame) {
-            gpu.copy(frame)?
-        } else if matches!(frame.format(), Pixel::NV12 | Pixel::P010LE) {
-            gpu.upload(frame, &mut self.scratch)?
+            gpu.copy(frame, looks)?
+        } else if matches!(frame.format(), Pixel::NV12 | Pixel::P010LE) && has_even_sides(frame) {
+            gpu.upload(frame, &mut self.scratch, looks)?
         } else {
             let converted = self.rescale(frame)?;
-            gpu.upload(&converted, &mut self.scratch).inspect(|_| self.converted = Some(converted))?
+            gpu.upload(&converted, &mut self.scratch, looks).inspect(|_| self.converted = Some(converted))?
         };
         Ok(Frame { texture, colors, sphere })
     }
 
+    // Into a picture with even sides, because each sample of chroma belongs to four pixels.
     fn rescale(&mut self, frame: &Video) -> Result<Video> {
         let (format, width, height) = (frame.format(), frame.width(), frame.height());
         if width == 0 || height == 0 {
@@ -599,13 +644,40 @@ impl Converter {
             }
             none => none.insert(Scaler::get(format, width, height, target, width, height, Flags::BILINEAR)?),
         };
+        let (full_width, full_height) = (width.next_multiple_of(2), height.next_multiple_of(2));
         let mut converted = self
             .converted
             .take()
-            .filter(|old| (old.format(), old.width(), old.height()) == (target, width, height))
-            .unwrap_or_else(|| Video::new(target, width, height));
-        scaler.run(frame, &mut converted).context("converting a frame")?;
+            .filter(|old| (old.format(), old.width(), old.height()) == (target, full_width, full_height))
+            .unwrap_or_else(|| Video::new(target, full_width, full_height));
+        // The scaler would stretch the picture to fill it.
+        converted.set_width(width);
+        converted.set_height(height);
+        let scaled = scaler.run(frame, &mut converted);
+        converted.set_width(full_width);
+        converted.set_height(full_height);
+        scaled.context("converting a frame")?;
+        repeat_edges(&mut converted, width as usize, height as usize);
         Ok(converted)
+    }
+}
+
+fn has_even_sides(frame: &Video) -> bool {
+    frame.width().is_multiple_of(2) && frame.height().is_multiple_of(2)
+}
+
+// Fills the last column and row of luma if the picture has one less. Chroma always covers them.
+fn repeat_edges(frame: &mut Video, width: usize, height: usize) {
+    let sample = if frame.format() == Pixel::P010LE { 2 } else { 1 };
+    let (stride, row) = (frame.stride(0), width * sample);
+    let luma = frame.data_mut(0);
+    if !width.is_multiple_of(2) {
+        for line in luma.chunks_exact_mut(stride).take(height) {
+            line.copy_within(row - sample..row, row);
+        }
+    }
+    if !height.is_multiple_of(2) {
+        luma.copy_within((height - 1) * stride..height * stride, height * stride);
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "slide-finder",
+  "name": "Slide finder",
+  "author": "FerrisTube examples",
+  "version": "1.0.0",
+  "description": "Lists the slides of a talk while you watch it, so that you can go back to one. It looks at the middle of the video, and nothing leaves your computer.",
+  "license": "GPL-3.0-only",
+  "permissions": { "playing": true, "picture": true, "slots": ["beside", "bar"] }
+}

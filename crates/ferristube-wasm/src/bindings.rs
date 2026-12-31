@@ -10,6 +10,17 @@ mod playback {
     });
 }
 
+mod picture_hooks {
+    wasmtime::component::bindgen!({
+        path: "wit",
+        world: "with-picture-hooks",
+        with: {
+            "ferristube:extension/types": super::types,
+            "ferristube:extension/picture": super::picture,
+        },
+    });
+}
+
 mod page {
     wasmtime::component::bindgen!({
         path: "wit",
@@ -19,8 +30,9 @@ mod page {
 }
 
 pub use base::ferristube::extension::{
-    cards, clock, control, log, markers, pages, playing, settings, spots, store, types, web,
+    cards, clock, control, log, markers, pages, picture, playing, settings, spots, store, types, web,
 };
 pub use base::{Extension, ExtensionPre};
 pub use page::{WithPageHooks, WithPageHooksPre};
+pub use picture_hooks::{WithPictureHooks, WithPictureHooksPre};
 pub use playback::{WithPlaybackHooks, WithPlaybackHooksPre};

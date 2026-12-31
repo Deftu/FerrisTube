@@ -25,6 +25,7 @@ use objc2_core_video::{
 
 use self::decoder::{VideoToolbox, decoded, has_ten_bits};
 use crate::software::{Shape, next_id, rows};
+use crate::watch::Looks;
 
 pub struct Gpu {
     decoder: Option<VideoToolbox>,
@@ -65,7 +66,7 @@ impl Gpu {
     }
 
     // Shares the decoder's own picture. The decoder doesn't use that memory again while anybody holds it.
-    pub fn copy(&mut self, frame: &Video) -> Result<Arc<Texture>> {
+    pub fn copy(&mut self, frame: &Video, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         let buffer = decoded(frame).context("not a hardware frame")?;
         let is_ten_bit = has_ten_bits(&buffer);
         // Both formats need even sides.
@@ -74,7 +75,7 @@ impl Gpu {
         Ok(Arc::new(Texture { buffer, id: next_id(), width, height, is_ten_bit }))
     }
 
-    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>) -> Result<Arc<Texture>> {
+    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         let shape = Shape::of(frame)?;
         let is_full_range = frame.color_range() == Range::JPEG;
         let pool = match self.pool.take() {

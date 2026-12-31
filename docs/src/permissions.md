@@ -7,11 +7,12 @@ An extension gets nothing that isn't in its manifest. FerrisTube checks this aga
 | In the manifest | In the window before installing |
 | --- | --- |
 | `"playing": true` | Can see what you watch, with its chapters and captions |
+| `"picture": true` | Can see parts of the video |
 | `"video"` in `slots` | Can show things on the video |
 | `"api.example.org"` in `sites` | Can connect to api.example.org |
 | Only `"beside"` or `"bar"` | Nothing. If there are no other lines either, it says "It can only show cards and keep its own data." |
 
-With `playing` and at least one site, there's a warning too: "The sites it connects to can find out what you watch."
+With `playing` and at least one site, there's a warning too: "The sites it connects to can find out what you watch." With `picture` too, it goes on: "It could also send them the parts of the video that it sees."
 
 Below that, FerrisTube always says that it hasn't checked the extension.
 
@@ -23,6 +24,7 @@ Below that, FerrisTube always says that it hasn't checked the extension.
 | --- | --- |
 | `cards`, `settings`, `store`, `clock`, `log` | Nothing |
 | `playing` | `playing` |
+| `picture`, `picture-hooks` | `playing` and `picture` |
 | `markers` | `playing`, and `bar` in `slots` |
 | `spots` | `playing`, and `video` in `slots` |
 | The `corner` look of a card | `video` in `slots` |
@@ -35,6 +37,7 @@ Below that, FerrisTube always says that it hasn't checked the extension.
 - Leave out `video` if your cards are fine beside the video. That's one line less to agree to.
 - Name only the site that you really ask. If your server can pass on what another site says, you need one site instead of two.
 - Without `playing` you only learn when somebody presses something or changes an option. That's enough for a card with links and buttons.
+- Leave out `picture` if the captions or the chapters tell you enough. Many people will think twice about an extension that looks at the video. If yours does, say in the description what it looks for.
 - Without a site, nothing that you learn about the person can leave their computer. If that's true for your extension, say so in the description.
 
 Sites are whole names. `example.org` doesn't include `api.example.org`, and `*` doesn't work.
@@ -49,4 +52,4 @@ If the person allowed your extension to hear about private videos, they have to 
 
 ## What the person can change later
 
-In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. They can't take away one permission and keep the others.
+In the settings of each extension, people can move the cards or hide them, let cards on the video come and go with the controls, turn off spots, and allow private and unlisted videos. That last one is only about what plays: nobody's extension ever sees the picture of such a video. They can't take away one permission and keep the others.

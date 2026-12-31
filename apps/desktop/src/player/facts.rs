@@ -1,5 +1,6 @@
 use std::mem::take;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use ferristube_innertube::Watch;
 use gpui::{Context, SharedString};
@@ -7,6 +8,7 @@ use gpui::{Context, SharedString};
 use super::replays::Replays;
 use super::view::PlayerView;
 use crate::cards::CardView;
+use crate::exact_dates::plain_date;
 
 // What only the video's page knows.
 #[derive(Default)]
@@ -20,6 +22,9 @@ pub struct Facts {
     pub is_public: Option<bool>,
     // Its id and its name.
     pub channel: Option<(SharedString, SharedString)>,
+    pub description: Arc<str>,
+    // Written like 2026-03-05.
+    pub published: Option<Arc<str>>,
 }
 
 pub struct Chapter {
@@ -45,6 +50,8 @@ impl PlayerView {
             subscription: Some((watch.channel.id.clone().into(), watch.channel.is_subscribed)),
             is_public: Some(watch.is_public),
             channel: Some((watch.channel.id.clone().into(), watch.channel.name.clone().into())),
+            description: watch.description.text.clone(),
+            published: watch.exact_date.as_deref().and_then(plain_date),
         };
         self.show_watermark_subscription(&watch.channel.id, watch.channel.is_subscribed);
         self.follow_channel_speed(cx);

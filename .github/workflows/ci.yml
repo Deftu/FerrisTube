@@ -96,6 +96,6 @@ jobs:
       - name: Pack every extension
         run: |
           cargo build --release --locked --package ferristube-pack
-          for extension in template bookmarks break-reminder caption-finder recipes; do
+          for extension in template bookmarks break-reminder caption-finder slide-finder recipes; do
             (cd "$extension" && "$CARGO_TARGET_DIR/release/ferristube-pack")
           done

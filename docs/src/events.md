@@ -4,11 +4,13 @@ FerrisTube calls `start` once, and then `handle` with one event at a time. `now(
 
 You need `"playing": true` for all of this but `settings-changed`, `pressed` and `response`.
 
+To see the video itself, go to [Seeing parts of the video](#seeing-parts-of-the-video).
+
 ## The events
 
 | Event | When it comes |
 | --- | --- |
-| `playing-changed` | Another video plays, or none. The state, the speed, the title or the length has changed. Chapters or captions have loaded. |
+| `playing-changed` | Another video plays, or none. The state, the speed, the title or the length has changed. Chapters or captions have loaded. The answer of `picture::now()` has changed. |
 | `position-changed` | About once for every second of the video, and after a jump. Its number is the position in seconds. |
 | `pressed` | Somebody pressed something with the action `tell` |
 | `settings-changed` | Somebody changed an option |
@@ -27,10 +29,10 @@ After you open a video, the events usually come like this:
 
 - `playing-changed` always comes before the first `position-changed` of a video.
 - Events of the same kind become one while your code is busy. You may get one `playing-changed` for a new video and its chapters, or miss a few positions. You never miss the last one.
-- If several things wait, `pressed` goes first, then `response`, `settings-changed`, `playing-changed` and `position-changed`.
+- If several things wait, `pressed` goes first, then `response`, `settings-changed`, `playing-changed`, cut-outs of the video, and `position-changed`. If your code is slow, cut-outs and `position-changed` take turns.
 - Up to 8 presses wait. More are lost.
 
-After a crash, FerrisTube starts your extension again. `start` runs, and `playing-changed` follows if a video plays. Everything you kept in variables is gone, and so are your cards, marks and spots.
+After a crash, FerrisTube starts your extension again. `start` runs, and `playing-changed` follows if a video plays. Everything you kept in variables is gone, and so are your cards, marks, spots and the areas you watched.
 
 ## What `now()` says
 
@@ -86,6 +88,85 @@ The events go on. Your cards come back with the large player.
 `captions()` returns nothing the first time, because that question loads them. A `playing-changed` follows, and then you get the whole list. If the video has no captions, or they don't load, the list is empty. They're the captions that FerrisTube would pick for the person, and it doesn't matter whether they're turned on.
 
 Only ask for captions if you need them. Each video then loads one more file.
+
+## The description and the date
+
+`playing::description()` is the text below the video, as plain text. `playing::published()` is the day it came out, such as `2026-03-05`. Both return nothing until the page has loaded. The date can also stay away, for example during a live stream.
+
+## Seeing parts of the video
+
+Your extension can name areas of the picture, and gets a small copy of one whenever it changes. That's enough to read a score, to notice a new slide, or to recognize an icon.
+
+You need `"playing": true` and `"picture": true` in the manifest, and the world `extension-with-picture` instead of `extension`:
+
+```rust
+wit_bindgen::generate!({ path: "wit", world: "extension-with-picture" });
+```
+
+Then say what you want to see. This can go into `start`, because it counts for every video from then on:
+
+```rust
+picture::watch(&[WatchedArea {
+    id: 1,
+    area: Area { x: 0.8, y: 0.0, width: 0.2, height: 0.1 },
+    columns: 128,
+    rows: 36,
+    threshold: 24.0,
+    pause: 0.5,
+    again: Some(0.3),
+}])
+```
+
+The cut-outs arrive in a function of their own, `see` of `picture-hooks`. [One of the recipes](recipes.md#notice-when-a-corner-of-the-video-changes) has all of it, and the example `slide-finder` finds the slides of a talk.
+
+### What counts as a change
+
+FerrisTube compares each frame with the last cut-out you got, in squares of about 10 by 10 pixels in a 1080p video. One square that differs by `threshold` is enough.
+
+- 24 of 255 works well for text and icons on a plain background. Compression alone changes less than that.
+- If something moves behind your area, it changes all the time. Then you get a cut-out after each `pause`, and your code has to look for itself.
+- With a threshold of 0 you get one after each `pause` in any case.
+- `pause` and `again` count in the video's own time. At double speed, everything comes twice as often.
+
+Many things fade or slide in, and the first cut-out then shows them half done. `again` asks for a second one a moment later.
+
+### What you get
+
+| Field | What to expect |
+| --- | --- |
+| `id` | The one that you gave the area |
+| `cause` | `first`, `changed` or `again`. The first one also comes after a jump and when another quality begins, even if the area looks the same. |
+| `time` | The time of the frame, in seconds |
+| `area` | What was cut out, in shares of the picture. It's the area that you asked for. |
+| `columns`, `rows` | The size that you asked for |
+
+Don't squeeze a large area into a tiny cut-out. If one of its pixels stands for more than about 16 by 16 pixels of the video, FerrisTube only looks at some of them, and fine details are left to chance.
+
+The pixels are bytes for red, green and blue, row by row from the top left. The example above gets 128 × 36 × 3 = 13,824 bytes.
+
+FerrisTube decodes a little ahead, so a cut-out usually arrives about a tenth of a second before its frame shows. If you show a card for it, that card can be early.
+
+HDR videos come in the colors that a display without HDR shows. In a lower quality the same area has less detail, so compare with some tolerance.
+
+### When nothing comes
+
+`picture::now()` says whether there's anything to see, and `playing-changed` follows when that changes:
+
+| Answer | What it means |
+| --- | --- |
+| `ready` | Cut-outs come when something changes |
+| `nothing` | No video plays, or one that extensions can't see. Those are private and unlisted videos, also if the person tells your extension about them, and 360° videos. |
+| `unsupported` | It doesn't work on this computer. For now, only Windows can do it, and it needs a graphics card with Direct3D 11. |
+
+Handle `unsupported`, or people on Linux and macOS will wonder why your extension does nothing.
+
+No cut-outs come while the video is paused, while the window is minimized, or during an ad. You never see an ad or a Short.
+
+### Keep it cheap
+
+Watching costs the graphics card a little for every frame, so watch only what you need, and call `watch` with an empty list when you're done. Small cut-outs are also quicker for your own code: after each one, your extension [rests](limits.md#all-limits) for four times as long as it took.
+
+While your code is busy, changes of the same area become one, and you get the newest picture.
 
 ## There are no timers
 

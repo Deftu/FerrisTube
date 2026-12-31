@@ -2,9 +2,13 @@ use std::mem::replace;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ferristube_wasm::{Action, Area, Card, Look, Marker, Part, Picture, Row, Shown, Spot, TextStyle, Waypoint};
+use ferristube_wasm::{
+    Action, Area, Look, Marker, Part, Picture, Row, Shown, ShownCard, Slot, Spot, TextStyle, Waypoint,
+};
 use gpui::{App, Image, ImageFormat, SharedString};
 use url::Url;
+
+use super::saved::CardPlace;
 
 pub type Parts = Rc<[PartView]>;
 
@@ -23,7 +27,9 @@ pub struct CardView {
     pub title: SharedString,
     pub beside: Option<Parts>,
     pub corner: Option<Parts>,
-    card: Arc<Card>,
+    // Where it goes until the person moves it, if it has a place of its own.
+    pub place: Option<CardPlace>,
+    from: ShownCard,
 }
 
 pub struct SpotView {
@@ -72,7 +78,9 @@ impl Shows {
             return false;
         }
         let cards = shown.cards.iter().map(|card| {
-            let known = self.cards.iter().find(|known| Arc::ptr_eq(&known.card, card));
+            let is_it =
+                |known: &&Rc<CardView>| Arc::ptr_eq(&known.from.card, &card.card) && known.from.slot == card.slot;
+            let known = self.cards.iter().find(is_it);
             known.cloned().unwrap_or_else(|| Rc::new(CardView::new(card)))
         });
         self.cards = cards.collect();
@@ -109,7 +117,8 @@ impl Shows {
 }
 
 impl CardView {
-    fn new(card: &Arc<Card>) -> Self {
+    fn new(shown: &ShownCard) -> Self {
+        let card = &shown.card;
         let (mut beside, mut corner) = (None, None);
         for look in &card.looks {
             match look {
@@ -117,7 +126,9 @@ impl CardView {
                 Look::Corner(parts) => corner = Some(views(parts)),
             }
         }
-        Self { id: card.id.clone().into(), title: card.title.clone().into(), beside, corner, card: card.clone() }
+        let place = shown.slot.map(|slot| if slot == Slot::Video { CardPlace::Video } else { CardPlace::Beside });
+        let (id, title) = (card.id.clone().into(), card.title.clone().into());
+        Self { id, title, beside, corner, place, from: shown.clone() }
     }
 }
 

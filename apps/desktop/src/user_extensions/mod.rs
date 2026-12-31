@@ -1,4 +1,5 @@
 mod engine;
+mod eyes;
 mod hearing;
 mod info;
 mod install_dialog;
@@ -15,8 +16,9 @@ use std::time::Duration;
 
 use anyhow::{Error, Result, ensure};
 use ferristube_extension::{Info, Kind, Value};
+use ferristube_player::CAN_WATCH;
 use ferristube_wasm::{
-    Ask, Broken, Installed, Library, Manifest, Package, Running, Shown, Slot, Status, Step, Trouble,
+    Ask, Availability, Broken, Installed, Library, Manifest, Package, Running, Shown, Slot, Status, Step, Trouble,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -25,6 +27,7 @@ use gpui::{
 use tokio::sync::mpsc::Receiver;
 
 use self::engine::Engine;
+use self::eyes::Eyes;
 pub use self::hearing::Heard;
 use self::hearing::{CaptionsLoad, Told};
 use self::info::{id_of, saved_as};
@@ -56,6 +59,7 @@ pub struct UserExtensions {
     starts: usize,
     player: Option<WeakEntity<PlayerView>>,
     captions: CaptionsLoad,
+    eyes: Eyes,
     // While the window that installs one is open, which no page behind it may take the keys from.
     pub is_asking: bool,
     // The next time that everything they show is drawn.
@@ -87,6 +91,7 @@ struct Runs {
     told: Option<Told>,
     _shown: Task<()>,
     _asks: Task<()>,
+    _wanted: Option<Task<()>>,
 }
 
 // The options that it was last given.
@@ -142,6 +147,7 @@ impl UserExtensions {
                 starts: 0,
                 player: None,
                 captions: CaptionsLoad::default(),
+                eyes: Eyes::default(),
                 is_asking: false,
                 redraw: None,
                 _subscriptions: subscriptions,
@@ -314,7 +320,20 @@ impl UserExtensions {
                 }
             }
         });
-        extension.runs = Some(Runs { running, choices, told: None, _shown: shown, _asks: asks });
+        let wanted = extension.manifest.permissions.picture.then(|| {
+            if !CAN_WATCH {
+                running.set_availability(Availability::Unsupported);
+            }
+            let mut wanted = running.wanted();
+            cx.spawn(async move |this, cx| {
+                while wanted.changed().await.is_ok() {
+                    if this.update(cx, |this, cx| this.hear_player(cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+        });
+        extension.runs = Some(Runs { running, choices, told: None, _shown: shown, _asks: asks, _wanted: wanted });
         // They can have changed while it started.
         self.pass_choices(cx);
         self.hear_player(cx);
@@ -684,16 +703,23 @@ impl UserExtension {
         })
     }
 
-    pub fn place(&self, cx: &App) -> CardPlace {
+    // Nothing until the person has moved its cards.
+    fn chosen_place(&self, cx: &App) -> Option<CardPlace> {
         let chosen = UserExtensions::preference(&self.id, cx).place;
         // An update can have given one up.
-        let chosen = chosen.filter(|place| *place == CardPlace::Hidden || self.places().any(|known| known == *place));
-        chosen.or_else(|| self.places().next()).unwrap_or(CardPlace::Hidden)
+        chosen.filter(|place| *place == CardPlace::Hidden || self.places().any(|known| known == *place))
+    }
+
+    // Of the cards without a place of their own.
+    pub fn place(&self, cx: &App) -> CardPlace {
+        self.chosen_place(cx).or_else(|| self.places().next()).unwrap_or(CardPlace::Hidden)
     }
 
     pub fn cards_in(&self, place: CardPlace, cx: &App) -> impl Iterator<Item = (&CardView, &Parts)> {
-        let is_there = !self.shows.cards.is_empty() && !self.is_quiet() && self.place(cx) == place;
-        self.shows.cards.iter().filter(move |_| is_there).filter_map(move |card| {
+        let is_there = !self.shows.cards.is_empty() && !self.is_quiet();
+        let (chosen, usual) = (self.chosen_place(cx), self.place(cx));
+        let is_here = move |card: &CardView| chosen.or(card.place).unwrap_or(usual) == place;
+        self.shows.cards.iter().filter(move |card| is_there && is_here(card)).filter_map(move |card| {
             let look = if place == CardPlace::Video { &card.corner } else { &card.beside };
             look.as_ref().map(|parts| (&**card, parts))
         })

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use ferristube_video_sys::{CAN_WATCH, Viewer, Watch};
 use ffmpeg_next::log::Level;
 use parking_lot::Mutex;
 use reqwest::Client;
@@ -69,6 +70,7 @@ pub struct Playback {
     runtime: Handle,
     client: Client,
     adapter: Arc<Adapter>,
+    watch: Arc<Watch>,
     videos: Mutex<Videos>,
 }
 
@@ -136,14 +138,16 @@ impl Playback {
         let clock = Arc::new(Clock::new(control, start, options.speed, audio, video.is_some(), live));
         let adapter = Arc::<Adapter>::default();
         audio::spawn(clock.clone(), runtime.clone(), client.clone())?;
-        let open = |place| VideoTrack::open(runtime, client.clone(), place, clock.clone(), adapter.clone());
+        let watch = Arc::<Watch>::default();
+        let open =
+            |place| VideoTrack::open(runtime, client.clone(), place, clock.clone(), adapter.clone(), watch.clone());
         let current = video.map(open).transpose()?;
         match &current {
             Some(current) => current.activate(),
             None => clock.control.set_video_ready(true),
         }
         let videos = Mutex::new(Videos { current, next: None, has_failed: false });
-        Ok(Self { clock, runtime: runtime.clone(), client, adapter, videos })
+        Ok(Self { clock, runtime: runtime.clone(), client, adapter, watch, videos })
     }
 
     pub fn play(&self) {
@@ -232,8 +236,8 @@ impl Playback {
         if self.clock.is_closed() {
             return Ok(());
         }
-        let next =
-            VideoTrack::open(&self.runtime, self.client.clone(), place, self.clock.clone(), self.adapter.clone())?;
+        let (clock, adapter, watch) = (self.clock.clone(), self.adapter.clone(), self.watch.clone());
+        let next = VideoTrack::open(&self.runtime, self.client.clone(), place, clock, adapter, watch)?;
         let mut videos = self.videos.lock();
         videos.has_failed = false;
         // It may have been stopped in the meantime.
@@ -283,6 +287,16 @@ impl Playback {
             is_over: moment.is_over,
             seekable: moment.seekable,
         })
+    }
+
+    // Shows parts of the picture to all of these, and to nobody else. An empty list costs nothing.
+    pub fn show_to(&self, viewers: Arc<[Viewer]>) {
+        self.watch.set(viewers);
+    }
+
+    // False on a system that can't do it yet, or if the graphics card has refused.
+    pub fn can_be_watched(&self) -> bool {
+        CAN_WATCH && !self.watch.has_failed()
     }
 
     pub fn stats(&self) -> Stats {

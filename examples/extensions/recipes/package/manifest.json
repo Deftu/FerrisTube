@@ -7,7 +7,7 @@
   "version": "1.0.0",
   "description": "Tries the recipes of the documentation, all at once. The site it asks is made up, so nothing comes from there.",
   "license": "GPL-3.0-only",
-  "permissions": { "playing": true, "sites": ["api.example.org"], "slots": ["beside", "video"] },
+  "permissions": { "playing": true, "picture": true, "sites": ["api.example.org"], "slots": ["beside", "video"] },
   "settings": [
     {
       "id": "key",

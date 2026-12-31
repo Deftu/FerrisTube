@@ -46,9 +46,10 @@ pub fn check(card: &mut Card, slots: &[Slot]) -> Checked {
     let mut pictures = Pictures::default();
     let mut known = Vec::new();
     for look in &mut card.looks {
-        let (slot, parts, room) = match look {
-            Look::Beside(parts) => (Slot::Beside, parts, Room::LARGE),
-            Look::Corner(parts) => (Slot::Video, parts, Room::SMALL),
+        let slot = slot_of(look);
+        let (parts, room) = match look {
+            Look::Beside(parts) => (parts, Room::LARGE),
+            Look::Corner(parts) => (parts, Room::SMALL),
         };
         if known.contains(&slot) {
             return Err(invalid("a card has two looks for the same place"));
@@ -60,6 +61,13 @@ pub fn check(card: &mut Card, slots: &[Slot]) -> Checked {
         check_parts(parts, room, &mut pictures)?;
     }
     Ok(())
+}
+
+pub fn slot_of(look: &Look) -> Slot {
+    match look {
+        Look::Beside(_) => Slot::Beside,
+        Look::Corner(_) => Slot::Video,
+    }
 }
 
 pub fn check_parts(parts: &mut [Part], room: Room, pictures: &mut Pictures) -> Checked {

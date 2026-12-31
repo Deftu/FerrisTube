@@ -3,13 +3,18 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use wasmtime::ResourceLimiter;
 
+use crate::bindings::cards::CardPlace;
+use crate::bindings::picture::{Availability, WatchedArea};
 use crate::bindings::types::{Caption, Card, Chapter, Marker, NowPlaying, Refusal, Request, Setting, Spot};
-use crate::bindings::{cards, clock, control, log, markers, pages, playing, settings, spots, store, types, web};
-use crate::cards::{check, check_markers, check_time};
-use crate::limits::{CALLS, CARD_CHANGES, CARDS, CONTROLS, MEMORY, REFRESHES, TABLE_ENTRIES};
+use crate::bindings::{
+    cards, clock, control, log, markers, pages, picture, playing, settings, spots, store, types, web,
+};
+use crate::cards::{check, check_markers, check_time, invalid, slot_of};
+use crate::limits::{CALLS, CARD_CHANGES, CARDS, CONTROLS, MEMORY, REFRESHES, TABLE_ENTRIES, WATCHES};
 use crate::permissions::Slot;
+use crate::picture::{Wanted, check as check_areas};
 use crate::rate::Rate;
-use crate::shared::{Ask, Shared, Shown};
+use crate::shared::{Ask, Shared, Shown, ShownCard};
 use crate::spots::check as check_spots;
 use crate::trouble::{Halt, Trouble};
 use crate::web::Requests;
@@ -22,11 +27,14 @@ pub struct State {
     // The video that it last heard of. Markers that come too late would land on the next one.
     pub video: Option<String>,
     slots: Vec<Slot>,
+    // Whether it has the function that takes them.
+    takes_pictures: bool,
     requests: Option<Requests>,
     calls: Rate,
     card_changes: Rate,
     controls: Rate,
     refreshes: Rate,
+    watches: Rate,
 }
 
 #[derive(Default)]
@@ -36,18 +44,20 @@ pub struct Memory {
 }
 
 impl State {
-    pub fn new(shared: Arc<Shared>, slots: Vec<Slot>, requests: Option<Requests>) -> Self {
+    pub fn new(shared: Arc<Shared>, slots: Vec<Slot>, takes_pictures: bool, requests: Option<Requests>) -> Self {
         Self {
             shared,
             deadline: Instant::now(),
             memory: Memory::default(),
             video: None,
             slots,
+            takes_pictures,
             requests,
             calls: Rate::new(CALLS),
             card_changes: Rate::new(CARD_CHANGES),
             controls: Rate::new(CONTROLS),
             refreshes: Rate::new(REFRESHES),
+            watches: Rate::new(WATCHES),
         }
     }
 
@@ -82,19 +92,22 @@ impl State {
 
 impl types::Host for State {}
 
-impl cards::Host for State {
-    fn show(&mut self, mut card: Card) -> Result<(), Refusal> {
+impl State {
+    fn show_card(&mut self, mut card: Card, slot: Option<Slot>) -> Result<(), Refusal> {
         check(&mut card, &self.slots)?;
+        if slot.is_some_and(|slot| !card.looks.iter().any(|look| slot_of(look) == slot)) {
+            return Err(invalid("a card needs a look for the place that it goes to"));
+        }
         if !self.card_changes.take() {
             return Err(Refusal::TooOften);
         }
         let mut outcome = Ok(());
         self.shared.shown.send_if_modified(|shown| {
-            let place = shown.cards.iter().position(|known| known.id == card.id);
+            let place = shown.cards.iter().position(|known| known.card.id == card.id);
             match place {
-                Some(place) if *shown.cards[place] == card => return false,
-                Some(place) => shown.cards[place] = Arc::new(card),
-                None if shown.cards.len() < CARDS => shown.cards.push(Arc::new(card)),
+                Some(place) if *shown.cards[place].card == card && shown.cards[place].slot == slot => return false,
+                Some(place) => shown.cards[place] = ShownCard { card: Arc::new(card), slot },
+                None if shown.cards.len() < CARDS => shown.cards.push(ShownCard { card: Arc::new(card), slot }),
                 None => {
                     outcome = Err(Refusal::TooBig(format!("{CARDS} is the most cards at once")));
                     return false;
@@ -104,11 +117,25 @@ impl cards::Host for State {
         });
         outcome
     }
+}
+
+impl cards::Host for State {
+    fn show(&mut self, card: Card) -> Result<(), Refusal> {
+        self.show_card(card, None)
+    }
+
+    fn show_in(&mut self, card: Card, place: CardPlace) -> Result<(), Refusal> {
+        let slot = match place {
+            CardPlace::Beside => Slot::Beside,
+            CardPlace::Corner => Slot::Video,
+        };
+        self.show_card(card, Some(slot))
+    }
 
     fn hide(&mut self, id: String) {
         self.shared.shown.send_if_modified(|shown| {
             let before = shown.cards.len();
-            shown.cards.retain(|card| card.id != id);
+            shown.cards.retain(|shown| shown.card.id != id);
             shown.cards.len() != before
         });
     }
@@ -183,6 +210,35 @@ impl playing::Host for State {
             playing.has_asked_for_captions = self.shared.ask(Ask::Captions).is_ok();
         }
         None
+    }
+
+    fn description(&mut self) -> Option<String> {
+        self.shared.playing.lock().description.as_deref().map(str::to_owned)
+    }
+
+    fn published(&mut self) -> Option<String> {
+        self.shared.playing.lock().published.as_deref().map(str::to_owned)
+    }
+}
+
+impl picture::Host for State {
+    fn now(&mut self) -> Availability {
+        *self.shared.availability.lock()
+    }
+
+    fn watch(&mut self, mut areas: Vec<WatchedArea>) -> Result<(), Refusal> {
+        check_areas(&mut areas)?;
+        if !self.takes_pictures {
+            return Err(invalid("the code has no picture-hooks, so it couldn't see anything"));
+        }
+        if *self.shared.wanted.borrow().areas == *areas {
+            return Ok(());
+        }
+        if !self.watches.take() {
+            return Err(Refusal::TooOften);
+        }
+        self.shared.watch(Wanted::new(areas.into()));
+        Ok(())
     }
 }
 

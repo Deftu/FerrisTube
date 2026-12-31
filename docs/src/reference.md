@@ -26,9 +26,27 @@ What an extension shows beside the video or in a corner of it. Needs no permissi
 
   Together with `spots.set` and `markers.set`, this works 10 times a second, and 20 times at once after a pause.
 
+- `show-in(card: card, place: card-place) -> result<_, refusal>`
+
+  The same, for a card with a place of its own. With `show`, it goes to the first slot of the manifest.
+
+  Once the person has moved the cards of the extension, all of them go where the person wants them.
+
 - `hide(id: string)`
 
   Does nothing if there is no card with this id.
+
+#### enum `card-place`
+
+Where a card goes, each with a look of its own.
+
+- `beside`
+
+  Beside or below the video. Needs the slot "beside".
+
+- `corner`
+
+  In the corner of the picture that all cards of the extension share. Needs the slot "video".
 
 ### `spots`
 
@@ -105,6 +123,112 @@ Needs the permission "playing".
   Asking for the first time loads them. `playing-changed` follows when they're here. An empty list says that
   there are none.
 
+- `description() -> option<string>`
+
+  What stands below the video, as plain text. Nothing without a video, and until the page has loaded. Empty if the
+  video has none.
+
+- `published() -> option<string>`
+
+  The day it was published or streamed, such as `2026-03-05`. Nothing if YouTube doesn't say it.
+
+### `picture`
+
+Shows parts of the video that plays. Needs the permissions "playing" and "picture", and `picture-hooks`, where the
+cut-outs arrive.
+
+FerrisTube looks at the areas in every frame, and only sends the ones that have changed. Never during adverts, for
+private and unlisted videos, or for videos that go all around the person. Nothing comes while the video is paused or
+the window is minimized.
+
+- `now() -> availability`
+
+  `playing-changed` follows when this changes.
+
+- `watch(areas: list<watched-area>) -> result<_, refusal>`
+
+  Watches these areas instead of the ones before, in this video and all that follow. Up to 16. An empty list stops
+  it, and the same list again changes nothing.
+
+  Works 5 times a second, and 10 times at once after a pause. Cut-outs of the areas before don't come any more.
+
+#### enum `availability`
+
+- `ready`
+
+  Cut-outs come as soon as the video goes on.
+
+- `nothing`
+
+  There is nothing to see right now: no video, or one that extensions can't see.
+
+- `unsupported`
+
+  This FerrisTube can't do it on this computer. For now, only Windows can.
+
+#### record `watched-area`
+
+- `id`: `u32`
+
+  Comes back with each cut-out. Every area needs another one.
+
+- `area`: `area`
+
+  It can be larger than the one of a spot. All areas together can be as large as the picture.
+
+- `columns`: `u32`
+
+  The size of the cut-out, from 1 to 256 pixels on a side. FerrisTube scales the area to it.
+
+- `rows`: `u32`
+- `threshold`: `f64`
+
+  How much the area has to change, from 0 to 255. 24 is a good start. FerrisTube compares small squares, about 10
+  by 10 pixels in a picture with 1080 rows, and one that differs by this much from the last cut-out is enough.
+  With 0, there is a cut-out after every pause.
+
+- `pause`: `f64`
+
+  The least time between two cut-outs, from 0.2 to 60 seconds of the video.
+
+- `again`: `option<f64>`
+
+  Asks for a second cut-out so many seconds after a change, from 0 to 1, for something that fades or slides in.
+  It comes even if nothing has changed since then, and is followed by a pause of its own.
+
+#### enum `cause`
+
+- `first`
+
+  The first one of the area. Also after a jump, and when another quality begins.
+
+- `changed`
+- `again`
+
+  The second one after a change.
+
+- `asked`
+
+  The extension has asked for it, which no FerrisTube can do yet.
+
+#### record `cut-out`
+
+- `id`: `u32`
+
+  The one of the area.
+
+- `cause`: `cause`
+- `time`: `f64`
+
+  Of the frame that it's from, in seconds. That frame shows about a tenth of a second later.
+
+- `area`: `area`
+
+  What was cut out.
+
+- `columns`: `u32`
+- `rows`: `u32`
+
 ### `web`
 
 Needs a site in the manifest.
@@ -165,6 +289,18 @@ Needs the permission "pages", which no FerrisTube gives yet.
 - `look-at(place: place, items: list<page-item>) -> list<item-change>`
 
   Items that aren't in the answer stay as they are.
+
+### `picture-hooks`
+
+Needs the permission "picture".
+
+- `see(cut-out: cut-out, pixels: list<u8>)`
+
+  One area has changed. It can take a second, but the extension then rests for four times as long. Changes of an area
+  become one while the extension is busy, with the newest picture.
+
+  The pixels go row by row from the top left. Each has three bytes, for red, green and blue. HDR videos come in the
+  colors that a display without HDR shows.
 
 ## Types
 
@@ -385,7 +521,7 @@ Something to point out on the progress bar.
 ### record `area`
 
 In shares of the picture without its black bars, from 0 to 1, from its top left corner. A quarter of the
-picture is the most that one can cover.
+picture is the most that a spot can cover.
 
 - `x`: `f64`
 - `y`: `f64`
@@ -608,8 +744,22 @@ The page that a list of videos is on.
 
 For every extension. It only has to use the imports that it needs.
 
-- Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `web`, `control`, `pages`
+- Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
 - Exports: `events`
+
+### `with-picture-hooks`
+
+Include it beside `extension` to see parts of the video.
+
+- Imports: `types`, `picture`
+- Exports: `picture-hooks`
+
+### `extension-with-picture`
+
+For an extension that sees parts of the video. It's `extension` and `with-picture-hooks` in one.
+
+- Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
+- Exports: `events`, `picture-hooks`
 
 ### `with-playback-hooks`
 

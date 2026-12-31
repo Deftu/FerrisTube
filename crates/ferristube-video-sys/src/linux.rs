@@ -18,6 +18,7 @@ pub use self::planes::Planes;
 pub use self::texture::Texture;
 use crate::HdrCodec;
 use crate::software::Shape;
+use crate::watch::Looks;
 
 const MAX_FAILURES: u32 = 5;
 
@@ -69,7 +70,7 @@ impl Gpu {
         self.failures >= MAX_FAILURES
     }
 
-    pub fn copy(&mut self, frame: &Video) -> Result<Arc<Texture>> {
+    pub fn copy(&mut self, frame: &Video, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         ensure!(Self::is_hardware_frame(frame), "not a hardware frame");
         if frame.format() == Pixel::VAAPI && !Buffers::are_refused() {
             match Buffers::of(frame) {
@@ -99,7 +100,7 @@ impl Gpu {
         texture
     }
 
-    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>) -> Result<Arc<Texture>> {
+    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         self.keep(frame)
     }
 

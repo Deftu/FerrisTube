@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::mem::replace;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
@@ -9,10 +10,12 @@ use tokio::sync::oneshot::{Receiver, channel};
 use tokio::sync::watch::Receiver as ShownReceiver;
 use tokio::time::timeout;
 
+use crate::bindings::picture::Availability;
 use crate::bindings::types::{Caption, Chapter, Decision, ItemChange, NowPlaying, PageItem, Place, Press, Upcoming};
 use crate::inbox::Question;
 use crate::limits::HOOK;
 use crate::manifest::Manifest;
+use crate::picture::{Wanted, Watching};
 use crate::settings::values;
 use crate::shared::{Playing, Shared, Shown, Status};
 
@@ -53,7 +56,8 @@ impl Running {
         self.shared.set_position(now.as_ref().map_or(0.0, |now| now.position));
         let mut playing = self.shared.playing.lock();
         let id = |now: &Option<NowPlaying>| now.as_ref().map(|now| now.video.id.clone());
-        if id(&playing.now) != id(&now) {
+        let is_new = id(&playing.now) != id(&now);
+        if is_new {
             *playing = Playing::default();
             self.shared.shown.send_if_modified(|shown| {
                 let had_any = !shown.markers.is_empty() || !shown.spots.is_empty();
@@ -63,6 +67,9 @@ impl Running {
         }
         playing.now = now;
         drop(playing);
+        if is_new {
+            self.shared.watch_anew();
+        }
         self.shared.inbox.change_playing();
     }
 
@@ -76,6 +83,39 @@ impl Running {
     pub fn set_captions(&self, captions: Arc<[Caption]>) {
         if self.manifest.permissions.playing {
             self.shared.playing.lock().captions = Some(captions);
+            self.shared.inbox.change_playing();
+        }
+    }
+
+    // `published` is written like 2026-03-05.
+    pub fn set_details(&self, description: Arc<str>, published: Option<Arc<str>>) {
+        if self.manifest.permissions.playing {
+            let mut playing = self.shared.playing.lock();
+            (playing.description, playing.published) = (Some(description), published);
+            drop(playing);
+            self.shared.inbox.change_playing();
+        }
+    }
+
+    // Changes whenever it wants to see something else.
+    pub fn wanted(&self) -> ShownReceiver<Wanted> {
+        self.shared.wanted.subscribe()
+    }
+
+    // Of what it wants to see now, and 0 for nothing.
+    pub fn watched_revision(&self) -> u64 {
+        let wanted = self.shared.wanted.borrow();
+        if wanted.areas.is_empty() { 0 } else { wanted.revision }
+    }
+
+    pub fn watching(&self) -> Watching {
+        Watching::new(self.shared.wanted.borrow().clone(), self.shared.clone())
+    }
+
+    pub fn set_availability(&self, availability: Availability) {
+        if self.manifest.permissions.picture
+            && replace(&mut *self.shared.availability.lock(), availability) != availability
+        {
             self.shared.inbox.change_playing();
         }
     }

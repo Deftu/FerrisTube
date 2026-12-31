@@ -76,6 +76,7 @@ pub use ferristube_ui::captions::{
     CaptionLook, CaptionRow, CaptionState, Captioned, LookOption, Overlay, SavedCaptions, captions_over,
 };
 pub use hdr::hdr_on;
+pub use heard::Sight;
 pub use layout::{BACKDROP, Layout};
 pub use menu::{SPEEDS, speed_label};
 pub use mini_frame::{MiniFrame, Pull};

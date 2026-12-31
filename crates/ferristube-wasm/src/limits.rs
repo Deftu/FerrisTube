@@ -24,6 +24,7 @@ pub const CARD_CHANGES: (f64, f64) = (10.0, 20.0);
 pub const CONTROLS: (f64, f64) = (2.0, 5.0);
 pub const REFRESHES: (f64, f64) = (0.2, 2.0);
 pub const REQUESTS: (f64, f64) = (1.0, 10.0);
+pub const WATCHES: (f64, f64) = (5.0, 10.0);
 
 pub const REQUESTS_AT_ONCE: usize = 4;
 pub const REQUEST_TIME: Duration = Duration::from_secs(15);
@@ -52,6 +53,13 @@ pub const WAYPOINTS: usize = 5000;
 // A larger one would take the clicks that pause the video.
 pub const SPOT_SHARE: f64 = 0.25;
 pub const MARKERS: usize = 200;
+
+pub const WATCHED_AREAS: usize = 16;
+pub const CUT_OUT_SIDE: usize = 256;
+// In seconds of the video.
+pub const SHORTEST_PAUSE: f64 = 0.2;
+pub const LONGEST_PAUSE: f64 = 60.0;
+pub const LONGEST_AGAIN: f64 = 1.0;
 
 pub const LOG_LINES: usize = 200;
 pub const LOG_LINE: usize = 500;

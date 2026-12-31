@@ -24,6 +24,9 @@ pub struct Heard<'a> {
     pub position: f64,
     pub speed: f64,
     pub chapters: &'a [ChapterFact],
+    pub description: &'a Arc<str>,
+    // Written like 2026-03-05.
+    pub published: Option<&'a Arc<str>>,
 }
 
 // What an extension was told last, but for the position.
@@ -34,6 +37,7 @@ pub struct Told {
     state: PlayState,
     speed: f64,
     chapters: usize,
+    description: Arc<str>,
 }
 
 // Loaded once for all that want them.
@@ -53,6 +57,12 @@ impl Told {
             && self.state == heard.state
             && self.speed == heard.speed
             && self.chapters == heard.chapters.len()
+            && self.has_details_of(heard)
+    }
+
+    // Each page brings its own text, so there's no need to compare what is in it.
+    fn has_details_of(&self, heard: &Heard) -> bool {
+        Arc::ptr_eq(&self.description, heard.description)
     }
 }
 
@@ -83,11 +93,13 @@ impl UserExtensions {
     // Runs with everything that the player draws, so it only looks at what has changed.
     pub(super) fn hear_player(&mut self, cx: &mut Context<Self>) {
         if !self.all.iter().any(|extension| extension.runs.is_some() && extension.manifest.permissions.playing) {
-            return;
+            return self.eyes.close();
         }
         let Some(player) = self.player.as_ref().and_then(|player| player.upgrade()) else { return };
         let player = player.read(cx);
-        if self.hear(player.heard().as_ref(), cx) {
+        let is_changed = self.hear(player.heard().as_ref(), cx);
+        self.see(&player.sight());
+        if is_changed {
             self.redraw_soon(cx);
         }
     }
@@ -115,12 +127,16 @@ impl UserExtensions {
             let is_new = runs.told.as_ref().is_none_or(|told| told.video_id != heard.video_id);
             let has_new_chapters =
                 is_new || runs.told.as_ref().is_some_and(|told| told.chapters != heard.chapters.len());
+            let has_new_details = is_new || runs.told.as_ref().is_some_and(|told| !told.has_details_of(heard));
             is_changed |= runs.told.is_none();
             runs.running.set_playing(Some(heard.into()));
             if has_new_chapters {
                 let chapter =
                     |chapter: &ChapterFact| Chapter { title: chapter.title.to_string(), start: chapter.start };
                 runs.running.set_chapters(heard.chapters.iter().map(chapter).collect());
+            }
+            if has_new_details {
+                runs.running.set_details(heard.description.clone(), heard.published.cloned());
             }
             runs.told = Some(Told {
                 video_id: heard.video_id.to_owned(),
@@ -129,6 +145,7 @@ impl UserExtensions {
                 state: heard.state,
                 speed: heard.speed,
                 chapters: heard.chapters.len(),
+                description: heard.description.clone(),
             });
         }
         is_changed

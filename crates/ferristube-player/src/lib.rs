@@ -2,6 +2,7 @@ mod audio;
 mod clock;
 mod control;
 mod demux;
+mod eyes;
 mod fetch;
 mod file_colors;
 mod input;
@@ -12,7 +13,9 @@ mod source;
 mod sphere;
 mod video;
 
-pub use ferristube_video_sys::{Colors, HdrCodec, HdrDecoders, Matrix, Transfer, View};
+pub use ferristube_video_sys::{
+    CAN_WATCH, Colors, CutCause, CutOut, CutOutSink, HdrCodec, HdrDecoders, Matrix, Transfer, View, Viewer, WatchedArea,
+};
 pub use fetch::{LARGEST_PART, Location, StreamPart, StreamRefused};
 pub use live::{
     LiveAddress, LiveStatus, LiveTiming, LiveTrack, LiveTracks, Manifest, ManifestAudio, ManifestVideo, Renew, Renewed,

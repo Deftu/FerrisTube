@@ -8,9 +8,13 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(not(windows))]
+mod no_watcher;
+#[cfg(not(windows))]
 mod software;
 mod sphere;
 mod trace;
+mod visible;
+mod watch;
 #[cfg(windows)]
 mod windows;
 
@@ -23,9 +27,13 @@ pub use hdr_codec::HdrCodec;
 pub use linux::{Buffers, Gpu, HdrDecoders, Plane, Planes, Texture};
 #[cfg(target_os = "macos")]
 pub use macos::{Gpu, HdrDecoders, Texture};
+#[cfg(not(windows))]
+pub use no_watcher::{CAN_WATCH, Watcher};
 pub use sphere::{Axes, Mesh, Pose, Sphere, Surface, View};
+pub use visible::Visible;
+pub use watch::{CutCause, CutOut, CutOutSink, Looks, MOST_WATCHED_AREAS, Viewer, Watch, WatchedArea};
 #[cfg(windows)]
-pub use windows::{Gpu, HdrDecoders, Texture};
+pub use windows::{CAN_WATCH, Gpu, HdrDecoders, Texture, Watcher};
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
 compile_error!("video isn't supported on this platform yet");

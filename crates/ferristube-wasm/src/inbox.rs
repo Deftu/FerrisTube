@@ -1,10 +1,12 @@
 use std::collections::VecDeque;
+use std::mem::{replace, take};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex};
 use tokio::sync::oneshot::Sender;
 
+use crate::bindings::picture::{Cause, CutOut};
 use crate::bindings::types::{Decision, Event, ItemChange, PageItem, Place, Press, Response, Upcoming};
 
 const PRESSES: usize = 8;
@@ -27,6 +29,22 @@ struct Mail {
     has_new_settings: bool,
     has_new_playing: bool,
     position: Option<f64>,
+    // One for each area that it watches, which stays for its buffer.
+    pictures: Vec<PictureMail>,
+    // The buffer of the one that it saw last.
+    spare: Vec<u8>,
+    arrivals: u64,
+    // Of what it watches now. Anything else comes too late.
+    revision: u64,
+    has_just_seen: bool,
+}
+
+// A cut-out for the extension.
+pub struct PictureMail {
+    pub cut_out: CutOut,
+    pub pixels: Vec<u8>,
+    // Counts up, for the order. Nothing if it has seen this one.
+    arrival: Option<u64>,
 }
 
 pub enum Question {
@@ -37,6 +55,7 @@ pub enum Question {
 pub enum Job {
     Tell(Event),
     Answer(Question),
+    See(PictureMail),
     // Nothing came in time.
     Idle,
     Stop,
@@ -73,6 +92,44 @@ impl Inbox {
 
     pub fn move_to(&self, position: f64) {
         self.put(|mail| mail.position = Some(position));
+    }
+
+    // Takes the place of an older one of the same area that it hasn't seen yet.
+    pub fn show(&self, revision: u64, cut_out: CutOut, pixels: &[u8]) {
+        self.put(|mail| {
+            if revision != mail.revision {
+                return;
+            }
+            mail.arrivals += 1;
+            let known = mail.pictures.iter().position(|known| known.cut_out.id == cut_out.id);
+            let index = known.unwrap_or_else(|| {
+                mail.pictures.push(PictureMail { cut_out, pixels: Vec::new(), arrival: None });
+                mail.pictures.len() - 1
+            });
+            let picture = &mut mail.pictures[index];
+            let missed = picture.arrival.map(|_| picture.cut_out.cause);
+            picture.cut_out = cut_out;
+            // Only what it has seen counts as the one before.
+            if let Some(missed @ (Cause::First | Cause::Changed)) = missed
+                && cut_out.cause != Cause::First
+            {
+                picture.cut_out.cause = missed;
+            }
+            picture.arrival = picture.arrival.or(Some(mail.arrivals));
+            picture.pixels.clear();
+            picture.pixels.extend_from_slice(pixels);
+        });
+    }
+
+    // From here on it only gets cut-outs of this revision.
+    pub fn expect_pictures(&self, revision: u64) {
+        let mut mail = self.mail.lock();
+        mail.revision = revision;
+        mail.pictures.clear();
+    }
+
+    pub fn give_back(&self, pixels: Vec<u8>) {
+        self.mail.lock().spare = pixels;
     }
 
     pub fn stop(&self) {
@@ -121,6 +178,19 @@ impl Inbox {
 }
 
 impl Mail {
+    // The one that has waited longest. Someone who is slow would never hear of the position if these always went first.
+    fn picture(&mut self) -> Option<PictureMail> {
+        if take(&mut self.has_just_seen) && self.position.is_some() {
+            return None;
+        }
+        let waiting = self.pictures.iter_mut().filter(|picture| picture.arrival.is_some());
+        let picture = waiting.min_by_key(|picture| picture.arrival)?;
+        picture.arrival = None;
+        let pixels = replace(&mut picture.pixels, take(&mut self.spare));
+        self.has_just_seen = true;
+        Some(PictureMail { cut_out: picture.cut_out, pixels, arrival: None })
+    }
+
     // A video may be waiting for the answer to a question, and a person for what a press does.
     fn take(&mut self) -> Option<Job> {
         if let Some(question) = self.questions.pop_front() {
@@ -136,6 +206,8 @@ impl Mail {
         } else if self.has_new_playing {
             self.has_new_playing = false;
             Event::PlayingChanged
+        } else if let Some(picture) = self.picture() {
+            return Some(Job::See(picture));
         } else {
             Event::PositionChanged(self.position.take()?)
         };

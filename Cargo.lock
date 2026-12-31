@@ -3052,6 +3052,7 @@ dependencies = [
  "anyhow",
  "ferristube-android-sys",
  "ffmpeg-next",
+ "find-msvc-tools",
  "log",
  "ndk-sys",
  "objc2-core-foundation",

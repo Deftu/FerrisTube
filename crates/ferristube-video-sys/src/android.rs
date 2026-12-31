@@ -23,6 +23,7 @@ pub use self::hdr_decoders::HdrDecoders;
 use self::images::{Image, Images};
 use self::memory::Memory;
 use crate::software::{Shape, next_id};
+use crate::watch::Looks;
 
 // Set once the renderer can't take what the decoders give. The processor does it all from then on.
 static IS_REFUSED: AtomicBool = AtomicBool::new(false);
@@ -86,7 +87,7 @@ impl Gpu {
         false
     }
 
-    pub fn copy(&mut self, frame: &Video) -> Result<Arc<Texture>> {
+    pub fn copy(&mut self, frame: &Video, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         ensure!(Self::is_hardware_frame(frame), "not a hardware frame");
         ensure!(!IS_REFUSED.load(Ordering::Relaxed), "the renderer can't show the decoder's pictures");
         let decoded = self.decoded.as_ref().context("there is no decoder")?;
@@ -111,7 +112,7 @@ impl Gpu {
         }))
     }
 
-    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>) -> Result<Arc<Texture>> {
+    pub fn upload(&mut self, frame: &Video, _: &mut Vec<u8>, _: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         let shape = Shape::of(frame)?;
         self.pool.retain(|picture| picture.shape() == shape || Arc::strong_count(picture) > 1);
         let free = self.pool.iter_mut().position(|picture| Arc::get_mut(picture).is_some());

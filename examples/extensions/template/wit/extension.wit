@@ -180,7 +180,7 @@ interface types {
     }
 
     /// In shares of the picture without its black bars, from 0 to 1, from its top left corner. A quarter of the
-    /// picture is the most that one can cover.
+    /// picture is the most that a spot can cover.
     record area {
         x: f64,
         y: f64,
@@ -329,10 +329,22 @@ interface types {
 interface cards {
     use types.{card, refusal};
 
+    /// Where a card goes, each with a look of its own.
+    enum card-place {
+        /// Beside or below the video. Needs the slot "beside".
+        beside,
+        /// In the corner of the picture that all cards of the extension share. Needs the slot "video".
+        corner,
+    }
+
     /// Up to 3 at once. They stay until `hide`, also when another video starts.
     ///
     /// Together with `spots.set` and `markers.set`, this works 10 times a second, and 20 times at once after a pause.
     show: func(card: card) -> result<_, refusal>;
+    /// The same, for a card with a place of its own. With `show`, it goes to the first slot of the manifest.
+    ///
+    /// Once the person has moved the cards of the extension, all of them go where the person wants them.
+    show-in: func(card: card, place: card-place) -> result<_, refusal>;
     /// Does nothing if there is no card with this id.
     hide: func(id: string);
 }
@@ -400,6 +412,79 @@ interface playing {
     /// Asking for the first time loads them. `playing-changed` follows when they're here. An empty list says that
     /// there are none.
     captions: func() -> option<list<caption>>;
+    /// What stands below the video, as plain text. Nothing without a video, and until the page has loaded. Empty if the
+    /// video has none.
+    description: func() -> option<string>;
+    /// The day it was published or streamed, such as `2026-03-05`. Nothing if YouTube doesn't say it.
+    published: func() -> option<string>;
+}
+
+/// Shows parts of the video that plays. Needs the permissions "playing" and "picture", and `picture-hooks`, where the
+/// cut-outs arrive.
+///
+/// FerrisTube looks at the areas in every frame, and only sends the ones that have changed. Never during adverts, for
+/// private and unlisted videos, or for videos that go all around the person. Nothing comes while the video is paused or
+/// the window is minimized.
+interface picture {
+    use types.{area, refusal};
+
+    enum availability {
+        /// Cut-outs come as soon as the video goes on.
+        ready,
+        /// There is nothing to see right now: no video, or one that extensions can't see.
+        nothing,
+        /// This FerrisTube can't do it on this computer. For now, only Windows can.
+        unsupported,
+    }
+
+    record watched-area {
+        /// Comes back with each cut-out. Every area needs another one.
+        id: u32,
+        /// It can be larger than the one of a spot. All areas together can be as large as the picture.
+        area: area,
+        /// The size of the cut-out, from 1 to 256 pixels on a side. FerrisTube scales the area to it.
+        columns: u32,
+        rows: u32,
+        /// How much the area has to change, from 0 to 255. 24 is a good start. FerrisTube compares small squares, about 10
+        /// by 10 pixels in a picture with 1080 rows, and one that differs by this much from the last cut-out is enough.
+        /// With 0, there is a cut-out after every pause.
+        threshold: f64,
+        /// The least time between two cut-outs, from 0.2 to 60 seconds of the video.
+        pause: f64,
+        /// Asks for a second cut-out so many seconds after a change, from 0 to 1, for something that fades or slides in.
+        /// It comes even if nothing has changed since then, and is followed by a pause of its own.
+        again: option<f64>,
+    }
+
+    enum cause {
+        /// The first one of the area. Also after a jump, and when another quality begins.
+        first,
+        changed,
+        /// The second one after a change.
+        again,
+        /// The extension has asked for it, which no FerrisTube can do yet.
+        asked,
+    }
+
+    record cut-out {
+        /// The one of the area.
+        id: u32,
+        cause: cause,
+        /// Of the frame that it's from, in seconds. That frame shows about a tenth of a second later.
+        time: f64,
+        /// What was cut out.
+        area: area,
+        columns: u32,
+        rows: u32,
+    }
+
+    /// `playing-changed` follows when this changes.
+    now: func() -> availability;
+    /// Watches these areas instead of the ones before, in this video and all that follow. Up to 16. An empty list stops
+    /// it, and the same list again changes nothing.
+    ///
+    /// Works 5 times a second, and 10 times at once after a pause. Cut-outs of the areas before don't come any more.
+    watch: func(areas: list<watched-area>) -> result<_, refusal>;
 }
 
 /// Needs a site in the manifest.
@@ -458,6 +543,18 @@ interface page-hooks {
     look-at: func(place: place, items: list<page-item>) -> list<item-change>;
 }
 
+/// Needs the permission "picture".
+interface picture-hooks {
+    use picture.{cut-out};
+
+    /// One area has changed. It can take a second, but the extension then rests for four times as long. Changes of an area
+    /// become one while the extension is busy, with the newest picture.
+    ///
+    /// The pixels go row by row from the top left. Each has three bytes, for red, green and blue. HDR videos come in the
+    /// colors that a display without HDR shows.
+    see: func(cut-out: cut-out, pixels: list<u8>);
+}
+
 /// For every extension. It only has to use the imports that it needs.
 world extension {
     import cards;
@@ -468,10 +565,22 @@ world extension {
     import clock;
     import log;
     import playing;
+    import picture;
     import web;
     import control;
     import pages;
     export events;
+}
+
+/// Include it beside `extension` to see parts of the video.
+world with-picture-hooks {
+    export picture-hooks;
+}
+
+/// For an extension that sees parts of the video. It's `extension` and `with-picture-hooks` in one.
+world extension-with-picture {
+    include extension;
+    include with-picture-hooks;
 }
 
 /// Include it beside `extension` to decide what plays.

@@ -72,8 +72,8 @@ impl Worker {
         if self.shared.inbox.is_stopping() {
             return Err(Halt::Stopped);
         }
-        let state =
-            State::new(self.shared.clone(), self.package.manifest.permissions.slots.clone(), web.map(Web::requests));
+        let slots = self.package.manifest.permissions.slots.clone();
+        let state = State::new(self.shared.clone(), slots, prepared.has_picture_hooks, web.map(Web::requests));
         let mut guest = Guest::start(&self.engine, prepared, state)?;
         self.shared.shown.send_modify(|shown| shown.status = Status::Running);
         if self.shared.playing.lock().now.is_some() && self.package.manifest.permissions.playing {
@@ -91,6 +91,10 @@ impl Worker {
                 }
                 Job::Answer(Question::LookAt(place, items, answer)) => {
                     let _ = answer.send(guest.look_at(place, &items)?);
+                }
+                Job::See(picture) => {
+                    guest.see(&picture)?;
+                    self.shared.inbox.give_back(picture.pixels);
                 }
                 Job::Idle => {}
                 Job::Stop => return Err(Halt::Stopped),

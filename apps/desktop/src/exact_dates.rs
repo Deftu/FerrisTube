@@ -1,4 +1,5 @@
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 use ferristube_gpui_sys::write_date;
 use gpui::{App, Global, SharedString};
@@ -39,11 +40,21 @@ impl ExactDates {
     }
 }
 
-// YouTube writes "Mar 5, 2007", or "Premiered Mar 5, 2007". Nothing for anything else.
+// Written like 2007-03-05.
+pub fn plain_date(text: &str) -> Option<Arc<str>> {
+    Some(read_date(text)?.1.to_string().into())
+}
+
+// With the same words, but as the person's system writes dates.
 pub fn local_date(text: &str) -> Option<SharedString> {
-    let start = text.rmatch_indices(' ').nth(2).map_or(0, |(space, _)| space + 1);
-    let (words, date) = text.split_at_checked(start)?;
-    let date = Date::strptime("%b %d, %Y", date).ok()?;
+    let (words, date) = read_date(text)?;
     let date = write_date(date.year().try_into().ok()?, date.month().try_into().ok()?, date.day().try_into().ok()?)?;
     Some(format!("{words}{date}").into())
+}
+
+// With the words before it: YouTube writes "Mar 5, 2007", or "Premiered Mar 5, 2007". Nothing for anything else.
+fn read_date(text: &str) -> Option<(&str, Date)> {
+    let start = text.rmatch_indices(' ').nth(2).map_or(0, |(space, _)| space + 1);
+    let (words, date) = text.split_at_checked(start)?;
+    Some((words, Date::strptime("%b %d, %Y", date).ok()?))
 }

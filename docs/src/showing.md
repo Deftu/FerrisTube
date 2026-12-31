@@ -27,6 +27,8 @@ Calling `cards::show` with the same `id` replaces the card. `cards::hide` takes 
 
 People can move your cards between the slots in your manifest. If a card has no look for the place where they are, it isn't there. So send both looks each time if you name both slots, unless you leave one out on purpose. `break-reminder` does that: its card only comes to the corner of the video when it's time for a break.
 
+Each card can also have a place of its own. `cards::show_in(&card, CardPlace::Corner)` puts one on the video, and `CardPlace::Beside` puts one beside it, whatever comes first in your manifest. The card needs a look for that place. Once somebody has moved your cards, all of them go where that person wants them.
+
 A card stays when the next video starts. It's hidden while your extension has `playing` but nothing plays that it may hear about.
 
 ### Parts

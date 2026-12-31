@@ -26,7 +26,7 @@ The settings show the options that an extension asks for. FerrisTube draws those
 
 ## Know things
 
-An extension can know which video plays and where it is, with its chapters and captions. It can ask websites that it named beforehand, and keep data on the computer. The person sees all of this before they install it.
+An extension can know which video plays and where it is, with its chapters, captions and description. It can also [see parts of the video](events.md#seeing-parts-of-the-video), on Windows for now. It can ask websites that it named beforehand, and keep data on the computer. The person sees all of this before they install it.
 
 ## What they can't do
 
@@ -35,6 +35,7 @@ An extension can know which video plays and where it is, with its chapters and c
 - Read files, start programs, or reach the local network.
 - Play, pause, seek or skip by themselves. A button on a card can jump to a time when somebody presses it.
 - Change the home page, the search results or any other page.
+- Record the video or its sound. They get small copies of the areas that they name, and only when one changes.
 - Hear about Shorts, downloads, or which ad is playing. They hear nothing about private and unlisted videos either, unless the person allows it.
 
 The interface already has parts for controlling the player and changing lists of videos. No version of FerrisTube connects them yet, and it refuses to install extensions that ask for them.

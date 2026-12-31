@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["bookmarks", "break-reminder", "caption-finder", "docs", "pack", "recipes"]
+members = ["bookmarks", "break-reminder", "caption-finder", "docs", "pack", "recipes", "slide-finder"]
 # It has to work on its own, wherever somebody copies it.
 exclude = ["template"]
 

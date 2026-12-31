@@ -1284,6 +1284,8 @@ impl Render for PlayerView {
                 if this.is_window_visible {
                     this.run_clock(cx);
                 }
+                // Extensions don't look at a video that nobody can see.
+                cx.notify();
             })
         });
         let (is_small, is_pip) = (self.is_small(), self.is_pip());

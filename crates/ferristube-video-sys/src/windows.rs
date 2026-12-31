@@ -1,11 +1,15 @@
+mod compute;
 mod hdr_decoders;
 mod read_back;
+mod tones;
+mod watcher;
 
 pub use hdr_decoders::HdrDecoders;
+pub use watcher::{CAN_WATCH, Watcher};
 
 use std::ffi::c_void;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result, bail, ensure};
 use ffmpeg_next::codec::Context as CodecContext;
@@ -25,6 +29,10 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_NV12, DXGI_FORMAT_P010, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIKeyedMutex, IDXGIResource1};
 use windows::core::{Interface, PCWSTR};
+
+use self::compute::{Views, views};
+use crate::visible::Visible;
+use crate::watch::Looks;
 
 const RENDERER_TIMEOUT_MS: u32 = 100;
 
@@ -87,9 +95,12 @@ impl Gpu {
         is_removed(&self.device)
     }
 
-    pub fn copy(&mut self, frame: &Video) -> Result<Arc<Texture>> {
+    pub fn copy(&mut self, frame: &Video, looks: Option<Looks<'_>>) -> Result<Arc<Texture>> {
         ensure!(Self::is_hardware_frame(frame), "not a hardware frame");
-        let (width, height) = even_size(frame);
+        let Visible { left, top, width, height } = Visible::of(frame);
+        // Both formats need an even place and size. The decoder's own picture has more pixels than are seen, so rounding
+        // up stays inside of it.
+        let (left, top, width, height) = (left & !1, top & !1, even(width), even(height));
         let target = self.texture(width, height, has_ten_bits(frame))?;
         // SAFETY: D3D11 frames hold the texture in `data[0]` and its slice index in `data[1]`.
         unsafe {
@@ -97,15 +108,21 @@ impl Gpu {
             let texture = (*raw).data[0].cast::<c_void>();
             let source = ID3D11Texture2D::from_raw_borrowed(&texture).context("the decoder gave no texture")?;
             let slice = (*raw).data[1] as usize as u32;
-            let area = D3D11_BOX { left: 0, top: 0, front: 0, right: width, bottom: height, back: 1 };
-            target.write(|to| self.context.CopySubresourceRegion(to, 0, 0, 0, 0, source, slice, Some(&area)))?;
+            let area = D3D11_BOX { left, top, front: 0, right: left + width, bottom: top + height, back: 1 };
+            target.write(|to| {
+                self.context.CopySubresourceRegion(to, 0, 0, 0, 0, source, slice, Some(&area));
+                look(looks, &target);
+            })?;
             self.context.Flush();
         }
         Ok(target)
     }
 
-    pub fn upload(&mut self, frame: &Video, scratch: &mut Vec<u8>) -> Result<Arc<Texture>> {
-        let (width, height) = even_size(frame);
+    // Both sides of the frame have to be even.
+    pub fn upload(&mut self, frame: &Video, scratch: &mut Vec<u8>, looks: Option<Looks<'_>>) -> Result<Arc<Texture>> {
+        let (width, height) = (frame.width(), frame.height());
+        let has_even_sides = width.is_multiple_of(2) && height.is_multiple_of(2);
+        ensure!(has_even_sides && width > 0 && height > 0, "a picture with {width} by {height} can't be stored");
         let is_ten_bit = frame.format() == Pixel::P010LE;
         ensure!(is_ten_bit || frame.format() == Pixel::NV12, "software frames must be NV12 or P010");
         let target = self.texture(width, height, is_ten_bit)?;
@@ -121,7 +138,10 @@ impl Gpu {
         ensure!(scratch.len() == w * h * 3 / 2, "the frame is too small");
         // SAFETY: `scratch` holds both planes at a pitch of `w`, as uploads of these formats expect.
         unsafe {
-            target.write(|to| self.context.UpdateSubresource(to, 0, None, scratch.as_ptr().cast(), w as u32, 0))?;
+            target.write(|to| {
+                self.context.UpdateSubresource(to, 0, None, scratch.as_ptr().cast(), w as u32, 0);
+                look(looks, &target);
+            })?;
             self.context.Flush();
         }
         Ok(target)
@@ -161,9 +181,14 @@ fn has_ten_bits(frame: &Video) -> bool {
     format == Some(AVPixelFormat::AV_PIX_FMT_P010LE)
 }
 
-// Both formats need even sides.
-fn even_size(frame: &Video) -> (u32, u32) {
-    ((frame.width() & !1).max(2), (frame.height() & !1).max(2))
+fn even(side: u32) -> u32 {
+    side.next_multiple_of(2).max(2)
+}
+
+fn look(looks: Option<Looks<'_>>, picture: &Arc<Texture>) {
+    if let Some(Looks { watchers, time, colors, size }) = looks {
+        watchers.iter_mut().for_each(|watcher| watcher.look(picture, size, time, colors));
+    }
 }
 
 fn create_device(luid: Option<i64>) -> Result<(ID3D11Device, ID3D11DeviceContext)> {
@@ -211,6 +236,19 @@ pub struct Texture {
     pub height: u32,
     // P010 instead of NV12: each sample takes 16 bits, and the upper 10 count.
     pub is_ten_bit: bool,
+    // For the device that made it, and only once somebody watches.
+    views: OnceLock<Views>,
+}
+
+struct Lock<'a>(&'a IDXGIKeyedMutex);
+
+impl Drop for Lock<'_> {
+    fn drop(&mut self) {
+        // SAFETY: this is only made after the mutex was acquired.
+        if let Err(error) = unsafe { self.0.ReleaseSync(0) } {
+            log::warn!("releasing a shared texture: {error}");
+        }
+    }
 }
 
 // SAFETY: Direct3D resources can be used from any thread, and the keyed mutex orders access.
@@ -248,6 +286,7 @@ impl Texture {
                 width,
                 height,
                 is_ten_bit,
+                views: OnceLock::new(),
             })
         }
     }
@@ -260,6 +299,21 @@ impl Texture {
     pub fn is_lost(&self) -> bool {
         // SAFETY: the texture is alive, and `GetDevice` returns a new reference.
         unsafe { self.texture.GetDevice() }.is_ok_and(|device| is_removed(&device))
+    }
+
+    fn views(&self, device: &ID3D11Device) -> Result<&Views> {
+        if let Some(views) = self.views.get() {
+            return Ok(views);
+        }
+        let made = views(device, &self.texture, self.is_ten_bit)?;
+        Ok(self.views.get_or_init(|| made))
+    }
+
+    // Nothing if the window is drawing it right now.
+    fn try_lock(&self) -> Option<Lock<'_>> {
+        // SAFETY: as in `write`.
+        let acquired = unsafe { (Interface::vtable(&self.mutex).AcquireSync)(Interface::as_raw(&self.mutex), 0, 0) };
+        (acquired == S_OK).then(|| Lock(&self.mutex))
     }
 
     fn write(&self, copy: impl FnOnce(&ID3D11Texture2D)) -> Result<()> {

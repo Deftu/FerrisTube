@@ -30,6 +30,7 @@ pub struct Permissions {
     pub playing: bool,
     pub control: bool,
     pub pages: bool,
+    pub picture: bool,
     pub sites: Vec<Site>,
     // Of the ones for cards, the first is where they go until the person moves them.
     pub slots: Vec<Slot>,
@@ -37,7 +38,14 @@ pub struct Permissions {
 
 impl Default for Permissions {
     fn default() -> Self {
-        Self { playing: false, control: false, pages: false, sites: Vec::new(), slots: vec![Slot::Beside] }
+        Self {
+            playing: false,
+            control: false,
+            pages: false,
+            picture: false,
+            sites: Vec::new(),
+            slots: vec![Slot::Beside],
+        }
     }
 }
 
@@ -47,6 +55,9 @@ impl Permissions {
         let mut words = Vec::new();
         if self.playing {
             words.push("Can see what you watch, with its chapters and captions".to_owned());
+        }
+        if self.picture {
+            words.push("Can see parts of the video".to_owned());
         }
         if self.control {
             words.push("Can see and control what plays, ads included".to_owned());
@@ -63,8 +74,17 @@ impl Permissions {
 
     // What the ones above mean together.
     pub fn warning(&self) -> Option<&'static str> {
+        if self.sites.is_empty() {
+            return None;
+        }
+        if self.picture {
+            return Some(
+                "The sites it connects to can find out what you watch. It could also send them the parts of the video \
+                 that it sees.",
+            );
+        }
         let sees = self.playing || self.control || self.pages;
-        (sees && !self.sites.is_empty()).then_some("The sites it connects to can find out what you watch.")
+        sees.then_some("The sites it connects to can find out what you watch.")
     }
 
     // What this one has and `other` doesn't.
@@ -73,6 +93,7 @@ impl Permissions {
             playing: self.playing && !other.playing,
             control: self.control && !other.control,
             pages: self.pages && !other.pages,
+            picture: self.picture && !other.picture,
             sites: self.sites.iter().filter(|site| !other.sites.contains(site)).cloned().collect(),
             slots: self.slots.iter().filter(|slot| !other.slots.contains(slot)).copied().collect(),
         }

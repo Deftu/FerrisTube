@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 
 /** Links and files that go from other apps to this one, and links that go the other way. */
@@ -55,7 +56,7 @@ final class Links {
         return intent.getParcelableExtra(Intent.EXTRA_STREAM);
     }
 
-    private static void receive(Context context, Uri link) {
+    static void receive(Context context, Uri link) {
         if (link == null) {
             return;
         }
@@ -69,19 +70,20 @@ final class Links {
         new Thread(() -> {
             try {
                 File file = copy(context, link);
-                if (file != null) {
-                    Events.happened(Events.LINK, file.getPath(), 0);
-                }
-            } catch (IOException | SecurityException e) {
+                // Of a file of another kind, the app only hears its name.
+                Events.happened(Events.LINK, file == null ? "/" + name(context, link) : file.getPath(), 0);
+            } catch (IOException | RuntimeException e) {
                 Log.w("ferristube", "A file from another app can't be read", e);
+                // Nothing is there, which the app then says.
+                Events.happened(Events.LINK, new File(context.getCacheDir(), "unreadable" + EXTENSION).getPath(), 0);
             }
         }, "file").start();
     }
 
     /** Null if it's no file for this app. */
-    private static File copy(Context context, Uri link) throws IOException {
+    static File copy(Context context, Uri link) throws IOException {
         String name = name(context, link);
-        if (!name.endsWith(EXTENSION)) {
+        if (!name.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) {
             Log.w("ferristube", "Another app sent a file of another kind");
             return null;
         }

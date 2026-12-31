@@ -198,7 +198,7 @@ impl Player {
                 is_plain
                     .then(|| {
                         let width = bounds.size.width - room.left - room.right - edge * 2.0;
-                        Some(self.render_preview(width)?.left(room.left + edge).mb(room.bottom + low))
+                        Some(self.render_preview(width, cx)?.left(room.left + edge).mb(room.bottom + low))
                     })
                     .flatten(),
             )

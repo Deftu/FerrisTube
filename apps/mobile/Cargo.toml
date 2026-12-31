@@ -43,6 +43,7 @@ ferristube-return-dislike.workspace = true
 ferristube-sponsorblock.workspace = true
 ferristube-tidy.workspace = true
 ferristube-ui.workspace = true
+ferristube-wasm = { workspace = true, features = ["interpreter"] }
 futures.workspace = true
 gpui.workspace = true
 log.workspace = true

@@ -127,7 +127,7 @@ fn limited<T>(
     call: impl FnOnce(&mut Store<State>) -> WasmResult<T>,
 ) -> Result<T, Halt> {
     let _watched = engine.watch();
-    store.data_mut().deadline = Instant::now() + time;
+    store.data_mut().deadline = Instant::now() + time * engine.slowness();
     store.set_epoch_deadline(1);
     call(store).map_err(|error| halt(store, &error))
 }

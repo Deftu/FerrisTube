@@ -199,7 +199,17 @@ impl IosApplicationState {
             .iter()
             .filter_map(|context| context.URL().absoluteString().map(|url| url.to_string()))
             .collect();
+        // Only the URL's own object carries the right to read a file of another app, and the
+        // callback gets words. So the file is open to it for as long as it runs.
+        let files: Vec<_> = contexts
+            .iter()
+            .map(|context| context.URL())
+            .filter(|url| url.isFileURL() && unsafe { url.startAccessingSecurityScopedResource() })
+            .collect();
         self.open_urls.with(|callback| callback(urls));
+        for file in files {
+            unsafe { file.stopAccessingSecurityScopedResource() };
+        }
     }
 
     fn continue_user_activity(&self, activity: &NSUserActivity) {

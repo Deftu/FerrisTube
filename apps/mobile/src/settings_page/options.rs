@@ -47,7 +47,10 @@ impl SettingsPage {
             return groups;
         }
         // Whatever was chosen stays to be seen, but only counts once the tool is on.
-        div().relative().child(unread(groups.opacity(OFF), true)).child(div().id("off").absolute().inset_0().occlude())
+        div()
+            .relative()
+            .child(unread(groups.opacity(OFF), true))
+            .child(div().id("off").absolute().inset_0().block_mouse_except_scroll())
     }
 
     fn render_option(

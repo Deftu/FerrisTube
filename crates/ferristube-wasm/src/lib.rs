@@ -31,6 +31,7 @@ pub use bindings::types::{
     PageItem, Part, Picture, Place, Progress, Row, Spot, State as PlayState, Text, TextStyle, Upcoming, Verdict, Video,
     Waypoint,
 };
+pub use engine::Machine;
 pub use hooks::{first_wish, look_at};
 pub use host::Host;
 pub use library::{Broken, Installed, Library, Step};

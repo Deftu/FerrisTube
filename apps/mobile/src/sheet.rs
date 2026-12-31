@@ -144,7 +144,7 @@ const SPOT: f64 = 48.0;
 
 // Which taps are meant for what is on the sheet now. Someone who taps on and on never gets through.
 #[derive(Default)]
-struct Guard {
+pub struct Guard {
     // Since when it has shown without a tap that came too early. Nothing until it's drawn.
     since: Option<Instant>,
     // Where the last sheet was pressed, if this one came from it.
@@ -153,16 +153,16 @@ struct Guard {
 }
 
 impl Guard {
-    fn begin(&mut self) {
+    pub fn begin(&mut self) {
         self.since = None;
         self.spot = self.pressed.take().filter(|(at, _)| at.elapsed() < Duration::from_secs(1)).map(|(_, spot)| spot);
     }
 
-    fn on_drawn(&mut self) {
+    pub fn on_drawn(&mut self) {
         self.since.get_or_insert_with(Instant::now);
     }
 
-    fn takes(&mut self, at: Point<Pixels>) -> bool {
+    pub fn takes(&mut self, at: Point<Pixels>) -> bool {
         let is_on_spot = self.spot.is_some_and(|spot| (spot - at).magnitude() < SPOT);
         let rest = if is_on_spot { REST_ON_SPOT } else { LEAST_REST };
         let is_meant = self.since.is_some_and(|since| since.elapsed() >= rest);

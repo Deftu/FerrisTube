@@ -2896,6 +2896,7 @@ dependencies = [
  "ferristube-sponsorblock",
  "ferristube-tidy",
  "ferristube-ui",
+ "ferristube-wasm",
  "futures",
  "gpui",
  "log",
@@ -2993,6 +2994,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-photos",
  "objc2-ui-kit 0.3.2",
+ "objc2-uniform-type-identifiers 0.3.2",
  "objc2-user-notifications 0.3.2",
  "parking_lot",
 ]
@@ -7116,6 +7118,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "objc2-uniform-type-identifiers 0.3.2",
  "objc2-user-notifications 0.3.2",
 ]
 
@@ -10630,6 +10633,7 @@ dependencies = [
  "itertools 0.14.0",
  "log",
  "object",
+ "pulley-interpreter",
  "smallvec",
  "target-lexicon 0.13.6",
  "wasmparser",

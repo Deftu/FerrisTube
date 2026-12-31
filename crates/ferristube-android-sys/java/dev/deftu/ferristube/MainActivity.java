@@ -55,6 +55,12 @@ public final class MainActivity extends GpuiActivity {
         receive(intent);
     }
 
+    @Override
+    protected void onActivityResult(int request, int result, Intent intent) {
+        super.onActivityResult(request, result, intent);
+        Files.onResult(getApplicationContext(), request, result, intent);
+    }
+
     private void receive(Intent intent) {
         String pressed = intent.getStringExtra(Notices.PRESSED);
         if (Downloads.OPEN.equals(pressed)) {

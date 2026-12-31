@@ -74,8 +74,13 @@ impl Player {
 
     // In the place where the video is, which can be the small player.
     pub(super) fn play_next(&mut self, cx: &mut Context<Self>) {
+        let is_counted_down = self.up_next.video.is_some() && self.up_next.seconds == 0;
+        self.coming.expect(!self.is_going_on && !is_counted_down);
         let next = self.up_next.video.take().or_else(|| Some(self.next_video(cx)?.0));
-        let Some(next) = next else { return };
+        let Some(next) = next else {
+            self.coming.take_expected();
+            return;
+        };
         if let Some(last) = self.video.take() {
             self.remember(last);
         }

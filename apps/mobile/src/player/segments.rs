@@ -84,7 +84,7 @@ impl Player {
     fn skip_segment(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(end) = self.segments.known.skip(index) else { return };
         let start = self.content.as_ref().map_or(end, |content| content.screen.playback.position());
-        self.seek(end, cx);
+        self.move_to(end, cx);
         self.breaks.on_skip(start, end);
     }
 
@@ -126,7 +126,10 @@ impl Player {
                     .gap_2()
                     .rounded_full()
                     .lights_up_in(white(1.0))
-                    .on_click(cx.listener(move |this, _, _, cx| this.skip_segment(index, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.asked.on_press();
+                        this.skip_segment(index, cx);
+                    }))
                     .child(mark.skip_label.clone())
                     .child(Icon::Next.view(20.0, white(1.0))),
             ),

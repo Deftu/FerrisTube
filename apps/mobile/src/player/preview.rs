@@ -1,10 +1,11 @@
 use ferristube_ui::theme::{black, white};
 use ferristube_ui::{FilmPicture, Picture, Sheets};
 use gpui::prelude::*;
-use gpui::{Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
+use gpui::{App, Context, Corners, Div, FontWeight, Pixels, SharedString, Window, canvas, div, px};
 
 use super::Player;
 use crate::letters::{Grows, around};
+use crate::user_extensions::UserExtensions;
 
 // The one that shows and its neighbours.
 const MAX_SHEETS: usize = 3;
@@ -70,7 +71,7 @@ impl Player {
     }
 
     // Over the finger, within the bar's `width`. The time is below it.
-    pub(super) fn render_preview(&self, width: Pixels) -> Option<Div> {
+    pub(super) fn render_preview(&self, width: Pixels, cx: &App) -> Option<Div> {
         // The row of pictures takes its place.
         let time = self.sought.filter(|_| !self.is_precise())?;
         let share = self.share_of(time);
@@ -105,12 +106,14 @@ impl Player {
                     canvas(|_, _, _| (), move |area, (), window, _| picture.paint(area, corners, window)).size_full(),
                 )
         });
+        // What an extension calls the place under the finger.
+        let mark = UserExtensions::get(cx).mark_at(time, self.duration()).filter(|_| !self.is_back && !self.is_live());
+        let mark = mark.map(|mark| div().min_w_0().truncate().text_color(white(0.7)).child(mark.clone()));
         let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap(px(GAP));
-        let column = column.children(picture).child(label(if self.is_back {
-            "Release to cancel".into()
-        } else {
-            self.times.place.clone()
-        }));
+        let column = column.children(picture).child(
+            label(if self.is_back { "Release to cancel".into() } else { self.times.place.clone() })
+                .when_some(mark, |label, mark| label.max_w_full().gap_2().child(mark)),
+        );
         Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column).children(hint))
     }
 }

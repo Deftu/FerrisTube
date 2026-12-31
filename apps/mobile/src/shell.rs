@@ -2,6 +2,7 @@ mod clip;
 mod remote;
 
 use std::mem::replace;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
@@ -62,6 +63,7 @@ use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
 use crate::turn::{Kind, Lean, Shown, Turn};
 use crate::tv_form::TvForm;
+use crate::user_extensions::{InstallSheet, UserExtensionEvent, UserExtensions};
 use crate::video::Video;
 use crate::wide::{RAIL, is_large};
 use crate::you::{You, YouEvent};
@@ -113,6 +115,10 @@ pub struct Shell {
     tv_form: Entity<TvForm>,
     bell: Entity<Bell>,
     sheet: Entity<Sheet>,
+    // Asks whether to install an extension.
+    install: Entity<InstallSheet>,
+    // Whether the player's bar shows marks of extensions.
+    has_marks: bool,
     notice: Entity<Notice>,
     images: Entity<RecentImages>,
     back: Option<Back>,
@@ -140,6 +146,7 @@ struct Bar {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Back {
     Sheet,
+    Install,
     Composer,
     Viewer,
     Panel,
@@ -250,6 +257,14 @@ impl Shell {
             }),
         ];
         cx.subscribe_in(&DownloadList::of(cx), window, Self::on_download).detach();
+        let extensions = UserExtensions::of(cx);
+        cx.observe(&extensions, |this, extensions, cx| this.follow_extensions(&extensions, cx)).detach();
+        cx.subscribe(&extensions, |this, _, event: &UserExtensionEvent, cx| {
+            if let UserExtensionEvent::Notice(text) = event {
+                this.say(text.clone(), cx);
+            }
+        })
+        .detach();
         letters::follow(window, cx);
         listen(cx).detach();
         let whole = window.window_handle();
@@ -333,6 +348,8 @@ impl Shell {
             tv_form,
             bell: cx.new(Bell::new),
             sheet,
+            install: cx.new(|_| InstallSheet::new()),
+            has_marks: false,
             notice: cx.new(Notice::new),
             images,
             back: None,
@@ -654,7 +671,14 @@ impl Shell {
         let page = cx.new(SettingsPage::new);
         let events = [
             cx.subscribe_in(&page, window, Self::on_page),
-            cx.subscribe_in(&page, window, |this, _, _: &SettingsEvent, window, cx| this.open_computers(window, cx)),
+            cx.subscribe_in(&page, window, |this, _, event: &SettingsEvent, window, cx| match event {
+                SettingsEvent::Computers => this.open_computers(window, cx),
+                SettingsEvent::Install(path) => this.offer_file(path.clone(), cx),
+                SettingsEvent::Refuse(reason) => {
+                    this.install.update(cx, |install, cx| install.refuse(reason.clone(), cx));
+                    cx.notify();
+                }
+            }),
         ];
         self.open_page(Page::Settings(page), None, events, cx);
         cx.notify();
@@ -892,6 +916,26 @@ impl Shell {
         }
     }
 
+    fn follow_extensions(&mut self, extensions: &Entity<UserExtensions>, cx: &mut Context<Self>) {
+        let has_marks = extensions.read(cx).markers().next().is_some();
+        if replace(&mut self.has_marks, has_marks) || has_marks {
+            self.player.update(cx, |_, cx| cx.notify());
+        }
+    }
+
+    // A file from another app, or one that was picked.
+    fn offer_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let is_extension = path.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("ferristube"));
+        if !is_extension {
+            return self.say("FerrisTube can only open its own extensions", cx);
+        }
+        if self.sheet.read(cx).is_open() {
+            self.sheet.update(cx, Sheet::close);
+        }
+        self.install.update(cx, |install, cx| install.open(path, cx));
+        cx.notify();
+    }
+
     fn say(&self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.notice.update(cx, |notice, cx| notice.say(text, cx));
     }
@@ -899,6 +943,9 @@ impl Shell {
     // From another app, which often has words around the link.
     pub fn open_link(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.blur(cx);
+        if Path::new(text).has_root() {
+            return self.offer_file(text.into(), cx);
+        }
         if let Some(code) = text.split_whitespace().find(|word| word.starts_with(PAIRING)) {
             return self.offer_to_pair(code.to_owned(), cx);
         }
@@ -997,6 +1044,8 @@ impl Shell {
     fn way_back(&self, cx: &App) -> Option<Back> {
         if self.sheet.read(cx).is_open() {
             Some(Back::Sheet)
+        } else if self.install.read(cx).is_open() {
+            Some(Back::Install)
         } else if self.composer.read(cx).is_open() || self.has_form(cx) {
             Some(Back::Composer)
         } else if self.viewer.read(cx).is_open() {
@@ -1029,7 +1078,8 @@ impl Shell {
         if self.sheet.read(cx).is_open() {
             return scroll(key, at(IN_SHEET), window, cx);
         }
-        if self.composer.read(cx).is_open() || self.viewer.read(cx).is_open() {
+        let is_covered = self.composer.read(cx).is_open() || self.install.read(cx).is_open();
+        if is_covered || self.viewer.read(cx).is_open() {
             return false;
         }
         if let Some(shorts) = self.visible_shorts(cx).cloned() {
@@ -1062,6 +1112,8 @@ impl Shell {
         match back {
             Back::Sheet if leaves => self.sheet.update(cx, Sheet::close),
             Back::Sheet => self.sheet.update(cx, |sheet, cx| sheet.lean(share, cx)),
+            Back::Install if leaves => self.install.update(cx, InstallSheet::close),
+            Back::Install => self.install.update(cx, |install, cx| install.lean(share, cx)),
             Back::Composer if leaves => {
                 self.composer.update(cx, |composer, cx| composer.close(window, cx));
                 self.playlist_form.update(cx, |form, cx| form.close(window, cx));
@@ -1242,7 +1294,9 @@ impl Render for Shell {
         let has_sheet = self.sheet.read(cx).is_open();
         let (has_composer, has_form) = (self.composer.read(cx).is_open(), self.has_form(cx));
         let has_viewer = self.viewer.read(cx).is_open();
-        let is_viewer_covered = has_sheet || has_composer || has_form;
+        let has_install = self.install.read(cx).is_open();
+        let is_form_covered = has_sheet || has_install;
+        let is_viewer_covered = is_form_covered || has_composer || has_form;
         let is_player_covered = is_viewer_covered || has_viewer;
         let has_queue = self.queue_view.read(cx).is_open();
         let is_remote_covered = is_player_covered || has_queue || self.player.read(cx).is_whole();
@@ -1273,10 +1327,11 @@ impl Render for Shell {
             .child(unread(div().absolute().inset_0().child(filled(&self.player)), is_player_covered || has_queue))
             .child(unread(self.queue_view.clone(), is_player_covered || !has_queue))
             .child(unread(self.viewer.clone(), is_viewer_covered || !has_viewer))
-            .child(unread(self.composer.clone(), has_sheet || !has_composer))
-            .child(unread(self.playlist_form.clone(), has_sheet || !has_form))
-            .child(unread(self.tv_form.clone(), has_sheet || !has_form))
+            .child(unread(self.composer.clone(), is_form_covered || !has_composer))
+            .child(unread(self.playlist_form.clone(), is_form_covered || !has_form))
+            .child(unread(self.tv_form.clone(), is_form_covered || !has_form))
             .child(self.notice.clone())
+            .child(unread(self.install.clone(), has_sheet || !has_install))
             .child(unread(self.sheet.clone(), !has_sheet))
             // Above everything, since the page under the finger has to stay in place during the whole gesture.
             .child(back_area(cx))

@@ -65,6 +65,7 @@ use crate::small_row::{narrow_row, waiting_small_row};
 use crate::stand::Stand;
 use crate::subscribe_button::{Shape, SubscribeButton};
 use crate::tools::{Tools, hides};
+use crate::user_extensions::Cards;
 use crate::video::{InPlaylist, Video, first_of};
 use crate::video_row::{video_row, waiting_row};
 use crate::wide::{Beside, Grid, is_large};
@@ -124,6 +125,7 @@ pub struct Watch {
     is_scrolled: Rc<Cell<bool>>,
     comments: Entity<Comments>,
     chat: Entity<LiveChat>,
+    cards: Entity<Cards>,
     live: LiveClock,
     panel: Panel,
     // With this, the other videos and the panel are beside the one that plays, and the rest is below it.
@@ -182,6 +184,9 @@ impl Watch {
             CommentsEvent::Retry => this.load(cx),
         });
         let chat = cx.new(LiveChat::new);
+        let cards = cx.new(Cards::new);
+        // They can grow while the page is scrolled past them.
+        cx.observe(&cards, |this, _, _| this.list.remeasure_items(0..1)).detach();
         let chat_events = cx.subscribe(&chat, |this, _, event, cx| this.on_chat(event, cx));
         Self {
             backend: cx.global::<Backend>().clone(),
@@ -206,6 +211,7 @@ impl Watch {
             is_scrolled: Rc::default(),
             comments,
             chat,
+            cards,
             live: LiveClock::default(),
             panel: Panel::default(),
             beside: None,
@@ -513,6 +519,20 @@ impl Watch {
     pub fn is_public(&self, video_id: &str) -> bool {
         self.video.as_ref().is_some_and(|video| *video.id == *video_id)
             && self.details.as_ref().is_some_and(|details| details.is_public)
+    }
+
+    // Neither private nor unlisted. Nothing until the page is there.
+    pub fn audience_is_public(&self) -> Option<bool> {
+        self.details.as_ref().map(|details| details.is_public)
+    }
+
+    pub fn description(&self) -> &str {
+        self.details.as_ref().map_or("", |details| &details.description.text)
+    }
+
+    // The views and the date.
+    pub fn exact_line(&self) -> &str {
+        self.details.as_ref().map_or("", |details| &details.exact_line)
     }
 
     pub fn chapters(&self) -> &[Chapter] {

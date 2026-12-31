@@ -1,5 +1,6 @@
 mod downloads;
 mod facing;
+mod files;
 mod haptics;
 mod log_privacy;
 mod logging;
@@ -10,7 +11,6 @@ use std::fs::{create_dir_all, read_dir, read_to_string};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
-use ferristube_ios_sys::{Topic, happened};
 use gpui::{App, Application, AssetSource};
 pub use gpui_platform_ios::keep_gestures;
 use gpui_platform_ios::{Way, current_platform, hold_orientation};
@@ -28,6 +28,7 @@ pub use self::downloads::{
     ask_for_notifications, download_presses, forget_downloaded, show_downloads, tell_downloaded,
 };
 pub use self::facing::{feel, knows_facing};
+pub use self::files::pick_file;
 pub use self::haptics::haptic;
 pub use self::paths::{is_on_mobile_data, local_networks, networks};
 pub use self::photos::{save_picture, save_to_gallery, tidy_gallery};
@@ -40,7 +41,7 @@ pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<(
     // iOS passes on what the app was opened with right after the start, and only to those who listen by then.
     downloads::hear_presses();
     let app = Application::with_platform(current_platform(false)).with_assets(assets);
-    app.on_open_urls(|links| links.into_iter().for_each(|link| happened(Topic::Link, link)));
+    app.on_open_urls(|links| links.into_iter().for_each(files::open));
     app.run(move |cx| {
         if let Err(error) = Folders::find().and_then(|folders| start(folders, cx)) {
             log::error!("starting: {error:#}");

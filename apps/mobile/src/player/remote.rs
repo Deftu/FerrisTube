@@ -254,17 +254,24 @@ impl Player {
 
     // What plays after this one, with the seconds that YouTube wants to wait before it.
     pub(super) fn next_video(&self, cx: &App) -> Option<(Rc<Video>, Option<u32>)> {
-        self.queue.read(cx).next().map(|video| (video, None)).or_else(|| self.watch.read(cx).up_next())
+        let resume = || self.coming.resume.clone();
+        let next = self.queue.read(cx).next().or_else(resume).map(|video| (video, None));
+        next.or_else(|| self.watch.read(cx).up_next())
     }
 
     // The queue and a playlist go on by themselves.
     pub(super) fn goes_on_by_itself(&self, cx: &Context<Self>) -> bool {
+        (self.is_visible || self.goes_on_unseen(cx)) && self.has_next_part(cx)
+    }
+
+    pub(super) fn has_next_part(&self, cx: &App) -> bool {
         let has_course = || self.watch.read(cx).course().is_some_and(|course| course.next.is_some());
-        (self.is_visible || self.goes_on_unseen(cx)) && (self.queue.read(cx).next().is_some() || has_course())
+        self.queue.read(cx).next().is_some() || self.coming.resume.is_some() || has_course()
     }
 
     pub(super) fn skip_refused(&mut self, error: &Error, cx: &mut Context<Self>) -> bool {
         if let Some(next) = self.queue.update(cx, Queue::on_refused) {
+            self.coming.expect_another();
             self.show_video(next, 0.0, cx);
             return true;
         }
@@ -296,10 +303,7 @@ impl Player {
     fn go_on_in_course(&mut self, cx: &mut Context<Self>) -> bool {
         let next = self.watch.read(cx).course().and_then(|course| course.next.clone());
         let Some(next) = next else { return false };
-        // Somebody can have paused it meanwhile.
-        let is_held_back = self.is_held_back;
-        self.show_video(next, 0.0, cx);
-        self.is_held_back = is_held_back;
+        self.go_on_with_another(next, cx);
         true
     }
 

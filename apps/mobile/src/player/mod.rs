@@ -1,6 +1,7 @@
 mod ad;
 mod allowed;
 mod ambient;
+mod asked;
 mod breaks;
 mod caption_look;
 mod captions;
@@ -8,11 +9,13 @@ mod cards;
 mod channel_speed;
 mod chapters;
 mod chat_beside;
+mod consult;
 mod controls;
 mod copies;
 mod end_screen;
 mod full_screen;
 mod gestures;
+mod heard;
 mod jump;
 mod keys;
 mod live;
@@ -62,16 +65,20 @@ use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Transition;
 use ferristube_ui::theme::Theme;
+use ferristube_wasm::Decision;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
 
 use self::allowed::Allowed;
+use self::asked::{Asked, Hush};
 pub use self::captions::caption_state;
 use self::cards::Cards;
 use self::chapters::Chapters;
 use self::chat_beside::ChatBeside;
+use self::consult::{Coming, consult};
 use self::end_screen::EndScreen;
 use self::full_screen::FullScreen;
+use self::heard::Facts;
 use self::jump::Jumps;
 use self::live::{LiveLook, Slate};
 use self::look_around::LookAround;
@@ -101,6 +108,7 @@ use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::tools::Tools;
 use crate::touch::Finger;
+use crate::user_extensions::UserExtensions;
 use crate::video::Video;
 use crate::watch::{Watch, WatchEvent};
 use crate::wide::{bar, rail};
@@ -220,6 +228,11 @@ pub struct Player {
     skips: usize,
     // What to say about the last of them, if its page doesn't lead any further.
     refused: Option<(SharedString, bool)>,
+    // What extensions have a say in, and what they may hear. Nothing of it is used without one.
+    coming: Coming,
+    asked: Asked,
+    hush: Hush,
+    facts: Option<Facts>,
     repeat: Repeat,
     look: PictureLook,
     speed: f64,
@@ -321,6 +334,16 @@ impl Player {
         cx.observe(&queue, |this, _, cx| this.look_at_page(cx)).detach();
         // Autoplay and the like can also be changed elsewhere.
         cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
+        let (extensions, player) = (UserExtensions::of(cx), cx.entity());
+        cx.subscribe(&extensions, |this, _, event, cx| this.on_extensions(event, cx)).detach();
+        cx.observe(&extensions, |this, _, cx| {
+            if this.facts.is_none() {
+                this.learn_for_extensions(cx);
+            }
+        })
+        .detach();
+        // Not before the player is there to be read.
+        cx.defer(move |cx| extensions.update(cx, |extensions, cx| extensions.follow(&player, cx)));
         cx.set_reduce_motion(!are_animations_on());
         let now = Instant::now();
         let is_hdr = shows_hdr(window);
@@ -352,6 +375,10 @@ impl Player {
             is_going_on: false,
             skips: 0,
             refused: None,
+            coming: Coming::default(),
+            asked: Asked::default(),
+            hush: Hush::default(),
+            facts: None,
             repeat: Repeat::default(),
             look: PictureLook::default(),
             speed: 1.0,
@@ -464,6 +491,8 @@ impl Player {
         self.reset_picture(cx);
         self.start_speed(cx);
         self.wishes = Wishes::default();
+        self.facts = None;
+        self.coming.on_open();
         self.queue.update(cx, |queue, cx| queue.on_open(&video, cx));
         self.watch.update(cx, |watch, cx| watch.open(&video, cx));
         self.video = Some(video);
@@ -504,6 +533,7 @@ impl Player {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone() else { return };
+        let is_expected = self.coming.take_expected();
         self.stop();
         self.stage = Stage::Loading;
         self.has_picture = false;
@@ -527,9 +557,12 @@ impl Player {
             }
         });
         self.load = Some(cx.spawn(async move |this, cx| {
-            let loaded = load.await;
+            let loaded = match load.await {
+                Ok(prepared) => Ok(consult(&this, prepared, is_expected, cx).await),
+                Err(error) => Err(error),
+            };
             let _ = this.update(cx, |this, cx| {
-                if let Err(error) = loaded.and_then(|loaded| this.begin(loaded, cx))
+                if let Err(error) = loaded.and_then(|loaded| this.follow(loaded, is_expected, cx))
                     && !this.load_saved_instead(&error, cx)
                     && !this.skip_refused(&error, cx)
                 {
@@ -543,12 +576,15 @@ impl Player {
         self.wake(cx);
     }
 
-    fn begin(&mut self, prepared: Prepared, cx: &mut Context<Self>) -> Result<()> {
+    fn begin(&mut self, prepared: Prepared, decision: &Decision, cx: &mut Context<Self>) -> Result<()> {
         let Prepared { loaded, screen } = prepared;
         let found = &loaded.player;
         self.place_owner = self.left_off.owner();
+        self.hush.video = decision.is_muted;
         // A link with a time knows better.
-        if self.start <= 0.0 && found.live.is_none() && cx.global::<Settings>().resumes {
+        if let Some(start) = decision.start.filter(|_| self.start <= 0.0 && found.live.is_none()) {
+            self.start = start;
+        } else if self.start <= 0.0 && found.live.is_none() && cx.global::<Settings>().resumes {
             self.start = self.left_off.start(&found.video_id, found.duration, found.left_at);
         }
         if found.is_live() {
@@ -557,12 +593,15 @@ impl Player {
         let options = Options {
             start: self.start,
             playing: found.ads.is_empty() && !self.is_held_back,
-            gain: normalization(loaded.audio.loudness_db),
+            gain: self.loudness(decision.is_muted) * normalization(loaded.audio.loudness_db),
             speed: self.speed,
         };
         let screen = match screen {
             Some(screen) => {
                 screen.playback.set_speed(options.speed);
+                if decision.is_muted {
+                    screen.playback.set_gain(options.gain);
+                }
                 screen
             }
             None => loaded.open(&self.backend, &options, None)?,
@@ -572,6 +611,8 @@ impl Player {
         let found = Arc::new(loaded.player);
         self.ads = AdBreak::new(found.ads.clone());
         self.breaks = Breaks::new(&found, self.start);
+        self.coming.on_start();
+        self.consult_about_breaks(cx);
         self.kept_at = Instant::now();
         self.end_screen = EndScreen::new(&found);
         // A link from another app comes without a title.
@@ -627,6 +668,9 @@ impl Player {
         self.has_ended = false;
         self.is_going_on = false;
         self.refused = None;
+        self.coming.forget_video();
+        self.asked.forget_video();
+        self.hush = Hush::default();
         self.sought = None;
         self.precise.stop();
         self.replays.stop();
@@ -740,6 +784,7 @@ impl Player {
         if let (Some(title), Some(video)) = (watch.title(), self.video.as_mut()) {
             Rc::make_mut(video).title = title;
         }
+        self.learn_for_extensions(cx);
         self.follow_channel_speed(cx);
         self.mark_bar();
         self.tell_time();
@@ -773,6 +818,12 @@ impl Player {
     }
 
     fn set_playing(&mut self, is_playing: bool, cx: &mut Context<Self>) {
+        self.asked.on_press();
+        self.start_or_pause(is_playing, cx);
+    }
+
+    // Without the person.
+    fn start_or_pause(&mut self, is_playing: bool, cx: &mut Context<Self>) {
         self.goes_on = false;
         self.is_held_back = !is_playing;
         let Some((screen, phase)) = self.screen().map(|screen| (screen.clone(), screen.playback.status().phase)) else {
@@ -798,6 +849,12 @@ impl Player {
     }
 
     fn seek(&mut self, position: f64, cx: &mut Context<Self>) {
+        self.asked.on_press();
+        self.move_to(position, cx);
+    }
+
+    // Without the person.
+    fn move_to(&mut self, position: f64, cx: &mut Context<Self>) {
         let span = self.span();
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
             let position = position.clamp(span.start, span.end);
@@ -951,6 +1008,9 @@ impl Player {
 
     fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {
         self.report(status);
+        if self.facts.is_some() {
+            UserExtensions::get(cx).pass(status.position);
+        }
         if self.repeats_part() {
             // Its end can be the video's.
             self.pass_repeat(cx);
@@ -983,7 +1043,7 @@ impl Player {
         }
         let repeats = self.repeat.whole || self.watch.read(cx).repeats_video();
         if repeats && !self.is_live() && !self.sleeps_at_end() {
-            self.set_playing(true, cx);
+            self.start_or_pause(true, cx);
             return;
         }
         self.has_ended = true;

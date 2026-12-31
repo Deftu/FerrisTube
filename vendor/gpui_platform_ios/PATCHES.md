@@ -6,6 +6,7 @@ example are left out. It draws with `gpui_platform_apple` from this folder.
 - `src/ios/application.rs`: frames only when GPUI asks for one, up to 120 times a second. Upstream asks for one at every
   refresh, and iPhones give no more than 60 then. The app's `Info.plist` needs `CADisableMinimumFrameDurationOnPhone`.
   `later` runs what makes UIKit call back at once after the app is done with its own call.
+  Files that other apps hand over can be read while `on_open_urls` runs.
 - `src/ios/window.rs`:
   - Each touch has the time at which the finger was there, and the movements between two frames come too. Every touch has
     a number of its own, as UIKit uses its objects again.

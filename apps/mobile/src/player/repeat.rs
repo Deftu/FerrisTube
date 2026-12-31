@@ -174,7 +174,7 @@ impl Player {
         self.repeat.tell();
         self.mark_bar();
         if self.status().is_some_and(|status| !range.contains(&status.position)) {
-            self.seek(range.start, cx);
+            self.move_to(range.start, cx);
         }
         self.show_controls(cx);
     }
@@ -200,7 +200,7 @@ impl Player {
             Phase::Paused | Phase::Buffering => return,
         };
         let Some(start) = self.repeat.start_after(position) else { return };
-        self.seek(start, cx);
+        self.move_to(start, cx);
         if let (Phase::Ended, Some(content)) = (status.phase, &self.content) {
             content.screen.playback.play();
         }

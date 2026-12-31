@@ -31,6 +31,14 @@ impl Default for Licences {
     }
 }
 
+impl Licences {
+    pub fn show(&mut self, text: &str) {
+        let lines: Vec<_> = text.lines().collect();
+        self.text = lines.chunks(LINES).map(|part| part.join("\n").into()).collect();
+        self.list.reset(self.text.len());
+    }
+}
+
 impl SettingsPage {
     pub(super) fn open_licences(&mut self, cx: &mut Context<Self>) {
         self.open(Place::Licences, cx);
@@ -49,16 +57,13 @@ impl SettingsPage {
 
     fn open_licence(&mut self, name: SharedString, cx: &mut Context<Self>) {
         self.open(Place::Licence, cx);
-        self.licences.text = Rc::default();
-        self.licences.list.reset(0);
+        self.licences.show("");
         let text = cx.global::<Backend>().run(async move { spawn_blocking(move || licence(&name)).await? });
         self.licences.load = Some(cx.spawn(async move |this, cx| {
             let text = text.await;
             let _ = this.update(cx, |this, cx| {
                 let text = text.inspect_err(|error| log::warn!("a licence wasn't read: {error:#}")).unwrap_or_default();
-                let lines: Vec<_> = text.lines().collect();
-                this.licences.text = lines.chunks(LINES).map(|part| part.join("\n").into()).collect();
-                this.licences.list.reset(this.licences.text.len());
+                this.licences.show(&text);
                 cx.notify();
             });
         }));

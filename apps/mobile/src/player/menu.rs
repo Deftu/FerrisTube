@@ -33,6 +33,7 @@ impl Player {
         let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
         let (is_stable, is_voice_boosted) = (settings.stable_volume, settings.voice_boost);
         let mut entries = Vec::with_capacity(12);
+        entries.extend(self.hush_entry(cx));
         // A download only has the one it was saved with.
         if !self.is_saved() {
             let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));

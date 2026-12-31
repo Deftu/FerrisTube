@@ -18,6 +18,7 @@ use crate::letters::grown;
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::tools::hides;
+use crate::user_extensions::render_marks;
 use crate::watch::Watch;
 
 pub const SHOW: Duration = Duration::from_millis(200);
@@ -397,6 +398,8 @@ impl Player {
             false => self.share_of(time),
         };
         let is_at_edge = !is_ad && self.is_live() && self.is_at_edge();
+        // A stream has other times.
+        let marks = (!is_ad && !self.is_live()).then(|| render_marks(status.duration, cx)).flatten();
         let played = if is_at_edge { 1.0 } else { share(self.sought.unwrap_or(status.position)) };
         let buffered = share(status.buffered).max(played);
         let grip = self.grip.value();
@@ -418,7 +421,7 @@ impl Player {
             .bg(white(0.25))
             .child(part(buffered).bg(white(0.35)))
             .child(part(played).bg(color))
-            .when(!is_ad, |bar| bar.children(self.render_marks()));
+            .when(!is_ad, |bar| bar.children(self.render_marks()).children(marks));
         let knob = KNOB * up.max(grip) + GRIPPED_KNOB * grip;
         let knob = (knob > 0.0 && !is_ad && self.can_seek()).then(|| {
             // All of it stays on the bar at both ends.

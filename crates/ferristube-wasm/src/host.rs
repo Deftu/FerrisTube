@@ -8,7 +8,7 @@ use reqwest::ClientBuilder;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{Receiver, channel};
 
-use crate::engine::Engine;
+use crate::engine::{Engine, Machine};
 use crate::library::Installed;
 use crate::package::Package;
 use crate::running::Running;
@@ -29,7 +29,11 @@ pub struct Host {
 impl Host {
     // The clients that extensions connect with are built from `client`. The limits are added here.
     pub fn new(runtime: Handle, client: fn() -> ClientBuilder) -> Result<Self> {
-        Ok(Self { engine: Arc::new(Engine::new()?), runtime, client })
+        Self::on(Machine::Computer, runtime, client)
+    }
+
+    pub fn on(machine: Machine, runtime: Handle, client: fn() -> ClientBuilder) -> Result<Self> {
+        Ok(Self { engine: Arc::new(Engine::new(machine)?), runtime, client })
     }
 
     // Whether the code fits the interface and what the manifest asks for. Runs none of it, but takes a while.
@@ -56,6 +60,6 @@ impl Host {
             shared: shared.clone(),
         };
         let thread = Builder::new().name(format!("extension {}", manifest.id)).spawn(move || worker.run())?;
-        Ok((Running::new(manifest, shared, self.runtime.clone(), thread), receiver))
+        Ok((Running::new(manifest, shared, self.runtime.clone(), self.engine.hook(), thread), receiver))
     }
 }

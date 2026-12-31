@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
 use crate::Phone;
+use crate::user_extensions::SavedUserExtensions;
 
 const FILE: &str = "settings.json";
 const DISLIKES: &str = "return-dislike";
@@ -32,6 +33,7 @@ pub struct Settings {
     pub resumes: bool,
     pub playback: SavedPlayback,
     pub extensions: SavedExtensions,
+    pub user_extensions: SavedUserExtensions,
     pub on_phone: OnPhone,
     // What early versions called the switch of the extension for dislikes.
     #[serde(skip_serializing)]
@@ -150,6 +152,7 @@ impl Default for Settings {
             resumes: true,
             playback: SavedPlayback::default(),
             extensions: SavedExtensions::new(),
+            user_extensions: SavedUserExtensions::default(),
             on_phone: OnPhone::default(),
             shows_dislikes: None,
             captions: SavedCaptions::default(),

@@ -34,6 +34,8 @@ pub enum Topic {
     Facing = 7,
     // Headphones that come and go, other apps that want to be heard, and a volume of zero. The text says which.
     Listening = 8,
+    // What the person picked. The number is 0 for nothing, 1 for the path of a copy, and 2 for words that say what is wrong.
+    Picked = 9,
 }
 
 #[derive(Clone, Debug)]

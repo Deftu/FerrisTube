@@ -64,13 +64,17 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = [
     "std",
     "UIApplication",
     "UIDevice",
+    "UIDocumentPickerViewController",
     "UIFeedbackGenerator",
     "UIImpactFeedbackGenerator",
     "UINotificationFeedbackGenerator",
     "UIResponder",
     "UISelectionFeedbackGenerator",
+    "UIViewController",
     "block2",
     "objc2-core-foundation",
+    "objc2-uniform-type-identifiers",
 ] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 objc2-user-notifications = "0.3"
 parking_lot.workspace = true

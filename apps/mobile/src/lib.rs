@@ -66,6 +66,7 @@ mod touch;
 mod trailer;
 mod turn;
 mod tv_form;
+mod user_extensions;
 mod video;
 mod video_row;
 mod watch;
@@ -95,6 +96,7 @@ use crate::drafts::Drafts;
 use crate::own_playlists::OwnPlaylists;
 use crate::settings::Settings;
 use crate::tools::Tools;
+use crate::user_extensions::UserExtensions;
 
 pub use computers::Setup as LinkSetup;
 pub use computers::TvFinders;
@@ -143,6 +145,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     cx.set_global(backend);
     cx.set_global(Settings::load(cx));
     Tools::start(&client, cx);
+    UserExtensions::start(cx);
     cx.set_global(Unseen::default());
     Drafts::load(cx);
     OwnPlaylists::start(cx);

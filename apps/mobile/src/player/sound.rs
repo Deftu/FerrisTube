@@ -116,11 +116,14 @@ impl Player {
         cx.notify();
     }
 
-    fn apply_boost(&self) {
+    pub(super) fn apply_boost(&self) {
         if let Some(content) = &self.content {
             #[expect(clippy::cast_precision_loss, reason = "it's 300 at most")]
             let boost = self.boost as f32 / 100.0;
-            content.screen.playback.set_gain(boost * normalization(content.audio.loudness_db));
+            content
+                .screen
+                .playback
+                .set_gain(self.loudness(self.hush.video) * boost * normalization(content.audio.loudness_db));
         }
     }
 }

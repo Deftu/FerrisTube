@@ -3,8 +3,10 @@ mod lists;
 mod options;
 mod playback;
 mod rows;
+mod user_extensions;
 mod words;
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use ferristube_ambient::INFO as AMBIENT;
@@ -16,11 +18,12 @@ use ferristube_tidy::INFO as TIDY;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Appearance, BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, EventEmitter, Role, ScrollHandle, Stateful, Window, div, px, rgb};
+use gpui::{App, Context, Div, EventEmitter, Role, ScrollHandle, SharedString, Stateful, Window, div, px, rgb};
 
 use self::licences::Licences;
 use self::lists::Lists;
 use self::rows::{SIDE, heading, leads, row, switch_row, value};
+use self::user_extensions::Fields;
 use self::words::Words;
 use crate::computers::show_tvs;
 use crate::destination::{Destination, PageEvent};
@@ -32,6 +35,7 @@ use crate::sheet::Entry;
 use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::title_bar;
+use crate::user_extensions::UserExtensions;
 use crate::wide::{READ, margin, page_insets};
 
 // The small player mustn't cover the last row for good.
@@ -62,6 +66,10 @@ enum Place {
     Tool(usize),
     // Of single channels.
     Speeds,
+    // What the person installed, and one of them.
+    Extensions,
+    Extension,
+    ExtensionLicences,
     Licences,
     // One of them.
     Licence,
@@ -73,12 +81,20 @@ pub struct SettingsPage {
     // Of the page behind a row. The main one stays where it was.
     inner_scroll: ScrollHandle,
     lists: Lists,
+    fields: Fields,
+    // The id of the extension whose page is open.
+    opened: Option<SharedString>,
     licences: Licences,
 }
 
-// `Computers` is the page of paired computers, which the shell opens.
+// What the shell has to do.
 pub enum SettingsEvent {
+    // Opens the page of paired computers.
     Computers,
+    // Asks whether to install this file.
+    Install(PathBuf),
+    // Says why there's nothing to install.
+    Refuse(SharedString),
 }
 
 impl EventEmitter<PageEvent> for SettingsPage {}
@@ -86,13 +102,18 @@ impl EventEmitter<SettingsEvent> for SettingsPage {}
 
 impl SettingsPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self {
+        cx.observe(&UserExtensions::of(cx), |this, _, cx| this.follow_extensions(cx)).detach();
+        let mut this = Self {
             place: Place::Main,
             scroll: ScrollHandle::new(),
             inner_scroll: ScrollHandle::new(),
             lists: Lists::new(cx),
+            fields: Fields::default(),
+            opened: None,
             licences: Licences::default(),
-        }
+        };
+        this.follow_extensions(cx);
+        this
     }
 
     // One step within the page. Returns whether there was one.
@@ -102,7 +123,12 @@ impl SettingsPage {
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) -> bool {
         let was_inside = self.place != Place::Main;
-        self.place = if self.place == Place::Licence { Place::Licences } else { Place::Main };
+        self.place = match self.place {
+            Place::Licence => Place::Licences,
+            Place::Extension => Place::Extensions,
+            Place::ExtensionLicences => Place::Extension,
+            _ => Place::Main,
+        };
         cx.notify();
         was_inside
     }
@@ -113,12 +139,14 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn title(&self) -> &'static str {
+    fn title(&self, cx: &App) -> SharedString {
         match self.place {
-            Place::Main => "Settings",
-            Place::Tool(index) => TOOLS[index].name,
-            Place::Speeds => "Speed of channels",
-            Place::Licences | Place::Licence => "Licences",
+            Place::Main => "Settings".into(),
+            Place::Tool(index) => TOOLS[index].name.into(),
+            Place::Speeds => "Speed of channels".into(),
+            Place::Extensions => "Your extensions".into(),
+            Place::Extension => self.extension_name(cx),
+            Place::ExtensionLicences | Place::Licences | Place::Licence => "Licences".into(),
         }
     }
 
@@ -146,6 +174,8 @@ impl SettingsPage {
                 row(tool.info.id, tool.name.into(), None, theme).child(value(if is_on { "On" } else { "Off" }, theme));
             leads(row, theme).on_click(cx.listener(move |this, _, _, cx| this.open(Place::Tool(index), cx)))
         });
+        let extensions = leads(row("extensions", "Your extensions".into(), None, theme), theme)
+            .on_click(cx.listener(|this, _, _, cx| this.open(Place::Extensions, cx)));
         let hides_shorts = switch_row("hide-shorts", "Hide Shorts".into(), None, playback::hides_shorts(cx), theme)
             .on_click(cx.listener(|this, _, _, cx| {
                 if !playback::toggle_shorts(cx) {
@@ -199,6 +229,7 @@ impl SettingsPage {
             .child(hides_shorts)
             .child(heading("Tools"))
             .children(tools.collect::<Vec<_>>())
+            .child(extensions)
             .child(heading("Devices"))
             .child(computers)
             .child(tvs)
@@ -262,7 +293,7 @@ impl Render for SettingsPage {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
-        let bar = title_bar(self.title().into(), &theme, move |window, cx| {
+        let bar = title_bar(self.title(cx), &theme, move |window, cx| {
             window.blur(cx);
             let _ = leaver.update(cx, |this, cx| {
                 if !this.go_back(cx) {
@@ -274,8 +305,10 @@ impl Render for SettingsPage {
             Place::Main => self.render_main(&theme, cx),
             Place::Tool(index) => self.render_tool(&TOOLS[index], &theme, cx),
             Place::Speeds => self.render_speeds(&theme, cx),
+            Place::Extensions => self.render_extensions(&theme, cx),
+            Place::Extension => self.render_one_extension(&theme, cx),
             Place::Licences => self.render_licences(&theme, cx),
-            Place::Licence => div(),
+            Place::ExtensionLicences | Place::Licence => div(),
         };
         let scroll = if self.place == Place::Main { &self.scroll } else { &self.inner_scroll };
         div()
@@ -288,7 +321,7 @@ impl Render for SettingsPage {
             .flex_col()
             .bg(theme.background)
             .child(bar)
-            .child(if self.place == Place::Licence {
+            .child(if matches!(self.place, Place::Licence | Place::ExtensionLicences) {
                 div()
                     .flex_1()
                     .min_h_0()

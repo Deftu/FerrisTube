@@ -59,6 +59,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- Extensions. Android gives files that it doesn't know this kind, and rarely says their name here. -->
+            <intent-filter android:label="Install in FerrisTube">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+                <data android:scheme="content" android:mimeType="application/x-ferristube" />
+            </intent-filter>
+            <intent-filter android:label="Install in FerrisTube">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/x-ferristube" />
+            </intent-filter>
         </activity>
         <activity
             android:name="dev.deftu.ferristube.SignInActivity"

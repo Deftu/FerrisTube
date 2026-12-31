@@ -9,6 +9,10 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For systems that don't let an app make machine code.
+interpreter = ["wasmtime/pulley"]
+
 [dependencies]
 anyhow.workspace = true
 ferristube-extension.workspace = true

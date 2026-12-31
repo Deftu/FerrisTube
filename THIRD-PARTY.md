@@ -149,7 +149,7 @@ The APK and the IPA have both licence texts, as `ffmpeg.txt` and `dav1d.txt`. To
 
 ## Linked libraries
 
-The Rust crates that FerrisTube links to are not copied into this repository. `Cargo.lock` lists them, and their licences allow use in a GPL-3.0-only program. One of them is [Wasmtime](https://github.com/bytecodealliance/wasmtime), which runs the extensions that people install. It's under the Apache License 2.0 with the LLVM exception. FFmpeg is linked as separate DLLs and isn't in this repository either. The phone app is the exception, as said above.
+The Rust crates that FerrisTube links to are not copied into this repository. `Cargo.lock` lists them, and their licences allow use in a GPL-3.0-only program. One of them is [Wasmtime](https://github.com/bytecodealliance/wasmtime), which runs the extensions that people install, on computers and phones. Its compiler Cranelift makes machine code out of them. On iPhones, its interpreter Pulley runs them instead. All three are under the Apache License 2.0 with the LLVM exception. FFmpeg is linked as separate DLLs and isn't in this repository either. The phone app is the exception, as said above.
 
 The packages include the licences of all of these. `licenses/rust-crates.html` has those of the crates. On Linux, `rust-crates-sign-in.html` beside it has those of the sign-in window. `licenses/ffmpeg` has FFmpeg's licence and says which source code it was built from. FFmpeg is under the LGPL or the GPL, depending on how it was built. Nobody may share one built with `--enable-nonfree`, so the packager refuses it.
 

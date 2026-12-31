@@ -5,7 +5,7 @@ pub const TABLE_ENTRIES: usize = 100_000;
 // What one call can hand over. Without it, a list that repeats one long text fills the computer's memory.
 pub const COPIED: usize = 4 << 20;
 
-// Generous, because it's counted by the clock, and other programs can keep the processor busy.
+// All three are for a computer, and longer on a phone. Generous, because it's counted by the clock, and other programs can keep the processor busy.
 pub const START: Duration = Duration::from_secs(5);
 pub const CALL: Duration = Duration::from_secs(1);
 // How long a video waits for an answer. The call itself can go on until `CALL`.

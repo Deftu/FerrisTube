@@ -3,6 +3,7 @@ use std::mem::replace;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use ferristube_extension::Value;
 use tokio::runtime::Handle;
@@ -13,7 +14,6 @@ use tokio::time::timeout;
 use crate::bindings::picture::Availability;
 use crate::bindings::types::{Caption, Chapter, Decision, ItemChange, NowPlaying, PageItem, Place, Press, Upcoming};
 use crate::inbox::Question;
-use crate::limits::HOOK;
 use crate::manifest::Manifest;
 use crate::picture::{Wanted, Watching};
 use crate::settings::values;
@@ -24,14 +24,22 @@ pub struct Running {
     manifest: Manifest,
     shared: Arc<Shared>,
     runtime: Handle,
+    // How long anybody waits for its answers.
+    hook: Duration,
     thread: Option<JoinHandle<()>>,
     // The position that it last heard of, as the bits of an `f64`.
     told: AtomicU64,
 }
 
 impl Running {
-    pub(crate) fn new(manifest: Manifest, shared: Arc<Shared>, runtime: Handle, thread: JoinHandle<()>) -> Self {
-        Self { manifest, shared, runtime, thread: Some(thread), told: AtomicU64::default() }
+    pub(crate) fn new(
+        manifest: Manifest,
+        shared: Arc<Shared>,
+        runtime: Handle,
+        hook: Duration,
+        thread: JoinHandle<()>,
+    ) -> Self {
+        Self { manifest, shared, runtime, hook, thread: Some(thread), told: AtomicU64::default() }
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -198,7 +206,7 @@ impl Running {
         // The timer belongs to Tokio, and whoever waits for this may not.
         let answer = {
             let _entered = self.runtime.enter();
-            timeout(HOOK, answer)
+            timeout(self.hook, answer)
         };
         async move { answer.await.ok()?.ok() }
     }

@@ -220,6 +220,7 @@ impl Watch {
             .children(self.render_notes(theme, cx).map(|note| note.mt(px(between))))
             .children(self.render_chat_card(theme, cx).map(|card| card.mt(px(between))))
             .when(self.has_comment_card(cx), |head| head.child(self.render_teaser(theme, cx).mt(px(between))))
+            .child(self.cards.clone())
     }
 
     // One line, which ends where "more" begins.

@@ -32,6 +32,7 @@ impl Player {
             return;
         };
         self.stage = Stage::Ad;
+        self.hush.ad = self.coming.is_quiet(&ad);
         let (youtube, rows) = (self.backend.youtube.clone(), Connection::limited(self.rows, cx));
         let load = self.backend.run(async move {
             let video_id = ad.video_id.ok_or_else(|| anyhow!("the ad has no video"))?;
@@ -58,7 +59,12 @@ impl Player {
     fn start_ad(&mut self, loaded: &Loaded) -> Result<()> {
         let normalization = normalization(loaded.audio.loudness_db);
         let next = self.content.as_ref().map(|content| content.screen.clone());
-        let options = Options { start: 0.0, playing: !self.is_held_back, gain: normalization, speed: 1.0 };
+        let options = Options {
+            start: 0.0,
+            playing: !self.is_held_back,
+            gain: self.loudness(self.hush.ad) * normalization,
+            speed: 1.0,
+        };
         let screen = loaded.open(&self.backend, &options, next)?;
         if let Some(ad) = &mut self.ads.current {
             ad.screen = Some(screen);

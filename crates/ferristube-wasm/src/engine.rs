@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::thread::{Builder, sleep};
 
+use std::time::Duration;
+
 use anyhow::{Context, Error, Result, anyhow, bail, ensure};
 use parking_lot::{Condvar, Mutex};
 use wasmtime::component::{Component, HasSelf, InstancePre, Linker};
@@ -10,15 +12,27 @@ use crate::bindings::{
     ExtensionPre, WithPageHooksPre, WithPictureHooksPre, WithPlaybackHooksPre, cards, clock, control, log, markers,
     pages, picture, playing, settings, spots, store, types, web,
 };
-use crate::limits::TICK;
+use crate::limits::{HOOK, TICK};
 use crate::package::Package;
 use crate::permissions::{Permissions, Slot};
 use crate::state::State;
 
 const INTERFACES: &str = "ferristube:extension/";
+const INTERPRETER: &str = "pulley64";
+
+// How the code of extensions runs. Not every system leaves an app the choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Machine {
+    Computer,
+    // Android's own runtime handles signals, so nothing else may. Every access to memory is checked by the code itself.
+    Phone,
+    // An iPhone doesn't let an app make machine code. Needs the feature `interpreter`.
+    Interpreter,
+}
 
 pub struct Engine {
     wasmtime: Wasmtime,
+    machine: Machine,
     ticker: Arc<Ticker>,
 }
 
@@ -45,14 +59,36 @@ struct Calls {
 pub struct Watched<'a>(&'a Ticker);
 
 impl Engine {
-    pub fn new() -> Result<Self> {
+    pub fn new(machine: Machine) -> Result<Self> {
         let mut config = Config::new();
         config.epoch_interruption(true).wasm_memory64(false).wasm_multi_memory(false).wasm_relaxed_simd(false);
+        if machine != Machine::Computer {
+            config.signals_based_traps(false).native_unwind_info(false).memory_init_cow(false);
+            // Without the guards, address space ahead of time is of no use, and a phone has little to give away.
+            config.memory_reservation(0).memory_guard_size(0).memory_reservation_for_growth(1 << 20);
+        }
+        if machine == Machine::Interpreter {
+            config.target(INTERPRETER).map_err(plain).context("finding the interpreter")?;
+        }
         let wasmtime = Wasmtime::new(&config).map_err(plain).context("starting the engine")?;
         let ticker = Arc::new(Ticker { calls: Mutex::default(), changed: Condvar::new() });
         let (clock, engine) = (ticker.clone(), wasmtime.clone());
         Builder::new().name("extension clock".to_owned()).spawn(move || clock.run(&engine))?;
-        Ok(Self { wasmtime, ticker })
+        Ok(Self { wasmtime, machine, ticker })
+    }
+
+    // How many times longer than on a computer a call may take.
+    pub fn slowness(&self) -> u32 {
+        match self.machine {
+            Machine::Computer => 1,
+            Machine::Phone => 2,
+            Machine::Interpreter => 4,
+        }
+    }
+
+    // How long a video waits for an answer.
+    pub fn hook(&self) -> Duration {
+        HOOK * self.slowness().min(3)
     }
 
     pub fn wasmtime(&self) -> &Wasmtime {

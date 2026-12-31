@@ -96,15 +96,13 @@ impl SavedVideo {
     fn new(video: FoundVideo, row: &Value, today: Date) -> Self {
         let old = &row["playlistVideoRenderer"];
         let details = video.details.as_deref().unwrap_or_default();
-        let is_named_so = matches!(video.title.as_str(), "[Private video]" | "[Deleted video]" | "[Unavailable video]");
         Self {
             entry: SavedEntry { video_id: video.video_id.clone(), set_id: set_id(row) },
             seconds: number(&old["lengthSeconds"])
                 .map(|seconds| seconds as u32)
                 .or_else(|| seconds(video.length.as_deref()?)),
             published: details.split('•').find_map(|part| ago(part.trim(), today)),
-            // A premiere that hasn't started can't be played either.
-            is_unavailable: is_named_so || (old["isPlayable"] == false && old["upcomingEventData"].is_null()),
+            is_unavailable: video.is_unavailable,
             video,
         }
     }

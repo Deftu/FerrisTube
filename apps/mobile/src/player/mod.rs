@@ -842,7 +842,8 @@ impl Player {
         if self.has_ended {
             return;
         }
-        if self.repeat.whole && !self.is_live() && !self.sleeps_at_end() {
+        let repeats = self.repeat.whole || self.watch.read(cx).repeats_video();
+        if repeats && !self.is_live() && !self.sleeps_at_end() {
             self.set_playing(true, cx);
             return;
         }

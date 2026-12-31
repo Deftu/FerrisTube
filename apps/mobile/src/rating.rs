@@ -43,6 +43,47 @@ pub fn rate(
     })
 }
 
+// How a tap on the button that keeps somebody else's playlist in the library went.
+pub struct Kept {
+    pub value: bool,
+    pub words: SharedString,
+}
+
+// As with `rate`.
+pub fn keep_playlist(
+    clicks: &Clicks<bool>,
+    backend: &Backend,
+    who: Identity,
+    id: String,
+    wanted: bool,
+    cx: &App,
+) -> Task<Option<Kept>> {
+    let (clicks, backend) = (clicks.clone(), backend.clone());
+    let mut turn = clicks.take_turn();
+    cx.spawn(async move |_| {
+        turn.start().await;
+        let youtube = backend.youtube.clone();
+        let sent = backend.run(async move { Ok(youtube.save_playlist(&who, &id, wanted).await) }).await;
+        let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
+        // A later tap says itself how it went.
+        let settled = clicks.settle(result.is_ok().then_some(wanted))?;
+        let words = match result {
+            Ok(()) if wanted => "Saved to your library",
+            Ok(()) => "Removed from your library",
+            Err(failure) => {
+                log::warn!("a playlist wasn't kept or let go: {failure}");
+                match failure {
+                    EditFailure::Refused(_) => "Your library wasn't changed. Try again.",
+                    EditFailure::Unclear(_) => {
+                        "YouTube didn't answer, so it's unclear whether your library was changed."
+                    }
+                }
+            }
+        };
+        Some(Kept { value: settled.value, words: words.into() })
+    })
+}
+
 fn shared(status: LikeStatus) -> Rating {
     match status {
         LikeStatus::None => Rating::None,

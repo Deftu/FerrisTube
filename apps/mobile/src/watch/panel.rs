@@ -3,6 +3,7 @@ use std::rc::Rc;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, ScrollHandle, SharedString, Window, div, px};
 
+use super::course::Course;
 use super::{Watch, WatchEvent};
 use crate::piece::filled;
 use crate::slide_up::SlideUp;
@@ -16,6 +17,8 @@ pub enum PanelKind {
     Transcript,
     // What the channel recommends with its video.
     Cards,
+    // The playlist or mix that the video plays in.
+    Playlist,
 }
 
 // Comes up from below and covers the page, but not the video.
@@ -85,6 +88,7 @@ impl Watch {
             PanelKind::Chapters => "Chapters".into(),
             PanelKind::Transcript => "Transcript".into(),
             PanelKind::Cards => self.info_cards().title(),
+            PanelKind::Playlist => self.course().map(Course::title).unwrap_or_default(),
             PanelKind::Comments if has_replies => "Replies".into(),
             PanelKind::Comments => "Comments".into(),
         };
@@ -106,6 +110,7 @@ impl Watch {
             PanelKind::Chapters => self.render_chapters(window, cx).into_any_element(),
             PanelKind::Transcript => self.render_transcript(window, cx),
             PanelKind::Cards => self.render_info_cards(window, cx),
+            PanelKind::Playlist => self.render_playing(window, cx),
             PanelKind::Comments => div().into_any_element(),
         }
     }
@@ -116,6 +121,7 @@ impl Watch {
             PanelKind::Description => self.details.as_ref().is_none_or(|details| is_up(&details.description_scroll)),
             PanelKind::Comments => self.comments.read(cx).is_at_top(),
             PanelKind::Cards => is_up(&self.info_cards().scroll),
+            PanelKind::Playlist => self.course().is_none_or(Course::is_at_top),
             // Their lists begin where the video is.
             PanelKind::Chapters | PanelKind::Transcript => false,
         }

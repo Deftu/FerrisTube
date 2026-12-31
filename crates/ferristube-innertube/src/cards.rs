@@ -52,6 +52,8 @@ pub struct FoundVideo {
     pub is_live: bool,
     // A stream or premiere that hasn't started.
     pub is_upcoming: bool,
+    // Private, deleted or gone for another reason. Only lists that somebody made have such ones.
+    pub is_unavailable: bool,
     // `length` has a note in front of it then.
     pub is_song: bool,
     // Also where the note isn't shown.
@@ -233,6 +235,7 @@ fn read_video(video: &Value) -> Option<FoundVideo> {
         length: text(&video["lengthText"]).or_else(|| text(&status?["text"])),
         is_live: status.is_some_and(|status| status["style"] == "LIVE"),
         is_upcoming: video["upcomingEventData"].is_object(),
+        is_unavailable: false,
         is_song: false,
         is_music: status.is_some_and(|status| status["icon"]["iconType"] == "MUSIC"),
         is_from_artist: is_artist(&video["ownerBadges"]),
@@ -321,6 +324,7 @@ fn read_video_lockup(lockup: &Value) -> Option<FoundVideo> {
         is_live,
         is_upcoming: badge.is_some_and(|badge| badge["badgeStyle"] == "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING")
             || find(lockup, "addUpcomingEventReminderEndpoint").is_some(),
+        is_unavailable: false,
         is_song,
         is_music: is_song,
         is_from_artist: is_artist_part(channel),

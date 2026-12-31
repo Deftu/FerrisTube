@@ -8,6 +8,7 @@ mod description;
 mod details;
 mod info_cards;
 mod panel;
+mod playing;
 mod related;
 mod replies;
 mod saved;
@@ -207,7 +208,7 @@ impl Watch {
         self.rated = None;
         self.subscribe_button = None;
         self.comment_count = None;
-        self.course = None;
+        self.keep_course(video);
         self.is_saved = false;
         self.follow_download(cx);
         self.dislikes = None;
@@ -220,7 +221,10 @@ impl Watch {
         self.more = None;
         self.has_more_failed = false;
         self.list.reset(2);
-        self.panel = Panel::default();
+        // Whoever chooses in the list of the playlist goes on reading there.
+        if self.course.is_none() || self.panel.kind != PanelKind::Playlist {
+            self.panel = Panel::default();
+        }
         self.transcript.forget();
         self.load(cx);
         if !self.is_saved {
@@ -290,11 +294,7 @@ impl Watch {
             }
             None => self.related.first().cloned().map(|video| (video, None)),
         };
-        let playing = self.video.as_ref().and_then(|video| Some((video.id.clone(), video.playlist.clone()?)));
-        self.course = playing.and_then(|(id, playlist)| {
-            let panel = page.playlist.take().filter(|panel| !panel.videos.is_empty())?;
-            Some(Course::new(&id, &playlist, panel, &page.steps))
-        });
+        self.set_course(page.playlist.take(), take(&mut page.steps), cx);
         self.transcript.params = page.transcript.take();
         let details = Details::new(page);
         self.subscribe_button = match details.creators.as_slice() {

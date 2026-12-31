@@ -33,6 +33,8 @@ pub struct Video {
     pub badge: Option<SharedString>,
     pub badge_icon: Option<Icon>,
     pub is_live: bool,
+    // Private or deleted, and only its place in a playlist is left.
+    pub is_unavailable: bool,
     // How much of it was watched, from 0 to 1.
     pub progress: Option<f32>,
     // Set for a Short, which has a player of its own unless it plays as a part of a playlist.
@@ -170,6 +172,7 @@ impl From<FoundVideo> for Video {
             badge: video.length.map(Into::into),
             badge_icon: video.is_song.then_some(Icon::Music),
             is_live: video.is_live,
+            is_unavailable: video.is_unavailable,
             progress: video.progress,
             short: video.short.map(Rc::new),
             ..Self::default()

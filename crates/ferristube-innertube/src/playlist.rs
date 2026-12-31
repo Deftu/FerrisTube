@@ -64,6 +64,8 @@ pub struct PlaylistPanel {
     pub videos: Vec<FoundVideo>,
     pub can_loop: bool,
     pub can_shuffle: bool,
+    // Whether it is in the person's library. Nothing if it can't be put there, as with one of their own.
+    pub is_saved: Option<bool>,
 }
 
 // It's made up while it plays, unlike the ones that YouTube Music's editors make, and has no page of its own.
@@ -252,10 +254,24 @@ pub fn videos(row: &Value) -> Vec<FoundVideo> {
     let mut cards = Vec::new();
     collect(row, &mut cards);
     let videos = cards.into_iter().filter_map(|card| match card {
-        Card::Video(video) => Some(video),
+        Card::Video(video) => Some(FoundVideo { is_unavailable: is_name_of_missing(&video.title), ..video }),
         _ => None,
     });
     videos.collect()
+}
+
+// What a video is called whose own name nobody may know any more.
+pub fn is_name_of_missing(title: &str) -> bool {
+    matches!(title, "[Private video]" | "[Deleted video]" | "[Unavailable video]")
+}
+
+fn is_in_library(id: &str, menu: &Value) -> Option<bool> {
+    let mut entries = Vec::new();
+    find_all(menu, "toggleMenuServiceItemRenderer", &mut entries);
+    let saves = |entry: &&Value| {
+        find(&entry["defaultServiceEndpoint"], "likeEndpoint").is_some_and(|like| like["target"]["playlistId"] == id)
+    };
+    entries.into_iter().find(saves).map(|entry| entry["isToggled"] == true)
 }
 
 impl PlaylistPanel {
@@ -268,8 +284,10 @@ impl PlaylistPanel {
         let first = rows.first().and_then(|row| row["navigationEndpoint"]["watchEndpoint"]["index"].as_u64());
         let buttons = &panel["playlistButtons"]["menuRenderer"]["topLevelButtons"];
         let is_endless = panel["isInfinite"].as_bool().unwrap_or(false);
+        let id = text(&panel["playlistId"])?;
         Some(Self {
-            id: text(&panel["playlistId"])?,
+            is_saved: is_in_library(&id, &panel["menu"]),
+            id,
             title: text(&panel["title"]).or_else(|| text(&panel["titleText"])).unwrap_or_default(),
             owner: if is_endless { text(&panel["longBylineText"]) } else { text(&panel["shortBylineText"]) },
             owner_id: find(&panel["shortBylineText"], "browseId").and_then(text),
@@ -283,9 +301,13 @@ impl PlaylistPanel {
 }
 
 pub fn video(row: &Value) -> Option<FoundVideo> {
+    let title = text(&row["title"])?;
+    // A premiere that hasn't started can't be played either.
+    let cannot_play = row["isPlayable"] == false && row["upcomingEventData"].is_null();
     Some(FoundVideo {
         video_id: text(&row["videoId"])?,
-        title: text(&row["title"])?,
+        is_unavailable: cannot_play || !row["unplayableText"].is_null() || is_name_of_missing(&title),
+        title,
         channel: text(&row["shortBylineText"]),
         channel_id: find(&row["shortBylineText"], "browseId").and_then(text),
         details: text(&row["videoInfo"]),

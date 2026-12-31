@@ -84,7 +84,7 @@ impl Watch {
             };
             entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
         }
-        let (this, address) = (cx.weak_entity(), short_address(&video));
+        let (this, address) = (cx.weak_entity(), video.short_address());
         let copy = move |_: &mut Window, cx: &mut App| {
             cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
             let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
@@ -124,7 +124,7 @@ impl Watch {
 
     pub fn share_this(&mut self, cx: &mut Context<Self>) {
         if let Some(video) = &self.video {
-            let (title, address) = (self.title().unwrap_or_else(|| video.title.clone()), short_address(video));
+            let (title, address) = (self.title().unwrap_or_else(|| video.title.clone()), video.short_address());
             if CAN_SHARE {
                 if let Err(error) = share(Some(&title), &address) {
                     log::warn!("sharing: {error:#}");
@@ -142,7 +142,7 @@ impl Watch {
         let this = cx.weak_entity();
         let copied = video.clone();
         let copy = Rc::new(move |_: &mut Window, cx: &mut App| {
-            cx.write_to_clipboard(ClipboardItem::new_string(short_address(&copied)));
+            cx.write_to_clipboard(ClipboardItem::new_string(copied.short_address()));
             let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
         });
         let mut entries = play_entries(video, cx);
@@ -152,7 +152,7 @@ impl Watch {
                 Icon::Share,
                 "Share",
                 Rc::new(move |_, cx| {
-                    if let Err(error) = share(Some(&shared.title), &short_address(&shared)) {
+                    if let Err(error) = share(Some(&shared.title), &shared.short_address()) {
                         log::warn!("sharing: {error:#}");
                         let trouble = WatchEvent::Say("The video couldn't be shared.".into());
                         let _ = this.update(cx, |_, cx| cx.emit(trouble));
@@ -170,10 +170,6 @@ impl Watch {
         entries.extend(wishes(video, &Self::follows_wishes(cx), cx));
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }
-}
-
-fn short_address(video: &Video) -> String {
-    format!("https://youtu.be/{}", video.id)
 }
 
 pub fn pill(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {

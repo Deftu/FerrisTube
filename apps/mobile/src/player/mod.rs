@@ -9,6 +9,7 @@ mod channel_speed;
 mod chapters;
 mod chat_beside;
 mod controls;
+mod copies;
 mod end_screen;
 mod full_screen;
 mod gestures;

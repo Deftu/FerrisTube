@@ -89,6 +89,7 @@ The vendored crates contain code that GPUI adapted from other projects:
 
 They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifications-light.svg` and `search-light.svg`. Most were only renamed. These were changed:
 
+- `link-time.svg` is `link` with a small clock at its corner, which was drawn for FerrisTube.
 - `play-outline.svg` is `play_arrow` with less space around it.
 - `remix.svg` is `cached` with a plus in the middle.
 - `settings-outline.svg` is `settings` with a hole in the middle.

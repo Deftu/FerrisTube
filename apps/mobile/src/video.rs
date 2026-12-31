@@ -124,6 +124,10 @@ impl Video {
         SharedString::from(rest.to_owned())
     }
 
+    pub fn short_address(&self) -> String {
+        format!("https://youtu.be/{}", self.id)
+    }
+
     pub fn address(&self) -> String {
         let page = if self.short.is_some() { "shorts/" } else { "watch?v=" };
         format!("https://www.youtube.com/{page}{}", self.id)

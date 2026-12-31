@@ -44,6 +44,20 @@ pub fn haptic(haptic: Haptic) {
     }
 }
 
+// From Android 13 on, the system shows what was copied, and tells screen readers.
+pub fn shows_copies() -> bool {
+    call_static_bool("Phone", "showsCopies", &[]).unwrap_or_else(|error| {
+        log::warn!("Android's version: {error:#}");
+        false
+    })
+}
+
+pub fn announce(text: &str) {
+    if let Err(error) = call_static("Phone", "announce", &[Text(text)]) {
+        log::warn!("the screen reader wasn't told: {error:#}");
+    }
+}
+
 // Whether each byte may cost the person something.
 pub fn is_on_mobile_data() -> bool {
     call_static_bool("Phone", "isOnMobileData", &[]).unwrap_or_else(|error| {

@@ -105,6 +105,9 @@ pub struct OnPhone {
     pub trailers: ByItself,
     // Whether a stream in full screen has its chat beside it.
     pub has_chat_beside: bool,
+    // Whether the player has a button for the video's link, and one for the link to the second that shows.
+    pub has_copy_link: bool,
+    pub has_copy_link_at_time: bool,
     // Whether turning the phone turns the view in a video that goes all around the person.
     pub looks_by_turning: bool,
 }
@@ -127,6 +130,8 @@ impl Default for OnPhone {
             has_channel_cards: true,
             trailers: ByItself::default(),
             has_chat_beside: false,
+            has_copy_link: true,
+            has_copy_link_at_time: true,
             looks_by_turning: false,
         }
     }

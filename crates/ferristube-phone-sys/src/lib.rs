@@ -9,7 +9,9 @@ mod network;
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
-pub use android::{device_name, haptic, is_on_mobile_data, launch, licence, licences, save_picture, turn};
+pub use android::{
+    announce, device_name, haptic, is_on_mobile_data, launch, licence, licences, save_picture, shows_copies, turn,
+};
 pub use downloads::{
     DownloadNotice, DownloadPress, ask_for_notifications, download_presses, forget_downloaded, show_downloads,
     tell_downloaded,
@@ -55,6 +57,16 @@ pub enum Haptic {
 // A computer has nothing to feel.
 #[cfg(not(target_os = "android"))]
 pub fn haptic(_: Haptic) {}
+
+// Whether the system itself says that something was copied.
+#[cfg(not(target_os = "android"))]
+pub fn shows_copies() -> bool {
+    false
+}
+
+// For a screen reader, about something that no button or place on the screen says.
+#[cfg(not(target_os = "android"))]
+pub fn announce(_: &str) {}
 
 // What the person calls it.
 #[cfg(not(target_os = "android"))]

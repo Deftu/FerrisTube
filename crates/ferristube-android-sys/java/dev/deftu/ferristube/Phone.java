@@ -97,6 +97,16 @@ final class Phone {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
+    /** Whether Android itself shows what was copied. */
+    static boolean showsCopies(Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU;
+    }
+
+    /** For a screen reader. Without one, nothing happens. */
+    static void announce(Context context, String text) {
+        MainActivity.onScreen(activity -> activity.getWindow().getDecorView().announceForAccessibility(text));
+    }
+
     /** The page of Android's settings where the person can allow what they refused before. */
     static void openAppSettings(Context context) {
         context.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

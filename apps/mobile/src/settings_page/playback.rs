@@ -166,6 +166,14 @@ impl SettingsPage {
                 field!(on_phone.has_channel_cards),
                 cx,
             ),
+            Self::toggle("copy-link", "Copy link button", None, field!(on_phone.has_copy_link), cx),
+            Self::toggle(
+                "copy-link-at-time",
+                "Copy link with timestamp button",
+                None,
+                field!(on_phone.has_copy_link_at_time),
+                cx,
+            ),
         ];
         if Ears::IS_SUPPORTED {
             let ears = [

@@ -12,6 +12,7 @@ use gpui::{
     Transformation, Window, div, linear_color_stop, linear_gradient, px, relative, rgb, size,
 };
 
+use super::copies::GAP;
 use super::{Player, Stage};
 use crate::letters::grown;
 use crate::press::Touchable;
@@ -29,7 +30,7 @@ const TURN: Duration = Duration::from_millis(1100);
 // Previous and next, and how far their middles are from that of play.
 const STEP: f32 = 40.0;
 const TO_STEP: f32 = 112.0;
-const FULL_BUTTON: f32 = 36.0;
+pub const FULL_BUTTON: f32 = 36.0;
 // Behind a button or a word on the picture.
 pub const GLASS: f32 = 0.35;
 // Icons are larger than what they show, as each one has some room around it.
@@ -41,7 +42,7 @@ pub const TURNS: Duration = Duration::from_millis(150);
 const STEP_ICON: f32 = 32.0;
 pub const TOP_ICON: f32 = 26.0;
 const CAPTIONS_ICON: f32 = 28.0;
-const FULL_ICON: f32 = 26.0;
+pub const FULL_ICON: f32 = 26.0;
 const SAVE_ICON: f32 = 28.0;
 // From the lower edge to the row of what the page has, in full screen.
 const DEEDS: f32 = 12.0;
@@ -52,7 +53,7 @@ const SHADE: f32 = 0.65;
 const SHADE_END: f32 = 0.55;
 const TITLE: f32 = 16.0;
 const TIME: f32 = 20.0;
-const TIME_TEXT: f32 = 12.0;
+pub const TIME_TEXT: f32 = 12.0;
 // The bar, on the page and in full screen, and how much thicker a finger makes it.
 const BAR: f32 = 2.0;
 const FULL_BAR: f32 = 4.0;
@@ -77,9 +78,9 @@ pub struct Layout {
     pub bar_height: f32,
     // From the bar's edge to the time, and to the button for full screen.
     time: f32,
-    time_side: f32,
-    full: f32,
-    full_side: f32,
+    pub time_side: f32,
+    pub full: f32,
+    pub full_side: f32,
     // The buttons on top begin that much further out, as their icons have room around them.
     top_side: f32,
 }
@@ -138,10 +139,11 @@ impl Player {
             .right(room.right + px(place.full_side))
             .bottom(room.bottom + px(place.bar + place.full))
             .on_click(cx.listener(move |this, _, _, cx| this.set_full(!is_full, cx)));
+        let copies = self.copies(room, cx);
         let row = div()
             .absolute()
             .left(room.left + px(place.time_side))
-            .right(room.right + px(place.full_side + FULL_BUTTON) + px(8.0))
+            .right(room.right + px(place.full_side + FULL_BUTTON + copies.width() + GAP))
             .bottom(room.bottom + px(place.bar + place.time))
             .h(px(time_height()))
             .flex()
@@ -163,6 +165,7 @@ impl Player {
                     .right(room.right + side),
             )
             .child(row.when(has_video, |row| self.fill_low_row(row, cx)))
+            .children(self.render_copies(copies, room, cx))
             .child(full)
             .children((is_full && has_video).then(|| self.render_deeds(room, cx)))
     }
@@ -465,7 +468,7 @@ fn step(
 }
 
 // A button on the picture, in a dark circle.
-fn glass(id: &'static str, icon: Icon, label: &'static str, size: f32, icon_size: f32) -> Stateful<Div> {
+pub fn glass(id: &'static str, icon: Icon, label: &'static str, size: f32, icon_size: f32) -> Stateful<Div> {
     round(id, icon, label, icon_size).size(px(size)).bg(black(GLASS))
 }
 

@@ -86,6 +86,7 @@ icons! {
     Like = "like.svg",
     Liked = "liked.svg",
     Link = "link.svg",
+    LinkTime = "link-time.svg",
     ListView = "list-view.svg",
     Live = "live.svg",
     Lock = "lock.svg",

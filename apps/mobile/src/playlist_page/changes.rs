@@ -1,4 +1,4 @@
-use std::mem::replace;
+use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_innertube::{DetailsChange, OrderChange, PlaylistEdit};
@@ -22,6 +22,12 @@ pub struct Pending {
     id: u64,
     step: Step,
     undo: Undo,
+}
+
+impl Pending {
+    pub fn forget(&mut self) {
+        self.undo = Undo::Nothing;
+    }
 }
 
 // What a change does to the page.
@@ -72,14 +78,20 @@ impl PlaylistPage {
             }
             return;
         };
+        // The list that is on its way can be from before this change.
+        let is_outdated = *outcome == Outcome::Done && self.load.is_some() && self.next.is_none();
         match outcome {
             Outcome::Done => match self.pending.remove(place).step {
                 Step::Sort(_) | Step::Reload => self.reload(cx),
                 // A video that was put somewhere by hand leaves the playlist's own order.
                 Step::Move { .. } => {
                     self.marked_order.get_or_insert(MANUAL);
+                    if is_outdated {
+                        self.reload(cx);
+                    }
                 }
                 Step::Delete => cx.emit(PageEvent::Leave),
+                Step::Remove(_) | Step::Details(_) if is_outdated => self.reload(cx),
                 Step::Remove(_) | Step::Details(_) => {}
             },
             Outcome::Refused | Outcome::Unsent => self.undo_at(place, cx),
@@ -89,6 +101,15 @@ impl PlaylistPage {
             }
         }
         cx.notify();
+    }
+
+    // New rows don't have in them what YouTube hasn't heard of yet.
+    pub(super) fn apply_pending(&mut self, cx: &mut Context<Self>) {
+        let mut pending = take(&mut self.pending);
+        for change in pending.iter_mut().filter(|change| matches!(change.undo, Undo::Nothing)) {
+            change.undo = self.apply(&change.step, cx);
+        }
+        self.pending = pending;
     }
 
     // Takes one change back, below the later ones.

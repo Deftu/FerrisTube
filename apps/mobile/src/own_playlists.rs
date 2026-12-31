@@ -5,6 +5,7 @@ use std::time::Duration;
 use ferristube_account::Identity;
 use ferristube_backend::Backend;
 use ferristube_innertube::{DetailsChange, EditFailure, PlaylistEdit};
+use futures::channel::oneshot::{Receiver, Sender, channel};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
 
 use crate::notice::{Notice, OFFER_STAYS};
@@ -21,6 +22,8 @@ pub struct OwnPlaylists {
     // The one that can still be taken back without YouTube ever hearing of it.
     held: Option<(u64, Task<()>)>,
     last: u64,
+    // Who wants to know once nothing is waiting.
+    listeners: Vec<Sender<()>>,
 }
 
 struct Change {
@@ -35,6 +38,8 @@ struct Change {
 pub enum Request {
     Edit(PlaylistEdit),
     Details(DetailsChange),
+    // Puts a video in, or takes it out wherever it is.
+    Save { video: String, is_wanted: bool },
     Delete,
 }
 
@@ -72,7 +77,14 @@ impl EventEmitter<PlaylistEvent> for OwnPlaylists {}
 impl OwnPlaylists {
     pub fn start(cx: &mut App) {
         let backend = cx.global::<Backend>().clone();
-        let all = cx.new(|_| Self { backend, waiting: VecDeque::new(), sending: None, held: None, last: 0 });
+        let all = cx.new(|_| Self {
+            backend,
+            waiting: VecDeque::new(),
+            sending: None,
+            held: None,
+            last: 0,
+            listeners: Vec::new(),
+        });
         cx.set_global(All(all));
     }
 
@@ -143,6 +155,15 @@ impl OwnPlaylists {
         }
     }
 
+    // For whoever asks YouTube what is in them, which has to know of every change first.
+    pub fn settled(&mut self, cx: &mut Context<Self>) -> Receiver<()> {
+        let (tell, told) = channel();
+        self.listeners.push(tell);
+        self.release(cx);
+        self.send_next(cx);
+        told
+    }
+
     // Somebody else is signed in now, or nobody.
     pub fn drop_unsent(&mut self, cx: &mut Context<Self>) {
         self.held = None;
@@ -154,6 +175,7 @@ impl OwnPlaylists {
         for Change { id, playlist, .. } in unsent {
             cx.emit(PlaylistEvent::Answered { id, playlist, outcome: Outcome::Unsent });
         }
+        self.send_next(cx);
     }
 
     pub fn lists_changed(&mut self, cx: &mut Context<Self>) {
@@ -161,6 +183,11 @@ impl OwnPlaylists {
     }
 
     fn send_next(&mut self, cx: &mut Context<Self>) {
+        if self.waiting.is_empty() {
+            for listener in self.listeners.drain(..) {
+                let _ = listener.send(());
+            }
+        }
         let Some(change) = self.waiting.front().filter(|_| self.sending.is_none()) else { return };
         if self.held.as_ref().is_some_and(|(held, _)| *held == change.id) {
             return;
@@ -171,6 +198,7 @@ impl OwnPlaylists {
             Ok(match request {
                 Request::Edit(edit) => youtube.edit_playlist(&who, &edit).await,
                 Request::Details(change) => youtube.change_details(&who, &playlist, &change).await,
+                Request::Save { video, is_wanted } => youtube.set_saved(&who, &playlist, &video, is_wanted).await,
                 Request::Delete => youtube.delete_playlist(&who, &playlist).await,
             })
         });

@@ -265,7 +265,8 @@ impl Drafts {
         let Some(who) = self.backend.youtube.account().identity() else { return };
         self.put(writing, Some(text));
         let key = (owner_key(&who), writing.place());
-        let is_free = !self.sending.contains_key(&key) && !self.waits.contains_key(&key);
+        let is_free =
+            !self.sending.contains_key(&key) && self.waits.get(&key).is_none_or(|until| *until <= Instant::now());
         let Some(at) = self.find(&key).filter(|_| is_free) else { return };
         if self.drafts[at].was_sent && writing.is_once() && !is_certain {
             return;

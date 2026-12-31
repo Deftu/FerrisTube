@@ -112,6 +112,8 @@ const SETTLE: Duration = Duration::from_secs(3);
 const MAX_BEFORE: usize = 50;
 
 pub enum PlayerEvent {
+    // The person picked another video, or the same one again.
+    Opened,
     // It grew, shrank or went away, which decides what the back button does.
     Moved,
     Say(SharedString),
@@ -167,6 +169,9 @@ struct OfPage {
     channel: Option<SharedString>,
     has_previous: bool,
     has_next: bool,
+    // Comments or a chat, and whether it's the chat.
+    has_talk: bool,
+    has_chat: bool,
 }
 
 // One video, from the moment it was picked until it's closed.
@@ -420,6 +425,7 @@ impl Player {
             }
             self.show_video(video, start, cx);
         }
+        cx.emit(PlayerEvent::Opened);
         cx.emit(PlayerEvent::Moved);
         cx.notify();
     }
@@ -663,8 +669,14 @@ impl Player {
         match event {
             WatchEvent::Loaded => self.learn(cx),
             WatchEvent::Open { video, start } => self.open(video.clone(), *start, cx),
-            WatchEvent::Seek(position) => self.seek(*position, cx),
-            WatchEvent::Repeat(start) => self.toggle_chapter(*start, cx),
+            WatchEvent::Seek(position) => {
+                self.leave_precise(cx);
+                self.seek(*position, cx);
+            }
+            WatchEvent::Repeat(start) => {
+                self.leave_precise(cx);
+                self.toggle_chapter(*start, cx);
+            }
             WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
             WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
             WatchEvent::Renew(menu) => cx.emit(PlayerEvent::Renew(menu.clone())),
@@ -681,7 +693,10 @@ impl Player {
     // In full screen, the page isn't there to have the player drawn again with it.
     fn look_at_page(&mut self, cx: &mut Context<Self>) {
         let watch = self.watch.read(cx);
+        let has_chat = watch.has_chat_instead(cx);
         let now = OfPage {
+            has_talk: has_chat || watch.has_comment_card(cx),
+            has_chat,
             rating: watch.rating(),
             channel: watch.channel().map(|(_, name)| name.clone()),
             has_previous: self.has_previous(cx),

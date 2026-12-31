@@ -265,6 +265,12 @@ pub fn is_name_of_missing(title: &str) -> bool {
     matches!(title, "[Private video]" | "[Deleted video]" | "[Unavailable video]")
 }
 
+// A premiere that hasn't started can't be played either, but whoever tidies up a list mustn't lose it.
+fn is_upcoming(row: &Value) -> bool {
+    let status = find(&row["thumbnailOverlays"], "thumbnailOverlayTimeStatusRenderer");
+    !row["upcomingEventData"].is_null() || status.is_some_and(|status| status["style"] == "UPCOMING")
+}
+
 fn is_in_library(id: &str, menu: &Value) -> Option<bool> {
     let mut entries = Vec::new();
     find_all(menu, "toggleMenuServiceItemRenderer", &mut entries);
@@ -275,6 +281,13 @@ fn is_in_library(id: &str, menu: &Value) -> Option<bool> {
 }
 
 impl PlaylistPanel {
+    // Only here a text alone says that a video is gone. Lists that somebody tidies up need more than that.
+    fn video(row: &Value) -> Option<FoundVideo> {
+        let found = video(row)?;
+        let is_unavailable = found.is_unavailable || (!row["unplayableText"].is_null() && !is_upcoming(row));
+        Some(FoundVideo { is_unavailable, ..found })
+    }
+
     pub(crate) fn read(panel: &Value) -> Option<Self> {
         let rows: Vec<_> = array(&panel["contents"])
             .iter()
@@ -293,7 +306,7 @@ impl PlaylistPanel {
             owner_id: find(&panel["shortBylineText"], "browseId").and_then(text),
             total: number(&panel["totalVideos"]).filter(|_| !is_endless).map(|total| total as u32),
             first: first.and_then(|first| u32::try_from(first).ok()).unwrap_or(0),
-            videos: rows.into_iter().filter_map(video).collect(),
+            videos: rows.into_iter().filter_map(Self::video).collect(),
             can_loop: !is_endless && find(buttons, "playlistLoopButtonRenderer").is_some(),
             can_shuffle: !is_endless && find(buttons, "toggleButtonRenderer").is_some(),
         })
@@ -302,11 +315,10 @@ impl PlaylistPanel {
 
 pub fn video(row: &Value) -> Option<FoundVideo> {
     let title = text(&row["title"])?;
-    // A premiere that hasn't started can't be played either.
-    let cannot_play = row["isPlayable"] == false && row["upcomingEventData"].is_null();
+    let cannot_play = row["isPlayable"] == false && !is_upcoming(row);
     Some(FoundVideo {
         video_id: text(&row["videoId"])?,
-        is_unavailable: cannot_play || !row["unplayableText"].is_null() || is_name_of_missing(&title),
+        is_unavailable: cannot_play || is_name_of_missing(&title),
         title,
         channel: text(&row["shortBylineText"]),
         channel_id: find(&row["shortBylineText"], "browseId").and_then(text),

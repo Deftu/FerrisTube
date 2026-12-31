@@ -7,6 +7,7 @@ use gpui::prelude::*;
 use gpui::{Context, Div, Pixels, Point, Stateful, Window, px};
 
 use super::controls::{GRIP, PLAY};
+use super::up_next::UpNext;
 use super::{Player, PlayerEvent, Stage};
 use crate::readers::Spoken;
 use crate::touch::{Pinch, Pull, SLOP};
@@ -205,6 +206,8 @@ impl Player {
             }
             Pull::Lost => self.hold_bar(false, cx),
             Pull::Start(at) => {
+                // Whoever goes back in a video that is over doesn't want the next one.
+                self.up_next = UpNext::default();
                 self.bar_from = self.status().map_or(0.0, |status| status.position);
                 (self.has_left, self.is_back) = (false, false);
                 self.sought = Some(self.bar_from);

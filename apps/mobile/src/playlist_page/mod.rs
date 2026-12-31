@@ -176,7 +176,10 @@ impl PlaylistPage {
             let _ = this.update(cx, |this, cx| {
                 this.load = None;
                 match found {
-                    Ok(found) if is_more => this.add(found.videos, found.next),
+                    Ok(found) if is_more => {
+                        this.add(found.videos, found.next);
+                        this.apply_pending(cx);
+                    }
                     Ok(found) => this.set(found, cx),
                     Err(error) => {
                         log::warn!("a playlist didn't load: {error:#}");
@@ -201,7 +204,6 @@ impl PlaylistPage {
 
     fn set(&mut self, playlist: Playlist, cx: &mut Context<Self>) {
         self.cancel_drag(cx);
-        self.pending.clear();
         // One that is loaded again stays where somebody reads it.
         let top = self.list.logical_scroll_top();
         self.clear();
@@ -228,6 +230,7 @@ impl PlaylistPage {
             rights: playlist.rights,
         });
         self.add(playlist.videos, playlist.next);
+        self.apply_pending(cx);
         self.list.remeasure_items(0..1);
         self.list.scroll_to(top);
     }
@@ -235,6 +238,8 @@ impl PlaylistPage {
     fn clear(&mut self) {
         self.list.splice(1..self.rows.len() + 1, 0);
         self.rows.clear();
+        // What would undo them is about rows that are gone.
+        self.pending.iter_mut().for_each(Pending::forget);
         self.next = None;
     }
 

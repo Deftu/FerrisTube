@@ -631,7 +631,7 @@ impl Render for ShortsPage {
             .relative()
             .size_full()
             .overflow_hidden()
-            .on_scroll_wheel(cx.listener(|this, event: &ScrollEvent, _, cx| this.on_wheel(event, cx)))
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| this.on_wheel(event, cx)))
             .when(!is_large(window), |page| page.bg(rgb(0x000000)).child(self.swipe_area(cx)))
             .children(shorts)
             .children(self.render_first(cx))

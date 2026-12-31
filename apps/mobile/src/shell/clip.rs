@@ -18,6 +18,10 @@ impl Shell {
             let clip = clip.await;
             let _ = this.update(cx, |this, cx| match clip {
                 Ok(Clip { video_id, start, end }) => {
+                    // It's the one that runs right now, and another video ends it.
+                    if let Some(load) = this.clip_load.take() {
+                        load.detach();
+                    }
                     this.play(Rc::new(Video::with_id(video_id)), start, cx);
                     this.player.update(cx, |player, cx| player.repeat_later(start..end, cx));
                 }

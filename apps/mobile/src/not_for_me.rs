@@ -39,7 +39,7 @@ struct Gone {
     text: SharedString,
     undo: Option<(SharedString, FeedbackToken)>,
     reasons: Option<Rc<Reasons>>,
-    // Whether YouTube knows.
+    // Whether YouTube has it, or may have it.
     is_sent: Rc<Cell<bool>>,
 }
 
@@ -89,9 +89,13 @@ impl Unwanted {
                 }
             }
             Err(failure) => {
-                if this.is(&gone) {
-                    this.set(None, &on_change, cx);
+                // Taking back what YouTube doesn't have does no harm.
+                gone.is_sent.set(matches!(failure, EditFailure::Unclear(_)));
+                // The person has taken it back already.
+                if !this.is(&gone) {
+                    return;
                 }
+                this.set(None, &on_change, cx);
                 Notice::tell(
                     match failure {
                         EditFailure::Refused(_) => "YouTube didn't take that. Try again.",

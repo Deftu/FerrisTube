@@ -57,6 +57,9 @@ pub struct Course {
     pub scroll: UniformListScrollHandle,
     pub previous: Option<Rc<Video>>,
     pub next: Option<Rc<Video>>,
+    // Their rows, as the same video can be there more than once.
+    previous_row: Option<usize>,
+    next_row: Option<usize>,
 }
 
 impl Course {
@@ -88,6 +91,8 @@ impl Course {
             scroll: UniformListScrollHandle::new(),
             previous: None,
             next: None,
+            previous_row: None,
+            next_row: None,
         };
         course.current = course.find(video_id);
         course.arrange();
@@ -113,11 +118,25 @@ impl Course {
         places.min_by_key(|place| (place.abs_diff(from), *place < from))
     }
 
+    // Of one that the buttons for the next and the last video lead to.
+    fn row_of(&self, video: &Rc<Video>) -> Option<usize> {
+        let ways = [(&self.next, self.next_row), (&self.previous, self.previous_row)];
+        ways.into_iter().find(|(way, _)| way.as_ref().is_some_and(|way| Rc::ptr_eq(way, video)))?.1
+    }
+
+    // The first one with this video after the row that plays, or from the start again.
+    fn row_after(&self, video_id: &str) -> Option<usize> {
+        let first = self.current.map_or(0, |current| current + 1);
+        let is_it = |row: &Rc<Video>| *row.id == *video_id;
+        let after = self.rows.iter().skip(first).position(is_it).map(|place| first + place);
+        after.or_else(|| self.rows.iter().position(is_it))
+    }
+
     // Its page still has to load, so YouTube hasn't said yet what comes after it.
-    fn go_to(&mut self, video: &Video) {
+    fn go_to(&mut self, video: &Rc<Video>) {
         let was_seen = self.is_current_in_view();
         self.is_shuffled |= video.playlist.as_ref().is_some_and(|playlist| playlist.is_shuffled);
-        self.current = self.find(&video.id);
+        self.current = self.row_of(video).or_else(|| self.find(&video.id));
         self.steps.clear();
         self.arrange();
         if was_seen {
@@ -207,15 +226,22 @@ impl Course {
             (None, Some(total)) => format!("{total} videos").into(),
             (_, None) => "Mix".into(),
         };
-        self.next = self.find_next();
+        let (next, row) = self.find_next().unzip();
+        (self.next, self.next_row) = (next, row.flatten());
         let before = self.current.filter(|_| !self.is_shuffled).and_then(|current| {
-            let after = self.rows.get(current + 1..)?.iter().rev().filter(|_| self.goes_around());
-            self.rows.get(..current)?.iter().rev().chain(after).find(|row| !row.is_unavailable)
+            let after = (current + 1..self.rows.len()).rev().filter(|_| self.goes_around());
+            (0..current).rev().chain(after).find(|row| self.can_play(*row))
         });
-        self.previous = before.map(|row| self.part(row, None));
+        self.previous_row = before;
+        self.previous = before.and_then(|row| Some(self.part(self.rows.get(row)?, None)));
     }
 
-    fn find_next(&self) -> Option<Rc<Video>> {
+    fn can_play(&self, row: usize) -> bool {
+        self.rows.get(row).is_some_and(|row| !row.is_unavailable)
+    }
+
+    // With its row, if that is known.
+    fn find_next(&self) -> Option<(Rc<Video>, Option<usize>)> {
         let is_looped = self.repeat != Repeat::Off;
         // Of two rows with the same video, YouTube takes the first for the one that plays.
         let is_first = self.current.is_none_or(|current| {
@@ -226,16 +252,17 @@ impl Course {
         if let Some(step) = step.filter(|_| is_first || self.is_shuffled) {
             // After the last one, it leads out of the playlist.
             step.playlist.as_ref()?;
-            let known = self.find(&step.video_id).and_then(|place| self.rows.get(place));
-            if self.is_shuffled || known.is_none_or(|row| !row.is_unavailable) {
-                let unknown = || Rc::new(Video::with_id(step.video_id.clone()));
-                return Some(self.part(&known.cloned().unwrap_or_else(unknown), step.params.clone()));
+            let row = self.row_after(&step.video_id);
+            if self.is_shuffled || row.is_none_or(|row| self.can_play(row)) {
+                let known = row.and_then(|row| self.rows.get(row)).cloned();
+                let video = known.unwrap_or_else(|| Rc::new(Video::with_id(step.video_id.clone())));
+                return Some((self.part(&video, step.params.clone()), row));
             }
         }
         let current = self.current.filter(|_| !self.is_shuffled)?;
-        let before = self.rows.get(..current)?.iter().filter(|_| self.goes_around());
-        let next = self.rows.get(current + 1..)?.iter().chain(before).find(|row| !row.is_unavailable)?;
-        Some(self.part(next, None))
+        let before = (0..current).filter(|_| self.goes_around());
+        let next = (current + 1..self.rows.len()).chain(before).find(|row| self.can_play(*row))?;
+        Some((self.part(self.rows.get(next)?, None), Some(next)))
     }
 
     // Whether its first video follows the last one, and all of them are known.
@@ -280,7 +307,7 @@ impl Watch {
     }
 
     // The next video can be a part of the same playlist.
-    pub(super) fn keep_course(&mut self, video: &Video) {
+    pub(super) fn keep_course(&mut self, video: &Rc<Video>) {
         let who = self.backend.youtube.account().identity();
         self.course.take_if(|course| !course.goes_on_with(video, who.as_ref()));
         if let Some(course) = &mut self.course {

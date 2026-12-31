@@ -13,8 +13,9 @@ impl Player {
         let is_ad = matches!(self.stage, Stage::Ad);
         let (has_next, has_previous) = (self.has_next(cx), self.has_previous(cx));
         // While the next video loads, the phone keeps the last one. It would let the app sleep otherwise.
-        let Some(position) = self.status().map(|status| status.position).or(self.is_broken().then_some(self.start))
-        else {
+        // One that hasn't begun may take hours, so the phone hears of that.
+        let has_none = self.is_broken() || matches!(self.stage, Stage::Upcoming(_));
+        let Some(position) = self.status().map(|status| status.position).or(has_none.then_some(self.start)) else {
             return;
         };
         let Some(video) = &self.video else { return };
@@ -31,7 +32,7 @@ impl Player {
                 position: Duration::from_secs_f64(position.max(0.0)),
                 length: length.map(Duration::from_secs_f64),
                 speed: if is_ad { 1.0 } else { self.rate() },
-                buttons: Buttons { has_next, has_previous, can_seek: !is_ad && !is_live },
+                buttons: Buttons { has_next, has_previous, can_seek: !is_ad && !is_live && self.content.is_some() },
             }
         };
         self.air.update(cx, |air, cx| air.tell(Source::Video, now, media, cx));
@@ -53,6 +54,9 @@ impl Player {
         let can_start = self.is_visible || Self::goes_on_unseen(cx) || self.is_playing();
         if !can_start && !matches!(press, Press::Pause | Press::Stop) {
             return;
+        }
+        if !matches!(press, Press::Stop) {
+            self.leave_precise(cx);
         }
         match press {
             Press::Play | Press::Toggle if self.is_broken() => self.try_again(cx),

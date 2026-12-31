@@ -179,11 +179,11 @@ impl Player {
         let (is_liked, is_disliked) = (rating == LikeStatus::Liked, rating == LikeStatus::Disliked);
         let like = if is_liked { Icon::Liked } else { Icon::Like };
         let dislike = if is_disliked { Icon::Disliked } else { Icon::Dislike };
-        let comments =
-            button("full-comments", Icon::Comment, "Comments", TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
-                this.set_full_off(cx);
-                this.watch.update(cx, Watch::show_comments);
-            }));
+        let talk = if self.of_page.has_chat { "Live chat" } else { "Comments" };
+        let talk = button("full-comments", Icon::Comment, talk, TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
+            this.set_full_off(cx);
+            this.watch.update(cx, Watch::show_talk);
+        }));
         div()
             .absolute()
             .left(room.left)
@@ -198,7 +198,7 @@ impl Player {
                 });
                 row.child(like.aria_selected(is_liked)).child(dislike.aria_selected(is_disliked))
             })
-            .when(!hides(Part::Comments, cx) && !self.is_saved(), |row| row.child(comments))
+            .when(self.of_page.has_talk && !self.is_saved(), |row| row.child(talk))
             .when(!hides(Part::SaveButton, cx), |row| {
                 row.child(deed("full-save", Icon::Save, "Save", SAVE_ICON, Watch::save_this))
             })

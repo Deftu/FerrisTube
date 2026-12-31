@@ -1,11 +1,12 @@
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Direction, Div, Entity, FontWeight, Global, ImageSource, Move, Pixels, Role,
-    ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
+    AnyElement, App, ClickEvent, Context, Direction, Div, Entity, FontWeight, Global, ImageSource, Move, Pixels, Point,
+    Role, ScrollHandle, SharedString, WeakEntity, Window, div, moved, point, px,
 };
 
 use crate::letters::{TEXT, are_large, are_usual, beside, grown, scaled};
@@ -133,6 +134,45 @@ impl Entry {
     }
 }
 
+// Nobody can read a sheet and aim at it in less time than this after it came, or after the last tap that didn't count.
+const LEAST_REST: Duration = Duration::from_millis(250);
+// The same where the tap was that led to it: a finger that presses once more there means the last sheet.
+const REST_ON_SPOT: Duration = Duration::from_millis(450);
+const SPOT: f64 = 48.0;
+
+// Which taps are meant for what is on the sheet now. Someone who taps on and on never gets through.
+#[derive(Default)]
+struct Guard {
+    // Since when it has shown without a tap that came too early. Nothing until it's drawn.
+    since: Option<Instant>,
+    // Where the last sheet was pressed, if this one came from it.
+    spot: Option<Point<Pixels>>,
+    pressed: Option<(Instant, Point<Pixels>)>,
+}
+
+impl Guard {
+    fn begin(&mut self) {
+        self.since = None;
+        self.spot = self.pressed.take().filter(|(at, _)| at.elapsed() < Duration::from_secs(1)).map(|(_, spot)| spot);
+    }
+
+    fn on_drawn(&mut self) {
+        self.since.get_or_insert_with(Instant::now);
+    }
+
+    fn takes(&mut self, at: Point<Pixels>) -> bool {
+        let is_on_spot = self.spot.is_some_and(|spot| (spot - at).magnitude() < SPOT);
+        let rest = if is_on_spot { REST_ON_SPOT } else { LEAST_REST };
+        let is_meant = self.since.is_some_and(|since| since.elapsed() >= rest);
+        if is_meant {
+            self.pressed = Some((Instant::now(), at));
+        } else if self.since.is_some() {
+            self.since = Some(Instant::now());
+        }
+        is_meant
+    }
+}
+
 struct TheSheet(WeakEntity<Sheet>);
 
 impl Global for TheSheet {}
@@ -143,6 +183,7 @@ pub struct Sheet {
     // 0 is out of sight, 1 is up.
     place: Spring,
     is_open: bool,
+    guard: Guard,
     held: f32,
     finger: Finger,
     over: Over,
@@ -170,6 +211,7 @@ impl Sheet {
             menu: Menu::default(),
             place: Spring::at(0.0),
             is_open: false,
+            guard: Guard::default(),
             held: 1.0,
             finger: Finger::default(),
             over: Over::default(),
@@ -199,6 +241,7 @@ impl Sheet {
         self.menu = menu;
         self.scroll = ScrollHandle::new();
         self.is_open = true;
+        self.guard.begin();
         self.place.glide(1.0, RISE, RISE_CURVE, cx);
         cx.notify();
     }
@@ -207,6 +250,10 @@ impl Sheet {
     pub fn renew(&mut self, menu: Menu, cx: &mut Context<Self>) -> bool {
         let is_same = self.is_open() && menu.id.is_some() && self.menu.id == menu.id;
         if is_same {
+            // What there is to choose from has only come up now.
+            if self.menu.is_waiting && !menu.is_waiting {
+                self.guard.begin();
+            }
             self.fingers.resize_with(menu.sliders.len(), Finger::default);
             self.menu = menu;
             cx.notify();
@@ -414,9 +461,12 @@ impl Sheet {
             .items_center()
             .gap(px(WORDS - SIDE - 24.0))
             .ripples(theme)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.close(cx);
-                act(window, cx);
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                // It still shows while it goes away.
+                if this.is_open && this.guard.takes(event.position()) {
+                    this.close(cx);
+                    act(window, cx);
+                }
             }))
             .child(match (entry.icon, &entry.photo) {
                 (None, Some(photo)) => avatar(photo.clone(), 24.0, theme).into_any_element(),
@@ -551,6 +601,7 @@ impl Render for Sheet {
         if !self.is_open && !(self.place.is_running() && self.place.value() > OUT) {
             return page;
         }
+        self.guard.on_drawn();
         let shown = self.place.follow(window).clamp(0.0, 1.0);
         let Room { left, width, height, bottom } = self.room(window);
         let shift = point(px(0.0), (height + bottom) * (1.0 - shown));
@@ -565,7 +616,11 @@ impl Render for Sheet {
                 .inset_0()
                 .occlude()
                 .when(!self.menu.is_clear, |shade| shade.bg(black(SHADE * shown)))
-                .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
+                .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                    if this.is_open && this.guard.takes(event.position()) {
+                        this.close(cx);
+                    }
+                })),
         )
         .child(moved(body, below))
     }

@@ -2,7 +2,7 @@ use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Role, SharedString, div, px};
+use gpui::{AnyElement, App, Context, Div, FontWeight, Role, SharedString, div, px};
 
 use super::super::{PanelKind, Watch};
 use crate::letters::Grows;
@@ -65,8 +65,22 @@ impl Watch {
         Some(div().mx(px(SIDE)).child(card))
     }
 
+    // Whether there is a chat in the place of the comments, for a button that leads to either of them.
+    pub fn has_chat_instead(&self, cx: &App) -> bool {
+        let chat = self.chat.read(cx);
+        let is_live = chat.is_offered() && !chat.is_replay();
+        let is_open = is_live && chat.reason().is_none() && !hides(Part::LiveChat, cx);
+        is_open && !self.has_comment_card(cx)
+    }
+
+    // Where people talk about the video.
+    pub fn show_talk(&mut self, cx: &mut Context<Self>) {
+        let kind = if self.has_chat_instead(cx) { PanelKind::Chat } else { PanelKind::Comments };
+        self.show_panel(kind, cx);
+    }
+
     // Nobody can comment on a stream while it's live, and its card would only say so.
-    pub(in crate::watch) fn has_comment_card(&self, cx: &Context<Self>) -> bool {
+    pub fn has_comment_card(&self, cx: &App) -> bool {
         let chat = self.chat.read(cx);
         let is_live = chat.is_offered() && !chat.is_replay();
         !hides(Part::Comments, cx) && !(is_live && self.comments.read(cx).first().is_none())

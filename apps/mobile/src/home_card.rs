@@ -130,7 +130,8 @@ pub fn home_card(
         if is_large { (Some(div().px(px(SIDE)).child(who)), bare.justify_between()) } else { (None, bare.child(who)) };
     let row = row
         .when(!hides(Part::LikeButtons, cx), |row| row.child(button("like", thumb, "Like", jump, Deed::Like)))
-        .when(!hides(Part::Comments, cx), |row| {
+        // A stream has a chat instead.
+        .when(!hides(Part::Comments, cx) && !video.is_live, |row| {
             row.child(button("comments", Icon::Comment, "Comments", None, Deed::Comments))
         })
         .when(!hides(Part::SaveButton, cx), |row| row.child(button("save", Icon::Save, "Save", None, Deed::Save)))

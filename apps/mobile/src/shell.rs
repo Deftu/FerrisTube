@@ -215,6 +215,8 @@ impl Shell {
                 }
             }),
             cx.subscribe_in(&player, window, |this, _, event: &PlayerEvent, window, cx| match event {
+                // It would take the place of this one once it's there.
+                PlayerEvent::Opened => this.clip_load = None,
                 PlayerEvent::Moved => {
                     if let Some(Page::Downloads(page)) = this.pages.top(this.tab) {
                         page.update(cx, DownloadsPage::look_again);
@@ -549,7 +551,17 @@ impl Shell {
         cx.notify();
     }
 
-    fn on_page<T: 'static>(&mut self, _: &Entity<T>, event: &PageEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_page<T: 'static>(
+        &mut self,
+        page: &Entity<T>,
+        event: &PageEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Somebody looks at another page by now, which has to stay.
+        if matches!(event, PageEvent::Leave) && self.pages.drop_covered(self.tab, page.entity_id()) {
+            return;
+        }
         self.on_page_event(event, window, cx);
     }
 
@@ -777,6 +789,7 @@ impl Shell {
 
     fn open_short(&mut self, link: ShortLink, window: &mut Window, cx: &mut Context<Self>) {
         window.blur(cx);
+        self.clip_load = None;
         let from = Destination::Short(link.clone());
         self.close_player(cx);
         if !self.pages.is_at(self.tab, &from) {

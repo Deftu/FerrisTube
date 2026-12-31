@@ -1,5 +1,5 @@
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Entity, StyleRefinement, Subscription, Window};
+use gpui::{AnyElement, App, Entity, EntityId, StyleRefinement, Subscription, Window};
 
 use crate::channel::ChannelPage;
 use crate::computers::ComputersPage;
@@ -65,6 +65,23 @@ impl Page {
             Self::Computers(page) => page.clone().kept(style).into_any_element(),
             Self::Downloads(page) => page.clone().kept(style).into_any_element(),
             Self::Settings(page) => page.clone().kept(style).into_any_element(),
+        }
+    }
+
+    fn id(&self) -> EntityId {
+        match self {
+            Self::List(page) => page.entity_id(),
+            Self::Search(page) => page.entity_id(),
+            Self::Channel(page) => page.entity_id(),
+            Self::Playlist(page) => page.entity_id(),
+            Self::Topic(page) => page.entity_id(),
+            Self::Sound(page) => page.entity_id(),
+            Self::Shorts(page) => page.entity_id(),
+            Self::Post(page) => page.entity_id(),
+            Self::Notifications(page) => page.entity_id(),
+            Self::Computers(page) => page.entity_id(),
+            Self::Downloads(page) => page.entity_id(),
+            Self::Settings(page) => page.entity_id(),
         }
     }
 
@@ -159,6 +176,17 @@ impl Pages {
 
     pub fn close(&mut self, tab: Tab) -> Option<Page> {
         self.0[tab as usize].pop().map(|opened| opened.page)
+    }
+
+    // Takes a page away that nobody sees, on any tab. Returns whether it was one.
+    pub fn drop_covered(&mut self, tab: Tab, id: EntityId) -> bool {
+        if self.top(tab).is_some_and(|page| page.id() == id) {
+            return false;
+        }
+        let count = |pages: &[Vec<Opened>]| pages.iter().map(Vec::len).sum::<usize>();
+        let before = count(&self.0);
+        self.0.iter_mut().for_each(|pages| pages.retain(|opened| opened.page.id() != id));
+        count(&self.0) < before
     }
 
     // Returns whether there were any.

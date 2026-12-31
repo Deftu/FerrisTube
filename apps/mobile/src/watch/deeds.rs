@@ -8,6 +8,7 @@ use gpui::{App, Context, SharedString, Window};
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
+use crate::own_playlists::{OwnPlaylists, Request, Words};
 use crate::playlist_form::create_playlist;
 use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
@@ -150,10 +151,12 @@ impl Watch {
             ..Menu::default()
         };
         cx.emit(WatchEvent::Menu(Menu { is_waiting: true, ..menu.clone() }));
-        let (youtube, id) = (self.backend.youtube.clone(), video.clone());
-        let options = self.backend.run(async move { youtube.save_options(&id).await });
+        let (backend, id) = (self.backend.clone(), video.clone());
+        let settled = OwnPlaylists::of(cx).update(cx, OwnPlaylists::settled);
         self.saving = Some(cx.spawn(async move |this, cx| {
-            let options = options.await;
+            let _ = settled.await;
+            let youtube = backend.youtube.clone();
+            let options = backend.run(async move { youtube.save_options(&id).await }).await;
             let _ = this.update(cx, |this, cx| {
                 let menu = match options {
                     Ok(options) => {
@@ -195,23 +198,9 @@ impl Watch {
 
     fn set_saved(&self, video: SharedString, playlist: String, title: String, is_wanted: bool, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else { return };
-        let youtube = self.backend.youtube.clone();
-        let sent = self.backend.run(async move { Ok(youtube.set_saved(&who, &playlist, &video, is_wanted).await) });
-        cx.spawn(async move |this, cx| {
-            let result = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
-            if let Err(failure) = &result {
-                log::warn!("a playlist wasn't changed: {failure}");
-            }
-            let text = match result {
-                Ok(()) if is_wanted => format!("Saved to {title}"),
-                Ok(()) => format!("Removed from {title}"),
-                Err(EditFailure::Refused(_)) => format!("{title} wasn't changed. Try again."),
-                Err(EditFailure::Unclear(_)) => {
-                    format!("YouTube didn't answer, so it's unclear whether {title} was changed.")
-                }
-            };
-            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say(text.into())));
-        })
-        .detach();
+        let success = if is_wanted { format!("Saved to {title}") } else { format!("Removed from {title}") };
+        let words = Words { subject: "playlist", done: "changed", success: Some(success.into()) };
+        let request = Request::Save { video: video.to_string(), is_wanted };
+        OwnPlaylists::of(cx).update(cx, |all, cx| all.send(who, playlist, request, words, cx));
     }
 }

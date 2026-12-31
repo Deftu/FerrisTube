@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ferristube_backend::Backend;
 use ferristube_backend::devices::Ahead;
-use ferristube_backend::devices::tv::{Verdict, part_of, start_from};
+use ferristube_backend::devices::tv::{Verdict, about_left_out, part_of, start_from};
 use ferristube_cast::TvId;
 use ferristube_innertube::ShortLink;
 use ferristube_link::{Command, HandoverId, Phase, Playback, Queue as SharedQueue, Video as SharedVideo, VideoId};
@@ -18,7 +18,6 @@ use crate::remote_player::RemotePlayer;
 use crate::shorts::ShortsPage;
 use crate::video::Video;
 
-const KEPT: &str = "Videos in your queue that aren't public stayed on this phone.";
 const DOWNLOAD: &str = "A TV can't play your downloads.";
 
 // What the computers do here, and what goes to a TV.
@@ -136,25 +135,26 @@ impl Shell {
         let doubtful = self.doubtful(open.video.id, cx);
         let id = open.video.id;
         let is_shown_as_public = !open.video.is_short && self.player.read(cx).watch().read(cx).is_public(id.as_str());
-        let verdict = self.computers.read(cx).judge(id, &doubtful, is_shown_as_public);
-        let kept = match verdict {
+        let verdict = self.computers.read(cx).judge(id, &doubtful, is_shown_as_public, cx);
+        let left_out = match verdict {
             None => return,
-            Some(Verdict::Ask(videos)) => {
+            Some(Verdict::LookUp(videos)) => {
                 return self.computers.update(cx, |computers, cx| computers.ask_about(videos, cx));
             }
+            Some(Verdict::Confirm) => return self.computers.update(cx, Computers::ask_about_unlisted),
             Some(Verdict::Stays(audience)) => {
                 return self.computers.update(cx, |computers, cx| computers.keep_off_tv(audience, cx));
             }
-            Some(Verdict::Goes(kept)) => kept,
+            Some(Verdict::Goes(left_out)) => left_out,
         };
         let Some(playback) = self.stop_for_another(cx) else { return };
         let queue = self.player.read(cx).queue().read(cx).shared();
-        let queue = part_of(queue, playback.video.id, |id| !kept.contains(&id));
+        let queue = part_of(queue, playback.video.id, |id| !left_out.has(id));
         let start = start_from(&playback, queue);
         self.computers.update(cx, |computers, cx| computers.start_on_tv(start, cx));
-        self.become_remote(&kept, cx);
-        if !kept.is_empty() {
-            self.say(KEPT, cx);
+        self.become_remote(&left_out.videos, cx);
+        if let Some(text) = about_left_out(&left_out) {
+            self.say(text, cx);
         }
     }
 

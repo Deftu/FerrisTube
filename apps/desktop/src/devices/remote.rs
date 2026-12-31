@@ -1,9 +1,11 @@
 use std::mem::take;
 
-use ferristube_backend::devices::tv::{Verdict, part_of, start_from};
+use ferristube_backend::devices::tv::{
+    PLAY_ON_TV, UNLISTED, UNLISTED_TITLE, Verdict, about_left_out, part_of, start_from,
+};
 use ferristube_backend::devices::{Ahead, start_of};
 use ferristube_cast::TvId;
-use ferristube_innertube::ShortLink;
+use ferristube_innertube::{Question, ShortLink};
 use ferristube_link::{Command, HandoverId, Phase, Playback, Queue, VideoId};
 use gpui::prelude::*;
 use gpui::{App, Context, Window};
@@ -15,7 +17,6 @@ use crate::player::DevicePick;
 use crate::queue::{Queued, Spot};
 use crate::root::Root;
 
-const KEPT: &str = "Videos in your queue that aren't public weren't sent to the TV.";
 const DOWNLOAD: &str = "A TV can't play your downloads. Open the video from YouTube, then pick the TV.";
 
 // What the other devices do here.
@@ -102,20 +103,21 @@ impl Root {
         }
         let doubtful = self.doubtful(open.video.id, cx);
         let is_shown_as_public = self.is_shown_as_public(open.video.id, cx);
-        let verdict = devices.read(cx).judge(open.video.id, &doubtful, is_shown_as_public);
-        let kept = match verdict {
+        let verdict = devices.read(cx).judge(open.video.id, &doubtful, is_shown_as_public, cx);
+        let left_out = match verdict {
             None => return,
-            Some(Verdict::Ask(videos)) => return devices.update(cx, |devices, cx| devices.ask_about(videos, cx)),
+            Some(Verdict::LookUp(videos)) => return devices.update(cx, |devices, cx| devices.ask_about(videos, cx)),
+            Some(Verdict::Confirm) => return devices.update(cx, Devices::ask_about_unlisted),
             Some(Verdict::Stays(audience)) => {
                 return devices.update(cx, |devices, cx| devices.keep_off_tv(audience, cx));
             }
-            Some(Verdict::Goes(kept)) => kept,
+            Some(Verdict::Goes(left_out)) => left_out,
         };
         let Some(playback) = self.stop_for_another(cx) else { return };
-        let queue = part_of(self.queue().read(cx).shared(), playback.video.id, |id| !kept.contains(&id));
+        let queue = part_of(self.queue().read(cx).shared(), playback.video.id, |id| !left_out.has(id));
         devices.update(cx, |devices, _| devices.start_on_tv(start_from(&playback, queue)));
-        if !kept.is_empty() {
-            self.show_notice(KEPT.into(), cx);
+        if let Some(text) = about_left_out(&left_out) {
+            self.show_notice(text.into(), cx);
         }
     }
 
@@ -148,6 +150,16 @@ impl Root {
             DeviceEvent::Link(tv) => self.tv_window().clone().update(cx, |tvs, cx| tvs.open(*tv, window, cx)),
             DeviceEvent::Cast(tv) => self.cast(*tv, cx),
             DeviceEvent::TvReady => self.hand_to_tv(cx),
+            DeviceEvent::Unlisted(again) => {
+                let question =
+                    Question { title: UNLISTED_TITLE.into(), lines: vec![UNLISTED.into()], answer: PLAY_ON_TV.into() };
+                let again = again.clone();
+                let play = move |_: &mut Window, cx: &mut App| {
+                    Devices::of(cx).update(cx, |devices, cx| devices.send_unlisted(again.clone(), cx));
+                };
+                let confirm = self.tv_window().read(cx).question().clone();
+                confirm.update(cx, |confirm, cx| confirm.ask(question, play, window, cx));
+            }
         }
     }
 

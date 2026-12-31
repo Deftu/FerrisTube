@@ -93,6 +93,8 @@ pub struct Settings {
     pub downloads: SavedDownloads,
     // What the paired devices call this one. Without one, it's the computer's name.
     pub device_name: Option<String>,
+    // Whether the person has said yes to unlisted videos on a TV.
+    pub unlisted_on_tv: bool,
     pub extensions: SavedExtensions,
     pub user_extensions: SavedUserExtensions,
 }
@@ -142,6 +144,7 @@ impl Default for Settings {
             streamer_mode: true,
             downloads: SavedDownloads::default(),
             device_name: None,
+            unlisted_on_tv: false,
             extensions: SavedExtensions::new(),
             user_extensions: SavedUserExtensions::default(),
         }

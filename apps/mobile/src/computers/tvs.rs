@@ -1,8 +1,10 @@
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ferristube_backend::devices::tv::{
-    Answers, Keys, Sent, Verdict, ask_audience, explain, refusal, start_cast, taken_from,
+    Answers, Keys, PLAY_ON_TV, Sent, UNLISTED, UNLISTED_TITLE, Verdict, ask_audience, explain, judge_one, refusal,
+    start_cast, taken_from,
 };
 use ferristube_cast::{
     Cast, Command as TvCommand, Connection, Event, Finder, Mdns, Problem, Search, Ssdp, Stage, Start, Tv, TvCode, TvId,
@@ -10,9 +12,12 @@ use ferristube_cast::{
 use ferristube_innertube::Audience;
 use ferristube_link::{Command, Phase, Playback, Queue, VideoId};
 use ferristube_phone_sys::Hearing;
-use gpui::{App, Context, Global, SharedString, Task};
+use ferristube_ui::icons::Icon;
+use gpui::{App, Context, Global, SharedString, Task, Window};
 
 use super::{ComputerEvent, Computers, Elsewhere, Setup, Target};
+use crate::settings::Settings;
+use crate::sheet::{Entry, Menu, Sheet};
 
 // Until it says that there may be none.
 const SEARCH_PATIENCE: Duration = Duration::from_secs(8);
@@ -43,6 +48,15 @@ struct Wish {
     tv: TvId,
     answers: Answers,
     check: Option<Task<()>>,
+}
+
+// What a yes to unlisted videos goes on with.
+#[derive(Clone)]
+enum Again {
+    // With what is open here.
+    Cast(TvId),
+    // A video by itself, and what to say once it's there.
+    Send { tv: TvId, video: VideoId, command: TvCommand, done: Option<SharedString> },
 }
 
 pub enum Linking {
@@ -412,8 +426,37 @@ impl Computers {
     }
 
     // Nothing while no video waits for a TV.
-    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool) -> Option<Verdict> {
-        Some(self.tvs.wish.as_ref()?.answers.judge(open, doubtful, is_shown_as_public))
+    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool, cx: &App) -> Option<Verdict> {
+        let sends_unlisted = cx.global::<Settings>().unlisted_on_tv;
+        Some(self.tvs.wish.as_ref()?.answers.judge(open, doubtful, is_shown_as_public, sends_unlisted))
+    }
+
+    // It's only sent after a yes, and then all of it begins anew.
+    pub fn ask_about_unlisted(&mut self, cx: &mut Context<Self>) {
+        let Some(tv) = self.tvs.wish.as_ref().map(|wish| wish.tv) else { return };
+        self.drop_wish(cx);
+        Self::confirm_unlisted(Again::Cast(tv), cx);
+    }
+
+    fn confirm_unlisted(again: Again, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let play = move |_: &mut Window, cx: &mut App| {
+            Settings::change(|settings| settings.unlisted_on_tv = true, cx);
+            let _ = this.update(cx, |this, cx| match again.clone() {
+                Again::Cast(tv) => this.send_to(Target::Tv(tv), cx),
+                Again::Send { tv, video, command, done } => this.send_when_allowed(tv, video, command, done, cx),
+            });
+        };
+        let menu = Menu {
+            title: Some(UNLISTED_TITLE.into()),
+            note: Some(UNLISTED.into()),
+            entries: vec![
+                Entry::new(Icon::Devices, PLAY_ON_TV, Rc::new(play)),
+                Entry::new(Icon::Close, "Cancel", Rc::new(|_, _| {})),
+            ],
+            ..Menu::default()
+        };
+        Sheet::ask(menu, cx);
     }
 
     // The person wants it to stay here. A TV that was only connected for it is let go.
@@ -429,7 +472,7 @@ impl Computers {
         self.drop_wish(cx);
     }
 
-    // Everything in it has to be public.
+    // Everything in it has to be allowed there.
     pub fn start_on_tv(&mut self, start: Start, cx: &mut Context<Self>) {
         self.tvs.wish = None;
         self.tvs.is_followed = true;
@@ -450,8 +493,8 @@ impl Computers {
         }
     }
 
-    // Only after YouTube has said that everyone can see it. Then it says `done`.
-    fn send_when_public(
+    // Only after YouTube has said who can see it. Then it says `done`.
+    fn send_when_allowed(
         &self,
         tv: TvId,
         video: VideoId,
@@ -462,14 +505,18 @@ impl Computers {
         let answers = ask_audience(&self.backend, vec![video], false);
         cx.spawn(async move |this, cx| {
             let answers = answers.await.unwrap_or_default();
-            let audience = answers.first().map_or(Audience::Unknown, |(_, audience)| *audience);
             let _ = this.update(cx, |this, cx| {
-                if audience != Audience::Everyone {
-                    return this.say_of_tv(refusal(audience), cx);
-                }
                 // Another one may be connected by now, or none.
                 if this.tvs.now.as_ref().is_none_or(|now| now.tv.id != tv) {
                     return;
+                }
+                match judge_one(video, answers, cx.global::<Settings>().unlisted_on_tv) {
+                    Verdict::Goes(_) => {}
+                    Verdict::Confirm => {
+                        return Self::confirm_unlisted(Again::Send { tv, video, command, done }, cx);
+                    }
+                    Verdict::Stays(audience) => return this.say_of_tv(refusal(audience), cx),
+                    Verdict::LookUp(_) => return,
                 }
                 if let TvCommand::Open(start) = command {
                     return this.start_on_tv(start, cx);
@@ -491,7 +538,7 @@ impl Computers {
             let queue = Queue { current: Some(place), next: place + 1, ..queue };
             return self.start_on_tv(Start { queue, ..Start::video(video) }, cx);
         }
-        self.send_when_public(tv, video, TvCommand::Open(Start::video(video)), None, cx);
+        self.send_when_allowed(tv, video, TvCommand::Open(Start::video(video)), None, cx);
     }
 
     pub(super) fn queue_on_tv(&mut self, tv: TvId, video: VideoId, is_next: bool, cx: &mut Context<Self>) {
@@ -500,7 +547,7 @@ impl Computers {
             true => (TvCommand::PlayNext(video), format!("Plays next on {name}")),
             false => (TvCommand::AddToQueue(video), format!("Added to the queue on {name}")),
         };
-        self.send_when_public(tv, video, command, Some(done.into()), cx);
+        self.send_when_allowed(tv, video, command, Some(done.into()), cx);
     }
 
     pub(super) fn command_tv(&mut self, command: &Command) {

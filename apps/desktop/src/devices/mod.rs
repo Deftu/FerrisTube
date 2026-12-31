@@ -32,7 +32,7 @@ pub use self::help_window::HelpWindow;
 pub use self::pairing::Stage;
 pub use self::tv_window::TvWindow;
 use self::tvs::Tvs;
-pub use self::tvs::{Elsewhere, Target, TvSearch};
+pub use self::tvs::{Again, Elsewhere, Target, TvSearch};
 pub use self::window::PairingWindow;
 use crate::backend::Backend;
 use crate::cards::VideoCard;
@@ -71,6 +71,8 @@ pub enum DeviceEvent {
     Cast(TvId),
     // The TV is waiting for the video.
     TvReady,
+    // The first unlisted video is about to go to a TV. `Devices::send_unlisted` is the answer to a yes.
+    Unlisted(Again),
 }
 
 // A line in a list of devices.

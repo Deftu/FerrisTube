@@ -2,12 +2,30 @@ use ferristube_cast::{MAX_LINKED, Problem};
 use ferristube_innertube::Audience;
 use gpui::SharedString;
 
-const NOT_PUBLIC: &str = "Only public videos can go to a TV. This one is private or unlisted.";
-const UNSURE: &str = "FerrisTube couldn't find out whether this video is public, so it stays here. Try again.";
+use super::LeftOut;
 
-// For a video that not everyone can see.
+const PRIVATE: &str = "Private videos can't go to a TV.";
+const UNSURE: &str = "FerrisTube couldn't find out whether this video is private, so it stays here. Try again.";
+
+// The question about the first unlisted video.
+pub const UNLISTED_TITLE: &str = "Play it on the TV?";
+pub const UNLISTED: &str = "This video is unlisted. Everyone in the room can see it on the TV.";
+pub const PLAY_ON_TV: &str = "Play on TV";
+
+// For a video that never goes to a TV.
 pub fn refusal(audience: Audience) -> &'static str {
-    if audience == Audience::Few { NOT_PUBLIC } else { UNSURE }
+    if audience == Audience::Private { PRIVATE } else { UNSURE }
+}
+
+pub fn about_left_out(left_out: &LeftOut) -> Option<&'static str> {
+    match (left_out.has_unlisted, left_out.has_others) {
+        (false, false) => None,
+        (false, true) => Some("Videos in your queue that may be private were left out."),
+        (true, false) => Some("Unlisted videos in your queue were left out. Send one by itself to allow them."),
+        (true, true) => Some(
+            "Videos in your queue that aren't public were left out. Send an unlisted one by itself to allow those.",
+        ),
+    }
 }
 
 pub fn explain(problem: Problem, name: &str) -> SharedString {

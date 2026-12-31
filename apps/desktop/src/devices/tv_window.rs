@@ -2,13 +2,14 @@ use ferristube_cast::TvId;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
 use gpui::{
-    Context, Div, Empty, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, SharedString, Subscription, Window,
-    div, px,
+    Context, Div, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, SharedString, Subscription, Window, div,
+    px,
 };
 
 use super::Devices;
 use super::tvs::Linking;
 use crate::cards::spinner;
+use crate::confirm::Confirm;
 use crate::dialog::{Dialog, FrameKey, dialog_button, frame_key};
 use crate::motion::Presence;
 use crate::streamer::covers;
@@ -26,6 +27,8 @@ enum Page {
 // Links a TV by the code that it shows, and names it.
 pub struct TvWindow {
     devices: Entity<Devices>,
+    // About the first unlisted video, apart from the rest.
+    question: Entity<Confirm>,
     presence: Presence,
     page: Page,
     problem: Option<SharedString>,
@@ -50,6 +53,7 @@ impl TvWindow {
         ];
         Self {
             devices,
+            question: cx.new(Confirm::new),
             presence: Presence::hidden(),
             page: Page::Code,
             problem: None,
@@ -59,6 +63,10 @@ impl TvWindow {
             back: None,
             subscriptions,
         }
+    }
+
+    pub fn question(&self) -> &Entity<Confirm> {
+        &self.question
     }
 
     // To link one, or to name one that is linked.
@@ -182,7 +190,7 @@ impl TvWindow {
 
 impl Render for TvWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Some(look) = self.presence.look(cx) else { return Empty.into_any_element() };
+        let Some(look) = self.presence.look(cx) else { return self.question.clone().into_any_element() };
         let theme = cx.global::<Theme>();
         let is_asking = self.is_asking(cx);
         let (title, text, submit) = match self.page {
@@ -237,6 +245,6 @@ impl Render for TvWindow {
         let dialog = dialog.view(theme, window, move |window, cx| {
             let _ = this.update(cx, |this, cx| window.focus(&this.close, cx));
         });
-        div().on_key_down(cx.listener(Self::on_key)).child(dialog).into_any_element()
+        div().on_key_down(cx.listener(Self::on_key)).child(dialog).child(self.question.clone()).into_any_element()
     }
 }

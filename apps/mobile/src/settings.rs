@@ -43,6 +43,8 @@ pub struct Settings {
     pub downloads_wifi_only: bool,
     // The newest video of the subscriptions when the person looked last.
     pub seen: Option<Seen>,
+    // Whether the person has said yes to unlisted videos on a TV.
+    pub unlisted_on_tv: bool,
     // The newest text that has to be on the disk. Nothing if the file can't be read, so that it isn't lost.
     #[serde(skip)]
     wanted: Option<Arc<Mutex<Vec<u8>>>>,
@@ -155,6 +157,7 @@ impl Default for Settings {
             downloads: SavedDownloads::default(),
             downloads_wifi_only: true,
             seen: None,
+            unlisted_on_tv: false,
             wanted: None,
         }
     }

@@ -10,9 +10,9 @@ use ferristube_cast::{Cast, Event, Finder, Settings, Start};
 use ferristube_link::{Phase, Playback, Queue, Store};
 use tokio::sync::mpsc::Receiver;
 
-pub use self::audience::{Answers, Sent, Verdict, ask_audience, part_of};
+pub use self::audience::{Answers, LeftOut, Sent, Verdict, ask_audience, judge_one, part_of};
 pub use self::keys::Keys;
-pub use self::words::{explain, refusal};
+pub use self::words::{PLAY_ON_TV, UNLISTED, UNLISTED_TITLE, about_left_out, explain, refusal};
 use crate::backend::Backend;
 
 const LOUNGE: &str = "https://www.youtube.com/api/lounge/";
@@ -34,7 +34,7 @@ pub fn start_cast(
     backend.run(async move { Cast::start(store, settings).await })
 }
 
-// Goes on there with what has stopped here. Everything in the queue has to be public.
+// Goes on there with what has stopped here. Everything in the queue has to be allowed there.
 pub fn start_from(playback: &Playback, queue: Queue) -> Start {
     let is_over = playback.phase == Phase::Ended;
     Start {

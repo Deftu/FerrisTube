@@ -283,7 +283,7 @@ Once the TV is connected, the video stops here and goes on there, with your queu
 
 On a phone, a remote control takes the place of the video. Swipe it down and it becomes a line above the tabs. You can put the phone away: the TV plays on, and FerrisTube connects again when you come back. A TV code also works on mobile data. FerrisTube doesn't use Google Play services for any of this, and needs no extra permission.
 
-The TV plays the video with its own account and shows YouTube's ads. It can't play your downloads, and FerrisTube only sends it videos that YouTube says are public, so no private or unlisted ones. You can't change the quality from here, and SponsorBlock doesn't skip anything on the TV.
+The TV plays the video with its own account and shows YouTube's ads. It can't play your downloads, and private videos never go there. The first time you send an unlisted video, FerrisTube asks whether you really want that, because everyone in the room can see it. Until you've said yes once, unlisted videos in your queue are left out. You can't change the quality from here, and SponsorBlock doesn't skip anything on the TV.
 
 Your commands go through YouTube, as they do on the website. The list of linked TVs is in Windows Credential Manager, or in an encrypted file on a phone.
 

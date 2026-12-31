@@ -17,8 +17,9 @@ pub struct KnownVideo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Audience {
     Everyone,
-    // It's private or unlisted.
-    Few,
+    // Whoever has the link.
+    Unlisted,
+    Private,
     // YouTube didn't say.
     Unknown,
 }
@@ -45,7 +46,8 @@ impl YouTube {
         ensure!(video.video_id == video_id, "YouTube sent another video");
         let is_unlisted = response["microformat"]["playerMicroformatRenderer"]["isUnlisted"].as_bool();
         let audience = match (details["isPrivate"].as_bool(), is_unlisted) {
-            (Some(true), _) | (_, Some(true)) => Audience::Few,
+            (Some(true), _) => Audience::Private,
+            (Some(false), Some(true)) => Audience::Unlisted,
             (Some(false), Some(false)) => Audience::Everyone,
             _ => Audience::Unknown,
         };

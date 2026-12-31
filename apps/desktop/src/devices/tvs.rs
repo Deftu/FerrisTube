@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 
 use ferristube_backend::devices::has_volume;
 use ferristube_backend::devices::tv::{
-    Answers, Keys, Sent, Verdict, ask_audience, explain, part_of, refusal, start_cast, taken_from,
+    Answers, Keys, Sent, Verdict, about_left_out, ask_audience, explain, judge_one, part_of, refusal, start_cast,
+    taken_from,
 };
 use ferristube_cast::{Cast, Command, Connection, Event, Finder, Search, Stage, Start, Tv, TvCode, TvId};
 use ferristube_innertube::Audience;
@@ -12,6 +13,7 @@ use ferristube_streamer::Cover;
 use gpui::{App, Context, SharedString, Task};
 
 use super::{DeviceEvent, Devices, Row};
+use crate::settings::Settings;
 use crate::streamer::covers;
 
 // Until it says that there may be none.
@@ -54,6 +56,16 @@ impl Elsewhere {
             can_skip_ad: false,
         })
     }
+}
+
+// What a yes to unlisted videos goes on with.
+#[derive(Clone)]
+pub enum Again {
+    // With what is open here.
+    Cast(TvId),
+    // With what another TV plays.
+    Move(TvId),
+    Send { tv: TvId, video: VideoId, command: Command },
 }
 
 pub enum Linking {
@@ -336,13 +348,35 @@ impl Devices {
         }));
     }
 
-    fn audience_of(&self, video: VideoId) -> Option<Audience> {
-        self.tvs.wanted.as_ref()?.answers.of(video)
+    // Nothing while no video waits for a TV.
+    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool, cx: &App) -> Option<Verdict> {
+        let sends_unlisted = cx.global::<Settings>().unlisted_on_tv;
+        Some(self.tvs.wanted.as_ref()?.answers.judge(open, doubtful, is_shown_as_public, sends_unlisted))
     }
 
-    // Nothing while no video waits for a TV.
-    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool) -> Option<Verdict> {
-        Some(self.tvs.wanted.as_ref()?.answers.judge(open, doubtful, is_shown_as_public))
+    // It's only sent after a yes, and then all of it begins anew.
+    pub fn ask_about_unlisted(&mut self, cx: &mut Context<Self>) {
+        let Some(Wanted { tv, is_on_tv, .. }) = self.tvs.wanted.take() else { return };
+        cx.emit(DeviceEvent::Unlisted(if is_on_tv { Again::Move(tv) } else { Again::Cast(tv) }));
+        self.leave_unused_tv(is_on_tv, cx);
+    }
+
+    // The person has said yes, and isn't asked again.
+    pub fn send_unlisted(&mut self, again: Again, cx: &mut Context<Self>) {
+        cx.global_mut::<Settings>().unlisted_on_tv = true;
+        cx.global::<Settings>().save(cx);
+        match again {
+            Again::Cast(tv) => cx.emit(DeviceEvent::Cast(tv)),
+            Again::Move(tv) => self.move_to_tv(tv, cx),
+            Again::Send { tv, video, command } => self.send_video_to_tv(tv, video, command, cx),
+        }
+    }
+
+    // One that was only connected for a video that stays here.
+    fn leave_unused_tv(&mut self, is_on_tv: bool, cx: &mut Context<Self>) {
+        if !is_on_tv && self.tv_playback().is_none() {
+            self.leave_tv(cx);
+        }
     }
 
     // Whether what is open here still has to go to a TV.
@@ -379,19 +413,20 @@ impl Devices {
         let Some(now) = self.tvs.now.clone() else { return self.drop_wish() };
         let Some(playback) = &now.playback else { return self.drop_wish() };
         let video = playback.video.id;
-        // It can have gone on to its next one meanwhile.
-        if !self.tvs.sent.has(video) {
-            match self.audience_of(video) {
-                None => return self.ask_about(vec![video], cx),
-                Some(Audience::Everyone) => {}
-                Some(audience) => return self.keep_off_tv(audience, cx),
-            }
-        }
-        let may_go = |id: VideoId| self.tvs.sent.has(id) || self.audience_of(id) == Some(Audience::Everyone);
+        // It can have gone on to its next one meanwhile, and have another queue.
+        let all = [video].into_iter().chain(now.queue.videos.iter().map(|video| video.id));
+        let doubtful: Vec<_> = all.filter(|&id| !self.tvs.sent.has(id)).collect();
+        let left_out = match self.judge(video, &doubtful, false, cx) {
+            None => return,
+            Some(Verdict::LookUp(videos)) => return self.ask_about(videos, cx),
+            Some(Verdict::Confirm) => return self.ask_about_unlisted(cx),
+            Some(Verdict::Stays(audience)) => return self.keep_off_tv(audience, cx),
+            Some(Verdict::Goes(left_out)) => left_out,
+        };
         let start = Start {
             video,
             position: playback.position_now(),
-            queue: part_of(now.queue.clone(), video, may_go),
+            queue: part_of(now.queue.clone(), video, |id| !left_out.has(id)),
             speed: playback.speed,
             captions: None,
         };
@@ -399,6 +434,9 @@ impl Devices {
         self.send_to_tv(Command::Pause);
         self.join(wanted.tv, cx);
         self.start_on_tv(start);
+        if let Some(text) = about_left_out(&left_out) {
+            cx.emit(DeviceEvent::Notice(text.into()));
+        }
     }
 
     fn go_on_with_tv(&mut self, cx: &mut Context<Self>) {
@@ -412,7 +450,7 @@ impl Devices {
         }
     }
 
-    // Everything in it has to be public.
+    // Everything in it has to be allowed there.
     pub fn start_on_tv(&mut self, start: Start) {
         self.tvs.wanted = None;
         self.tvs.sent.note([start.video].into_iter().chain(start.queue.videos.iter().map(|video| video.id)));
@@ -423,10 +461,7 @@ impl Devices {
     pub fn keep_off_tv(&mut self, audience: Audience, cx: &mut Context<Self>) {
         let is_on_tv = self.tvs.wanted.take().is_some_and(|wanted| wanted.is_on_tv);
         cx.emit(DeviceEvent::Notice(refusal(audience).into()));
-        // It was only connected for this video.
-        if !is_on_tv && self.tv_playback().is_none() {
-            self.leave_tv(cx);
-        }
+        self.leave_unused_tv(is_on_tv, cx);
     }
 
     fn send_to_tv(&self, command: Command) {
@@ -435,19 +470,23 @@ impl Devices {
         }
     }
 
-    // Only after YouTube has said that everyone can see it.
+    // Only after YouTube has said who can see it.
     pub(super) fn send_video_to_tv(&self, tv: TvId, video: VideoId, command: Command, cx: &mut Context<Self>) {
-        let youtube = self.backend.youtube.clone();
-        let card = self.backend.run(async move { youtube.video_card(video.as_str()).await });
+        let answers = ask_audience(&self.backend, vec![video], false);
         cx.spawn(async move |this, cx| {
-            let audience = card.await.map_or(Audience::Unknown, |card| card.audience);
+            let answers = answers.await.unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
-                if audience != Audience::Everyone {
-                    return cx.emit(DeviceEvent::Notice(refusal(audience).into()));
-                }
                 // Another one may be connected by now, or none.
                 if this.tv() != Some(tv) {
                     return;
+                }
+                match judge_one(video, answers, cx.global::<Settings>().unlisted_on_tv) {
+                    Verdict::Goes(_) => {}
+                    Verdict::Confirm => {
+                        return cx.emit(DeviceEvent::Unlisted(Again::Send { tv, video, command }));
+                    }
+                    Verdict::Stays(audience) => return cx.emit(DeviceEvent::Notice(refusal(audience).into())),
+                    Verdict::LookUp(_) => return,
                 }
                 if let Command::Open(start) = command {
                     return this.start_on_tv(start);

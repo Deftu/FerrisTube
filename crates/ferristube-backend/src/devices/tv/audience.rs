@@ -21,10 +21,26 @@ pub struct Answers(HashMap<VideoId, Audience>);
 // What may become of a video and its queue that are about to go to a TV.
 pub enum Verdict {
     // Nobody has asked about these yet.
-    Ask(Vec<VideoId>),
+    LookUp(Vec<VideoId>),
+    // It's unlisted, and the person hasn't said yet that such videos may go to a TV.
+    Confirm,
     Stays(Audience),
-    // Without these.
-    Goes(HashSet<VideoId>),
+    Goes(LeftOut),
+}
+
+// The videos of a queue that don't go along.
+#[derive(Default)]
+pub struct LeftOut {
+    pub videos: HashSet<VideoId>,
+    // Nobody is asked about a video that isn't the open one.
+    pub has_unlisted: bool,
+    pub has_others: bool,
+}
+
+impl LeftOut {
+    pub fn has(&self, video: VideoId) -> bool {
+        self.videos.contains(&video)
+    }
 }
 
 impl Answers {
@@ -43,24 +59,41 @@ impl Answers {
     }
 
     // `doubtful` are the videos that nobody here knows to be public, with the open one. Its page can say that it's public
-    // when YouTube's answer about the video doesn't.
-    pub fn judge(&self, open: VideoId, doubtful: &[VideoId], is_shown_as_public: bool) -> Verdict {
+    // when YouTube's answer about the video doesn't. `sends_unlisted` is whether the person has said yes to those.
+    pub fn judge(
+        &self,
+        open: VideoId,
+        doubtful: &[VideoId],
+        is_shown_as_public: bool,
+        sends_unlisted: bool,
+    ) -> Verdict {
         let unasked: Vec<_> = doubtful.iter().copied().filter(|&id| self.of(id).is_none()).collect();
         if !unasked.is_empty() {
-            return Verdict::Ask(unasked);
+            return Verdict::LookUp(unasked);
         }
-        let mut kept: HashMap<_, _> = doubtful
-            .iter()
-            .filter_map(|&id| Some((id, self.of(id).filter(|&audience| audience != Audience::Everyone)?)))
-            .collect();
-        if is_shown_as_public {
-            kept.retain(|&id, &mut audience| id != open || audience != Audience::Unknown);
+        let mut left_out = LeftOut::default();
+        for &id in doubtful {
+            match self.of(id).unwrap_or(Audience::Unknown) {
+                Audience::Everyone => continue,
+                Audience::Unlisted if sends_unlisted => continue,
+                Audience::Unknown if id == open && is_shown_as_public => continue,
+                Audience::Unlisted if id == open => return Verdict::Confirm,
+                audience if id == open => return Verdict::Stays(audience),
+                Audience::Unlisted => left_out.has_unlisted = true,
+                Audience::Private | Audience::Unknown => left_out.has_others = true,
+            }
+            left_out.videos.insert(id);
         }
-        match kept.get(&open) {
-            Some(&audience) => Verdict::Stays(audience),
-            None => Verdict::Goes(kept.into_keys().collect()),
-        }
+        Verdict::Goes(left_out)
     }
+}
+
+// For a video that goes to a TV by itself, with what `ask_audience` said about it.
+pub fn judge_one(video: VideoId, answers: Vec<(VideoId, Audience)>, sends_unlisted: bool) -> Verdict {
+    let mut all = Answers::default();
+    all.expect(&[video]);
+    all.learn(answers);
+    all.judge(video, &[video], false, sends_unlisted)
 }
 
 // The one that matters most comes first. `is_signed_out` is for videos that can be somebody else's.
@@ -93,7 +126,7 @@ pub fn ask_audience(
     })
 }
 
-// These were public when they went to a TV from here.
+// These were allowed to when they went to a TV from here.
 #[derive(Default)]
 pub struct Sent(HashSet<VideoId>);
 

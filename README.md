@@ -4,6 +4,8 @@
 
 FerrisTube is a YouTube app for Windows, macOS, Linux, Android and iPhone. It's written in Rust and draws its own interface, so there's no browser running behind it. The one web page it opens is Google's sign-in.
 
+![A video of a yellow ferry playing in FerrisTube, with other videos beside it](docs/screenshot.webp)
+
 FerrisTube is not affiliated with YouTube or Google.
 
 ## What it does
@@ -52,4 +54,4 @@ If you like FerrisTube, you can [support it on Ko-fi](https://ko-fi.com/deftu).
 
 ## Licence
 
-FerrisTube is licensed under [GPL-3.0-only](LICENSE). The [extension template](examples/extensions/template) and the [extension interface](crates/ferristube-wasm/wit/extension.wit) use the [MIT licence](examples/extensions/template/LICENSE), so your own extension can have any licence you like. [THIRD-PARTY.md](THIRD-PARTY.md) lists code and artwork from other projects.
+FerrisTube is licensed under [GPL-3.0-only](LICENSE). The [extension template](examples/extensions/template) and the [extension interface](crates/ferristube-wasm/wit/extension.wit) use the [MIT licence](examples/extensions/template/LICENSE), so your own extension can have any licence you like. [THIRD-PARTY.md](THIRD-PARTY.md) lists code and artwork from other projects, and the videos in the screenshot.

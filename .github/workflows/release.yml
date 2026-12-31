@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   version:
     name: Check the version
@@ -25,9 +29,31 @@ jobs:
             exit 1
           fi
 
+  # Else a wrong password would only show once everything is built.
+  key:
+    name: Check the key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment: android-signing
+    steps:
+      - name: Open the key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo '::error::The environment android-signing needs ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD.'
+            exit 1
+          fi
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/keystore"' EXIT
+          printf %s "$KEYSTORE" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/keystore"
+          keytool -list -keystore "$RUNNER_TEMP/keystore" -storepass:env PASSWORD
+
   packages:
     name: Packages
-    needs: version
+    needs: [version, key]
     uses: ./.github/workflows/packages.yml
 
   android:
@@ -36,7 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
-    # Has the key. Nothing from the repository or its crates runs in this job.
+    # Nothing from the repository or its crates runs in the two jobs that have the key.
     environment: android-signing
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -49,14 +75,6 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ] && [ -z "$PASSWORD" ]; then
-            echo '::warning::There is no key, so the APK keeps its test key. Do not publish it.'
-            exit 0
-          fi
-          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
-            echo '::error::ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD have to be set together.'
-            exit 1
-          fi
           tools=$ANDROID_HOME/build-tools/36.1.0
           umask 077
           trap 'rm -f "$RUNNER_TEMP/keystore"' EXIT
@@ -74,6 +92,8 @@ jobs:
           name: FerrisTube-Android
           path: apk/*.apk
           if-no-files-found: error
+          # For a second try.
+          overwrite: true
           compression-level: 0
           retention-days: 14
 
@@ -90,6 +110,23 @@ jobs:
           path: packages
           pattern: FerrisTube-*
           merge-multiple: true
+      # Whoever installs it has to sign it, so it stays as it is.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: iPhone-not-signed
+          path: packages
+      - name: Check that no package is missing
+        working-directory: packages
+        run: |
+          ls -l
+          name=FerrisTube-${GITHUB_REF_NAME#v}
+          for package in "$name"-{x64-setup.exe,x64-portable.zip,linux-x86_64.AppImage,linux-x86_64.tar.gz} \
+            "$name"-{apple-silicon.dmg,android-arm64.apk,ios-unsigned.ipa} dev.deftu.FerrisTube.yml; do
+            if [ ! -s "$package" ]; then
+              echo "::error::$package is missing."
+              exit 1
+            fi
+          done
       - name: Add checksums
         working-directory: packages
         run: |
@@ -100,4 +137,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "FerrisTube ${GITHUB_REF_NAME#v}"
+        run: |
+          # GitHub allows two drafts for one tag, so a second try fills the first one again.
+          case $(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2> /dev/null) in
+            true) gh release upload "$GITHUB_REF_NAME" packages/* --clobber ;;
+            false)
+              echo "::error::$GITHUB_REF_NAME is published already."
+              exit 1
+              ;;
+            *)
+              gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --notes '' \
+                --title "FerrisTube ${GITHUB_REF_NAME#v}"
+              ;;
+          esac

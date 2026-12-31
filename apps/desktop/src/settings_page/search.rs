@@ -9,7 +9,7 @@ use gpui::prelude::*;
 use gpui::{App, Context};
 
 use super::SettingsPage;
-use super::about::{LICENSE, SOURCE, VERSION};
+use super::about::{LICENSE, SOURCE, SUPPORT, VERSION};
 use super::backup::BACKUP;
 use super::channel_speeds::CHANNEL_SPEEDS;
 use super::devices::DEVICES;
@@ -279,6 +279,13 @@ fn all_settings(pages: &[Page], extensions: &Extensions) -> Vec<Setting> {
                 settings.push(Setting { has_control: false, ..Setting::new(index, VERSION, "Version", "", "") });
                 settings.push(Setting::new(index, LICENSE, "License", "", ""));
                 settings.push(Setting::new(index, SOURCE, "Source code", "", ""));
+                settings.push(Setting::new(
+                    index,
+                    SUPPORT,
+                    "Support FerrisTube",
+                    "ko-fi kofi donate donation tip sponsor",
+                    "",
+                ));
             }
         }
     }

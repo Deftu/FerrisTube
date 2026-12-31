@@ -382,6 +382,10 @@ To make a release, set the version in `Cargo.toml` and push a tag with the same 
 | `vendor` | Patched copies of seven GPUI crates |
 | `licenses` | Licence texts for third-party code |
 
+## Support
+
+If you like FerrisTube, you can [support it on Ko-fi](https://ko-fi.com/deftu).
+
 ## Licence
 
 FerrisTube is licensed under [GPL-3.0-only](LICENSE). The [template for extensions](examples/extensions/template) and [their interface](crates/ferristube-wasm/wit/extension.wit) are under the [MIT licence](examples/extensions/template/LICENSE), so that extensions can have any licence. Code and artwork from other projects are listed in [THIRD-PARTY.md](THIRD-PARTY.md).

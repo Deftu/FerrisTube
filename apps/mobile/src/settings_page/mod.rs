@@ -13,9 +13,10 @@ use ferristube_extension::Info;
 use ferristube_return_dislike::INFO as DISLIKES;
 use ferristube_sponsorblock::INFO as SPONSORBLOCK;
 use ferristube_tidy::INFO as TIDY;
-use ferristube_ui::theme::{Appearance, Theme};
+use ferristube_ui::icons::Icon;
+use ferristube_ui::theme::{Appearance, BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Context, Div, EventEmitter, ScrollHandle, Stateful, Window, div, px};
+use gpui::{App, Context, Div, EventEmitter, Role, ScrollHandle, Stateful, Window, div, px, rgb};
 
 use self::licences::Licences;
 use self::lists::Lists;
@@ -31,6 +32,7 @@ use crate::top_bar::title_bar;
 // The small player mustn't cover the last row for good.
 const LAST_SPACE: f32 = 140.0;
 const SOURCE: &str = "https://github.com/Deftu/FerrisTube";
+const SUPPORT: &str = "https://ko-fi.com/deftu";
 
 // One of our tools, with a page of its own.
 struct Tool {
@@ -149,12 +151,30 @@ impl SettingsPage {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SOURCE.into())))));
         let licences = leads(row("licences", "Licences".into(), None, theme), theme)
             .on_click(cx.listener(|this, _, _, cx| this.open_licences(cx)));
+        let support =
+            leads(row("support", "Support FerrisTube".into(), None, theme).child(value("Ko-fi", theme)), theme)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SUPPORT.into())))));
+        let pressed = theme.chip;
+        let heart = div()
+            .id("heart")
+            .role(Role::Button)
+            .aria_label("Support FerrisTube on Ko-fi")
+            .size(px(48.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .active(move |heart| heart.bg(pressed))
+            .child(Icon::Heart.view(20.0, rgb(BRAND)))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(SUPPORT.into())))));
         let version = div()
             .px(px(SIDE))
-            .py_4()
+            .py_1()
             .flex()
+            .items_center()
             .text_size(px(16.0))
             .child(div().flex_1().child("Version"))
+            .child(heart)
             .child(value(env!("CARGO_PKG_VERSION"), theme));
         div()
             .child(heading("Look", theme))
@@ -171,6 +191,7 @@ impl SettingsPage {
             .child(heading("About", theme))
             .child(version)
             .child(source)
+            .child(support)
             .child(licences)
     }
 

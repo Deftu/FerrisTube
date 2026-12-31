@@ -1,5 +1,6 @@
 mod ad_reasons;
 mod ambient;
+mod asked;
 mod audio_tracks;
 mod backdrop;
 mod breaks;
@@ -8,6 +9,7 @@ mod caption_track;
 mod captions;
 mod cards_button;
 mod chapter_loop;
+mod consult;
 mod context_menu;
 mod control_row;
 mod controls;

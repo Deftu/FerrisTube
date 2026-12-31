@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ferristube_innertube::{CaptionLine, Captions, Cue};
 use ferristube_streamer::Cover;
-use ferristube_wasm::{Caption, Chapter, NowPlaying, PlayState, Video};
+use ferristube_wasm::{Caption, Chapter, NowPlaying, PlayState, Upcoming, Video};
 use gpui::{App, Context, Entity, SharedString, Task};
 
 use super::UserExtensions;
@@ -206,8 +206,27 @@ impl UserExtensions {
     }
 }
 
-fn hears_private(id: &str, cx: &App) -> bool {
+pub(super) fn hears_private(id: &str, cx: &App) -> bool {
     UserExtensions::preference(id, cx).hears_private && !covers(Cover::Titles, cx)
+}
+
+// Without anything that says which video it is. An ad says nothing about the video that it belongs to.
+pub(super) fn unnamed(upcoming: &Upcoming) -> Upcoming {
+    let video = if upcoming.video.is_advert {
+        upcoming.video.clone()
+    } else {
+        Video {
+            id: String::new(),
+            title: String::new(),
+            channel_id: String::new(),
+            channel_name: String::new(),
+            length: None,
+            is_live: false,
+            is_short: false,
+            is_advert: false,
+        }
+    };
+    Upcoming { video, advert_for: None }
 }
 
 pub(super) fn sees_private(id: &str, cx: &App) -> bool {

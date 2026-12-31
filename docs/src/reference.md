@@ -243,16 +243,29 @@ Needs a site in the manifest.
 
 ### `control`
 
-Needs the permission "control", which no FerrisTube gives yet.
+Changes what plays now. Needs the permission "control".
+
+What the person does goes first. For 10 seconds after they have used the player, `pause`, `seek` and `skip` do
+nothing. They return no error then, and neither for something that isn't possible right now. All of them together
+work twice a second, and 5 times at once after a pause. They do nothing for Shorts and downloads.
 
 - `play() -> result<_, refusal>`
+
+  Goes on after a `pause` of an extension. It doesn't start what the person has paused.
+
 - `pause() -> result<_, refusal>`
 - `seek(position: f64) -> result<_, refusal>`
+
+  In seconds. Only works in a video, and not in an advert.
+
 - `skip() -> result<_, refusal>`
 
-  Ends what plays now, a video or an advert.
+  Goes on to the next video, like the button in the player. Only works in a video, and not in an advert.
 
 - `set-muted(is-muted: bool) -> result<_, refusal>`
+
+  Takes the sound away until another video opens, or brings it back. It doesn't change what the person has chosen:
+  what they have muted stays muted, and once they turn the sound on again, it stays on for this video.
 
 ### `pages`
 
@@ -278,11 +291,15 @@ What every extension has.
 
 ### `playback-hooks`
 
-Needs the permission "control", which no FerrisTube gives yet.
+Has a say in what comes next. Needs the permission "control".
 
 - `before-play(upcoming: upcoming) -> decision`
 
-  FerrisTube waits for a tenth of a second at most, and then plays it.
+  Comes once for everything that is about to play, as soon as FerrisTube knows of it and before anything of it
+  loads. That can be long before it's due.
+
+  FerrisTube waits for a tenth of a second at most, and then plays it. A video that the person has picked
+  themselves always plays, and so does one that nothing follows. For those, only `start` and `is-muted` count.
 
 ### `page-hooks`
 
@@ -325,7 +342,8 @@ What the player is doing.
 
 - `id`: `string`
 
-  The 11 characters after `watch?v=`.
+  The 11 characters after `watch?v=`. Empty in `upcoming` if it isn't known yet, or if the extension may not
+  know it.
 
 - `title`: `string`
 - `channel-id`: `string`
@@ -670,29 +688,34 @@ Several of the same kind become one while the extension is busy, but every `pres
 
 ### record `upcoming`
 
-Something that is about to play, a video or an advert.
+Something that is about to play, a video or an advert. What isn't known yet is empty.
 
 - `video`: `video`
 - `advert-for`: `option<string>`
 
-  The video that an advert belongs to.
+  The video that an advert belongs to. Nothing if the extension may not know which one that is.
 
 ### variant `verdict`
 
 - `play`
 - `skip`
+
+  As if it had never been there: nothing of it loads, and what comes after it plays.
+
 - `replace`: `string`
 
-  Plays the video with this id instead.
+  Plays the video with this id instead. Only for a video, and `play` for anything else.
 
 ### record `decision`
 
 - `verdict`: `verdict`
 - `start`: `option<f64>`
 
-  Where to start, in seconds.
+  Where to start, in seconds. Only for a video. If the person opened it at a certain time, that counts.
 
 - `is-muted`: `bool`
+
+  Starts it without sound. The person can turn that on again.
 
 ### enum `place`
 
@@ -768,6 +791,13 @@ Include it beside `extension` to decide what plays.
 
 - Imports: `types`
 - Exports: `playback-hooks`
+
+### `extension-with-playback`
+
+For an extension that decides what plays. It's `extension` and `with-playback-hooks` in one.
+
+- Imports: `types`, `cards`, `spots`, `markers`, `settings`, `store`, `clock`, `log`, `playing`, `picture`, `web`, `control`, `pages`
+- Exports: `events`, `playback-hooks`
 
 ### `with-page-hooks`
 

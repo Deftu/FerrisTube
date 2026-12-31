@@ -76,7 +76,7 @@ impl PlayerView {
     fn skip_segment(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(end) = self.segments.known.skip(index) else { return };
         let start = self.content.as_ref().map_or(end, |content| content.screen.playback.position());
-        self.seek(end, cx);
+        self.jump_to(end, cx);
         self.breaks.on_skip(start, end);
     }
 

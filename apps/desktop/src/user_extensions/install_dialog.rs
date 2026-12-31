@@ -81,7 +81,7 @@ impl From<Offer> for Ready {
             let now = &manifest.author;
             warnings.push(format!("The one you have says it's by {author}. This one says it's by {now}.").into());
         }
-        warnings.extend(manifest.permissions.warning().map(Into::into));
+        warnings.extend(manifest.permissions.notes().map(Into::into));
         let version = match &step {
             Step::Update { from, .. } | Step::GoBack { from, .. } => format!("{from} to {version}"),
             Step::Install | Step::Repair | Step::Reinstall { .. } => format!("Version {version}"),

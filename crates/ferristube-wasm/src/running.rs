@@ -150,14 +150,20 @@ impl Running {
         self.shared.inbox.press(Press { source: source.to_owned(), text: text.to_owned() });
     }
 
-    // Plays it unless there is an answer in time.
-    pub async fn before_play(&self, upcoming: Upcoming) -> Decision {
-        if !self.manifest.permissions.control || !self.is_running() {
-            return Decision::default();
+    // Asks right away. Plays it unless there is an answer in time.
+    pub fn before_play(&self, upcoming: Upcoming) -> impl Future<Output = Decision> + use<> {
+        let is_asked = self.manifest.permissions.control && self.is_running();
+        let answer = is_asked.then(|| {
+            let (sender, answer) = channel();
+            self.shared.inbox.ask(Question::BeforePlay(upcoming, sender));
+            self.in_time(answer)
+        });
+        async move {
+            match answer {
+                Some(answer) => answer.await.unwrap_or_default(),
+                None => Decision::default(),
+            }
         }
-        let (sender, answer) = channel();
-        self.shared.inbox.ask(Question::BeforePlay(upcoming, sender));
-        self.in_time(answer).await.unwrap_or_default()
     }
 
     // Changes nothing unless there is an answer in time.
@@ -179,17 +185,22 @@ impl Running {
         }
     }
 
+    // It has no say in anything until it's done.
+    pub fn is_starting(&self) -> bool {
+        self.shared.shown.borrow().status == Status::Starting
+    }
+
     fn is_running(&self) -> bool {
         self.shared.shown.borrow().status == Status::Running
     }
 
-    async fn in_time<T>(&self, answer: Receiver<T>) -> Option<T> {
+    fn in_time<T>(&self, answer: Receiver<T>) -> impl Future<Output = Option<T>> + use<T> {
         // The timer belongs to Tokio, and whoever waits for this may not.
         let answer = {
             let _entered = self.runtime.enter();
             timeout(HOOK, answer)
         };
-        answer.await.ok()?.ok()
+        async move { answer.await.ok()?.ok() }
     }
 }
 

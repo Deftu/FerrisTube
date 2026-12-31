@@ -18,7 +18,8 @@ use anyhow::{Error, Result, ensure};
 use ferristube_extension::{Info, Kind, Value};
 use ferristube_player::CAN_WATCH;
 use ferristube_wasm::{
-    Ask, Availability, Broken, Installed, Library, Manifest, Package, Running, Shown, Slot, Status, Step, Trouble,
+    Ask, Availability, Broken, Decision, Installed, Library, Manifest, Package, Running, Shown, Slot, Status, Step,
+    Trouble, Upcoming, first_wish,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -29,7 +30,7 @@ use tokio::sync::mpsc::Receiver;
 use self::engine::Engine;
 use self::eyes::Eyes;
 pub use self::hearing::Heard;
-use self::hearing::{CaptionsLoad, Told};
+use self::hearing::{CaptionsLoad, Told, hears_private, unnamed};
 use self::info::{id_of, saved_as};
 pub use self::install_dialog::InstallDialog;
 pub use self::parts::{PartStyle, Source, render_parts};
@@ -56,6 +57,8 @@ pub struct UserExtensions {
     engine: Engine,
     all: Vec<UserExtension>,
     broken: Vec<Broken>,
+    // Whether `all` has been read from disk.
+    is_listed: bool,
     starts: usize,
     player: Option<WeakEntity<PlayerView>>,
     captions: CaptionsLoad,
@@ -111,6 +114,17 @@ pub enum UserExtensionEvent {
     Notice(SharedString),
     // A press on something that leads to a time in the video.
     GoTo(f64),
+    // What an extension wants the player to do.
+    Asked(Ask),
+}
+
+// Whether extensions have a say in what plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deciders {
+    Nobody,
+    // One of them can't answer yet, or it isn't known what is installed.
+    Starting,
+    Ready,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -144,6 +158,7 @@ impl UserExtensions {
                 backend,
                 all: Vec::new(),
                 broken: Vec::new(),
+                is_listed: false,
                 starts: 0,
                 player: None,
                 captions: CaptionsLoad::default(),
@@ -193,9 +208,12 @@ impl UserExtensions {
         let listed = self.backend.run_blocking(move || library.list());
         cx.spawn(async move |this, cx| {
             let listed = listed.await;
-            let _ = this.update(cx, |this, cx| match listed {
-                Ok(listed) => this.show_installed(listed, cx),
-                Err(error) => log::error!("the installed extensions weren't found: {error:#}"),
+            let _ = this.update(cx, |this, cx| {
+                this.is_listed = true;
+                match listed {
+                    Ok(listed) => this.show_installed(listed, cx),
+                    Err(error) => log::error!("the installed extensions weren't found: {error:#}"),
+                }
             });
         })
         .detach();
@@ -314,8 +332,13 @@ impl UserExtensions {
         });
         let asks = cx.spawn(async move |this, cx| {
             while let Some(ask) = asks.recv().await {
-                // The others need permissions that nothing can have yet.
-                if ask == Ask::Captions && this.update(cx, |this, cx| this.load_captions(&wants, cx)).is_err() {
+                let done = this.update(cx, |this, cx| match ask {
+                    Ask::Captions => this.load_captions(&wants, cx),
+                    // It needs a permission that nothing can have yet.
+                    Ask::RefreshPages => {}
+                    ask => cx.emit(UserExtensionEvent::Asked(ask)),
+                });
+                if done.is_err() {
                     break;
                 }
             }
@@ -508,7 +531,7 @@ impl UserExtensions {
         self.backend.run_blocking(move || {
             let package = Package::open(&path)?;
             let permissions = &package.manifest.permissions;
-            ensure!(!permissions.control && !permissions.pages, "it needs a newer FerrisTube");
+            ensure!(!permissions.pages, "it needs a newer FerrisTube");
             engine.host()?.check(&package)?;
             let step = library.step(&package);
             Ok(Offer { package, step })
@@ -591,6 +614,41 @@ impl UserExtensions {
                 runs.choices = choices;
             }
         }
+    }
+
+    pub fn deciders(&self) -> Deciders {
+        let mut all = self.all.iter().filter(|extension| extension.is_on && extension.manifest.permissions.control);
+        let mut has_any = false;
+        let is_starting = all.any(|extension| {
+            has_any = true;
+            match &extension.runs {
+                Some(runs) => runs.running.is_starting(),
+                None => extension.trouble.is_none(),
+            }
+        });
+        if is_starting || !self.is_listed {
+            Deciders::Starting
+        } else if has_any {
+            Deciders::Ready
+        } else {
+            Deciders::Nobody
+        }
+    }
+
+    // Asks everyone who has a say. Whoever may not know of this video isn't told which one it is.
+    pub fn before_play(
+        &self,
+        upcoming: &Upcoming,
+        is_public: bool,
+        cx: &App,
+    ) -> impl Future<Output = Decision> + use<> {
+        let deciding = self.all.iter().filter(|extension| extension.manifest.permissions.control);
+        let asked = deciding.filter_map(|extension| {
+            let may_know = is_public || hears_private(&extension.id, cx);
+            let upcoming = if may_know { upcoming.clone() } else { unnamed(upcoming) };
+            Some(extension.runs.as_ref()?.running.before_play(upcoming))
+        });
+        first_wish(asked.collect())
     }
 
     pub fn preference(id: &str, cx: &App) -> Preference {

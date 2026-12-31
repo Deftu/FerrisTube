@@ -64,7 +64,9 @@ impl Permissions {
             words.push("Can see parts of the video".to_owned());
         }
         if self.control {
-            words.push("Can see and control what plays, ads included".to_owned());
+            words.push(
+                "Can see and control what plays: pause, seek, mute, and skip or replace what comes next".to_owned(),
+            );
         }
         if self.pages {
             words.push("Can see and change the lists of videos on pages".to_owned());
@@ -76,8 +78,15 @@ impl Permissions {
         words
     }
 
-    // What the ones above mean together.
-    pub fn warning(&self) -> Option<&'static str> {
+    // What a person might not expect from the lines above.
+    pub fn notes(&self) -> impl Iterator<Item = &'static str> {
+        let next = "What comes next can be a video or an ad. The extension hears of each one before it plays, and can keep \
+                    it from playing.";
+        self.control.then_some(next).into_iter().chain(self.warning())
+    }
+
+    // What they mean together.
+    fn warning(&self) -> Option<&'static str> {
         if self.sites.is_empty() {
             return None;
         }

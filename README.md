@@ -39,7 +39,7 @@ You can use most of it without an account. Live streams and ads during a video w
 - Theater mode, full screen, a miniplayer, and picture in picture in a small window of its own
 - A queue that you can reorder and save as a playlist
 - A sleep timer, looping, repeating a chapter, and "Stats for nerds"
-- Ads before, during and after a video. You can skip one only when YouTube allows it, and the "i" beside "Sponsored" says why you see it. It doesn't show the ads between videos on Home, in search and beside a video.
+- Ads before, during and after a video. FerrisTube lets you skip one only when YouTube allows it, and the "i" beside "Sponsored" says why you see it. It doesn't show the ads between videos on Home, in search and beside a video.
 - Videos start where you left off
 - The media keys on your keyboard or headset, and your system's own media controls, once something has played. Streamer mode covers private titles there too. You can turn this off in Settings, under Playback.
 
@@ -174,7 +174,8 @@ Before FerrisTube installs one, it shows you what the extension may do, such as 
 
 - FerrisTube doesn't check these extensions. Only install files from people you trust.
 - They run in a sandbox. They can't see your account or what you type, and they only reach the sites that FerrisTube showed you.
-- They hear nothing about private and unlisted videos unless you allow it for that extension.
+- They aren't told which private and unlisted videos you watch unless you allow it for that extension.
+- Some ask for "Can see and control what plays". They can pause, seek and mute, and skip or replace what comes next. What you do in the player goes first.
 - Some ask for "Can see parts of the video". They get small cut-outs of the picture, often enough to follow the video. They never see ads, Shorts or downloads, and private and unlisted videos only if you allow that too. This only works on Windows so far.
 - FerrisTube turns off an extension that keeps crashing or takes too long, and tells you why.
 

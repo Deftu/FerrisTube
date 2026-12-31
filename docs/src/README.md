@@ -28,16 +28,19 @@ The settings show the options that an extension asks for. FerrisTube draws those
 
 An extension can know which video plays and where it is, with its chapters, captions and description. It can also [see parts of the video](events.md#seeing-parts-of-the-video), on Windows for now. It can ask websites that it named beforehand, and keep data on the computer. The person sees all of this before they install it.
 
+## Control what plays
+
+An extension can pause, seek, mute and go on to the next video. It can also decide what happens with something that is about to play. What the person does always goes first. [Controlling what plays](events.md#controlling-what-plays) has the details.
+
 ## What they can't do
 
 - See the account, the cookies, the history, comments, or what somebody types.
 - Draw their own interface. There's no HTML and no canvas.
 - Read files, start programs, or reach the local network.
-- Play, pause, seek or skip by themselves. A button on a card can jump to a time when somebody presses it.
 - Change the home page, the search results or any other page.
 - Hear the sound of the video. The picture is another matter: with the [permission](permissions.md#can-see-parts-of-the-video) for it, an extension sees enough to follow the whole video.
-- Hear about Shorts, downloads, or which ad is playing. They hear and see nothing of private and unlisted videos either, unless the person allows it.
+- Hear about Shorts and downloads. They hear and see nothing of private and unlisted videos either, unless the person allows it.
 
-The interface already has parts for controlling the player and changing lists of videos. No version of FerrisTube connects them yet, and it refuses to install extensions that ask for them.
+The interface already has a part for changing lists of videos. No version of FerrisTube connects it yet, and it refuses to install extensions that ask for it.
 
 Extensions work in the desktop app. The phone app has none.

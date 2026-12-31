@@ -77,7 +77,7 @@ FerrisTube says why, in the same window. These come up most:
 | It needs something that extensions can't have: wasi:... | See [No WASI](languages.md#no-wasi) |
 | Its code is damaged, or isn't a WebAssembly component. | You packed a file that isn't a component, or one that uses a WebAssembly feature that FerrisTube has turned off, such as several memories |
 | To see the video, its manifest has to ask for "playing" too. | Add `"playing": true` beside `"picture": true` |
-| It needs a newer FerrisTube. | `api` isn't 1, or the manifest asks for `control` or `pages` |
+| It needs a newer FerrisTube. | `api` isn't 1, or the manifest asks for `pages` |
 
 ## Trying things faster
 
@@ -106,6 +106,8 @@ FerrisTube's own numbers are in [`limits.rs`](https://github.com/Deftu/FerrisTub
 | A cut-out | 256 pixels on a side |
 | Cut-outs of one area | One every 0.2 seconds of the video, or fewer if you ask for a longer pause |
 | Calls of `picture::watch` | 5 a second, or 10 at once after a pause |
+| Calls of `control` | 2 a second together, or 5 at once after a pause |
+| Time for an answer of `before-play` | 0.1 seconds. After that, it plays. |
 | Requests | See [The web](web.md#limits) |
 | Store | 1 MB and 1000 keys |
 | Log | 200 lines with 500 characters |

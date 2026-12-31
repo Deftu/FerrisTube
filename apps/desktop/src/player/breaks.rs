@@ -2,6 +2,7 @@ use ferristube_backend::{AdBreak, Due, load_break};
 use ferristube_innertube::PlayState;
 use gpui::Context;
 
+use super::consult::permitted;
 use super::view::{PlayerView, Stage};
 
 impl PlayerView {
@@ -46,7 +47,10 @@ impl PlayerView {
         let load =
             self.backend.run(async move { load_break(&youtube, &player, &request, place, position, &nonce).await });
         let load = cx.spawn(async move |this, cx| {
-            let ads = load.await;
+            let ads = match load.await {
+                Ok(ads) => Ok(permitted(&this, ads, cx).await),
+                Err(error) => Err(error),
+            };
             let _ = this.update(cx, |this, cx| {
                 this.breaks.receive(index, ads);
                 this.wake(cx);

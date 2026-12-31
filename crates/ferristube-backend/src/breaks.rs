@@ -36,6 +36,8 @@ struct Entry {
     load: Option<Task<()>>,
     is_due: bool,
     is_over: bool,
+    // Whether it may play. Until that's known, it isn't shown and nothing is loaded for it.
+    is_settled: bool,
 }
 
 impl From<&PlannedBreak> for Entry {
@@ -48,6 +50,7 @@ impl From<&PlannedBreak> for Entry {
             load: None,
             is_due: false,
             is_over: false,
+            is_settled: true,
         }
     }
 }
@@ -63,7 +66,7 @@ impl Entry {
 
     // Whether it's time to ask for the ads.
     fn is_near(&self, position: f64, duration: f64) -> bool {
-        let Some(request) = self.request.as_ref().filter(|_| !self.is_over) else { return false };
+        let Some(request) = self.request.as_ref().filter(|_| self.is_settled && !self.is_over) else { return false };
         let (start, end) = match self.place {
             BreakPlace::During { start, end } => (start, end),
             BreakPlace::AfterVideo => (duration, duration),
@@ -72,7 +75,7 @@ impl Entry {
     }
 
     fn is_answered(&self) -> bool {
-        self.request.is_none() && self.load.is_none()
+        self.is_settled && self.request.is_none() && self.load.is_none()
     }
 }
 
@@ -84,9 +87,11 @@ impl Breaks {
 
     // The starts of the ones that the progress bar shows.
     pub fn marks(&self) -> impl Iterator<Item = f64> {
-        self.entries.iter().filter(|entry| entry.is_marked && !entry.is_over).filter_map(|entry| match entry.place {
-            BreakPlace::During { start, .. } => Some(start),
-            BreakPlace::AfterVideo => None,
+        self.entries.iter().filter(|entry| entry.is_marked && entry.is_settled && !entry.is_over).filter_map(|entry| {
+            match entry.place {
+                BreakPlace::During { start, .. } => Some(start),
+                BreakPlace::AfterVideo => None,
+            }
         })
     }
 
@@ -118,6 +123,28 @@ impl Breaks {
         self.entries.is_empty()
     }
 
+    // Holds all of them back until each is settled.
+    pub fn hold(&mut self) {
+        self.entries.iter_mut().for_each(|entry| entry.is_settled = false);
+    }
+
+    // The next one to settle, with the ads that are known and whether there are more to ask YouTube for. What the video
+    // is waiting for goes first.
+    pub fn unsettled(&self) -> Option<(usize, &[Ad], bool)> {
+        let open = self.entries.iter().enumerate().filter(|(_, entry)| !entry.is_settled);
+        let (index, entry) = open.min_by_key(|(index, entry)| (!entry.is_due, *index))?;
+        Some((index, &entry.ads, entry.request.is_some()))
+    }
+
+    // With the ads that are left of it. Without any, and with none to ask for, it's as if YouTube hadn't planned it.
+    pub fn settle(&mut self, index: usize, ads: Vec<Ad>, has_more: bool) {
+        let Some(entry) = self.entries.get_mut(index) else { return };
+        entry.request.take_if(|_| !has_more);
+        entry.is_over |= ads.is_empty() && !has_more;
+        entry.ads = ads;
+        entry.is_settled = true;
+    }
+
     // Runs for every frame.
     pub fn pass(&mut self, position: f64, duration: f64) -> Due {
         self.advance(position);
@@ -136,7 +163,7 @@ impl Breaks {
 
     // What to ask YouTube, once.
     pub fn ask(&mut self, index: usize) -> Option<(BreakRequest, BreakPlace)> {
-        let entry = self.entries.get_mut(index)?;
+        let entry = self.entries.get_mut(index).filter(|entry| entry.is_settled)?;
         Some((entry.request.take()?, entry.place))
     }
 

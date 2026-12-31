@@ -13,6 +13,7 @@ use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Pla
 use ferristube_player::{Options, Phase, Stats, Status};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::{CaptionState, Captioned};
+use ferristube_wasm::Decision;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Corners, Direction, EventEmitter, FocusHandle, HoverListenerMode,
@@ -22,7 +23,9 @@ use gpui::{
 
 use super::ad_reasons::AdReasons;
 use super::ambient::{GlowState, Place, is_light};
+use super::asked::{Asked, Hush};
 use super::cards_button::CardsButton;
+use super::consult::{Coming, consult};
 use super::cover::Cover;
 use super::devices::DevicePick;
 use super::end_screen::EndScreen;
@@ -88,6 +91,10 @@ pub enum PlayerEvent {
     // A download plays, or can't be played.
     // YouTube doesn't let anyone watch it here.
     Refused,
+    // An extension wants to go on without it.
+    PassedOver,
+    // An extension wants the video with this id in its place.
+    Instead(String),
     FocusSearch,
     Miniplayer,
     PictureInPicture,
@@ -201,6 +208,9 @@ pub struct PlayerView {
     pub has_previous: bool,
     pub(super) facts: Facts,
     pub(super) breaks: Breaks,
+    pub(super) coming: Coming,
+    pub(super) asked: Asked,
+    pub(super) hush: Hush,
     pub(super) preview: Preview,
     pub(super) end_screen: EndScreen,
     // The player is dark in both themes.
@@ -259,10 +269,10 @@ impl PlayerView {
         let extensions = UserExtensions::of(cx);
         let user_extensions = [
             cx.observe(&extensions, |_, _, cx| cx.notify()),
-            cx.subscribe(&extensions, |this, _, event, cx| {
-                if let UserExtensionEvent::GoTo(time) = event {
-                    this.seek(*time, cx);
-                }
+            cx.subscribe(&extensions, |this, _, event, cx| match event {
+                UserExtensionEvent::GoTo(time) => this.seek(*time, cx),
+                UserExtensionEvent::Asked(ask) => this.carry_out(*ask, cx),
+                UserExtensionEvent::Notice(_) => {}
             }),
         ];
         Self {
@@ -311,6 +321,9 @@ impl PlayerView {
             has_previous: false,
             facts: Facts::default(),
             breaks: Breaks::default(),
+            coming: Coming::default(),
+            asked: Asked::default(),
+            hush: Hush::default(),
             preview: Preview::default(),
             end_screen: EndScreen::default(),
             dark: Theme::new(WindowAppearance::Dark, cx),
@@ -367,6 +380,7 @@ impl PlayerView {
     pub fn open(&mut self, video_id: String, start: f64, cx: &mut Context<Self>) {
         self.close();
         self.prepare(video_id.clone(), start, cx);
+        let is_expected = self.coming.take_expected(&video_id);
         let prepared = self.prepared.take().filter(|(id, _)| *id == video_id).map(|(_, prepared)| prepared);
         let youtube = self.backend.youtube.clone();
         let rows = cx.global::<Settings>().playback.quality.map_or(Rows::Shown(self.rows), Rows::Chosen);
@@ -383,28 +397,33 @@ impl PlayerView {
             }
         });
         self.load = Some(cx.spawn(async move |this, cx| {
-            let loaded = load.await;
+            let loaded = match load.await {
+                Ok(prepared) => Ok(consult(&this, prepared, cx).await),
+                Err(error) => Err(error),
+            };
             let _ = this.update(cx, |this, cx| {
-                match loaded.and_then(|loaded| this.start(loaded, start, cx)) {
-                    Ok(()) => cx.emit(PlayerEvent::Loaded),
-                    Err(error) => {
-                        if this.open_saved_instead(&error, start, cx) {
-                            return;
-                        }
-                        if this.warn(&error) {
-                            this.wake(cx);
-                            return;
-                        }
-                        this.fail(&error);
-                        if error.downcast_ref::<Refused>().is_some_and(|refused| !refused.needs_sign_in()) {
-                            cx.emit(PlayerEvent::Refused);
-                        }
-                        this.await_start(&error, cx);
-                    }
-                }
-                this.wake(cx);
+                let followed = loaded.and_then(|loaded| this.follow(loaded, start, is_expected, cx));
+                this.on_followed(followed, start, cx);
             });
         }));
+        self.wake(cx);
+    }
+
+    pub(super) fn on_followed(&mut self, followed: Result<()>, start: f64, cx: &mut Context<Self>) {
+        if let Err(error) = followed {
+            if self.open_saved_instead(&error, start, cx) {
+                return;
+            }
+            if self.warn(&error) {
+                self.wake(cx);
+                return;
+            }
+            self.fail(&error);
+            if error.downcast_ref::<Refused>().is_some_and(|refused| !refused.needs_sign_in()) {
+                cx.emit(PlayerEvent::Refused);
+            }
+            self.await_start(&error, cx);
+        }
         self.wake(cx);
     }
 
@@ -460,6 +479,9 @@ impl PlayerView {
         self.click = None;
         self.progress = Progress::default();
         self.breaks = Breaks::default();
+        self.coming.forget_video();
+        self.asked.forget_video();
+        self.hush = Hush::default();
         self.end_screen = EndScreen::default();
         self.segments = SegmentMarks::default();
         self.captions.clear();
@@ -523,16 +545,27 @@ impl PlayerView {
         self.left_off.keep(&self.place_owner, &player.video_id, position, player.duration, &self.backend);
     }
 
-    fn start(&mut self, prepared: Prepared, start: f64, cx: &mut Context<Self>) -> Result<()> {
+    pub(super) fn start(
+        &mut self,
+        prepared: Prepared,
+        decision: &Decision,
+        start: f64,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let Prepared { loaded, screen } = prepared;
+        // Whoever opened it at a certain time wants it there.
+        let wished = decision.start.filter(|_| start <= 0.0 && loaded.player.live.is_none());
         let start = self.place_to_start(&loaded.player, start, cx);
+        let start = wished.unwrap_or(start);
+        self.start = start;
+        self.hush.video = decision.is_muted;
         if loaded.player.is_live() && self.speed != 1.0 {
             self.play_at(1.0, cx);
         }
         let options = Options {
             start,
             playing: loaded.player.ads.is_empty() && !self.is_held_back,
-            gain: Self::volume(cx) * normalization(loaded.audio.loudness_db),
+            gain: self.loudness(self.hush.video, cx) * normalization(loaded.audio.loudness_db),
             speed: self.speed,
         };
         let screen = match screen {
@@ -562,6 +595,8 @@ impl PlayerView {
             audio: loaded.audio,
             live: loaded.live,
         });
+        self.coming.on_start();
+        self.consult_about_breaks(cx);
         self.load_segments_unless_live(cx);
         self.grant_quality(cx);
         self.next_ad(cx);
@@ -585,6 +620,7 @@ impl PlayerView {
             return;
         };
         self.stage = Stage::Ad;
+        self.hush.ad = self.coming.is_quiet(&ad);
         let (youtube, rows) = (self.backend.youtube.clone(), self.rows);
         let load = self.backend.run(async move {
             let video_id = ad.video_id.ok_or_else(|| anyhow::anyhow!("the ad has no video"))?;
@@ -613,7 +649,8 @@ impl PlayerView {
         let normalization = normalization(loaded.audio.loudness_db);
         let next = self.content.as_ref().map(|content| content.screen.clone());
         let playing = !self.is_held_back;
-        let options = Options { start: 0.0, playing, gain: Self::volume(cx) * normalization, speed: 1.0 };
+        let options =
+            Options { start: 0.0, playing, gain: self.loudness(self.hush.ad, cx) * normalization, speed: 1.0 };
         let screen = loaded.open(&self.backend, &options, next)?;
         if let Some(ad) = &mut self.ads.current {
             ad.screen = Some(screen);
@@ -841,7 +878,7 @@ impl PlayerView {
         if self.sleeps_at_end() {
             cx.notify();
         } else if self.is_looping && !self.is_or_was_live() {
-            self.set_playing(true, cx);
+            self.play_or_pause(true, cx);
         } else if !self.has_reported_end {
             self.has_reported_end = true;
             cx.emit(PlayerEvent::Ended);
@@ -896,6 +933,12 @@ impl PlayerView {
     }
 
     pub(super) fn set_playing(&mut self, playing: bool, cx: &mut Context<Self>) {
+        self.asked.on_press();
+        self.play_or_pause(playing, cx);
+    }
+
+    // Without the person.
+    pub(super) fn play_or_pause(&mut self, playing: bool, cx: &mut Context<Self>) {
         self.is_held_back = !playing && self.screen().is_none();
         let Some(status) = self.status() else { return };
         let Some(screen) = self.screen().cloned() else { return };
@@ -963,6 +1006,12 @@ impl PlayerView {
 
     // Ads can't be seeked, like on the website.
     pub fn seek(&mut self, position: f64, cx: &mut Context<Self>) {
+        self.asked.on_press();
+        self.jump_to(position, cx);
+    }
+
+    // Without the person.
+    pub(super) fn jump_to(&mut self, position: f64, cx: &mut Context<Self>) {
         let Some(position) = self.reachable(position) else { return };
         if let (Stage::Video, Some(content)) = (&self.stage, &self.content) {
             content.screen.playback.seek(position);

@@ -63,8 +63,8 @@ Any other field is an error, so a typo shows up right away.
 | `picture` | `true` or `false` | `false` | Seeing parts of the video. Needs `playing` too. |
 | `slots` | List of `"beside"`, `"video"` and `"bar"` | `["beside"]` | Where it shows things |
 | `sites` | List of up to 10 names | `[]` | The sites that it can ask |
-| `control` | `true` or `false` | `false` | Nothing yet. FerrisTube refuses an extension with `true`. |
-| `pages` | `true` or `false` | `false` | The same |
+| `control` | `true` or `false` | `false` | [Controlling what plays](events.md#controlling-what-plays) |
+| `pages` | `true` or `false` | `false` | Nothing yet. FerrisTube refuses an extension with `true`. |
 
 Of `beside` and `video`, the first one in your list is where cards go until the person moves them. If you write `slots` yourself, the default is gone. Name `beside` too if you want it.
 

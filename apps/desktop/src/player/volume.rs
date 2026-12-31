@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use ferristube_backend::normalization;
-use ferristube_innertube::AdEvent;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
@@ -140,35 +139,35 @@ impl PlayerView {
 
     fn set_volume(&mut self, percent: i32, is_muted: bool, cx: &mut Context<Self>) {
         self.boost = percent.clamp(100, LOUDEST);
-        let was_silent = Self::is_silent(cx);
+        let was_silent = self.is_quiet(cx);
+        self.refuse_hush();
         let settings = cx.global_mut::<Settings>();
         settings.volume = percent.clamp(0, 100) as f32 / 100.0;
         settings.is_muted = is_muted;
         self.apply_volume(cx);
-        let is_silent = Self::is_silent(cx);
-        if self.has_ad_started() && was_silent != is_silent {
-            self.report_ad(if is_silent { AdEvent::Mute } else { AdEvent::Unmute });
-        }
+        self.report_sound(was_silent, cx);
         self.touch(cx);
         cx.notify();
     }
 
     pub(super) fn apply_volume(&self, cx: &App) {
-        let volume = Self::volume(cx);
         if let Some(content) = &self.content {
             let boost = self.boost as f32 / 100.0;
-            content.screen.playback.set_gain(volume * boost * normalization(content.audio.loudness_db));
+            content
+                .screen
+                .playback
+                .set_gain(self.loudness(self.hush.video, cx) * boost * normalization(content.audio.loudness_db));
         }
         if let Some(ad) = &self.ads.current
             && let Some(screen) = &ad.screen
         {
-            screen.playback.set_gain(volume * ad.normalization);
+            screen.playback.set_gain(self.loudness(self.hush.ad, cx) * ad.normalization);
         }
     }
 
     pub fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         let percent = self.level(cx);
-        if Self::is_silent(cx) {
+        if self.is_quiet(cx) {
             self.set_volume(percent.max(QUIETEST), false, cx);
         } else {
             self.set_volume(percent, true, cx);
@@ -178,7 +177,7 @@ impl PlayerView {
 
     pub(super) fn toggle_mute_by_key(&mut self, cx: &mut Context<Self>) {
         self.toggle_mute(cx);
-        match Self::is_silent(cx) {
+        match self.is_quiet(cx) {
             true => self.feedback.show(Icon::VolumeOff, Some("0%".into())),
             false => self.show_percent(Icon::VolumeHigh, cx),
         }
@@ -200,7 +199,7 @@ impl PlayerView {
 
     fn show_percent(&mut self, icon: Icon, cx: &App) {
         let percent = self.level(cx);
-        let icon = if Self::is_silent(cx) { Icon::VolumeOff } else { icon };
+        let icon = if self.is_quiet(cx) { Icon::VolumeOff } else { icon };
         self.feedback.show(icon, Some(format!("{percent}%").into()));
     }
 
@@ -231,7 +230,7 @@ impl PlayerView {
     }
 
     pub fn set_muted(&mut self, is_muted: bool, cx: &mut Context<Self>) {
-        if Self::is_silent(cx) != is_muted {
+        if self.is_quiet(cx) != is_muted {
             self.toggle_mute(cx);
         }
     }
@@ -278,7 +277,7 @@ impl PlayerView {
             Slide::Start(at) => {
                 window.focus(&self.focus, cx);
                 let at = at * track;
-                let has_passed = self.is_boosted() && !Self::is_silent(cx);
+                let has_passed = self.is_boosted() && !self.is_quiet(cx);
                 self.volume_panel.drag = Some(Drag { before: self.level(cx), at, has_passed });
                 self.volume_panel.has_keys = true;
                 let percent = self.volume_panel.percent_at(at);
@@ -336,8 +335,8 @@ impl PlayerView {
     }
 
     fn render_volume(&self, layout: &Layout, can_boost: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let is_silent = Self::is_silent(cx);
-        let volume = Self::volume(cx);
+        let is_silent = self.is_quiet(cx);
+        let volume = self.loudness(self.is_hushed(), cx);
         let boost = (can_boost && self.is_boosted() && !is_silent).then_some(self.boost);
         let icon = match Self::percent(cx) {
             _ if is_silent => Icon::VolumeOff,

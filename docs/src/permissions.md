@@ -8,11 +8,14 @@ An extension gets nothing that isn't in its manifest. FerrisTube checks this aga
 | --- | --- |
 | `"playing": true` | Can see what you watch, with its chapters and captions |
 | `"picture": true` | Can see parts of the video |
+| `"control": true` | Can see and control what plays: pause, seek, mute, and skip or replace what comes next |
 | `"video"` in `slots` | Can show things on the video |
 | `"api.example.org"` in `sites` | Can connect to api.example.org |
 | Only `"beside"` or `"bar"` | Nothing. If there are no other lines either, it says "It can only show cards and keep its own data." |
 
-With `playing` and at least one site, there's a warning too: "The sites it connects to can find out what you watch." With `picture` too, it goes on: "It could also send them the parts of the video that it sees."
+With `control`, a note says what comes next: "What comes next can be a video or an ad. The extension hears of each one before it plays, and can keep it from playing."
+
+With `playing` or `control` and at least one site, there's a warning too: "The sites it connects to can find out what you watch." With `picture` too, it goes on: "It could also send them the parts of the video that it sees."
 
 Below that, FerrisTube always says that it hasn't checked the extension.
 
@@ -26,6 +29,12 @@ If the manifest has a site too, the extension could send those copies there.
 
 It never sees ads, Shorts, downloads or 360° videos, and it never gets the sound. Private and unlisted videos stay hidden until the person allows them for this extension. People can't see which areas you watch, so say in the description what you look at, and what for.
 
+### Can see and control what plays
+
+`control` doesn't need `playing`. An extension with only this one hears what is about to play, but not where the video is, its chapters or its captions. [Controlling what plays](events.md#controlling-what-plays) says how it works.
+
+Without the person's switch for [private and unlisted videos](events.md#private-and-unlisted-videos), your extension is still asked before one plays, but isn't told which one it is.
+
 ## Which part needs what
 
 | Interface | Needs |
@@ -38,7 +47,8 @@ It never sees ads, Shorts, downloads or 360° videos, and it never gets the soun
 | The `corner` look of a card | `video` in `slots` |
 | The `beside` look of a card | `beside` in `slots` |
 | `web` | At least one site |
-| `control`, `playback-hooks`, `pages`, `page-hooks` | Not possible yet |
+| `control`, `playback-hooks` | `control` |
+| `pages`, `page-hooks` | Not possible yet |
 
 ## Ask for little
 

@@ -48,7 +48,7 @@ impl PlayerView {
             length: length.filter(|_| !is_live).map(seconds),
             speed: self.speed as f32,
             volume: (settings.volume * 100.0).round() as u8,
-            is_muted: settings.is_muted,
+            is_muted: settings.is_muted || self.is_hushed(),
             captions,
             quality: quality.and_then(|quality| u16::try_from(quality.format.quality).ok()),
             download: self.shared_download(cx),

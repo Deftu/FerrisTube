@@ -2,7 +2,7 @@
 
 FerrisTube calls `start` once, and then `handle` with one event at a time. `now()`, `chapters()` and `captions()` tell you more, whenever you ask.
 
-You need `"playing": true` for all of this but `settings-changed`, `pressed` and `response`.
+You need `"playing": true` for all of this but `settings-changed`, `pressed` and `response`, and for [controlling what plays](#controlling-what-plays).
 
 To see the video itself, go to [Seeing parts of the video](#seeing-parts-of-the-video).
 
@@ -61,13 +61,15 @@ The events follow the video's own time. At double speed, `position-changed` come
 
 ### Ads
 
-During an ad, the video counts as `paused`, or as `ended` if the ad comes after it. Everything else stays as it is, and nothing tells you that there's an ad. Your cards beside the video stay, and everything on the video hides until the ad is over.
+During an ad, the video counts as `paused`, or as `ended` if the ad comes after it. Everything else stays as it is, and `playing` doesn't tell you that there's an ad. Your cards beside the video stay, and everything on the video hides until the ad is over.
 
 ### Private and unlisted videos
 
 You hear nothing about them. `now()` returns nothing, and your cards, spots and marks are hidden. The person can allow it with "Tell it about private and unlisted videos" in the settings of your extension. Even then, Streamer mode can still keep them from you.
 
 To see parts of them, your extension needs a second switch, "Let it see private and unlisted videos". It's off at first too, and only works together with the first one. Until both are on, `picture::now()` says `nothing` while such a video plays. If somebody turns it off in the middle of one, you get that answer again and no more cut-outs.
+
+With `control`, your extension is still asked [before one plays](#before-something-plays), but `id`, `title`, the channel and the length are empty, and `advert-for` is nothing. They're empty for a public video too if its page loads slowly.
 
 There's no way to know that such a video plays, so don't tell people that nothing does.
 
@@ -171,6 +173,77 @@ No cut-outs come while the video is paused, while the window is minimized, or du
 Watching costs the graphics card a little for every frame, so watch only what you need, and call `watch` with an empty list when you're done. Small cut-outs are also quicker for your own code: after each one, your extension [rests](limits.md#all-limits) for four times as long as it took.
 
 While your code is busy, changes of the same area become one, and you get the newest picture.
+
+## Controlling what plays
+
+You need `"control": true` for this. The example `playback-rules` uses all of it.
+
+### What plays now
+
+`control::pause()`, `control::seek(position)`, `control::skip()` and `control::set_muted(is_muted)` do what their names say. `control::play()` goes on after your own `pause`.
+
+The person always goes first:
+
+- For 10 seconds after somebody has used the player, `pause`, `seek` and `skip` do nothing.
+- `play` never starts what the person has paused.
+- `set_muted` leaves the person's own volume alone. If they turn the sound on again, it stays on for this video.
+
+You get no error if nothing happens. Look at `playing::now()` if you need to know, which takes `playing` too. To know when to act, use the events above: this pauses at the end of each chapter, for example.
+
+<!-- from examples/extensions/playback-rules/src/lib.rs | // Pauses at the end of each chapter. | } -->
+```rust
+// Pauses at the end of each chapter.
+fn pause_after_chapter(last: f64, position: f64) {
+    let is_passed = |start: f64| start > 0.0 && last < start && start <= position;
+    let has_ended = position - last < STEP && playing::chapters().iter().any(|chapter| is_passed(chapter.start));
+    if has_ended && let Err(refusal) = control::pause() {
+        log::write(&format!("The video wasn't paused: {refusal:?}"));
+    }
+}
+```
+
+### Before something plays
+
+Use the world `extension-with-playback`. FerrisTube then calls `before_play` of `playback-hooks` once for everything that is about to play, and does what you answer:
+
+<!-- from examples/extensions/playback-rules/src/lib.rs | impl PlaybackHooks for PlaybackRules { | } -->
+```rust
+impl PlaybackHooks for PlaybackRules {
+    fn before_play(upcoming: Upcoming) -> Decision {
+        let is_too_short = is_too_short(&upcoming.video);
+        Decision {
+            verdict: if is_too_short { Verdict::Skip } else { Verdict::Play },
+            start: None,
+            is_muted: !upcoming.video.is_advert && is_on("muted"),
+        }
+    }
+}
+```
+
+What you get about it:
+
+| Field | What to expect |
+| --- | --- |
+| `video` | What is about to play. Everything that isn't known yet is empty, also the `id`. |
+| `video.is-advert` | Whether it's an ad. All the others are videos. |
+| `advert-for` | The `id` of the video that an ad belongs to |
+
+What you can answer:
+
+| Field | What it does |
+| --- | --- |
+| `verdict` | `play` plays it. `skip` goes on as if it had never been there. `replace` plays another video. |
+| `start` | Where a video starts, in seconds. A link with a time goes first. |
+| `is-muted` | Whether it starts without sound |
+
+- You have a tenth of a second. After that it plays, so don't do anything slow here.
+- The question can come long before something is due, and for several things in a row. Something without an `id` can come again once FerrisTube knows more about it.
+- A video that somebody has picked themselves always plays, and so does one that nothing follows. `skip` and `replace` are for videos that come by themselves, such as the next one of a playlist. `start` and `is-muted` always count.
+- If several extensions want something, the first one that doesn't just say `play` gets its way.
+- After a `skip`, the video can take a few seconds to load. YouTube decides how soon it can be fetched, and FerrisTube keeps to that.
+- After 10 videos in a row that were skipped or replaced, the next one plays.
+- You're never asked about Shorts and downloads.
+- When FerrisTube starts, it waits up to 2 seconds for your extension before the first video.
 
 ## There are no timers
 

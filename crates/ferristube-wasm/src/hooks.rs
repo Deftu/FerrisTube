@@ -2,12 +2,12 @@ use std::mem::discriminant;
 
 use futures::future::join_all;
 
-use crate::bindings::types::{Change, Decision, ItemChange, PageItem, Place, Upcoming};
+use crate::bindings::types::{Change, Decision, ItemChange, PageItem, Place};
 use crate::running::Running;
 
-// Asks all of them at once. The first one that wants something else than playing it wins.
-pub async fn before_play(extensions: &[&Running], upcoming: &Upcoming) -> Decision {
-    let answers = join_all(extensions.iter().map(|extension| extension.before_play(upcoming.clone()))).await;
+// From the answers of `Running::before_play`. The first one that wants something else than playing it wins.
+pub async fn first_wish(answers: Vec<impl Future<Output = Decision>>) -> Decision {
+    let answers = join_all(answers).await;
     answers.into_iter().find(|decision| *decision != Decision::default()).unwrap_or_default()
 }
 

@@ -275,6 +275,8 @@ impl Root {
                 PlayerEvent::Devices(pick) => this.pick_device(*pick, cx),
                 PlayerEvent::Loaded => this.queue.update(cx, |queue, _| queue.on_loaded()),
                 PlayerEvent::Refused => this.skip_refused(cx),
+                PlayerEvent::PassedOver => this.pass_over(cx),
+                PlayerEvent::Instead(video_id) => this.play_instead(Place::video(video_id.clone()), cx),
                 PlayerEvent::FocusSearch => this.focus_search(window, cx),
                 PlayerEvent::SignIn => {
                     this.leave_pip(window, cx);
@@ -764,8 +766,10 @@ impl Root {
     pub fn play_neighbour(&mut self, is_next: bool, cx: &mut Context<Self>) {
         let page = self.page.read(cx);
         let place = if is_next { page.next_place(cx) } else { page.previous_place(cx) };
-        if let Some(place) = place {
-            self.play(place, cx);
+        match place {
+            Some(place) if is_next => self.play_next(place, cx),
+            Some(place) => self.play(place, cx),
+            None => {}
         }
     }
 
@@ -817,8 +821,32 @@ impl Root {
     fn skip_refused(&mut self, cx: &mut Context<Self>) {
         if let Some((title, place)) = self.queue.update(cx, Queue::on_refused) {
             self.show_notice(format!("Skipped a video that can't be played: {title}").into(), cx);
-            self.play(place, cx);
+            self.play_next(place, cx);
         }
+    }
+
+    // As if the video hadn't been there. If nothing follows it, it plays.
+    fn pass_over(&mut self, cx: &mut Context<Self>) {
+        match self.page.read(cx).next_place(cx) {
+            Some(place) => self.play_instead(place, cx),
+            None => self.player.update(cx, PlayerView::play_held),
+        }
+    }
+
+    // Takes the place of the video that was about to play, also in the history of pages.
+    fn play_instead(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, _| player.expect(Some(&place)));
+        if self.mini.is_some() {
+            self.play(place, cx);
+        } else {
+            self.show(place.preferred(cx), cx);
+        }
+    }
+
+    // It comes by itself, or after a press on "Next", and nobody has picked this very video.
+    fn play_next(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, _| player.expect(Some(&place)));
+        self.play(place, cx);
     }
 
     // Goes before every video that opens.

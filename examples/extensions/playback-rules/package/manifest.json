@@ -1,0 +1,21 @@
+{
+  "api": 1,
+  "app": "0.1.0",
+  "id": "playback-rules",
+  "name": "Playback rules",
+  "author": "FerrisTube examples",
+  "version": "1.0.0",
+  "description": "Passes over very short videos in a playlist, starts videos without sound, or pauses after each chapter. You choose which of these you want.",
+  "license": "GPL-3.0-only",
+  "permissions": { "playing": true, "control": true, "slots": [] },
+  "settings": [
+    {
+      "id": "shortest",
+      "name": "Skip videos in a playlist that are shorter than",
+      "description": "0 plays all of them.",
+      "kind": { "number": { "min": 0, "max": 600, "step": 10, "unit": "seconds", "default": 60 } }
+    },
+    { "id": "muted", "name": "Start videos without sound", "kind": { "switch": { "default": false } } },
+    { "id": "chapters", "name": "Pause after each chapter", "kind": { "switch": { "default": false } } }
+  ]
+}

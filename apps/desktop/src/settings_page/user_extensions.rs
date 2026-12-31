@@ -28,6 +28,7 @@ const INTRO: &str = "Extensions show more about what you watch. Anyone can write
                      people you trust.";
 const DROP: &str = "You can also drop a .ferristube file on this page.";
 const PRIVATE: &str = "Otherwise it hears nothing while one of them plays.";
+const PRIVATE_CONTROL: &str = "Otherwise it can still control them, but isn't told which one it is.";
 const PRIVATE_PICTURE: &str = "Not just which one plays, but also the parts of the picture that it watches.";
 const PRIVATE_FIRST: &str = "Turn on the switch above first.";
 const TEXT_HEIGHT: f32 = 240.0;
@@ -242,7 +243,7 @@ impl SettingsPage {
         if permissions.is_empty() {
             permissions.push("Can only show cards and keep its own data".into());
         }
-        permissions.extend(manifest.permissions.warning().map(Into::into));
+        permissions.extend(manifest.permissions.notes().map(Into::into));
         let permissions = permissions.into_iter().map(|line| {
             div()
                 .flex()
@@ -358,9 +359,11 @@ impl SettingsPage {
                 preference.hides_spots = !is_on;
             })
         });
-        let private = hears.then(|| {
+        let controls = extension.manifest.permissions.control;
+        let private = (hears || controls).then(|| {
+            let hint = Some(if controls { PRIVATE_CONTROL } else { PRIVATE });
             let name = "Tell it about private and unlisted videos";
-            switch(HEARS_PRIVATE, name, Some(PRIVATE), preference.hears_private, |preference, is_on| {
+            switch(HEARS_PRIVATE, name, hint, preference.hears_private, |preference, is_on| {
                 preference.hears_private = is_on;
                 // Whoever turns this on again some day hasn't agreed to that one.
                 preference.sees_private &= is_on;

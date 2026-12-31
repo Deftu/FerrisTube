@@ -585,11 +585,14 @@ impl WatchPage {
             return;
         }
         if let Some(next) = self.queue.read(cx).next_place().or_else(|| self.next_in_playlist(cx)) {
+            self.player.update(cx, |player, _| player.expect(Some(&next)));
             cx.emit(PageEvent::Go(next));
         } else if cx.global::<Settings>().autoplay
             && let Some(video) = self.suggested(cx)
         {
             let length = self.related.read(cx).length_of(&video.video_id);
+            let place = Place::video(video.video_id.clone());
+            self.player.update(cx, |player, _| player.expect(Some(&place)));
             self.up_next.update(cx, |up_next, cx| up_next.start(&video, length, cx));
             cx.notify();
         }
@@ -597,6 +600,7 @@ impl WatchPage {
 
     // For when the video plays again after it ended.
     pub fn cancel_up_next(&mut self, cx: &mut Context<Self>) {
+        self.player.update(cx, |player, _| player.expect(None));
         self.up_next.update(cx, UpNextView::close);
     }
 

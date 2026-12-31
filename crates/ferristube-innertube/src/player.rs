@@ -44,6 +44,8 @@ pub struct Player {
     // The ones before the video.
     pub ads: Vec<Ad>,
     pub breaks: Vec<PlannedBreak>,
+    // Nothing for a download.
+    pub answered_at: Option<Instant>,
     pub available_at: Option<Instant>,
     // Nothing for a normal video.
     pub live: Option<Live>,
@@ -149,6 +151,7 @@ impl Player {
             hdr_videos,
             av1_videos,
             audios,
+            answered_at: Some(Instant::now()),
             available_at: (wait > 0.0).then(|| Instant::now() + Duration::from_secs_f64(wait.min(600.0))),
             ads,
             live,

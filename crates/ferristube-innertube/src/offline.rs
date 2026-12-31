@@ -106,6 +106,7 @@ impl Player {
             paid_promotion: None,
             ads: Vec::new(),
             breaks: Vec::new(),
+            answered_at: None,
             available_at: None,
             live: None,
             user_agent: "",

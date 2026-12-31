@@ -44,6 +44,10 @@ pub struct TrailerPlayer {
     card: Rc<CardState>,
     stage: Stage,
     loaded: Option<(Rc<Loaded>, Instant)>,
+    started: Instant,
+    // YouTube has only just sent the addresses.
+    is_new: bool,
+    has_played: bool,
     // Where it goes on after the card was out of sight.
     position: f64,
     is_paused: bool,
@@ -86,7 +90,7 @@ impl TrailerPlayer {
     pub fn new(video_id: SharedString, card: Rc<CardState>, cx: &mut Context<Self>) -> Self {
         let player = CardHover::player(cx);
         let subscription = cx.observe(&player, |this, player, cx| {
-            if player.read(cx).is_playing() && !this.is_paused {
+            if player.read(cx).is_running() && !this.is_paused {
                 this.pause(cx);
             }
         });
@@ -95,8 +99,11 @@ impl TrailerPlayer {
             card,
             stage: Stage::Waiting,
             loaded: None,
+            started: Instant::now(),
+            is_new: false,
+            has_played: false,
             position: 0.0,
-            is_paused: !cx.global::<Settings>().plays_on_hover || cx.reduce_motion() || player.read(cx).is_playing(),
+            is_paused: !cx.global::<Settings>().plays_on_hover || cx.reduce_motion() || player.read(cx).is_running(),
             is_muted: true,
             controls: Transition::at(0.0),
             moved_at: None,
@@ -129,6 +136,7 @@ impl TrailerPlayer {
             screen.playback.stop();
             self.stage = Stage::Waiting;
             self.has_picture = false;
+            self.is_new = false;
         }
     }
 
@@ -140,22 +148,24 @@ impl TrailerPlayer {
         let backend = cx.global::<Backend>().clone();
         let (youtube, id) = (backend.youtube.clone(), self.video_id.clone());
         let load = backend.run(async move { Loaded::load_preview(&youtube, &id, ROWS).await });
+        let asked = Instant::now();
         self.stage = Stage::Loading(cx.spawn(async move |this, cx| {
             let loaded = load.await;
-            let _ = this.update(cx, |this, cx| this.receive(loaded, cx));
+            let _ = this.update(cx, |this, cx| this.receive(loaded, asked, cx));
         }));
     }
 
-    fn receive(&mut self, loaded: Result<Option<Loaded>>, cx: &mut Context<Self>) {
+    fn receive(&mut self, loaded: Result<Option<Loaded>>, asked: Instant, cx: &mut Context<Self>) {
         match loaded {
             Ok(Some(loaded)) => {
                 self.loaded = Some((Rc::new(loaded), Instant::now()));
+                self.is_new = true;
                 self.stage = Stage::Waiting;
             }
             Ok(None) => self.stage = Stage::Unfit,
             Err(error) => {
                 log::warn!("the trailer didn't load: {error:#}");
-                CardHover::report_failure(&error, cx);
+                CardHover::report_failure(&self.video_id, &error, asked, cx);
                 self.stage = Stage::Unfit;
             }
         }
@@ -165,6 +175,7 @@ impl TrailerPlayer {
     fn open(&mut self, loaded: &Loaded, cx: &mut Context<Self>) {
         let options =
             Options { start: self.position, playing: !self.is_paused, gain: self.gain(loaded, cx), speed: 1.0 };
+        (self.started, self.has_played) = (Instant::now(), false);
         self.stage = match loaded.open(cx.global::<Backend>(), &options, None) {
             Ok(screen) => Stage::Playing(screen),
             Err(error) => {
@@ -322,9 +333,22 @@ impl TrailerPlayer {
         let status = screen.playback.status();
         if let Some(error) = &status.error {
             log::warn!("the trailer stopped: {error}");
+            let is_new = self.is_new;
             self.stop();
-            self.stage = Stage::Unfit;
+            if is_new {
+                CardHover::report_break(&self.video_id, error, self.has_played, self.started, cx);
+                self.stage = Stage::Unfit;
+            } else {
+                // Addresses end, and they're only good for the network that they were asked for from.
+                self.loaded = None;
+            }
             return cx.notify();
+        }
+        if !self.has_played && status.position > self.position + 1.0 {
+            self.has_played = true;
+            if let Some((loaded, _)) = &self.loaded {
+                CardHover::report_played(loaded.player.answered_at, cx);
+            }
         }
         // It's scrolled away, or the page is another one.
         if !self.is_seen(window) {
@@ -453,7 +477,7 @@ impl Render for TrailerPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_visibility(window, cx);
         if matches!(self.stage, Stage::Waiting) && !self.is_paused && window.is_visible() {
-            if CardHover::is_refused(cx) {
+            if CardHover::is_resting(cx) {
                 self.stage = Stage::Unfit;
             } else {
                 self.start(cx);

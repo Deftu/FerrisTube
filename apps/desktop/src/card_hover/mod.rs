@@ -1,20 +1,24 @@
 mod buttons;
 mod preview;
+mod rest;
 mod trailer;
 
 use std::cell::{Cell, RefCell};
+use std::mem::take;
 use std::rc::Rc;
+use std::time::Instant;
 
 use anyhow::Error;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, DispatchPhase, Div, Entity, EventEmitter, Global, HitboxBehavior, ImageSource,
+    App, Bounds, Context, DispatchPhase, Div, Entity, EventEmitter, Global, Hitbox, HitboxBehavior, ImageSource,
     MouseExitEvent, MouseMoveEvent, Pixels, Point, ScrollEvent, SharedString, Stateful, Subscription, Window, canvas,
     div,
 };
 
 use self::buttons::Labels;
 use self::preview::Previews;
+use self::rest::{Fault, Rest, is_refused_stream};
 pub use self::trailer::TrailerPlayer;
 use crate::card_state::CardState;
 use crate::navigation::PageEvent;
@@ -28,10 +32,13 @@ pub struct CardHover {
     card: Option<Rc<CardState>>,
     // Where the card was drawn last. It has scrolled away once that changes.
     origin: Option<Point<Pixels>>,
-    // The window's count of finished frames when it was drawn last.
-    drawn_at: u64,
+    // Where the mouse counts as on the card.
+    hitbox: Option<Hitbox>,
     labels: Labels,
     previews: Previews,
+    rest: Rest,
+    // Another window came to the front while a preview played, or was about to.
+    is_interrupted: bool,
     // Where the card's picture is.
     picture: Rc<Cell<Option<Bounds<Pixels>>>>,
     player: Entity<PlayerView>,
@@ -54,13 +61,20 @@ impl CardHover {
         let hover = cx.new(|cx| Self {
             card: None,
             origin: None,
-            drawn_at: 0,
+            hitbox: None,
             labels: Labels::default(),
             previews: Previews::default(),
+            rest: Rest::default(),
+            is_interrupted: false,
             picture: Rc::default(),
             _subscriptions: [
                 cx.observe(&player, |this: &mut Self, player, cx| {
-                    if player.read(cx).is_playing() {
+                    let player = player.read(cx);
+                    if player.is_running() {
+                        let answered = player.answered_at();
+                        if answered.is_some() {
+                            this.rest.on_played(answered);
+                        }
                         this.stop_preview(cx);
                     }
                 }),
@@ -71,7 +85,13 @@ impl CardHover {
                 }),
                 cx.observe_window_activation(window, |this, window, cx| {
                     if !window.is_window_active() {
+                        this.is_interrupted |= this.has_preview();
                         this.stop_preview(cx);
+                    } else if take(&mut this.is_interrupted)
+                        && this.is_under_mouse(window)
+                        && let Some(video_id) = this.video_id().cloned()
+                    {
+                        this.wait_for_preview(video_id, window, cx);
                     }
                 }),
             ],
@@ -95,6 +115,7 @@ impl CardHover {
             }
             this.card = Some(card.clone());
             this.origin = None;
+            this.hitbox = None;
             this.picture.set(None);
             this.labels = Labels::default();
             cx.notify();
@@ -104,6 +125,7 @@ impl CardHover {
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         if let Some(card) = self.card.take() {
             card.is_hovered.set(false);
+            self.is_interrupted = false;
             self.stop_preview(cx);
             cx.notify();
         }
@@ -137,17 +159,34 @@ impl CardHover {
         cx.global::<Handle>().hover.read(cx).player.clone()
     }
 
-    // Whether YouTube has refused to send a video that nobody opened.
-    fn is_refused(cx: &App) -> bool {
-        cx.global::<Handle>().hover.read(cx).previews.is_refused()
+    fn is_resting(cx: &App) -> bool {
+        cx.global::<Handle>().hover.read(cx).rest.is_on()
     }
 
-    fn report_failure(error: &Error, cx: &mut App) {
-        cx.global::<Handle>().hover.clone().update(cx, |this, _| this.previews.report(error));
+    // `asked` is when YouTube was asked for the video.
+    fn report_failure(video_id: &SharedString, error: &Error, asked: Instant, cx: &mut App) {
+        cx.global::<Handle>().hover.clone().update(cx, |this, _| match Fault::of(error) {
+            Fault::Everything => this.rest.begin(asked),
+            Fault::Unclear => this.rest.on_break(video_id, asked),
+            Fault::Connection | Fault::Video => {}
+        });
     }
 
-    fn is_drawn(&self, window: &Window) -> bool {
-        self.drawn_at + 1 == window.draw_count()
+    // One that has already played had good addresses, and then something else has changed.
+    fn report_break(video_id: &SharedString, error: &str, has_played: bool, started: Instant, cx: &mut App) {
+        let is_refused = !has_played && is_refused_stream(error);
+        cx.global::<Handle>().hover.clone().update(cx, |this, _| {
+            if is_refused { this.rest.begin(started) } else { this.rest.on_break(video_id, started) }
+        });
+    }
+
+    fn report_played(answered: Option<Instant>, cx: &mut App) {
+        cx.global::<Handle>().hover.clone().update(cx, |this, _| this.rest.on_played(answered));
+    }
+
+    // Also in a frame that only shows the card again from a cached view, which doesn't paint it.
+    fn is_under_mouse(&self, window: &Window) -> bool {
+        self.hitbox.as_ref().is_some_and(|hitbox| hitbox.should_handle_scroll(window))
     }
 
     fn video_id(&self) -> Option<&SharedString> {
@@ -188,7 +227,7 @@ fn watch(hover: Entity<CardHover>) -> impl IntoElement {
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
             let has_moved = hover.update(cx, |this, _| {
-                this.drawn_at = window.draw_count();
+                this.hitbox = Some(hitbox.clone());
                 this.origin.replace(bounds.origin).is_some_and(|origin| origin != bounds.origin)
             });
             if has_moved {

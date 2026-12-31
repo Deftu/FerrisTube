@@ -4,17 +4,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Error, Result};
+use anyhow::Result;
 use ferristube_backend::{Loaded, Screen, normalization};
 use ferristube_gpui_sys::{paint_video, request_present};
-use ferristube_innertube::Refused;
 use ferristube_player::{Options, Phase};
 use gpui::prelude::*;
 use gpui::{Context, Corners, Direction, Div, FontWeight, SharedString, Task, Window, canvas, div, fill, px};
-use reqwest::Error as RequestError;
 
 use super::CardHover;
 use super::buttons::picture_button;
+use super::rest::{Fault, is_refused_stream};
 use crate::backend::Backend;
 use crate::cards::{RADIUS, progress_bar};
 use crate::icons::Icon;
@@ -27,8 +26,6 @@ const WAIT: Duration = Duration::from_millis(500);
 const ROWS: u32 = 360;
 const MAX_ANSWERS: usize = 6;
 const MAX_UNFIT: usize = 100;
-// One can be a lost connection. More in a row aren't.
-const MAX_BREAKS: usize = 3;
 // The addresses in an answer end after a few hours.
 const FRESH: Duration = Duration::from_secs(3600);
 // The time and the progress line move this often in a second.
@@ -43,11 +40,7 @@ pub struct Previews {
     // On their way, which goes on when the mouse has left.
     asked: Vec<SharedString>,
     // Can't start right away, or not without an ad.
-    unfit: VecDeque<SharedString>,
-    // YouTube has refused once, so it isn't asked again until the program restarts.
-    is_off: bool,
-    // Previews that broke off, since one last played.
-    breaks: usize,
+    unfit: VecDeque<(SharedString, Instant)>,
     has_captions: bool,
     // Goes up when what is on its way isn't wanted any more.
     round: usize,
@@ -75,6 +68,10 @@ enum Stage {
 struct Preview {
     screen: Arc<Screen>,
     loaded: Rc<Loaded>,
+    started: Instant,
+    // YouTube has only just sent the addresses.
+    is_new: bool,
+    has_played: bool,
     is_muted: bool,
     captions: Rc<RefCell<Overlay>>,
     caption_load: Option<Task<()>>,
@@ -109,14 +106,6 @@ impl Previews {
         self.unfit.clear();
     }
 
-    pub fn is_refused(&self) -> bool {
-        self.is_off
-    }
-
-    pub fn report(&mut self, error: &Error) {
-        self.is_off |= is_refusal(error);
-    }
-
     fn answer(&mut self, video_id: &str) -> Option<Rc<Loaded>> {
         self.answers.retain(|answer| answer.since.elapsed() < FRESH);
         let index = self.answers.iter().position(|answer| answer.video_id == video_id)?;
@@ -137,27 +126,31 @@ impl Previews {
         if self.unfit.len() >= MAX_UNFIT {
             self.unfit.pop_front();
         }
-        self.unfit.push_back(video_id);
+        self.unfit.push_back((video_id, Instant::now()));
+    }
+
+    fn is_unfit(&self, video_id: &SharedString) -> bool {
+        self.unfit.iter().any(|(id, since)| id == video_id && since.elapsed() < FRESH)
     }
 }
 
 impl CardHover {
     fn may_play(&self, cx: &Context<Self>) -> bool {
         cx.global::<Settings>().plays_on_hover
-            && !self.previews.is_off
+            && !self.rest.is_on()
             && !cx.reduce_motion()
-            && !self.player.read(cx).is_playing()
+            && !self.player.read(cx).is_running()
     }
 
     pub(super) fn wait_for_preview(&mut self, video_id: SharedString, window: &Window, cx: &mut Context<Self>) {
-        if !self.may_play(cx) || self.previews.unfit.contains(&video_id) {
+        if !self.may_play(cx) || self.previews.is_unfit(&video_id) {
             return;
         }
         let timer = cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(WAIT).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // The page may have changed under a mouse that lies still.
-                if this.is_drawn(window) && this.may_play(cx) {
+                if this.is_under_mouse(window) && this.may_play(cx) {
                     this.load_preview(video_id, cx);
                 } else {
                     this.previews.stage = Stage::Idle;
@@ -169,14 +162,14 @@ impl CardHover {
 
     fn load_preview(&mut self, video_id: SharedString, cx: &mut Context<Self>) {
         if let Some(loaded) = self.previews.answer(&video_id) {
-            return self.play_preview(loaded, cx);
+            return self.play_preview(loaded, false, cx);
         }
         self.previews.stage = Stage::Loading;
         if self.previews.asked.contains(&video_id) {
             return;
         }
         self.previews.asked.push(video_id.clone());
-        let round = self.previews.round;
+        let (round, asked) = (self.previews.round, Instant::now());
         let backend = cx.global::<Backend>().clone();
         let (youtube, id) = (backend.youtube.clone(), video_id.clone());
         let load = backend.run(async move { Loaded::load_preview(&youtube, &id, ROWS).await });
@@ -185,33 +178,43 @@ impl CardHover {
             let _ = this.update(cx, |this, cx| {
                 if this.previews.round == round {
                     this.previews.asked.retain(|asked| *asked != video_id);
-                    this.receive_preview(video_id, loaded, cx);
+                    this.receive_preview(video_id, loaded, asked, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn receive_preview(&mut self, video_id: SharedString, loaded: Result<Option<Loaded>>, cx: &mut Context<Self>) {
+    fn receive_preview(
+        &mut self,
+        video_id: SharedString,
+        loaded: Result<Option<Loaded>>,
+        asked: Instant,
+        cx: &mut Context<Self>,
+    ) {
         let is_wanted = matches!(self.previews.stage, Stage::Loading) && self.video_id() == Some(&video_id);
         match loaded {
             Ok(Some(loaded)) => {
                 let loaded = Rc::new(loaded);
                 self.previews.keep(video_id, loaded.clone());
                 if is_wanted && self.may_play(cx) {
-                    self.play_preview(loaded, cx);
+                    self.play_preview(loaded, true, cx);
                 }
             }
             Ok(None) => self.previews.give_up_on(video_id),
             Err(error) => {
                 log::warn!("the preview didn't load: {error:#}");
-                self.previews.report(&error);
-                self.previews.give_up_on(video_id);
+                match Fault::of(&error) {
+                    Fault::Connection => {}
+                    Fault::Video => self.previews.give_up_on(video_id),
+                    Fault::Everything => self.rest.begin(asked),
+                    Fault::Unclear => self.rest.on_break(&video_id, asked),
+                }
             }
         }
     }
 
-    fn play_preview(&mut self, loaded: Rc<Loaded>, cx: &mut Context<Self>) {
+    fn play_preview(&mut self, loaded: Rc<Loaded>, is_new: bool, cx: &mut Context<Self>) {
         let options = Options { start: 0.0, playing: true, gain: 0.0, speed: 1.0 };
         match loaded.open(cx.global::<Backend>(), &options, None) {
             Ok(screen) => {
@@ -219,6 +222,9 @@ impl CardHover {
                 self.previews.stage = Stage::Playing(Preview {
                     screen,
                     loaded,
+                    started: Instant::now(),
+                    is_new,
+                    has_played: false,
                     is_muted: true,
                     captions: Rc::new(RefCell::new(Overlay::small(look))),
                     caption_load: None,
@@ -241,6 +247,10 @@ impl CardHover {
             self.previews.stage = Stage::Idle;
             cx.notify();
         }
+    }
+
+    pub(super) fn has_preview(&self) -> bool {
+        !matches!(self.previews.stage, Stage::Idle)
     }
 
     pub(super) fn preview_position(&self) -> Option<f64> {
@@ -271,17 +281,33 @@ impl CardHover {
 
     fn on_preview_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.previews.is_frame_scheduled = false;
-        let is_drawn = self.is_drawn(window);
+        let is_in_sight = self.is_under_mouse(window);
         let Stage::Playing(preview) = &mut self.previews.stage else { return };
         let status = preview.screen.playback.status();
         if let Some(error) = &status.error {
             log::warn!("the preview stopped: {error}");
-            self.previews.breaks += 1;
-            self.previews.is_off |= self.previews.breaks >= MAX_BREAKS;
-        } else if status.position > 1.0 {
-            self.previews.breaks = 0;
+            let (started, is_new, has_played) = (preview.started, preview.is_new, preview.has_played);
+            let is_refused = is_refused_stream(error);
+            // Addresses end, and they're only good for the network that they were asked for from.
+            self.previews.answers.clear();
+            self.stop_preview(cx);
+            let Some(video_id) = self.video_id().cloned() else { return };
+            if !is_new {
+                if is_in_sight && self.may_play(cx) {
+                    self.load_preview(video_id, cx);
+                }
+            } else if is_refused && !has_played {
+                self.rest.begin(started);
+            } else {
+                self.rest.on_break(&video_id, started);
+            }
+            return;
         }
-        if !is_drawn || status.error.is_some() || status.phase == Phase::Ended || cx.reduce_motion() {
+        if !preview.has_played && status.position > 1.0 {
+            preview.has_played = true;
+            self.rest.on_played(preview.loaded.player.answered_at);
+        }
+        if !is_in_sight || status.phase == Phase::Ended || cx.reduce_motion() {
             return self.stop_preview(cx);
         }
         if preview.screen.playback.poll() {
@@ -406,10 +432,4 @@ impl CardHover {
                 .child(buttons),
         )
     }
-}
-
-// The connection may only have been gone for a moment. Everything else is YouTube's word.
-fn is_refusal(error: &Error) -> bool {
-    let is_offline = |error: &RequestError| error.status().is_none() && !error.is_decode();
-    error.is::<Refused>() || !error.chain().any(|cause| cause.downcast_ref().is_some_and(is_offline))
 }

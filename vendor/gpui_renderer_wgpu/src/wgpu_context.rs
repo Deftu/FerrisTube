@@ -34,6 +34,8 @@ pub struct DeviceErrorState {
     last_error: Mutex<(u64, Option<String>)>,
 }
 
+const LOGGED_ERRORS: u64 = 8;
+
 impl DeviceErrorState {
     fn install(device: &wgpu::Device) -> Arc<Self> {
         let errors = Arc::new(Self::default());
@@ -61,6 +63,10 @@ impl DeviceErrorState {
     fn record(&self, error: String) {
         let mut last_error = self.last_error.lock();
         last_error.0 = last_error.0.wrapping_add(1);
+        // The first one is the cause, and those after it often only follow from it.
+        if last_error.0 <= LOGGED_ERRORS {
+            log::error!("wgpu: {error}");
+        }
         last_error.1 = Some(error);
     }
 

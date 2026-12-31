@@ -1,4 +1,6 @@
 // Written for FerrisTube. See PATCHES.md.
+#[cfg(target_os = "android")]
+use anyhow::bail;
 use anyhow::{Context as _, Result, ensure};
 use gpui::{
     HdrParams, PaintSurface, SphereVideo, VideoFrame, VideoParams, VideoPicture, VideoPlanes,
@@ -26,11 +28,32 @@ pub(crate) struct Videos {
     sphere: Option<SpherePipeline>,
     no_bars: Option<wgpu::TextureView>,
     has_hdr: bool,
+    without: Without,
+    // The most that was ever left out, which was logged by then.
+    logged: Without,
+    // Frames with a video on this device.
+    frame_count: u32,
     #[cfg(target_os = "linux")]
     dma_bufs: DmaBufs,
     #[cfg(target_os = "android")]
     hardware_buffers: HardwareBuffers,
 }
+
+/// What videos do without because the driver refused a frame with it. Each step includes those above it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Without {
+    #[default]
+    Nothing,
+    /// Pictures that stay where the decoder put them. They're copied instead.
+    LentPictures,
+    /// Textures with 16 bits, and the light.
+    Extras,
+    /// The videos themselves, so that at least the rest of the window shows.
+    Videos,
+}
+
+// A device that is lost within this many frames with a video was probably lost because of it.
+const FIRST_FRAMES: u32 = 600;
 
 struct VideoTextures {
     id: u64,
@@ -76,6 +99,8 @@ impl Videos {
             self.textures.drain(..).for_each(|textures| textures.give_back(queue));
             self.params.clear();
             self.has_hdr = false;
+            // The next video may be one that works.
+            self.without = self.without.min(Without::Extras);
             return;
         }
         for textures in &mut self.textures {
@@ -93,7 +118,7 @@ impl Videos {
             }
             let frame = surface.video.source.frame(adapter);
             has_gap |= frame.is_none();
-            let draw = frame.and_then(|frame| {
+            let draw = frame.filter(|frame| self.shows(frame)).and_then(|frame| {
                 has_hdr |= frame.transfer != VideoTransfer::Sdr;
                 // A frame that can't be shown must not take the rest of the window with it.
                 self.prepare_one(tools, index, surface, frame)
@@ -109,6 +134,59 @@ impl Videos {
             textures.give_back(queue);
         }
         self.params.truncate(surfaces.len());
+        if self.draws.iter().any(Option::is_some) {
+            self.frame_count = self.frame_count.saturating_add(1);
+        }
+    }
+
+    fn shows(&self, frame: &VideoFrame) -> bool {
+        match self.without {
+            Without::Nothing | Without::LentPictures => true,
+            Without::Extras => !frame.keepalive.is::<VideoGlow>(),
+            Without::Videos => false,
+        }
+    }
+
+    /// After the driver refused a frame. Whether it had videos that can be drawn in a simpler way, or left out.
+    pub(crate) fn simplify(&mut self, queue: &wgpu::Queue, error: &str) -> bool {
+        if self.draws.is_empty() {
+            return false;
+        }
+        if self.without == Without::Videos {
+            // It fails without them too, so they aren't the reason.
+            self.without = Without::Nothing;
+            return false;
+        }
+        self.without = self.simpler();
+        if self.without > self.logged {
+            self.logged = self.without;
+            log::error!("a frame with a video failed, videos go on without {:?}: {error}", self.without);
+        }
+        self.textures.drain(..).for_each(|textures| textures.give_back(queue));
+        self.params.clear();
+        (self.glow, self.sphere, self.no_bars) = (None, None, None);
+        true
+    }
+
+    /// What the next device should do without, after this one was lost.
+    pub(crate) fn after_loss(&self) -> Without {
+        if (1..=FIRST_FRAMES).contains(&self.frame_count) { self.simpler() } else { self.without }
+    }
+
+    /// On a new device.
+    pub(crate) fn start_without(&mut self, without: Without) {
+        if without > Without::Nothing {
+            log::warn!("videos go on without {without:?}");
+        }
+        (self.without, self.logged) = (without, without);
+    }
+
+    fn simpler(&self) -> Without {
+        match self.without {
+            Without::Nothing if self.textures.iter().any(|textures| textures.lent.is_some()) => Without::LentPictures,
+            Without::Nothing | Without::LentPictures => Without::Extras,
+            Without::Extras | Without::Videos => Without::Videos,
+        }
     }
 
     /// Whether the last frame had an HDR video.
@@ -159,7 +237,8 @@ impl Videos {
         }
         let has_wide_formats = device
             .features()
-            .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
+            .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
+            && self.without < Without::Extras;
         let was_ten_bit = frame.ten_bit;
         frame.ten_bit &= has_wide_formats;
         let at = self.textures(device, queue, &frame, was_ten_bit)?;
@@ -238,6 +317,10 @@ impl Videos {
             VideoPicture::Planes(planes) => &**planes,
             #[cfg(target_os = "android")]
             VideoPicture::HardwareBuffer(buffer) => {
+                if self.without >= Without::LentPictures {
+                    buffer.refuse();
+                    bail!("the next pictures come in memory");
+                }
                 let taken =
                     self.hardware_buffers.textures(device, queue, &**buffer, format, was_ten_bit, &frame.keepalive);
                 let ([luma, chroma], lent) = taken.inspect_err(|_| buffer.refuse())?;
@@ -249,7 +332,9 @@ impl Videos {
             }
             #[cfg(target_os = "linux")]
             VideoPicture::DmaBuf(buffers) => {
-                let taken = if format.ten_bit == was_ten_bit {
+                let taken = if self.without >= Without::LentPictures {
+                    Err(anyhow::anyhow!("a frame with such a picture failed"))
+                } else if format.ten_bit == was_ten_bit {
                     self.dma_bufs.textures(device, &**buffers, format)
                 } else {
                     Err(anyhow::anyhow!("no textures with 16 bits"))

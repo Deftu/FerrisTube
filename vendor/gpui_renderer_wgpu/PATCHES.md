@@ -35,6 +35,11 @@ video surfaces, for Linux and Android:
 - `src/wgpu_renderer.rs`: `WgpuRenderer::take_lost_surface` says that a surface was lost, for a platform that can make a new
   one. Only Android asks so far.
 - `src/wgpu_corners.rs`: `WgpuRenderer::set_corner_radius` rounds the corners of the whole window.
+- `src/wgpu_renderer.rs`: `render_frame_or_less`. wgpu shows an empty window if the driver refuses a frame. One with a video is
+  drawn again instead, first with copied pictures, then with 8 bits and no light, and at last without the video. `Without` in
+  `src/wgpu_video.rs` has the steps. The next video starts at the second to last one. If the graphics card is lost soon after its
+  first video, the new device starts one step further. The log says so once for each step.
+- `src/wgpu_context.rs`: logs the first errors of a device, because the last one is often only a consequence.
 - `src/wgpu_context.rs`: asks for `TEXTURE_FORMAT_16BIT_NORM` where the graphics card has it.
 - `src/android_fonts.rs`: Android's fonts and which one to take for each script, because `cosmic-text` knows neither.
   `src/cosmic_text_system.rs` uses it on Android, and `Cargo.toml` has `sys-locale` and `unicode-script` for it.

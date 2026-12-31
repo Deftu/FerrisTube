@@ -5,7 +5,7 @@ use crate::wgpu_corners::WindowCorners;
 use crate::wgpu_glow::GlowTools;
 #[cfg(not(target_family = "wasm"))]
 use crate::wgpu_hdr::{HDR_FORMAT, HdrOutput, Made, display_headroom};
-use crate::wgpu_video::Videos;
+use crate::wgpu_video::{Videos, Without};
 use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
@@ -351,6 +351,8 @@ pub struct WgpuRenderer {
     device_errors: Arc<DeviceErrorState>,
     observed_error_generation: u64,
     last_surface_error: Option<String>,
+    /// For the videos of the next device.
+    without: Without,
     needs_redraw: bool,
     lost_surface: bool,
     #[cfg(not(target_family = "wasm"))]
@@ -608,6 +610,7 @@ impl WgpuRenderer {
             device_errors: Arc::clone(context.errors()),
             observed_error_generation: 0,
             last_surface_error: None,
+            without: Without::default(),
             needs_redraw: false,
             lost_surface: false,
             #[cfg(not(target_family = "wasm"))]
@@ -1350,18 +1353,19 @@ impl WgpuRenderer {
         let frame_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        if let Err(error) =
-            core.render_frame(
-                scene,
-                &frame_view,
-                size,
-                wgpu::Color::TRANSPARENT,
-                self.corner_radius,
-                None,
-            )
-        {
-            log::error!("{error:#}");
-            return false;
+        match core.render_frame_or_less(
+            scene,
+            &frame_view,
+            size,
+            self.corner_radius,
+            &self.device_errors,
+            &mut self.observed_error_generation,
+        ) {
+            Ok(error) => self.last_surface_error = error,
+            Err(error) => {
+                log::error!("{error:#}");
+                return false;
+            }
         }
 
         core.resources.queue.present(frame);
@@ -1584,6 +1588,30 @@ impl WgpuRendererCore {
 
     fn resources_mut(&mut self) -> &mut WgpuResources {
         &mut self.resources
+    }
+
+    /// Draws a frame, and again with simpler videos or without them while the driver refuses it. A refused
+    /// frame leaves the target as it was, and presenting that would show an empty window. Gives the error that
+    /// is left.
+    fn render_frame_or_less(
+        &mut self,
+        scene: &Scene,
+        target_view: &wgpu::TextureView,
+        size: Size<DevicePixels>,
+        corner_radius: f32,
+        errors: &DeviceErrorState,
+        observed_generation: &mut u64,
+    ) -> Result<Option<String>> {
+        loop {
+            self.render_frame(scene, target_view, size, wgpu::Color::TRANSPARENT, corner_radius, None)?;
+            let Some(error) = errors.observe_error(observed_generation) else {
+                return Ok(None);
+            };
+            let WgpuResources { videos, queue, .. } = &mut self.resources;
+            if errors.device_lost() || !videos.simplify(queue, &error) {
+                return Ok(Some(error));
+            }
+        }
     }
 
     fn render_frame(
@@ -2689,6 +2717,11 @@ impl WgpuRenderer {
             .as_ref()
             .is_none_or(|ctx| ctx.device_lost());
 
+        if let Some(core) = self.core() {
+            self.without = core.resources.videos.after_loss();
+        }
+        let without = self.without;
+
         let window_handle = window
             .window_handle()
             .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
@@ -2749,6 +2782,10 @@ impl WgpuRenderer {
             self.atlas.clone(),
         )?;
         self.set_subpixel_layout(is_bgr);
+        self.without = without;
+        if let Some(core) = self.core_mut() {
+            core.resources.videos.start_without(without);
+        }
 
         log::info!("GPU recovery complete");
         Ok(())

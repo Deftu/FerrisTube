@@ -1,7 +1,7 @@
 use std::mem::replace;
 
 use ferristube_phone_sys::{Turn, turn};
-use gpui::{Context, Task, Window, px};
+use gpui::{Context, Pixels, Size, Task, Window, px};
 
 use super::place::FILL;
 use super::{Player, PlayerEvent};
@@ -20,7 +20,16 @@ pub struct FullScreen {
     turns: Option<Task<()>>,
 }
 
+fn is_sideways(space: Size<Pixels>) -> bool {
+    space.width > space.height && space.height < px(PHONE)
+}
+
 impl Player {
+    // Whether there's only room for the video, as on a phone on its side. Nothing below it has to be laid out for that.
+    pub fn is_alone(&self, window: &Window) -> bool {
+        is_sideways(window.viewport_size()) && self.is_whole() && self.place.is_settled()
+    }
+
     pub fn is_full(&self) -> bool {
         self.full.is_on
     }
@@ -54,8 +63,7 @@ impl Player {
 
     // Belongs in every render, as the phone turns whenever it wants.
     pub(super) fn follow_full(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let space = window.viewport_size();
-        let is_sideways = space.width > space.height && space.height < px(PHONE);
+        let is_sideways = is_sideways(window.viewport_size());
         let before = self.full.was_sideways.replace(is_sideways);
         let is_turned = before.is_some_and(|before| before != is_sideways);
         if is_turned {

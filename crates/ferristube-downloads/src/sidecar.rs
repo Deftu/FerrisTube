@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use log::Level;
 use serde_json::{Map, Value, from_slice, json, to_vec_pretty};
 use tempfile::Builder;
 
@@ -21,7 +22,7 @@ const AGE_LIMIT: u32 = 18;
 pub fn write_details(saved: &Saved, comments: &[SavedComment], beside: &Path) -> Result<PathBuf, Problem> {
     let path = beside.with_extension(EXTENSION);
     let failed = |error: &dyn Display| {
-        log::warn!("writing the details of {}: {error}", saved.id);
+        saved.id.note(Level::Warn, format_args!("writing its details: {error}"));
         Problem::new(ProblemKind::Export, "The details weren't saved.")
     };
     // The person was only asked about the video's own file.

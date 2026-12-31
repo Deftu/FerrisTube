@@ -10,13 +10,14 @@ use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{Theme, black};
 use ferristube_ui::{CreateLink, create_links};
 use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
-    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, px,
+    Pixels, SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div,
+    moved, px,
 };
 use url::Url;
 
@@ -35,6 +36,7 @@ use crate::notice::Notice;
 use crate::notifications_page::NotificationsPage;
 use crate::on_air::OnAir;
 use crate::pages::{Page, Pages};
+use crate::piece::{Piece, filled, filled_while};
 use crate::player::{Player, PlayerEvent};
 use crate::playlist_page::PlaylistPage;
 use crate::post::{PostPage, Viewer};
@@ -64,6 +66,9 @@ const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 pub struct Shell {
     tab: Tab,
     marks: Marks,
+    // The bar with the tabs, and what it was drawn for.
+    tab_bar: Entity<Piece<Self>>,
+    bar: Option<Bar>,
     home: Entity<Home>,
     subscriptions: Entity<Home>,
     looked: SystemTime,
@@ -94,7 +99,17 @@ pub struct Shell {
     lean: Spring,
     is_from_right: bool,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 14],
+    _subscriptions: [Subscription; 12],
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Bar {
+    tab: Tab,
+    // Dark below a Short, whatever the theme is.
+    is_dark: bool,
+    // The page goes on behind it.
+    is_glass: bool,
+    below: Pixels,
 }
 
 // What the back gesture leaves, decided as it begins.
@@ -151,7 +166,6 @@ impl Shell {
             }),
             cx.subscribe_in(&shorts, window, Self::on_page),
             cx.subscribe_in(&composer, window, Self::on_page),
-            cx.observe(&viewer, |_, _, cx| cx.notify()),
             cx.subscribe(&Drafts::of(cx), |this, _, event, cx| {
                 if let DraftEvent::Say(text) = event {
                     this.say(text.clone(), cx);
@@ -180,13 +194,15 @@ impl Shell {
                 }
                 PlayerEvent::Say(text) => this.say(text.clone(), cx),
                 PlayerEvent::Menu(menu) => this.sheet.update(cx, |sheet, cx| sheet.open(menu.clone(), cx)),
+                PlayerEvent::Renew(menu) => {
+                    this.sheet.update(cx, |sheet, cx| sheet.renew(menu.clone(), cx));
+                }
                 PlayerEvent::Needs(deed) => this.ask_to_sign_in(*deed, cx),
                 PlayerEvent::Write(writing) => {
                     this.composer.update(cx, |composer, cx| composer.open(writing.as_ref().clone(), window, cx));
                 }
                 PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
-            cx.observe(&sheet, |_, _, cx| cx.notify()),
             cx.observe_global::<Tools>(Self::follow_tools),
             cx.observe_window_appearance(window, |this, window, cx| {
                 // Over a Short, it only says what the app itself has asked for.
@@ -205,9 +221,18 @@ impl Shell {
                 }
             })
         });
+        let images = cx.new(|_| RecentImages::default());
+        let (whole, unused) = (window.window_handle(), images.downgrade());
+        // The app is put aside, and the system ends those first that take up the most.
+        let let_go = move |cx: &mut App| {
+            let _ = whole.update(cx, |_, window, cx| unused.update(cx, |images, cx| images.let_go(window, cx)));
+        };
+        cx.on_memory_warning(let_go).detach();
         let mut this = Self {
             tab: Tab::default(),
             marks: Marks::default(),
+            tab_bar: Piece::new(Self::render_tabs, cx),
+            bar: None,
             home,
             subscriptions,
             looked: SystemTime::now(),
@@ -227,7 +252,7 @@ impl Shell {
             bell: cx.new(Bell::new),
             sheet,
             notice: cx.new(|_| Notice::new()),
-            images: cx.new(|_| RecentImages::default()),
+            images,
             back: None,
             turn: None,
             lean: Spring::at(0.0),
@@ -934,8 +959,30 @@ impl Shell {
         }
         if is_over {
             self.back = None;
+            cx.notify();
+        } else {
+            window.redraw_view(cx.entity_id());
         }
-        cx.notify();
+    }
+
+    fn render_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let is_dark = self.bar.is_some_and(|bar| bar.is_dark);
+        let theme = if is_dark { &self.dark } else { cx.global::<Theme>() };
+        let (tabs, creator) = (cx.weak_entity(), cx.weak_entity());
+        tab_bar(
+            self.tab,
+            &self.marks,
+            window.insets().safe_area.bottom,
+            is_behind_bar(&self.shown()),
+            theme,
+            move |tab, _, cx| {
+                let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
+            },
+            move |_, cx| {
+                let _ = creator.update(cx, |this, cx| this.offer_to_create(cx));
+            },
+        )
+        .into_any_element()
     }
 
     fn view(&self, shown: &Shown) -> AnyElement {
@@ -943,10 +990,10 @@ impl Shell {
         match shown {
             Shown::Page(page) => page.view(),
             // It stays as it was drawn while something else moves.
-            Shown::Tab(Tab::Home) => self.home.clone().cached(style).into_any_element(),
-            Shown::Tab(Tab::Shorts) => self.shorts.clone().cached(style).into_any_element(),
-            Shown::Tab(Tab::Subscriptions) => self.subscriptions.clone().cached(style).into_any_element(),
-            Shown::Tab(Tab::You) => self.you.clone().cached(style).into_any_element(),
+            Shown::Tab(Tab::Home) => self.home.clone().kept(style).into_any_element(),
+            Shown::Tab(Tab::Shorts) => self.shorts.clone().kept(style).into_any_element(),
+            Shown::Tab(Tab::Subscriptions) => self.subscriptions.clone().kept(style).into_any_element(),
+            Shown::Tab(Tab::You) => self.you.clone().kept(style).into_any_element(),
         }
     }
 
@@ -1024,36 +1071,34 @@ impl Render for Shell {
         if are_dark != self.has_dark_bars {
             cx.defer_in(window, move |this, _, cx| this.follow_bars(are_dark, cx));
         }
-        let pages = self.render_pages(window, cx);
+        // On its side, a phone would lay them out for a width that nobody sees them in.
+        let is_alone = self.player.read(cx).is_alone(window);
+        let pages = (!is_alone).then(|| self.render_pages(window, cx));
         let theme = cx.global::<Theme>().clone();
         // A black theme stays black.
         let is_light = theme.text != self.dark.text;
-        let bars = if shorts.is_some() && is_light { &self.dark } else { &theme };
-        let safe = window.insets().safe_area;
-        let (tabs, creator) = (cx.weak_entity(), cx.weak_entity());
+        let below = window.insets().safe_area.bottom;
+        let is_glass = is_behind_bar(&self.shown());
+        let bar = Bar { tab: self.tab, is_dark: shorts.is_some() && is_light, is_glass, below };
+        let is_same = self.bar.replace(bar) == Some(bar);
         div()
             .relative()
             .size_full()
             .image_cache(self.images.clone())
             .font_family(theme.font.clone())
             .text_size(px(14.0))
-            .bg(theme.background)
+            .bg(if is_alone { black(1.0) } else { theme.background.into() })
             .text_color(theme.text)
-            .child(div().absolute().inset_0().child(pages))
-            .child(div().absolute().bottom_0().left_0().w_full().child(tab_bar(
-                self.tab,
-                &self.marks,
-                safe.bottom,
-                is_behind_bar(&self.shown()),
-                bars,
-                move |tab, _, cx| {
-                    let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
-                },
-                move |_, cx| {
-                    let _ = creator.update(cx, |this, cx| this.offer_to_create(cx));
-                },
-            )))
-            .child(self.player.clone())
+            .children(
+                pages
+                    .map(|pages| {
+                        let bar = div().absolute().bottom_0().left_0().w_full().h(bar_height(window));
+                        [div().absolute().inset_0().child(pages), bar.child(filled_while(is_same, &self.tab_bar))]
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
+            .child(div().absolute().inset_0().child(filled(&self.player)))
             .child(self.viewer.clone())
             .child(self.composer.clone())
             .child(self.notice.clone())

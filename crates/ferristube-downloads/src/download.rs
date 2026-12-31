@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Error, Result as AnyResult, ensure};
 use ferristube_player::{LARGEST_PART, Location, StreamPart, StreamRefused};
+use log::Level;
 use reqwest::{Client, StatusCode};
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
@@ -234,7 +235,7 @@ impl Job {
             Part::Audio => self.manifest.audio.replace(new),
         };
         if let Some(old) = old {
-            log::info!("{}: YouTube has another file now, starting over", self.manifest.id);
+            self.manifest.id.note(Level::Info, format_args!("YouTube has another file now, starting over"));
             let folder = self.folder.clone();
             blocking(move || folder.remove_file(&old.name)).await?;
         }
@@ -293,7 +294,7 @@ impl Job {
                 }
                 Err(FetchEnd::Changed | FetchEnd::Refused(StatusCode::RANGE_NOT_SATISFIABLE)) if !has_changed => {
                     has_changed = true;
-                    log::info!("{}: the size changed, starting over", self.manifest.id);
+                    self.manifest.id.note(Level::Info, format_args!("the size changed, starting over"));
                     self.found = None;
                     stream = self.address(part, track).await?;
                     if let Some(media) = self.media(part) {
@@ -320,7 +321,7 @@ impl Job {
                 ended => {
                     attempts += 1;
                     if let Err(FetchEnd::Network(error)) = ended {
-                        log::warn!("{}: download failed (attempt {attempts}): {error:#}", self.manifest.id);
+                        self.manifest.id.note(Level::Warn, format_args!("it failed (attempt {attempts}): {error:#}"));
                     }
                     if attempts >= MAX_ATTEMPTS {
                         return Err(Problem::network().into());

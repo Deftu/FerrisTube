@@ -1,10 +1,10 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::mem::take;
+use std::mem::{replace, take};
 use std::sync::Arc;
 
 use ferristube_backend::LeftOff;
-use ferristube_downloads::{Item, ProblemKind, State};
+use ferristube_downloads::{Item, ProblemKind, Snapshot, State};
 use ferristube_ui::downloads::{Kind, finished_at, megabytes};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -37,6 +37,8 @@ const LAST_SPACE: f32 = 140.0;
 // Everything that is downloaded, or on its way.
 pub struct DownloadsPage {
     list: Entity<DownloadList>,
+    // What the rows are made of.
+    snapshot: Arc<Snapshot>,
     rows: Vec<Row>,
     left_off: LeftOff,
     // How much all of it takes up, and what is still free.
@@ -60,6 +62,7 @@ impl DownloadsPage {
             _list: cx.observe(&list, |this, _, cx| this.follow(cx)),
             _tools: cx.observe_global::<Tools>(Self::look_again),
             list,
+            snapshot: Arc::default(),
             rows: Vec::new(),
             left_off,
             size: 0,
@@ -82,6 +85,10 @@ impl DownloadsPage {
     fn follow(&mut self, cx: &mut Context<Self>) {
         let list = self.list.read(cx);
         let snapshot = list.known().snapshot().clone();
+        let before = replace(&mut self.snapshot, snapshot.clone());
+        if self.renew(&before, cx) {
+            return;
+        }
         let mut old: HashMap<_, _> = take(&mut self.rows).into_iter().map(|row| (row.id, row)).collect();
         let is_better = cx.global::<Tools>().has_better_titles();
         let mut waiting = 0;
@@ -115,6 +122,42 @@ impl DownloadsPage {
             }));
         }
         cx.notify();
+    }
+
+    // While one of them loads, only its own row changes, several times a second. Returns false if there's more to do.
+    fn renew(&mut self, before: &Snapshot, cx: &mut Context<Self>) -> bool {
+        let now = self.snapshot.clone();
+        let is_as_far = |old: &State, new: &State| {
+            old == new || matches!((old, new), (State::Downloading { .. }, State::Downloading { .. }))
+        };
+        let is_place = |(old, new): (&Arc<Item>, &Arc<Item>)| old.id == new.id && is_as_far(&old.state, &new.state);
+        let is_same = !self.rows.is_empty()
+            && before.items.len() == now.items.len()
+            && Arc::ptr_eq(&before.damaged, &now.damaged)
+            && before.items.iter().zip(&now.items).all(is_place);
+        if !is_same {
+            return false;
+        }
+        let is_better = cx.global::<Tools>().has_better_titles();
+        let changed = before.items.iter().zip(&now.items).filter(|(old, new)| !Arc::ptr_eq(old, new));
+        let mut has_changed = false;
+        for (_, item) in changed {
+            let Some(row) = self.rows.iter_mut().find(|row| row.id == item.id) else { return false };
+            let Some((place, kind)) = row.text.as_ref().map(|text| (text.place, text.kind)) else { return false };
+            *row = Row::new(item.clone(), place, is_better, &self.left_off);
+            // Another kind has another place in the list.
+            if row.text.as_ref().is_none_or(|text| text.kind != kind) {
+                return false;
+            }
+            has_changed = true;
+        }
+        if has_changed {
+            self.size = now.items.iter().map(|item| item.saved).sum();
+            self.write_sizes();
+        }
+        // What is saved as a file has its progress in the list itself.
+        cx.notify();
+        true
     }
 
     fn write_sizes(&mut self) {

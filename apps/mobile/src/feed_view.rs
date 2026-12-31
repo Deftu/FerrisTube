@@ -9,8 +9,9 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, AnyView, App, Context, Corners, Div, Entity, EventEmitter, FontWeight, ListAlignment, ListOffset,
-    ListScrollEvent, ListState, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window, div, list, px,
+    AnyElement, AnyView, App, ClickEvent, Context, Corners, Div, Entity, EventEmitter, FontWeight, ListAlignment,
+    ListOffset, ListScrollEvent, ListState, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window, div,
+    list, px,
 };
 
 use crate::channel_card::ChannelCard;
@@ -22,6 +23,7 @@ use crate::sheet::{Entry, Menu};
 use crate::shorts_shelf::{Shelf, short_card};
 use crate::small_row::{small_card, small_row, waiting_small_row};
 use crate::soon::wide_button;
+use crate::stand::Stand;
 use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::trailer::Trailer;
@@ -79,7 +81,9 @@ pub struct FeedView {
     items: Sifted<Item>,
     // Which of the items each line shows.
     lines: Vec<Range<usize>>,
+    width: Pixels,
     columns: usize,
+    stand: Stand,
     list: ListState,
     next: Option<String>,
     empty_pages: usize,
@@ -135,8 +139,10 @@ impl FeedView {
     // `header` scrolls along, above everything else.
     pub fn new(kind: Kind, header: Option<AnyView>, cx: &mut Context<Self>) -> Self {
         let list = ListState::new(ABOVE + 1, ListAlignment::Top, px(OVERDRAW));
-        let this = cx.weak_entity();
+        let (this, stand) = (cx.weak_entity(), Stand::default());
+        let scrolled = stand.clone();
         list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
+            scrolled.forget();
             let _ = this.update(cx, |this, cx| {
                 if event.visible_range.end + EARLY >= event.count {
                     this.load_more(cx);
@@ -156,7 +162,9 @@ impl FeedView {
             sieve: None,
             items: Sifted::default(),
             lines: Vec::new(),
+            width: px(0.0),
             columns: 1,
+            stand,
             list,
             next: None,
             empty_pages: 0,
@@ -187,12 +195,31 @@ impl FeedView {
         }
         self.items.sift(hides(sieve));
         self.lines.clear();
+        self.stand.forget();
         self.list.reset(ABOVE + 1);
         self.arrange();
-        if self.lines.len() < EARLY {
+        // What was hidden can show now, and the other way round. What YouTube itself had to say stays.
+        let is_hidden = matches!(self.state, State::Empty(_)) && self.items.count() > 0;
+        if is_hidden || matches!(self.state, State::Shown | State::Paused) {
+            self.empty_pages = 0;
+            self.state = match self.items.is_empty() && self.next.is_none() {
+                true => State::Empty(self.nothing()),
+                false => State::Shown,
+            };
+        }
+        self.fill(cx);
+        cx.notify();
+    }
+
+    // Without enough on the page, nothing scrolls and nothing else asks for more.
+    fn fill(&mut self, cx: &mut Context<Self>) {
+        if self.empty_pages < MAX_EMPTY_PAGES && (self.lines.len() < EARLY || self.empty_pages > 0) {
             self.load_more(cx);
         }
-        cx.notify();
+    }
+
+    fn nothing(&self) -> SharedString {
+        if self.kind == Kind::Search { "Nothing found" } else { "Nothing here" }.into()
     }
 
     pub fn set(&mut self, feed: Feed, cx: &mut Context<Self>) {
@@ -238,6 +265,7 @@ impl FeedView {
     }
 
     pub fn go_up(&self) {
+        self.stand.forget();
         self.list.scroll_to(ListOffset::default());
     }
 
@@ -249,6 +277,7 @@ impl FeedView {
 
     // For a page with several lists below one header.
     pub fn scroll_header(&self, offset: Pixels) {
+        self.stand.forget();
         self.list.scroll_to(ListOffset { item_ix: 0, offset_in_item: offset });
     }
 
@@ -258,6 +287,7 @@ impl FeedView {
 
     fn clear(&mut self) {
         let was_below = self.list.logical_scroll_top().item_ix >= ABOVE;
+        self.stand.forget();
         self.items.clear();
         let old = take(&mut self.lines).len();
         self.list.splice(ABOVE..ABOVE + old, 0);
@@ -286,14 +316,10 @@ impl FeedView {
             _ if is_too_empty && self.next.is_some() => State::Paused,
             _ if !self.items.is_empty() || self.next.is_some() => State::Shown,
             Some(message) => State::Empty(message.title.into()),
-            None if self.kind == Kind::Search => State::Empty("Nothing found".into()),
-            None => State::Empty("Nothing here".into()),
+            None => State::Empty(self.nothing()),
         };
         self.list.remeasure_items(ABOVE + self.lines.len()..ABOVE + self.lines.len() + 1);
-        // Without an item on the page, nothing else asks for the next one.
-        if self.items.is_empty() {
-            self.load_more(cx);
-        }
+        self.fill(cx);
         cx.notify();
     }
 
@@ -397,12 +423,18 @@ impl FeedView {
     fn follow_width(&mut self, width: f32) {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
         let columns = (width / COLUMN).clamp(1.0, 4.0) as usize;
+        if self.width == px(width) {
+            return;
+        }
+        self.width = px(width);
+        self.stand.note(&self.list, &self.lines, ABOVE);
         if self.columns != columns {
             self.columns = columns;
             self.lines.clear();
             self.list.reset(ABOVE + 1);
             self.arrange();
         }
+        self.stand.find(&self.list, &self.lines, ABOVE);
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
@@ -559,8 +591,7 @@ impl FeedView {
                     .into_any_element()
             }
             [Item::Channel(channel)] => {
-                let go = PageEvent::Go(Destination::channel(channel.id.to_string()));
-                channel.view(line, theme).on_click(emits(go, cx)).into_any_element()
+                channel.view(line, theme).on_click(opens_channel(&channel.id, cx)).into_any_element()
             }
             [Item::Post(post, _)] => post.clone().into_any_element(),
             [Item::Trailer(trailer, _)] => trailer.clone().into_any_element(),
@@ -592,10 +623,7 @@ impl FeedView {
                         small_row(index, video, theme, emits(open, cx), offer, cx).into_any_element()
                     } else {
                         let offer = PageEvent::Offer(video.clone());
-                        let channel = video
-                            .channel_id
-                            .as_ref()
-                            .map(|id| emits(PageEvent::Go(Destination::channel(id.to_string())), cx));
+                        let channel = video.channel_id.as_ref().map(|id| opens_channel(id, cx));
                         let row = video_row(index, video, width, emits(open, cx), emits(offer, cx), channel, cx);
                         row.into_any_element()
                     };
@@ -694,6 +722,13 @@ fn passes(
     let this = cx.weak_entity();
     move |video, _, cx| {
         let _ = this.update(cx, |_, cx| cx.emit(event(video)));
+    }
+}
+
+fn opens_channel(id: &SharedString, cx: &Context<FeedView>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+    let (this, id) = (cx.weak_entity(), id.clone());
+    move |_, _, cx| {
+        let _ = this.update(cx, |_, cx| cx.emit(PageEvent::Go(Destination::channel(id.to_string()))));
     }
 }
 

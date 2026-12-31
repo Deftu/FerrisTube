@@ -19,6 +19,7 @@ impl Player {
     // The captions stay in sight, with a sample of the new look.
     pub(super) fn open_caption_looks(&mut self, cx: &mut Context<Self>) {
         self.controls_until = None;
+        cx.notify();
         let look = &cx.global::<Settings>().captions.look;
         let mut entries: Vec<_> = LOOKS
             .iter()

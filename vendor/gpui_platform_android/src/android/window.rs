@@ -718,6 +718,11 @@ impl PlatformWindow for AndroidWindow {
             return;
         }
         let is_shown = renderer.draw(scene);
+        if renderer.take_lost_surface() {
+            log::warn!("the surface was lost, making a new one");
+            renderer.unconfigure_surface();
+            self.0.surface.borrow_mut().replaced(false);
+        }
         self.0.has_drawn.set(is_shown);
         if renderer.is_switching_hdr() {
             self.0.needs_present.set(true);

@@ -151,10 +151,9 @@ impl Watch {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_transcript_line(index, cx));
             list(self.transcript.lines.clone(), lines).size_full().into_any_element()
         };
-        let insets = window.insets();
         div()
             .size_full()
-            .pb(insets.ime.bottom.max(insets.safe_area.bottom))
+            .pb(window.keyboard().bottom.max(window.insets().safe_area.bottom))
             .flex()
             .flex_col()
             .child(field)

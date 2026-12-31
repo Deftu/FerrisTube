@@ -5,6 +5,7 @@ use gpui::{Context, Pixels, Task, Window};
 
 use super::short::Short;
 use super::{ShortsPage, space};
+use crate::slide_up::follow;
 use crate::strip::SETTLE;
 use crate::touch::{Pull, pass_tap};
 
@@ -93,7 +94,7 @@ impl ShortsPage {
                 self.snap(direction, -speed / height, cx);
             }
         }
-        cx.notify();
+        follow(pull.is_moving(), window, cx);
     }
 
     #[expect(clippy::cast_precision_loss, reason = "nobody goes through that many")]

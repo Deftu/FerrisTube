@@ -63,6 +63,19 @@ impl Entry {
 }
 
 impl RecentImages {
+    // For when the system is short of memory. Whatever isn't on screen can load again.
+    pub fn let_go(&mut self, window: &mut Window, cx: &mut App) {
+        let mut gone = Vec::new();
+        self.images.retain(|_, entry| {
+            let Some(loaded) = entry.image.get().filter(|_| !entry.is_on_screen(window)) else { return true };
+            gone.extend(loaded.ok());
+            false
+        });
+        for image in gone {
+            cx.drop_image(image, Some(window));
+        }
+    }
+
     fn trim(&mut self, window: &mut Window, cx: &mut App) {
         let mut cost: usize = self.images.values().filter_map(Entry::cost).sum();
         if cost <= MAX_PIXELS {

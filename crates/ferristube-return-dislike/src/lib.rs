@@ -11,7 +11,7 @@ use futures::future::BoxFuture;
 use moka::future::Cache;
 use parking_lot::Mutex;
 use reqwest::header::{RETRY_AFTER, USER_AGENT};
-use reqwest::{Client, Response, StatusCode};
+use reqwest::{Client, Error, Response, StatusCode};
 use serde::Deserialize;
 
 use crate::voter::Voter;
@@ -78,14 +78,18 @@ impl ReturnDislike {
             .timeout(TIMEOUT)
             .send()
             .await
+            // It has the video in it, and other people can get to read the log.
+            .map_err(Error::without_url)
             .context("asking Return YouTube Dislike for votes")?;
         match response.status() {
             StatusCode::NOT_FOUND => return Ok(None),
             StatusCode::TOO_MANY_REQUESTS => *self.paused_until.lock() = Some(Instant::now() + pause(&response)),
             _ => {}
         }
-        let response = response.error_for_status().context("asking Return YouTube Dislike for votes")?;
-        let votes: Votes = response.json().await.context("reading Return YouTube Dislike's answer")?;
+        let response = response.error_for_status().map_err(Error::without_url);
+        let response = response.context("asking Return YouTube Dislike for votes")?;
+        let votes = response.json().await.map_err(Error::without_url);
+        let votes: Votes = votes.context("reading Return YouTube Dislike's answer")?;
         Ok(Some(Dislikes { likes: votes.likes.max(0) as u64, dislikes: votes.dislikes.max(0) as u64 }))
     }
 }

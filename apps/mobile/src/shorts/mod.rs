@@ -11,7 +11,7 @@ mod swipe;
 mod system;
 
 use std::cell::Cell;
-use std::mem::take;
+use std::mem::{replace, take};
 use std::rc::Rc;
 
 use anyhow::Result;
@@ -23,14 +23,15 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, Pixels, Role, Size, StyleRefinement, Subscription, Task, Window, div,
-    img, px, rgb, size,
+    AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, Size, Subscription, Task, Window, div, img, moved,
+    point, px, rgb, size,
 };
 
 use self::panel::PanelState;
 use self::short::{Manner, Short, ShortEvent};
 use crate::destination::PageEvent;
 use crate::on_air::{OnAir, Source};
+use crate::piece::{Piece, filled, filled_while};
 use crate::player::Player;
 use crate::press::Touchable;
 use crate::strip::Strip;
@@ -71,6 +72,8 @@ pub struct ShortsPage {
     manner: Rc<Cell<Manner>>,
     panel: PanelState,
     comments: Entity<Comments>,
+    // The buttons on top.
+    bar: Entity<Piece<Self>>,
     // Whether it's the page on top, in a window that shows.
     is_shown: bool,
     is_visible: bool,
@@ -152,6 +155,7 @@ impl ShortsPage {
             manner: Rc::new(Cell::new(manner(1.0, window))),
             panel: PanelState::new(),
             comments,
+            bar: Piece::new(Self::render_bar, cx),
             is_shown: false,
             is_visible: true,
             goes_on: false,
@@ -522,8 +526,7 @@ impl ShortsPage {
         }
     }
 
-    fn render_bar(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let safe = window.insets().safe_area;
+    fn render_bar(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let button = |id: &'static str, icon: Icon, label: &'static str, event: PageEvent| {
             div()
                 .id(id)
@@ -540,14 +543,12 @@ impl ShortsPage {
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
         };
         div()
-            .absolute()
-            .top(safe.top)
-            .left(safe.left)
-            .right(safe.right)
+            .size_full()
             .flex()
             .children(self.is_over.then(|| button("back", Icon::Back, "Back", PageEvent::Leave)))
             .child(div().flex_1())
             .child(button("search", Icon::Search, "Search", PageEvent::Search))
+            .into_any_element()
     }
 }
 
@@ -557,7 +558,7 @@ impl Render for ShortsPage {
         let height = space(window).height;
         let covered = self.panel.covers();
         if self.strip.is_moving() && !self.strip.is_held() {
-            window.request_animation_frame();
+            window.request_motion_frame();
         }
         let value = self.strip.value();
         let mut shorts = Vec::with_capacity(self.slots.len());
@@ -566,14 +567,12 @@ impl Render for ShortsPage {
             let away = slot.place as f32 - value;
             if away.abs() < 1.0 {
                 let covered = if slot.index == self.at { covered } else { 0.0 };
-                slot.view.update(cx, |short, _| short.covered = covered);
-                let view = slot.view.clone();
-                // Whatever isn't drawn from the cache is drawn anew, so the first frame without a sheet is too.
-                let view = match covered > 0.0 {
-                    true => view.into_any_element(),
-                    false => view.cached(StyleRefinement::default().size_full()).into_any_element(),
-                };
-                shorts.push(div().absolute().left_0().top(height * away).size_full().child(view).into_any_element());
+                let is_same = slot
+                    .view
+                    .update(cx, |short, _| replace(&mut short.covered, covered).to_bits() == covered.to_bits());
+                let by = Move { shift: point(px(0.0), height * away), ..Move::default() };
+                let short = moved(filled_while(is_same, &slot.view), by);
+                shorts.push(div().absolute().inset_0().child(short).into_any_element());
             } else {
                 // Its poster is there before a finger is.
                 let poster = img(slot.view.read(cx).poster.clone()).size_0();
@@ -585,6 +584,8 @@ impl Render for ShortsPage {
             place.child(Player::render_spinner(32.0))
         });
         let panel = self.render_panel(window, cx);
+        let safe = window.insets().safe_area;
+        let bar = div().absolute().top(safe.top).left(safe.left).right(safe.right).h(px(TOP_BAR));
         div()
             .id("shorts")
             .relative()
@@ -595,7 +596,7 @@ impl Render for ShortsPage {
             .children(shorts)
             .children(self.render_first(cx))
             .children(waiting)
-            .when(covered < 1.0, |page| page.child(self.render_bar(window, cx)))
+            .when(covered < 1.0, |page| page.child(bar.child(filled(&self.bar))))
             .children(panel)
     }
 }

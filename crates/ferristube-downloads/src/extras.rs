@@ -3,6 +3,7 @@ use std::mem::take;
 
 use anyhow::Error;
 use futures::{StreamExt, stream};
+use log::Level;
 
 use crate::captions::SavedCue;
 use crate::choice::Quality;
@@ -45,7 +46,7 @@ impl Job {
                 Err(error) if self.task == Task::Refill => return Err(Problem::from_site(&error).into()),
                 // The ones from before the pause are still there. Only what was missing then still is.
                 Err(error) if self.manifest.has_details => {
-                    log::warn!("{}: {error:#}", self.manifest.id);
+                    self.manifest.id.note(Level::Warn, format_args!("{error:#}"));
                     self.manifest.missing = was_missing;
                 }
                 Err(error) => self.miss(DETAILS, &error),
@@ -123,7 +124,7 @@ impl Job {
                 self.manifest.thumbnail = Some(name);
             }
             Err(error) if self.manifest.thumbnail.is_some() => {
-                log::warn!("{}: keeping the old thumbnail: {error:#}", self.manifest.id);
+                self.manifest.id.note(Level::Warn, format_args!("keeping the old thumbnail: {error:#}"));
             }
             Err(error) => self.miss("Thumbnail", &error),
         }
@@ -144,7 +145,7 @@ impl Job {
         let load = |(name, address): (String, String)| async move {
             let bytes = video.picture(&address).await?;
             let Some((bytes, extension)) = bytes.and_then(|bytes| extension(&bytes).map(|it| (bytes, it))) else {
-                log::info!("{id}: no picture at {address}");
+                log::debug!("{id}: no picture at {address}");
                 return Ok(None);
             };
             let (folder, file) = (folder.clone(), format!("{name}.{extension}"));
@@ -208,7 +209,7 @@ impl Job {
     }
 
     fn miss(&mut self, what: &str, error: &Error) {
-        log::warn!("{}: {what}: {error:#}", self.manifest.id);
+        self.manifest.id.note(Level::Warn, format_args!("{what}: {error:#}"));
         if !self.manifest.missing.iter().any(|missing| missing == what) {
             self.manifest.missing.push(what.to_owned());
         }

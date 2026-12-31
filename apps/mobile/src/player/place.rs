@@ -78,7 +78,7 @@ pub struct Screen {
     pub safe: Edges<Pixels>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
     pub picture: Bounds<Pixels>,
     pub radius: Pixels,
@@ -138,6 +138,11 @@ impl Place {
     // Whether it's across the page, or about to be.
     pub fn is_whole(&self) -> bool {
         self.shown.target() == 1.0
+    }
+
+    // Neither coming, nor growing, nor going away.
+    pub fn is_settled(&self) -> bool {
+        !self.shown.is_running() && !self.risen.is_running() && !self.fading.is_running()
     }
 
     pub fn aside(&self) -> Option<Side> {

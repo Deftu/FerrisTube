@@ -250,8 +250,7 @@ use field;
 
 impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let insets = window.insets();
-        let safe = insets.safe_area;
+        let safe = window.insets().safe_area;
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar(self.title().into(), &theme, move |window, cx| {
@@ -275,7 +274,7 @@ impl Render for SettingsPage {
             .pt(safe.top)
             .pl(safe.left)
             .pr(safe.right)
-            .pb(insets.ime.bottom)
+            .pb(window.keyboard().bottom)
             .flex()
             .flex_col()
             .bg(theme.background)

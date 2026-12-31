@@ -53,18 +53,18 @@ impl Page {
     pub fn view(&self) -> AnyElement {
         let style = StyleRefinement::default().size_full();
         match self {
-            Self::List(page) => page.clone().cached(style).into_any_element(),
-            Self::Search(page) => page.clone().cached(style).into_any_element(),
-            Self::Channel(page) => page.clone().cached(style).into_any_element(),
-            Self::Playlist(page) => page.clone().cached(style).into_any_element(),
-            Self::Topic(page) => page.clone().cached(style).into_any_element(),
-            Self::Sound(page) => page.clone().cached(style).into_any_element(),
-            Self::Shorts(page) => page.clone().cached(style).into_any_element(),
-            Self::Post(page) => page.clone().cached(style).into_any_element(),
-            Self::Notifications(page) => page.clone().cached(style).into_any_element(),
-            Self::Computers(page) => page.clone().cached(style).into_any_element(),
-            Self::Downloads(page) => page.clone().cached(style).into_any_element(),
-            Self::Settings(page) => page.clone().cached(style).into_any_element(),
+            Self::List(page) => page.clone().kept(style).into_any_element(),
+            Self::Search(page) => page.clone().kept(style).into_any_element(),
+            Self::Channel(page) => page.clone().kept(style).into_any_element(),
+            Self::Playlist(page) => page.clone().kept(style).into_any_element(),
+            Self::Topic(page) => page.clone().kept(style).into_any_element(),
+            Self::Sound(page) => page.clone().kept(style).into_any_element(),
+            Self::Shorts(page) => page.clone().kept(style).into_any_element(),
+            Self::Post(page) => page.clone().kept(style).into_any_element(),
+            Self::Notifications(page) => page.clone().kept(style).into_any_element(),
+            Self::Computers(page) => page.clone().kept(style).into_any_element(),
+            Self::Downloads(page) => page.clone().kept(style).into_any_element(),
+            Self::Settings(page) => page.clone().kept(style).into_any_element(),
         }
     }
 

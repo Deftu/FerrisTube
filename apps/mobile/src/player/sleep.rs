@@ -30,6 +30,7 @@ impl Player {
         self.sleep = SleepTimer::default();
         // Another video could be about to start.
         self.up_next = UpNext::default();
+        cx.notify();
         if self.has_ended {
             return;
         }

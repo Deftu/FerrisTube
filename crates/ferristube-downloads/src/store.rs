@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Error as IoError, ErrorKind, Read, Result as IoResult, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use log::Level;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, from_slice, from_value, to_vec};
@@ -80,7 +81,7 @@ impl Store {
             match folder.read_manifest(id) {
                 Ok(manifest) => loaded.manifests.push(manifest),
                 Err(problem) => {
-                    log::warn!("{id}: {problem}");
+                    id.note(Level::Warn, format_args!("{problem}"));
                     loaded.damaged.push(Damaged { id, folder: folder.path, problem });
                 }
             }
@@ -148,7 +149,7 @@ impl Folder {
         let mut value: Value = match read_json(&self.file(MANIFEST)?) {
             Ok(value) => value,
             Err(error) => {
-                log::warn!("{id}: {error}");
+                id.note(Level::Warn, format_args!("{error}"));
                 return Err(damaged());
             }
         };

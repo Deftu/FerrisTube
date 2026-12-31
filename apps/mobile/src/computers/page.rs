@@ -283,8 +283,7 @@ fn state_page(
 
 impl Render for ComputersPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let insets = window.insets();
-        let safe = insets.safe_area;
+        let safe = window.insets().safe_area;
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
         let bar = title_bar("Your computers".into(), &theme, move |_, cx| {
@@ -313,7 +312,7 @@ impl Render for ComputersPage {
             .pt(safe.top)
             .pl(safe.left)
             .pr(safe.right)
-            .pb((insets.ime.bottom - safe.bottom).max(px(0.0)))
+            .pb((window.keyboard().bottom - safe.bottom).max(px(0.0)))
             .flex()
             .flex_col()
             .bg(theme.background)

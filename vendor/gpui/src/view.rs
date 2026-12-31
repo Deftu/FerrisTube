@@ -258,6 +258,19 @@ impl<T: Render> Entity<T> {
     pub fn cached(self, style: StyleRefinement) -> ViewElement<Entity<T>> {
         ViewElement::with_type_name(self, type_name::<T>()).cached(style)
     }
+
+    /// Like [`Self::cached`], also while a view around it is drawn again. Everything else in such a view is
+    /// drawn with it, so this is for something that never goes by what the outer view has just changed.
+    ///
+    /// It's drawn once more if the outer view came from the cache in the last frame.
+    ///
+    /// What comes from the cache isn't in the tree for screen readers, so nothing does while one is on.
+    #[track_caller]
+    pub fn kept(self, style: StyleRefinement) -> ViewElement<Entity<T>> {
+        let mut element = self.cached(style);
+        element.is_kept = true;
+        element
+    }
 }
 
 /// The element type for [`View`] implementations. Wraps a `View` and hooks it
@@ -267,6 +280,7 @@ pub struct ViewElement<V: View> {
     view: Option<V>,
     entity_id: Option<EntityId>,
     cached_style: Option<StyleRefinement>,
+    is_kept: bool,
     #[cfg(feature = "profiler")]
     view_type_name: &'static str,
     #[cfg(debug_assertions)]
@@ -289,6 +303,7 @@ impl<V: View> ViewElement<V> {
         ViewElement {
             entity_id,
             cached_style: None,
+            is_kept: false,
             #[cfg(feature = "profiler")]
             view_type_name,
             view: Some(view),
@@ -319,6 +334,9 @@ struct ViewElementState {
     /// The entities the view accessed while it was last drawn, in any phase,
     /// restored when its prepaint is reused so the window stays subscribed.
     accessed_entities: FxHashSet<EntityId>,
+    /// The frame that the ranges are about. They move along when a view around this one is reused, which this
+    /// state doesn't hear of.
+    drawn_in: u64,
 }
 
 struct ViewElementCacheKey {
@@ -411,6 +429,7 @@ impl<V: View> Element for ViewElement<V> {
             let start = window.window_profiler.begin_view();
             let prepainted = prepaint_view(
                 entity_id,
+                self.is_kept,
                 global_id,
                 bounds,
                 element,
@@ -518,6 +537,7 @@ fn request_layout_component(
 #[inline(never)]
 fn prepaint_view(
     entity_id: EntityId,
+    is_kept: bool,
     global_id: Option<&GlobalElementId>,
     bounds: Bounds<Pixels>,
     element: &mut Option<AnyElement>,
@@ -538,6 +558,7 @@ fn prepaint_view(
                 let content_mask = window.content_mask();
                 let text_style = window.text_style();
                 let opacity = window.element_opacity();
+                let drawn_in = window.draw_count();
 
                 // Opacity is compared by bits so that a NaN opacity still matches itself
                 // and the view keeps using its cache.
@@ -547,7 +568,8 @@ fn prepaint_view(
                     && element_state.cache_key.text_style == text_style
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && !window.dirty_views.contains(&entity_id)
-                    && !window.refreshing
+                    && (!window.refreshing || is_kept && window.redraws_outer_view)
+                    && (!is_kept || element_state.drawn_in + 1 == drawn_in && !window.a11y.is_active())
                 {
                     let prepaint_start = window.prepaint_index();
                     window.reuse_prepaint(element_state.prepaint_range.clone());
@@ -555,11 +577,14 @@ fn prepaint_view(
                         .extend_accessed(element_state.accessed_entities.iter().copied());
                     let prepaint_end = window.prepaint_index();
                     element_state.prepaint_range = prepaint_start..prepaint_end;
+                    element_state.drawn_in = drawn_in;
 
                     return (None, element_state);
                 }
 
                 let refreshing = mem::replace(&mut window.refreshing, true);
+                let redraws_outer_view = window.redraws_outer_view;
+                window.redraws_outer_view |= !refreshing;
                 let prepaint_start = window.prepaint_index();
                 let (element, accessed_entities) = cx.detect_accessed_entities(|cx| {
                     let mut element = render(window, cx);
@@ -570,11 +595,13 @@ fn prepaint_view(
 
                 let prepaint_end = window.prepaint_index();
                 window.refreshing = refreshing;
+                window.redraws_outer_view = redraws_outer_view;
 
                 (
                     Some(element),
                     ViewElementState {
                         accessed_entities,
+                        drawn_in,
                         prepaint_range: prepaint_start..prepaint_end,
                         paint_range: PaintIndex::default()..PaintIndex::default(),
                         cache_key: ViewElementCacheKey {

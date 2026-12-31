@@ -41,6 +41,7 @@ mod slide_up;
 mod small_row;
 mod soon;
 mod sound_page;
+mod stand;
 mod strip;
 mod subscribe_button;
 mod tabs;

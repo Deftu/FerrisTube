@@ -70,6 +70,8 @@ pub enum WatchEvent {
     Repeat(f64),
     Say(SharedString),
     Menu(Menu),
+    // In place of the one with the same id, if that's still open.
+    Renew(Menu),
     Needs(Deed),
     Write(Box<Writing>),
     // Something opened over the page or closed, which decides what the back button does.
@@ -392,6 +394,10 @@ impl Watch {
 
     pub fn title(&self) -> Option<SharedString> {
         self.details.as_ref().map(|details| details.title.clone()).filter(|title| !title.is_empty())
+    }
+
+    pub fn is_seen_through(&self) -> bool {
+        self.is_seen_through
     }
 
     pub fn show_through(&mut self, is_seen_through: bool, cx: &mut Context<Self>) {

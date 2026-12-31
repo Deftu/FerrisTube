@@ -1,6 +1,7 @@
-use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
+use std::fmt::{Arguments, Debug, Display, Formatter, Result as FmtResult};
 use std::str::{FromStr, from_utf8};
 
+use log::Level;
 use serde::{Deserialize, Serialize};
 
 use crate::problem::{Problem, ProblemKind};
@@ -12,6 +13,12 @@ const LENGTH: usize = 11;
 pub struct VideoId([u8; LENGTH]);
 
 impl VideoId {
+    // Other people can get to read the log, so it only names the video for somebody who asks for details.
+    pub(crate) fn note(&self, level: Level, what: Arguments<'_>) {
+        log::log!(level, "a download: {what}");
+        log::debug!("that was {self}");
+    }
+
     pub fn as_str(&self) -> &str {
         from_utf8(&self.0).expect("only ASCII is let in")
     }

@@ -151,8 +151,8 @@ impl Render for Composer {
         let (Some(look), Some(open)) = (look, &self.open) else { return page };
         look.follow(window);
         let theme = cx.global::<Theme>().clone();
-        let insets = window.insets();
-        let below = insets.ime.bottom.max(insets.safe_area.bottom);
+        let safe = window.insets().safe_area;
+        let below = window.keyboard().bottom.max(safe.bottom);
         let can_send = self.can_send(cx);
         let send = icon_button("send", Icon::Send, "Send", 24.0, &theme)
             .when(!can_send, |button| button.opacity(0.4))
@@ -192,8 +192,8 @@ impl Render for Composer {
                 .bottom(below - px(RISES * (1.0 - look.value)))
                 .opacity(look.value)
                 .occlude()
-                .pl(insets.safe_area.left + px(SIDE))
-                .pr(insets.safe_area.right)
+                .pl(safe.left + px(SIDE))
+                .pr(safe.right)
                 .bg(theme.menu)
                 .children(heading)
                 .child(div().w_full().flex().items_end().child(field).child(send)),

@@ -49,6 +49,7 @@ impl Player {
 
     fn open_picture(&mut self, cx: &mut Context<Self>) {
         self.controls_until = None;
+        cx.notify();
         let sliders = PICTURE.iter().filter(|part| part.id != "sharpness").map(|part| {
             let this = cx.weak_entity();
             let act = move |value: f32, cx: &mut App| {

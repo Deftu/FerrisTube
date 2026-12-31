@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
+use log::Level;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinError, JoinHandle};
 use tokio::time::{Instant, sleep_until};
@@ -204,7 +205,7 @@ impl Queue {
         entry.manifest.tries = entry.manifest.tries.saturating_add(1);
         entry.manifest.tried = Some(Timestamp::now());
         if let Err(problem) = self.write(id).await {
-            log::warn!("{id}: {problem}");
+            id.note(Level::Warn, format_args!("{problem}"));
         }
     }
 

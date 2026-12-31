@@ -25,7 +25,13 @@ impl<T: 'static> Render for Piece<T> {
     }
 }
 
-// Fills its parent.
-pub fn filled<T: 'static>(part: &Entity<Piece<T>>) -> impl IntoElement + use<T> {
-    part.clone().cached(StyleRefinement::default().size_full())
+// Fills its parent, and stays as it was drawn until it hears of a change. A view that is drawn again has to tell it.
+pub fn filled<T: Render>(view: &Entity<T>) -> impl IntoElement + use<T> {
+    view.clone().kept(StyleRefinement::default().size_full())
+}
+
+// For one that also goes by something which the view around it only finds out while it's drawn. What is drawn without the
+// cache isn't in it, so the frame after the last change is drawn anew as well.
+pub fn filled_while<T: Render>(is_same: bool, view: &Entity<T>) -> AnyElement {
+    if is_same { filled(view).into_any_element() } else { view.clone().into_any_element() }
 }

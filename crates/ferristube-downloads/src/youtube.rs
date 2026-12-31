@@ -129,7 +129,7 @@ impl SiteVideo for Video {
             ensure!(!page.title.is_empty() || !page.channel.name.is_empty(), "YouTube has no page for this video");
             let mut missing = Vec::new();
             let facts = facts.unwrap_or_else(|error| {
-                log::warn!("{id}: {error:#}");
+                log::warn!("the facts about a download: {error:#}");
                 missing.push("Category and tags".to_owned());
                 VideoFacts::default()
             });

@@ -152,3 +152,12 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   observes it.
 - `src/window.rs`, `src/gestures.rs`: a tap beside a list that still flies counts. It would only stop the list.
 - `src/window.rs`, `src/gestures.rs`: `Window::fling_velocity`.
+- `src/view.rs`, `src/window.rs`: `Entity::kept`, for a cached view inside another one. Upstream draws everything in a cached
+  view again once anything in it has changed. A view that is only `cached` still behaves that way.
+  Where a view is in the frame moves along with the outer one, so a kept view is only reused right after a frame that
+  drew or reused it by itself.
+  While a screen reader is on, a kept view is always drawn, as nothing from the cache is in its tree.
+- `src/window.rs`: `Window::keyboard`. While only the keyboard on the screen moves, just the views that asked for it are
+  drawn again, and not the whole window.
+- `src/elements/list.rs`: `ListState::place` and `ListState::go_to_place` find an item again after the items were made anew,
+  for a list whose rows hold more of them on a wider screen. The place is a share of the item's height.

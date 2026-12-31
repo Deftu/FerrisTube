@@ -237,7 +237,7 @@ impl Short {
         let (to, time, curve) = if is_paused { (1.0, SHOW, APPEAR) } else { (0.0, HIDE, VANISH) };
         self.mark.go(to, time, curve);
         if self.mark.is_running() {
-            window.request_animation_frame();
+            window.request_motion_frame();
         }
     }
 }

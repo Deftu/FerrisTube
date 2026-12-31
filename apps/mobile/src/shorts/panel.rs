@@ -5,11 +5,10 @@ use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::short::Texts;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{
-    AnyElement, App, Context, Div, FontWeight, ScrollHandle, SharedString, StyleRefinement, Window, div, px, relative,
-};
+use gpui::{AnyElement, App, Context, Div, FontWeight, ScrollHandle, SharedString, Window, div, px, relative};
 
 use super::ShortsPage;
+use crate::piece::filled;
 use crate::slide_up::{SlideUp, is_up};
 use crate::soon::message;
 
@@ -151,8 +150,7 @@ impl ShortsPage {
             }
             (Panel::Comments, Some(_)) => {
                 let title = if is_replies { "Replies" } else { "Comments" }.into();
-                let view = self.comments.clone().cached(StyleRefinement::default().size_full());
-                (title, view.into_any_element())
+                (title, filled(&self.comments).into_any_element())
             }
         };
         let back = is_replies.then_some(

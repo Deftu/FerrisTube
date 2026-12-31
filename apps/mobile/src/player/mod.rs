@@ -43,7 +43,7 @@ use ferristube_backend::{
 };
 use ferristube_downloads::Saved;
 use ferristube_gpui_sys::{are_animations_on, request_present, shows_hdr};
-use ferristube_innertube::{AudioFormat, Av1, PlayState, Player as Found, Reports};
+use ferristube_innertube::{AudioFormat, Av1, LikeStatus, PlayState, Player as Found, Reports};
 use ferristube_player::{Options, Phase, Status};
 use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_ui::icons::Icon;
@@ -63,7 +63,7 @@ use self::over_video::Pressed;
 pub use self::page::picture_in;
 use self::phone::Outside;
 use self::picture::PictureLook;
-use self::place::{Place, Screen};
+use self::place::{Place, Screen, Spot};
 use self::preview::Preview;
 use self::repeat::Repeat;
 use self::segments::Segments;
@@ -75,6 +75,7 @@ use crate::account::Deed;
 use crate::destination::Destination;
 use crate::drafts::Writing;
 use crate::on_air::{OnAir, Source};
+use crate::piece::Piece;
 use crate::settings::Settings;
 use crate::sheet::Menu;
 use crate::tools::Tools;
@@ -96,6 +97,7 @@ pub enum PlayerEvent {
     Moved,
     Say(SharedString),
     Menu(Menu),
+    Renew(Menu),
     Needs(Deed),
     Write(Box<Writing>),
     // To another page.
@@ -125,12 +127,23 @@ struct Content {
 struct Shown {
     phase: Option<Phase>,
     second: u64,
-    // Where the bar is, in the screen's own pixels.
+    // Where the bar is, and how far the video has loaded, in the screen's own pixels.
     pixel: u32,
+    loaded: u32,
+    size: (u32, u32),
     has_error: bool,
     are_controls_up: bool,
     is_slow: bool,
     has_picture: bool,
+}
+
+// What the player shows of the video's page.
+#[derive(Clone, Default, PartialEq)]
+struct OfPage {
+    rating: LikeStatus,
+    channel: Option<SharedString>,
+    has_previous: bool,
+    has_next: bool,
 }
 
 // One video, from the moment it was picked until it's closed.
@@ -140,6 +153,11 @@ pub struct Player {
     // The ones that played before it, the newest last.
     before: Vec<Rc<Video>>,
     watch: Entity<Watch>,
+    of_page: OfPage,
+    // The video with all that lies on it. It stays as it was drawn while only the page below it changes.
+    over: Entity<Piece<Self>>,
+    // Where it was drawn.
+    spot: Option<Spot>,
     start: f64,
     stage: Stage,
     content: Option<Content>,
@@ -240,6 +258,9 @@ impl Player {
             Tools::redraw_with_brandings(cx),
             cx.observe_global::<Settings>(Self::follow_channel_speed),
         ];
+        cx.observe(&watch, |this, _, cx| this.look_at_page(cx)).detach();
+        // Autoplay and the like can also be changed elsewhere.
+        cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         cx.set_reduce_motion(!are_animations_on());
         let now = Instant::now();
         let is_hdr = shows_hdr(window);
@@ -248,6 +269,9 @@ impl Player {
             video: None,
             before: Vec::new(),
             watch,
+            of_page: OfPage::default(),
+            over: Piece::new(Self::render_over, cx),
+            spot: None,
             start: 0.0,
             stage: Stage::Loading,
             content: None,
@@ -558,10 +582,26 @@ impl Player {
             WatchEvent::Repeat(start) => self.toggle_chapter(*start, cx),
             WatchEvent::Say(text) => cx.emit(PlayerEvent::Say(text.clone())),
             WatchEvent::Menu(menu) => cx.emit(PlayerEvent::Menu(menu.clone())),
+            WatchEvent::Renew(menu) => cx.emit(PlayerEvent::Renew(menu.clone())),
             WatchEvent::Needs(deed) => cx.emit(PlayerEvent::Needs(*deed)),
             WatchEvent::Write(writing) => cx.emit(PlayerEvent::Write(writing.clone())),
             WatchEvent::Go(page) => cx.emit(PlayerEvent::Go(page.clone())),
             WatchEvent::PanelMoved => cx.emit(PlayerEvent::Moved),
+        }
+    }
+
+    // In full screen, the page isn't there to have the player drawn again with it.
+    fn look_at_page(&mut self, cx: &mut Context<Self>) {
+        let watch = self.watch.read(cx);
+        let now = OfPage {
+            rating: watch.rating(),
+            channel: watch.channel().map(|(_, name)| name.clone()),
+            has_previous: self.has_previous(cx),
+            has_next: self.has_next(cx),
+        };
+        if self.of_page != now {
+            self.of_page = now;
+            cx.notify();
         }
     }
 
@@ -742,7 +782,12 @@ impl Player {
         let shown = Shown {
             phase: status.as_ref().map(|status| status.phase),
             second: status.as_ref().map_or(0, |status| status.position.max(0.0) as u64),
-            pixel: status.as_ref().map_or(0, |status| self.pixel_at(status)),
+            pixel: status.as_ref().map_or(0, |status| self.pixel_at(status, status.position)),
+            loaded: status.as_ref().map_or(0, |status| self.pixel_at(status, status.buffered)),
+            size: self.picture().map_or((0, 0), |screen| {
+                let stats = screen.playback.stats();
+                (stats.width, stats.height)
+            }),
             has_error: status.is_some_and(|status| status.error.is_some()),
             are_controls_up: self.are_controls_up(),
             is_slow: self.is_slow(),
@@ -761,8 +806,8 @@ impl Player {
     }
 
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen isn't that wide")]
-    fn pixel_at(&self, status: &Status) -> u32 {
-        (status.position / status.duration.max(1.0) * self.bar_pixels).clamp(0.0, 1e6) as u32
+    fn pixel_at(&self, status: &Status, position: f64) -> u32 {
+        (position / status.duration.max(1.0) * self.bar_pixels).clamp(0.0, 1e6) as u32
     }
 
     fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {

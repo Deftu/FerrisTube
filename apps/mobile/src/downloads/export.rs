@@ -19,14 +19,19 @@ const TICK: Duration = Duration::from_millis(250);
 pub struct Export {
     progress: ExportProgress,
     pub text: SharedString,
+    percent: Option<u32>,
     work: Task<()>,
 }
 
 impl Export {
-    // Never 100 before it's done.
-    fn write(&mut self) {
+    // Never 100 before it's done. Returns whether that's another number than before.
+    fn write(&mut self) -> bool {
         let percent = ((self.progress.fraction() * 100.0) as u32).min(99);
-        self.text = format!("Saving {percent}%").into();
+        let is_new = self.percent.replace(percent) != Some(percent);
+        if is_new {
+            self.text = format!("Saving {percent}%").into();
+        }
+        is_new
     }
 
     pub fn cancel(&self) {
@@ -90,7 +95,7 @@ impl DownloadList {
             }
         });
         let work = self.finish_export(id, folder, work, cx);
-        self.exports.insert(id, Export { progress: shown, text: "Saving".into(), work });
+        self.exports.insert(id, Export { progress: shown, text: "Saving".into(), percent: None, work });
         self.tell_phone(cx);
         cx.notify();
     }
@@ -112,10 +117,9 @@ impl DownloadList {
                     Either::Right((_, work)) => work,
                 };
                 let ticked = this.update(cx, |this, cx| {
-                    if let Some(export) = this.exports.get_mut(&id) {
-                        export.write();
+                    if this.exports.get_mut(&id).is_some_and(Export::write) {
+                        cx.notify();
                     }
-                    cx.notify();
                 });
                 if ticked.is_err() {
                     return;

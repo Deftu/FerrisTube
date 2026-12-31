@@ -14,7 +14,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, Entity, EventEmitter, HitboxBehavior,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, Edges, Entity, EventEmitter, FontWeight, HitboxBehavior,
     ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Rgba, Role, ScrollEvent, ScrollHandle, SharedString,
     Subscription, Task, TouchPhase, Window, canvas, div, list, px,
 };
@@ -35,6 +35,7 @@ use crate::refresh::Refresh;
 use crate::sheet::{Entry, Menu as SheetMenu};
 use crate::shorts_shelf::Shelf;
 use crate::soon::{message, wide_button};
+use crate::stand::Stand;
 use crate::tabs::{SUBSCRIPTIONS_IN_BAR, TABS, bar_height};
 use crate::tools::{Tools, hides};
 use crate::top_bar::{TOP_BAR, top_bar};
@@ -113,7 +114,9 @@ pub struct Home {
     items: Sifted<Item>,
     // Which of the items each line of the list shows.
     lines: Vec<Range<usize>>,
+    width: Pixels,
     columns: usize,
+    stand: Stand,
     // Its first line is as tall as the header, and its last one is what comes after the videos.
     list: ListState,
     next: Option<String>,
@@ -136,6 +139,8 @@ pub struct Home {
 enum State {
     Loading,
     Shown,
+    // Until the person asks for more, as page after page had nothing to show.
+    Paused,
     SignedOut,
     Empty { title: SharedString, text: Option<SharedString> },
     Failed,
@@ -188,8 +193,10 @@ impl EventEmitter<HomeEvent> for Home {}
 impl Home {
     pub fn new(kind: FeedKind, cx: &mut Context<Self>) -> Self {
         let list = ListState::new(2, ListAlignment::Top, px(OVERDRAW));
-        let this = cx.weak_entity();
+        let (this, stand) = (cx.weak_entity(), Stand::default());
+        let scrolled = stand.clone();
         list.set_scroll_handler(move |event: &ListScrollEvent, _, cx| {
+            scrolled.forget();
             if event.visible_range.end + EARLY >= event.count {
                 let _ = this.update(cx, Self::load_more);
             }
@@ -208,7 +215,9 @@ impl Home {
             sieve: Sieve::new(if kind == FeedKind::Home { Spot::Home } else { Spot::Subscriptions }),
             items: Sifted::default(),
             lines: Vec::new(),
+            width: px(0.0),
             columns: 1,
+            stand,
             list,
             next: None,
             load: None,
@@ -248,15 +257,21 @@ impl Home {
         }
         self.items.sift(Some(|item: &Item| item.is_hidden(sieve)));
         self.lines.clear();
+        self.stand.forget();
         self.list.reset(2);
         self.arrange();
+        let is_hidden = matches!(self.state, State::Empty { .. }) && self.items.count() > 0;
+        if is_hidden || matches!(self.state, State::Shown | State::Paused) {
+            self.empty_pages = 0;
+            self.conclude();
+        }
         self.fill(cx);
         cx.notify();
     }
 
     // Without enough on the page, nothing scrolls and nothing else asks for more.
     fn fill(&mut self, cx: &mut Context<Self>) {
-        if self.lines.len() < EARLY && self.empty_pages < MAX_EMPTY_PAGES {
+        if self.empty_pages < MAX_EMPTY_PAGES && (self.lines.len() < EARLY || self.empty_pages > 0) {
             self.load_more(cx);
         }
     }
@@ -351,6 +366,7 @@ impl Home {
     // For a press on the tab that is open already.
     pub fn go_up(&mut self, cx: &mut Context<Self>) {
         let top = self.list.logical_scroll_top();
+        self.stand.forget();
         if self.is_at_top() {
             // What is there stays until the new list has come.
             self.refresh.start(cx);
@@ -391,6 +407,7 @@ impl Home {
     fn follow_motion(&mut self, window: &Window) {
         if let Some((climb, last)) = &mut self.climb {
             let now = climb.follow(window);
+            self.stand.forget();
             self.list.scroll_by(px(now - *last));
             *last = now;
             if !climb.is_running() {
@@ -416,7 +433,7 @@ impl Home {
             Some(PageLink::Explore(page)) => Source::Topic(page),
             _ => Source::Feed(self.kind),
         };
-        let keeps = self.refresh.is_loading() && matches!(self.state, State::Shown);
+        let keeps = self.refresh.is_loading() && matches!(self.state, State::Shown | State::Paused);
         if !keeps {
             self.clear();
         }
@@ -461,6 +478,7 @@ impl Home {
         self.state = State::Loading;
         self.items.clear();
         self.lines.clear();
+        self.stand.forget();
         self.list.reset(2);
         self.hidden = px(0.0);
         self.next = None;
@@ -473,15 +491,27 @@ impl Home {
         let message = feed.message.take();
         self.next = feed.next.take();
         self.add(feed.sections, cx);
-        self.state = match message {
-            _ if self.items.count() > 0 || self.next.is_some() => State::Shown,
-            Some(message) => State::Empty { title: message.title.into(), text: message.text.map(Into::into) },
-            None => State::Empty { title: "There's nothing here yet".into(), text: None },
+        self.conclude();
+        if let (0, None, Some(message)) = (self.items.count(), &self.next, message) {
+            self.state = State::Empty { title: message.title.into(), text: message.text.map(Into::into) };
+        }
+    }
+
+    // What there is to see, now that a page has come or that the person hides something else.
+    fn conclude(&mut self) {
+        self.state = if self.next.is_some() {
+            if self.empty_pages < MAX_EMPTY_PAGES { State::Shown } else { State::Paused }
+        } else if !self.items.is_empty() {
+            State::Shown
+        } else {
+            let is_hidden = self.items.count() > 0;
+            let title = if is_hidden { "Tidy up hides everything here" } else { "There's nothing here yet" };
+            State::Empty { title: title.into(), text: None }
         };
     }
 
     fn load_more(&mut self, cx: &mut Context<Self>) {
-        if self.more.is_some() || self.has_more_failed {
+        if self.more.is_some() || self.has_more_failed || matches!(self.state, State::Paused) {
             return;
         }
         let Some(token) = self.next.clone() else { return };
@@ -495,6 +525,7 @@ impl Home {
                     Ok(feed) => {
                         this.next = feed.next;
                         this.add(feed.sections, cx);
+                        this.conclude();
                         this.fill(cx);
                     }
                     Err(error) => {
@@ -574,12 +605,18 @@ impl Home {
     fn follow_width(&mut self, width: f32) {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a screen has few columns")]
         let columns = (width / COLUMN).clamp(1.0, 4.0) as usize;
+        if self.width == px(width) {
+            return;
+        }
+        self.width = px(width);
+        self.stand.note(&self.list, &self.lines, 1);
         if self.columns != columns {
             self.columns = columns;
             self.lines.clear();
             self.list.reset(2);
             self.arrange();
         }
+        self.stand.find(&self.list, &self.lines, 1);
     }
 
     fn render_line(&self, line: usize, width: f32, cx: &Context<Self>) -> AnyElement {
@@ -634,7 +671,7 @@ impl Home {
             };
             Some(div().flex_none().w(px(width)).child(card))
         });
-        div().w_full().flex().children(videos.collect::<Vec<_>>()).into_any_element()
+        div().w_full().flex().children(videos).into_any_element()
     }
 
     fn on_deed(&mut self, deed: Deed, video: &Rc<Video>, cx: &mut Context<Self>) {
@@ -711,6 +748,17 @@ impl Home {
                 ))
                 .into_any_element(),
             State::Shown if self.next.is_some() => end.child(self.render_waiting(width, theme)).into_any_element(),
+            State::Paused => {
+                let more = wide_button("go-on", "Load more", theme).on_click(cx.listener(|this, _, _, cx| {
+                    this.empty_pages = 0;
+                    this.state = State::Shown;
+                    this.load_more(cx);
+                    cx.notify();
+                }));
+                let words = div().text_size(px(16.0)).font_weight(FontWeight::MEDIUM).child("Nothing new");
+                end.child(div().py(px(48.0)).flex().flex_col().items_center().gap_4().child(words).child(more))
+                    .into_any_element()
+            }
             _ => end.into_any_element(),
         }
     }
@@ -887,7 +935,7 @@ impl Render for Home {
                     .children(self.render_way_to_downloads(cx))
                     .into_any_element(),
             ),
-            State::Loading | State::Shown => None,
+            State::Loading | State::Shown | State::Paused => None,
         };
         div()
             .relative()

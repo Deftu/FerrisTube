@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, ScrollHandle, SharedString, StyleRefinement, Window, div, px};
+use gpui::{AnyElement, App, Context, ScrollHandle, SharedString, Window, div, px};
 
 use super::{Watch, WatchEvent};
 use crate::piece::filled;
@@ -89,9 +89,7 @@ impl Watch {
             PanelKind::Comments => "Comments".into(),
         };
         let body = match self.panel.kind {
-            PanelKind::Comments => {
-                self.comments.clone().cached(StyleRefinement::default().size_full()).into_any_element()
-            }
+            PanelKind::Comments => filled(&self.comments).into_any_element(),
             _ => filled(&self.panel_part).into_any_element(),
         };
         let this = cx.weak_entity();

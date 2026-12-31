@@ -352,6 +352,7 @@ pub struct WgpuRenderer {
     observed_error_generation: u64,
     last_surface_error: Option<String>,
     needs_redraw: bool,
+    lost_surface: bool,
     #[cfg(not(target_family = "wasm"))]
     hdr: HdrOutput,
 }
@@ -608,6 +609,7 @@ impl WgpuRenderer {
             observed_error_generation: 0,
             last_surface_error: None,
             needs_redraw: false,
+            lost_surface: false,
             #[cfg(not(target_family = "wasm"))]
             hdr: HdrOutput::default(),
         })
@@ -1319,7 +1321,8 @@ impl WgpuRenderer {
                 surface.configure(&core.resources.device, &self.surface_config);
                 return false;
             }
-            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+            status @ (wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated) => {
+                self.lost_surface = matches!(status, wgpu::CurrentSurfaceTexture::Lost);
                 surface.configure(&core.resources.device, &self.surface_config);
                 return false;
             }
@@ -2656,6 +2659,12 @@ impl WgpuRenderer {
 
     /// Returns true if a redraw is needed because GPU state was cleared.
     /// Calling this method clears the flag.
+    /// Whether the last frame wasn't shown because the surface is lost. It has to be replaced then, as
+    /// configuring it again doesn't always bring it back.
+    pub fn take_lost_surface(&mut self) -> bool {
+        std::mem::take(&mut self.lost_surface)
+    }
+
     pub fn needs_redraw(&mut self) -> bool {
         std::mem::take(&mut self.needs_redraw)
     }

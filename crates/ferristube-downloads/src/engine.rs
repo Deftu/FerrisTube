@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use jiff::Timestamp;
+use log::Level;
 use reqwest::Client;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinError, JoinHandle};
@@ -328,7 +329,7 @@ impl Queue {
             entry.found = found.filter(|_| !is_finished);
         }
         if let Err(problem) = self.write(id).await {
-            log::warn!("{id}: {problem}");
+            id.note(Level::Warn, format_args!("{problem}"));
         }
     }
 
@@ -348,7 +349,7 @@ impl Queue {
         let Some(running) = self.running.take() else { return };
         let problem = Problem::new(ProblemKind::Other, "Something went wrong in FerrisTube. Try again.");
         if let Err(problem) = self.set_stage(running.id, Stage::Failed(problem)).await {
-            log::warn!("{}: {problem}", running.id);
+            running.id.note(Level::Warn, format_args!("{problem}"));
         }
     }
 
@@ -543,7 +544,7 @@ impl Queue {
         }
         self.refresh(id);
         if let Err(problem) = self.write(id).await {
-            log::warn!("{id}: {problem}");
+            id.note(Level::Warn, format_args!("{problem}"));
         }
         problem
     }

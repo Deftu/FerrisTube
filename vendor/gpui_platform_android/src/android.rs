@@ -11,6 +11,7 @@ mod input_settings;
 mod jni_bridge;
 mod keys;
 mod log_chunks;
+mod log_privacy;
 mod logging;
 mod main_pass;
 mod native_window;

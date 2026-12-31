@@ -2,6 +2,7 @@
 //! Sends `log` records and panics to logcat under the tag `gpui`.
 
 use super::log_chunks::{MAX_ENTRY, chunks};
+use super::log_privacy::without_addresses;
 use std::ffi::{CString, c_int};
 
 const TAG: &std::ffi::CStr = c"gpui";
@@ -26,7 +27,7 @@ impl log::Log for Logcat {
         };
         // Logcat cuts each entry at about 4 KB; long records (an error chain, say)
         // go out in pieces rather than losing their end.
-        let message = record.args().to_string();
+        let message = without_addresses(&record.args().to_string());
         for chunk in chunks(&message, MAX_ENTRY) {
             write(priority.0 as c_int, chunk);
         }

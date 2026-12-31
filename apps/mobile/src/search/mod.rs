@@ -172,12 +172,14 @@ impl SearchPage {
 
 impl Render for SearchPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let insets = window.insets();
-        let safe = insets.safe_area;
+        let safe = window.insets().safe_area;
         let theme = cx.global::<Theme>().clone();
         let body = match &self.results {
             Some(results) if !self.is_typing => results.feed.clone().into_any_element(),
-            _ => self.render_suggestions(insets.ime.bottom.max(bar_height(window)), &theme, cx).into_any_element(),
+            _ => {
+                let below = window.keyboard().bottom.max(bar_height(window));
+                self.render_suggestions(below, &theme, cx).into_any_element()
+            }
         };
         div()
             .size_full()

@@ -14,6 +14,7 @@ use ffmpeg_next::format::{input, output_as};
 use ffmpeg_next::media::Type;
 use ffmpeg_next::{Dictionary, Error, Packet, Rational, init};
 use isolang::Language;
+use log::Level;
 
 use crate::captions::Subtitle;
 use crate::export::ExportProgress;
@@ -82,7 +83,7 @@ impl Remux<'_> {
             if let Some(problem) = error.downcast_ref::<Problem>() {
                 return problem.clone();
             }
-            log::warn!("exporting {}: {error:#}", self.saved.id);
+            self.saved.id.note(Level::Warn, format_args!("exporting it: {error:#}"));
             match error.downcast_ref::<Error>() {
                 Some(Error::Other { errno: ENOSPC }) => {
                     Problem::new(ProblemKind::DiskFull, "The drive is full. Free up some space and try again.")

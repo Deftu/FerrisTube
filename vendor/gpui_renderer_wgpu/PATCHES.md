@@ -32,6 +32,8 @@ video surfaces, for Linux and Android:
   as a page does that fills the window, nothing of this happens. The shared loop over the batches is `draw_batches`.
 - `src/wgpu_renderer.rs`: `WgpuRenderer::can_be_seen_through`. The driver needs a surface with premultiplied alpha, which wgpu has
   with Vulkan and not with OpenGL.
+- `src/wgpu_renderer.rs`: `WgpuRenderer::take_lost_surface` says that a surface was lost, for a platform that can make a new
+  one. Only Android asks so far.
 - `src/wgpu_corners.rs`: `WgpuRenderer::set_corner_radius` rounds the corners of the whole window.
 - `src/wgpu_context.rs`: asks for `TEXTURE_FORMAT_16BIT_NORM` where the graphics card has it.
 - `src/android_fonts.rs`: Android's fonts and which one to take for each script, because `cosmic-text` knows neither.

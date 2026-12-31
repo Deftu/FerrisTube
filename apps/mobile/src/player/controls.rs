@@ -333,6 +333,7 @@ impl Player {
             self.set_full(false, cx);
         }
         self.controls_until = None;
+        cx.notify();
     }
 
     fn render_autoplay(&self, cx: &Context<Self>) -> impl IntoElement + use<> {

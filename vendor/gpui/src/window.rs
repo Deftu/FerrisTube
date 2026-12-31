@@ -93,6 +93,9 @@ use crate::util::{
 };
 pub use prompts::*;
 
+// So many are remembered at once. With more, all views are drawn when the keyboard moves.
+const MAX_KEYBOARD_VIEWS: usize = 32;
+
 /// Default window size used when no explicit size is provided.
 pub const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1536.), px(1095.));
 
@@ -1643,6 +1646,11 @@ pub struct Window {
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
+    // `refreshing` is only true because a cached view is drawn again, and everything in it with it.
+    pub(crate) redraws_outer_view: bool,
+    known_insets: WindowInsets,
+    // The views that went by the keyboard since it moved last.
+    keyboard_views: RefCell<Vec<EntityId>>,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
     focus_enabled: bool,
@@ -2493,9 +2501,9 @@ impl Window {
         }));
         platform_window.on_insets_changed(Box::new({
             let mut cx = cx.to_async();
-            move |_| {
+            move |insets| {
                 handle
-                    .update(&mut cx, |_, window, _| window.refresh())
+                    .update(&mut cx, |_, window, _| window.insets_changed(insets))
                     .with_context(|| {
                         format!("handling insets change for window {:?}", handle.window_id())
                     })
@@ -2776,6 +2784,7 @@ impl Window {
         }
 
         platform_window.map_window().unwrap();
+        let known_insets = platform_window.insets();
 
         Ok(Window {
             handle,
@@ -2856,6 +2865,9 @@ impl Window {
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
+            redraws_outer_view: false,
+            known_insets,
+            keyboard_views: RefCell::default(),
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
             focus_enabled: true,
@@ -3667,9 +3679,41 @@ impl Window {
         self.platform_window.bounds()
     }
 
-    /// Returns the regions of this window obscured by system UI and the keyboard.
+    /// Returns the regions of this window obscured by system UI and the keyboard. A view that goes by
+    /// [`WindowInsets::ime`] has to ask [`Self::keyboard`] for it.
     pub fn insets(&self) -> WindowInsets {
         self.platform_window.insets()
+    }
+
+    /// The region covered by the keyboard on the screen. The view that asks is drawn again when that
+    /// changes, and while nothing but the keyboard moves, it's the only one.
+    pub fn keyboard(&self) -> Edges<Pixels> {
+        self.go_by_keyboard();
+        self.platform_window.insets().ime
+    }
+
+    fn go_by_keyboard(&self) {
+        let Some(view) = self.rendered_entity_stack.last() else {
+            return;
+        };
+        let mut views = self.keyboard_views.borrow_mut();
+        if views.len() < MAX_KEYBOARD_VIEWS && !views.contains(view) {
+            views.push(*view);
+        }
+    }
+
+    fn insets_changed(&mut self, insets: WindowInsets) {
+        let before = mem::replace(&mut self.known_insets, insets);
+        let now = &self.known_insets;
+        let is_same = before.safe_area == now.safe_area && before.corner_radii == now.corner_radii;
+        let views = self.keyboard_views.take();
+        // Some may have been left out of a full list.
+        if !is_same || views.len() >= MAX_KEYBOARD_VIEWS {
+            return self.refresh();
+        }
+        for view in views {
+            self.redraw_view(view);
+        }
     }
 
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
@@ -3769,6 +3813,7 @@ impl Window {
     /// Intersects the visual viewport with the full layout area inset by system
     /// safe areas and keyboard occlusion. Unknown overlays cannot be excluded.
     pub fn fully_visible_bounds(&self) -> Bounds<Pixels> {
+        self.go_by_keyboard();
         let insets = self.platform_window.insets().effective();
         let viewport = self.viewport_size();
         let left = insets.left.max(Pixels::ZERO).min(viewport.width);

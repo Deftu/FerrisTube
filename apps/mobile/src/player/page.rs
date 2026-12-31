@@ -10,8 +10,8 @@ use ferristube_ui::motion::{APPEAR, Transition, VANISH};
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Corners, Direction, Div, Edges, Img, Move, ObjectFit, Pixels, Point, Role, SharedString,
-    Stateful, StyleRefinement, Window, canvas, div, img, moved, point, px, rgb, size,
+    AnyElement, App, Bounds, Context, Corners, Direction, Div, Edges, Img, Move, ObjectFit, Pixels, Point, Role,
+    SharedString, Stateful, Window, canvas, div, img, moved, point, px, rgb, size,
 };
 
 use super::controls::{HIDE, REACH, REACH_BELOW, SHOW, TURNS, layout};
@@ -19,6 +19,7 @@ use super::place::{RADIUS, Spot};
 use super::zoom::enlarged;
 use super::{Player, PlayerEvent, Stage};
 use crate::account::Deed;
+use crate::piece::{filled, filled_while};
 use crate::press::Touchable;
 use crate::video_row::ASPECT;
 
@@ -239,7 +240,8 @@ impl Player {
         self.wake(cx);
     }
 
-    fn animate(&mut self, window: &Window, cx: &App) {
+    // Returns whether something on the video still moves.
+    fn animate(&mut self, window: &Window, cx: &App) -> bool {
         let is_up = self.are_controls_up();
         let (to, time, curve) = if is_up { (1.0, SHOW, APPEAR) } else { (0.0, HIDE, VANISH) };
         self.controls.go(to, time, curve);
@@ -251,9 +253,18 @@ impl Player {
             self.turned.go(1.0, TURNS, APPEAR);
         }
         self.place.settle();
-        if self.controls.is_running() || self.turned.is_running() || self.grip.is_running() || self.place.is_moving() {
+        let is_moving =
+            self.controls.is_running() || self.turned.is_running() || self.grip.is_running() || self.place.is_moving();
+        if is_moving {
             window.request_motion_frame();
         }
+        is_moving
+    }
+
+    pub(super) fn render_over(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let page = div().relative().size_full();
+        let Some(spot) = self.spot else { return page.into_any_element() };
+        page.child(self.render_video(spot, window, cx)).children(self.render_page_bar(spot, cx)).into_any_element()
     }
 }
 
@@ -305,7 +316,7 @@ impl Render for Player {
         let is_hdr = shows_hdr(window);
         self.hdr = Hdr::new(is_hdr, is_hdr);
         self.follow_full(window, cx);
-        let page = div().absolute().inset_0();
+        let page = div().relative().size_full();
         if self.place.is_gone() {
             self.video = None;
         }
@@ -315,7 +326,7 @@ impl Render for Player {
             }
             return page;
         }
-        self.animate(window, cx);
+        let is_moving = self.animate(window, cx);
         self.waits_since =
             self.is_waiting(self.status().as_ref()).then(|| self.waits_since.unwrap_or_else(Instant::now));
         self.schedule_frame(window, cx);
@@ -336,15 +347,20 @@ impl Render for Player {
         self.want_rows(f32::from(whole.size.height.min(whole.size.width / ASPECT)) * window.scale_factor());
         let spot = self.place.spot(space);
         self.keep_bar(spot, window);
+        let is_same = self.spot.replace(spot) == Some(spot) && !is_moving;
         self.bar_pixels = f64::from(spot.picture.size.width) * f64::from(window.scale_factor());
         let theme = cx.global::<Theme>().clone();
         let has_page = spot.page > 0.0 && whole.bottom() + px(1.0) < space.size.height;
         let is_lit = has_page && spot.shown == 1.0 && self.has_glow(cx);
-        self.watch.update(cx, |watch, cx| watch.show_through(is_lit, cx));
+        if self.watch.read(cx).is_seen_through() != is_lit {
+            // Nobody would hear of a change while this is drawn.
+            let watch = self.watch.clone();
+            cx.defer(move |cx| watch.update(cx, |watch, cx| watch.show_through(is_lit, cx)));
+        }
         let about = has_page.then(|| {
             // It's laid out in its place, and only shown elsewhere on the way. So it isn't drawn again for the video's clock,
             // and not for a step of that way either.
-            let watch = self.watch.clone().cached(StyleRefinement::default().size_full());
+            let watch = filled(&self.watch);
             let below = div()
                 .absolute()
                 .top(whole.bottom())
@@ -365,7 +381,6 @@ impl Render for Player {
         });
         page.opacity(spot.opacity)
             .children(about)
-            .child(self.render_video(spot, window, cx))
-            .children(self.render_page_bar(spot, cx))
+            .child(div().absolute().inset_0().child(filled_while(is_same, &self.over)))
     }
 }

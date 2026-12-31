@@ -1,13 +1,18 @@
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
 use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
+
+// Tells the sheets that ask for a playlist apart, also from those about a download, which count from 1.
+static SHEETS: AtomicU64 = AtomicU64::new(1 << 32);
 
 // What changes something in the person's account. The page shows it at once, and takes it back if YouTube refuses.
 impl Watch {
@@ -138,23 +143,37 @@ impl Watch {
         if !self.backend.youtube.account().is_signed_in() {
             return cx.emit(WatchEvent::Needs(Deed::Save));
         }
+        let menu = Menu {
+            id: Some(SHEETS.fetch_add(1, Ordering::Relaxed)),
+            title: Some("Save video to...".into()),
+            ..Menu::default()
+        };
+        cx.emit(WatchEvent::Menu(Menu { is_waiting: true, ..menu.clone() }));
         let (youtube, id) = (self.backend.youtube.clone(), video.clone());
         let options = self.backend.run(async move { youtube.save_options(&id).await });
         self.saving = Some(cx.spawn(async move |this, cx| {
             let options = options.await;
-            let _ = this.update(cx, |this, cx| match options {
-                Ok(options) if options.is_empty() => {
-                    cx.emit(WatchEvent::Say("You have no playlists yet.".into()));
-                }
-                Ok(options) => {
-                    let entries = options.into_iter().map(|option| this.save_entry(&video, option, cx)).collect();
-                    let title = Some("Save video to...".into());
-                    cx.emit(WatchEvent::Menu(Menu { title, entries, ..Menu::default() }));
-                }
-                Err(error) => {
-                    log::warn!("the playlists didn't load: {error:#}");
-                    cx.emit(WatchEvent::Say("Your playlists didn't load. Try again.".into()));
-                }
+            let _ = this.update(cx, |this, cx| {
+                let menu = match options {
+                    Ok(options) if options.is_empty() => {
+                        Menu { note: Some("You have no playlists yet.".into()), ..menu }
+                    }
+                    Ok(options) => {
+                        let entries = options.into_iter().map(|option| this.save_entry(&video, option, cx));
+                        Menu { entries: entries.collect(), ..menu }
+                    }
+                    Err(error) => {
+                        log::warn!("the playlists didn't load: {error:#}");
+                        let this = cx.weak_entity();
+                        let again = move |_: &mut Window, cx: &mut App| {
+                            let _ = this.update(cx, |this, cx| this.save(video.clone(), cx));
+                        };
+                        let entries = vec![Entry::new(Icon::Replay, "Try again", Rc::new(again))];
+                        Menu { note: Some("Your playlists didn't load.".into()), entries, ..menu }
+                    }
+                };
+                // Nothing comes up any more if the person has closed it meanwhile.
+                cx.emit(WatchEvent::Renew(menu));
             });
         }));
     }

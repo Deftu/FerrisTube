@@ -69,6 +69,17 @@ impl std::fmt::Debug for ListState {
     }
 }
 
+/// Where a list stands, for finding that place again once its items were made anew. See [`ListState::place`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListPlace {
+    /// The item at the upper edge of the list.
+    pub item_ix: usize,
+    /// How much of the item is above that edge.
+    pub offset_in_item: Pixels,
+    /// The same as a share of the item's height, which counts once the item has been laid out again.
+    pub share: f32,
+}
+
 struct StateInner {
     last_layout_bounds: Option<Bounds<Pixels>>,
     last_padding: Option<Edges<Pixels>>,
@@ -468,6 +479,45 @@ impl ListState {
         };
         state.items = new_items;
         state.measuring_behavior.reset();
+    }
+
+    /// Where the list stands, for [`Self::go_to_place`].
+    pub fn place(&self) -> ListPlace {
+        let state = self.0.borrow();
+        let ListOffset {
+            item_ix,
+            offset_in_item,
+        } = state.logical_scroll_top();
+        let share = match state.scroll_anchor.and_then(|anchor| anchor.pending) {
+            Some(PendingScroll::Proportional(share)) => share,
+            _ => {
+                let (_, _, item) = state.items.find::<Count, _>((), &Count(item_ix), Bias::Right);
+                item.and_then(|item| item.size_hint())
+                    .filter(|size| size.height > px(0.))
+                    .map_or(0., |size| (offset_in_item / size.height).clamp(0., 1.))
+            }
+        };
+        ListPlace {
+            item_ix,
+            offset_in_item,
+            share,
+        }
+    }
+
+    /// Goes to a place that [`Self::place`] has returned, also if its item has another number or
+    /// height by now.
+    pub fn go_to_place(&self, place: ListPlace) {
+        let state = &mut *self.0.borrow_mut();
+        state.glide.stop();
+        state.scroll_anchor = Some(ScrollAnchor {
+            position: ListOffset {
+                item_ix: place.item_ix.min(state.items.summary().count),
+                offset_in_item: place.offset_in_item,
+            },
+            pending: Some(PendingScroll::Proportional(place.share)),
+            provisional: false,
+            pending_end: false,
+        });
     }
 
     /// The number of items in this list.

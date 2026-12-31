@@ -22,7 +22,7 @@ pub fn receive(response: &Response) {
         return;
     }
     match &response.outcome {
-        Ok(answer) if answer.status == 200 => show(answer.body.clone(), "The balloon"),
+        Ok(answer) if answer.status == 200 => show(answer.body.clone(), "The ferry"),
         outcome => log::write(&format!("The picture didn't come: {:?}", outcome.as_ref().map(|it| it.status))),
     }
 }

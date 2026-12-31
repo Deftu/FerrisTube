@@ -116,6 +116,17 @@ You can switch FerrisTube's icon to one of these. YouTube's name and logo are tr
 | YouTube | `icons/youtube.svg`, `icons/youtube-play.svg`, `youtube.ico` | The YouTube icon from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0, cut into two parts |
 | Classic TV | `classic-tv.svg`, `classic-tv.ico` | Redrawn for FerrisTube to look like the YouTube icon on the first iPhones, which Apple designed |
 
+## Videos in the pictures of the documentation
+
+The pictures in `docs/src/images` show FerrisTube with these videos from Wikimedia Commons. The first one is playing, and the others are the suggestions beside it. They are single frames, made smaller and cut, with FerrisTube around or over them. Their authors have nothing to do with FerrisTube.
+
+| Video | Author | Licence |
+| --- | --- | --- |
+| [Stegeborgsleden](https://commons.wikimedia.org/wiki/File:Stegeborgsleden.webm) | Jan Ainali | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| [Pramo inter Angern ĉe Moravo kaj Záhorská Ves](https://commons.wikimedia.org/wiki/File:Pramo_inter_Angern_%C4%89e_Moravo_kaj_Z%C3%A1horsk%C3%A1_Ves_-_video.webm) | Tokfo | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Nohsngithiang Falls](https://commons.wikimedia.org/wiki/File:Nohsngithiang_Falls.webm) | Wann Majaw | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Balloon Fiesta Albuquerque mass ascension](https://commons.wikimedia.org/wiki/File:Balloon_Fiesta_Albuquerque_mass_ascension_2023-10-14_07-53-12_1.crf23.3840x2160.webm) | G. Edward Johnson | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
 ## Extension services
 
 Four of the built-in extensions ask a public service about a video or its channel. SponsorBlock and DeArrow are off until you turn them on. Context asks only when you open it, unless you change that. None of the services' code or data is in this repository.

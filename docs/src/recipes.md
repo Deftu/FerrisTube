@@ -132,16 +132,26 @@ use crate::ferristube::extension::types::{Area, Part, Spot, Text, TextStyle, Way
 use crate::ferristube::extension::{log, spots};
 
 pub fn place() {
-    let at = |time: f64, x: f64| Waypoint { time, area: Area { x, y: 0.2, width: 0.13, height: 0.36 } };
-    let text = "It crosses the lake in 30 seconds, and then it comes back.".to_owned();
-    let balloon = Spot {
-        id: "balloon".to_owned(),
-        title: "The balloon".to_owned(),
-        parts: vec![Part::Text(Text { text, style: TextStyle::Normal })],
-        // The whole way at once. FerrisTube moves the spot evenly from each place to the next.
-        path: vec![at(0.0, 0.085), at(30.0, 0.785), at(60.0, 0.085), at(90.0, 0.785), at(119.0, 0.108)],
+    let at = |time: f64, x: f64, y: f64, width: f64, height: f64| {
+        let area = Area { x, y, width, height };
+        Waypoint { time, area }
     };
-    if let Err(refusal) = spots::set(&[balloon]) {
+    let text = "It's a cable ferry. It pulls itself across the water along a cable.".to_owned();
+    let ferry = Spot {
+        id: "ferry".to_owned(),
+        title: "The ferry".to_owned(),
+        parts: vec![Part::Text(Text { text, style: TextStyle::Normal })],
+        // The whole way at once. FerrisTube moves the spot evenly from each place to the next, and changes its
+        // size on the way. The ferry gets bigger, as it comes closer.
+        path: vec![
+            at(104.0, 0.595, 0.425, 0.115, 0.155),
+            at(120.0, 0.535, 0.41, 0.145, 0.19),
+            at(136.0, 0.47, 0.395, 0.195, 0.225),
+            at(152.0, 0.375, 0.36, 0.25, 0.3),
+            at(168.0, 0.21, 0.325, 0.375, 0.36),
+        ],
+    };
+    if let Err(refusal) = spots::set(&[ferry]) {
         log::write(&format!("The spot wasn't placed: {refusal:?}"));
     }
 }
@@ -274,7 +284,7 @@ pub fn receive(response: &Response) {
         return;
     }
     match &response.outcome {
-        Ok(answer) if answer.status == 200 => show(answer.body.clone(), "The balloon"),
+        Ok(answer) if answer.status == 200 => show(answer.body.clone(), "The ferry"),
         outcome => log::write(&format!("The picture didn't come: {:?}", outcome.as_ref().map(|it| it.status))),
     }
 }

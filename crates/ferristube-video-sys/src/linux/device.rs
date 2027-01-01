@@ -3,7 +3,6 @@ use std::fs::{read_dir, read_to_string};
 use std::ptr::{null, null_mut};
 
 use anyhow::{Result, ensure};
-use ffmpeg_next::Error;
 use ffmpeg_next::codec::Context as CodecContext;
 use ffmpeg_next::ffi::{
     AVBufferRef, AVHWDeviceType, AVHWFramesContext, AVPixelFormat, av_buffer_ref, av_buffer_unref,
@@ -11,6 +10,9 @@ use ffmpeg_next::ffi::{
 };
 use ffmpeg_next::format::Pixel;
 use ffmpeg_next::frame::Video;
+use ffmpeg_next::{Dictionary, Error};
+
+use super::libva;
 
 const NVIDIA: &str = "0x10de";
 // Beyond what a decoder needs itself: those that wait for their time, those on screen, and those being drawn.
@@ -27,8 +29,14 @@ unsafe impl Send for Device {}
 impl Device {
     // FFmpeg loads the driver's libraries itself, so nothing here is needed to start the app.
     pub fn open(place: Option<i64>) -> Option<Self> {
-        let vaapi = |name: Option<&CStr>| Self::create(AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI, name);
-        let cuda = || Self::create(AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA, None);
+        let cuda = || Self::create(AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA, None, &Dictionary::new());
+        let vaapi = |name: Option<&CStr>| {
+            ensure!(libva::is_there(), "no VA-API");
+            // Else FFmpeg goes on with X11, whose libraries can be missing just the same.
+            let mut options = Dictionary::new();
+            options.set("connection_type", "drm");
+            Self::create(AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI, name, &options)
+        };
         let card = place.map(Card::at);
         let node = card.as_ref().and_then(|card| card.node.as_deref());
         // NVIDIA's own driver has no VA-API, and the free one for the same cards has no CUDA.
@@ -40,11 +48,11 @@ impl Device {
         opened.inspect_err(|error| log::info!("the graphics card doesn't decode videos: {error:#}")).ok()
     }
 
-    fn create(kind: AVHWDeviceType, name: Option<&CStr>) -> Result<Self> {
+    fn create(kind: AVHWDeviceType, name: Option<&CStr>, options: &Dictionary) -> Result<Self> {
         let mut device = null_mut();
         let name = name.map_or(null(), CStr::as_ptr);
-        // SAFETY: the name is null or ends with a zero, and the device is ours if there is one.
-        let code = unsafe { av_hwdevice_ctx_create(&raw mut device, kind, name, null_mut(), 0) };
+        // SAFETY: the name is null or ends with a zero, the options are only read, and the device is ours if there is one.
+        let code = unsafe { av_hwdevice_ctx_create(&raw mut device, kind, name, options.as_mut_ptr(), 0) };
         ensure!(code >= 0 && !device.is_null(), "no device: {}", Error::from(code));
         Ok(Self { context: device, kind })
     }

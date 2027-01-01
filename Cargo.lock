@@ -3212,6 +3212,7 @@ dependencies = [
  "ffmpeg-next",
  "find-msvc-tools",
  "libc",
+ "libloading",
  "log",
  "ndk-sys",
  "objc2-core-foundation",

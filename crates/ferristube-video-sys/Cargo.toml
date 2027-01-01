@@ -26,6 +26,7 @@ log.workspace = true
 ndk-sys = { version = "0.6", features = ["media"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"
 log.workspace = true
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]

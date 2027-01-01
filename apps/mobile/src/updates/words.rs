@@ -236,8 +236,13 @@ fn refusal_words(refusal: Refusal, updates: &Updates) -> (&'static str, SharedSt
         Refusal::Older => (failed, "You already have a newer version.".into(), &[]),
         Refusal::NoRoom => (NO_ROOM, "Free up some space and try again.".into(), &[Deed::TryAgain]),
         Refusal::Unfit => (failed, "This version doesn't run on your phone.".into(), &[]),
-        _ => {
-            let line = format!("You still have {}.", updates.running);
+        refusal => {
+            let why = match refusal {
+                Refusal::Damaged => "The file was damaged. ",
+                Refusal::Gone => "The download is gone. ",
+                _ => "",
+            };
+            let line = format!("{why}You still have {}.", updates.running);
             (failed, line.into(), &[Deed::TryAgain, Deed::OpenDownloadPage])
         }
     }

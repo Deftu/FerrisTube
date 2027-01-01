@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use ferristube_backend::devices::{Prepared, Wishes};
 use ferristube_backend::{
-    AdBreak, AudioWish, Breaks, ChapterLoop, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, SectionLoop,
+    AdBreak, Breaks, ChapterLoop, Countdown, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, SectionLoop,
     Settled, UsualSpeed, Word, explain, normalization, video_track, word,
 };
 use ferristube_gpui_sys::{MovesWindow, paint_filtered_video, request_present};
-use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Player, Refused, Reports};
+use ferristube_innertube::{AdEvent, AudioFormat, BreakPlace, PlayState, Player, Refused, Reports};
 use ferristube_player::{Options, Phase, Stats, Status};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::{CaptionState, Captioned};
@@ -154,6 +154,7 @@ struct Shown {
 }
 
 pub struct PlayerView {
+    pub(super) countdown: Countdown,
     pub(super) backend: Backend,
     pub focus: FocusHandle,
     pub(super) stage: Stage,
@@ -352,6 +353,7 @@ impl PlayerView {
             settle_until: now,
             rows: 720,
             hdr: Hdr::default(),
+            countdown: Countdown::default(),
             is_frame_scheduled: false,
             frame_request: 0,
             shown: None,
@@ -458,6 +460,7 @@ impl PlayerView {
     }
 
     pub fn close(&mut self) {
+        self.countdown = Countdown::default();
         self.keep_place();
         if let Some(mut content) = self.content.take() {
             // The window's last picture can keep the playback alive.
@@ -625,8 +628,7 @@ impl PlayerView {
         let (youtube, rows) = (self.backend.youtube.clone(), self.rows);
         let load = self.backend.run(async move {
             let video_id = ad.video_id.ok_or_else(|| anyhow::anyhow!("the ad has no video"))?;
-            let (hdr, audio) = (Hdr::default(), AudioWish::default());
-            Loaded::load(&youtube, &video_id, Rows::Shown(rows), hdr, Av1::Auto, &audio).await
+            Loaded::load_ad(&youtube, &video_id, rows).await
         });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;
@@ -801,6 +803,7 @@ impl PlayerView {
         }
         self.scrub(cx);
         self.note_stall(status.as_ref());
+        let is_counted = self.countdown.follow(self.start_of_wait(status.as_ref()));
         let shown = Shown {
             phase: status.as_ref().map(|status| status.phase),
             position: status.as_ref().map_or(0, |status| (status.position * 4.0) as i64),
@@ -831,7 +834,7 @@ impl PlayerView {
                 || last.are_controls_visible != shown.are_controls_visible
                 || (is_position_visible && last.position != shown.position)
         });
-        if is_changed {
+        if is_changed || is_counted {
             self.shown = Some(shown);
             cx.notify();
         }
@@ -840,6 +843,14 @@ impl PlayerView {
             self.ticker = None;
         }
         !is_idle
+    }
+
+    // When the video can start that the person is waiting for.
+    fn start_of_wait(&self, status: Option<&Status>) -> Option<Instant> {
+        let is_waiting = matches!(self.stage, Stage::Video)
+            && status.is_some_and(|status| status.phase == Phase::Buffering && status.error.is_none());
+        let content = self.content.as_ref().filter(|_| is_waiting)?;
+        content.player.available_at.filter(|_| content.screen.playback.stats().shown == 0)
     }
 
     fn tick_ad(&mut self, status: Option<&Status>, cx: &mut Context<Self>) {
@@ -852,7 +863,22 @@ impl PlayerView {
         }
     }
 
+    // Once by itself, if the stream never came and the request for it had something in it that isn't ours.
+    fn retry_plainly(&self, cx: &mut Context<Self>) {
+        let has_started = self.screen().is_none_or(|screen| screen.playback.stats().shown > 0);
+        let video_id = self.video_id.as_ref().filter(|_| !has_started && self.offline().is_none());
+        if video_id.is_some_and(|video_id| self.backend.youtube.leave_out_additions(video_id)) {
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, Self::retry);
+            });
+        }
+    }
+
     fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {
+        if status.error.is_some() {
+            self.retry_plainly(cx);
+        }
         let state = match status.phase {
             Phase::Playing => PlayState::Playing,
             Phase::Ended => PlayState::Ended,
@@ -1520,7 +1546,7 @@ impl Render for PlayerView {
             .children(over_video)
             .children(self.render_end_grid(&layout, radius, cx))
             .when(is_waiting && error.is_none() && !(has_mini_controls && status.is_some()), |player| {
-                player.child(Self::render_spinner())
+                player.child(Self::render_spinner()).children(self.render_countdown())
             })
             .when(self.are_stats_open && !is_small, |player| player.children(self.render_stats(window, cx)))
             .when_some(error.clone(), |player, (message, needs_sign_in)| {

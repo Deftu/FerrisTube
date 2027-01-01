@@ -246,7 +246,7 @@ impl SettingsPage {
         if permissions.is_empty() {
             permissions.push("Can only show cards and keep its own data".into());
         }
-        permissions.extend(manifest.permissions.notes().map(Into::into));
+        permissions.extend(manifest.permissions.notes());
         let permissions = permissions.into_iter().map(|line| {
             div()
                 .flex()

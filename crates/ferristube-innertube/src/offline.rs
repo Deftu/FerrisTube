@@ -109,6 +109,7 @@ impl Player {
             breaks: Vec::new(),
             answered_at: None,
             available_at: None,
+            has_additions: false,
             live: None,
             user_agent: "",
             config: Arc::new(config),

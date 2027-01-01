@@ -6,7 +6,7 @@ use ferristube_ui::captions::Captioned;
 pub use ferristube_ui::clock;
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, Div, FontWeight, HoverListenerMode, MouseButton, Stateful,
+    Animation, AnimationExt, AnyElement, App, Context, Div, FontWeight, HoverListenerMode, MouseButton, Role, Stateful,
     Transformation, Window, div, percentage, px, rgb,
 };
 
@@ -22,6 +22,8 @@ use crate::shortcuts::Shortcut;
 use crate::theme::{BRAND, black, white};
 use crate::tooltip::tooltip;
 
+const SPINNER: f32 = 64.0;
+const UNDER_SPINNER: f32 = 8.0;
 const SPINNER_DELAY: Duration = Duration::from_millis(400);
 const AUTOPLAY_WIDTH: f32 = 30.0;
 const AUTOPLAY_KNOB: f32 = 14.0;
@@ -442,9 +444,30 @@ impl PlayerView {
         Some(div().absolute().inset_0().child(card).children(skip).into_any_element())
     }
 
+    // Below the spinner, which stays in the middle.
+    pub(super) fn render_countdown(&self) -> Option<Div> {
+        let countdown = self.countdown.is_on().then_some(&self.countdown)?;
+        let (letters, height) = if self.is_small() { (12.0, 24.0) } else { (14.0, 28.0) };
+        let line = div()
+            .id("starts-in")
+            .role(Role::Label)
+            .aria_label(countdown.said.clone())
+            .aria_live()
+            .h(px(height))
+            .px_3()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(black(0.6))
+            .text_size(px(letters))
+            .child(countdown.text.clone());
+        let place = div().absolute().inset_0().flex().flex_col().items_center().justify_center();
+        Some(place.child(div().flex_none().h(px(height + SPINNER + 2.0 * UNDER_SPINNER))).child(line))
+    }
+
     // Most waits are over before it shows.
     pub fn render_spinner() -> impl IntoElement {
-        let spinner = Icon::Spinner.view(64.0, white(0.9)).with_animation(
+        let spinner = Icon::Spinner.view(SPINNER, white(0.9)).with_animation(
             "spinner",
             Animation::new(Duration::from_millis(900)).repeat(),
             |icon, turn| icon.with_transformation(Transformation::rotate(percentage(turn))),

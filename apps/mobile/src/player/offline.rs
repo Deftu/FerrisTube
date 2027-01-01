@@ -79,7 +79,7 @@ impl Player {
             && !self.left_off.knows(id);
         let id = id.to_owned();
         is_worth_asking.then(|| {
-            let player = self.backend.run(async move { timeout(ACCOUNT_PATIENCE, youtube.player(&id)).await? });
+            let player = self.backend.run(async move { timeout(ACCOUNT_PATIENCE, youtube.plain_player(&id)).await? });
             async move { player.await.ok()?.left_at }
         })
     }

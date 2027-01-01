@@ -59,6 +59,7 @@ impl UserExtensions {
         let Some(extension) = self.find_mut(id).filter(|extension| !extension.is_busy) else { return };
         extension.is_on = is_on;
         extension.trouble = None;
+        self.pass_additions();
         let (known, switched) = (id.to_string(), id.clone());
         self.change(
             id,
@@ -96,6 +97,7 @@ impl UserExtensions {
                 }
                 this.broken.retain(|broken| removed != broken.id);
                 this.forget(&removed, cx);
+                this.pass_additions();
                 let forget = |settings: &mut Settings| {
                     settings.user_extensions.each.remove(removed.as_ref());
                     settings.extensions.remove(&saved);

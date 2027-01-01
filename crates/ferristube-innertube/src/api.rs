@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::join;
 use tokio::sync::{Mutex, watch};
 
+use crate::additions::{Added, Additions};
 use crate::ads::{Ad, AdEvent};
 use crate::config::Config;
 use crate::consent::Consents;
@@ -78,6 +79,7 @@ pub struct YouTube {
     locale: RwLock<Arc<Locale>>,
     pub(crate) words: watch::Sender<Words>,
     pub(crate) consents: Consents,
+    pub(crate) additions: Additions,
 }
 
 struct Known {
@@ -108,6 +110,7 @@ impl YouTube {
             locale: RwLock::default(),
             words: watch::Sender::default(),
             consents: Consents::default(),
+            additions: Additions::default(),
         }
     }
 
@@ -243,6 +246,11 @@ impl YouTube {
         self.player_with(video_id, None).await
     }
 
+    // Without what extensions add, for whatever isn't watched right away.
+    pub async fn plain_player(&self, video_id: &str) -> Result<Player> {
+        self.plain_player_with(video_id, None).await
+    }
+
     pub async fn short_player(&self, link: &ShortLink) -> Result<Player> {
         let answer = self.player_with(&link.video_id, link.player_params.as_deref()).await;
         let is_refused = |error: &Error| {
@@ -257,26 +265,47 @@ impl YouTube {
 
     // For a video that plays in a list. A refusal is final: no other TV is asked.
     pub async fn preview_player(&self, video_id: &str) -> Result<Player> {
+        if let Some(player) = self.player_with_additions(video_id, None).await? {
+            return Ok(player.finished()?);
+        }
         let (config, script) = tokio::try_join!(self.config(), self.solver.player(&self.client))?;
         let tv = tvs(&config).first().context("no TV to ask for the video")?;
-        let response = self.ask_tv(tv, video_id, None, &config, &script).await?;
+        let response = self.ask_tv(tv, video_id, None, None, &config, &script).await?;
         Ok(Player::read(&response, tv.user_agent, config, script)?.finished()?)
     }
 
     async fn player_with(&self, video_id: &str, params: Option<&str>) -> Result<Player> {
+        match self.player_with_additions(video_id, params).await? {
+            Some(player) => Ok(player),
+            None => self.plain_player_with(video_id, params).await,
+        }
+    }
+
+    // Nothing if there are none, or if YouTube might only refuse the video because of them.
+    async fn player_with_additions(&self, video_id: &str, params: Option<&str>) -> Result<Option<Player>> {
+        self.additions.known().await;
+        let (config, script) = tokio::try_join!(self.config(), self.solver.player(&self.client))?;
+        let who = config.identity.as_ref();
+        let Some((added, tv)) = self.additions.of(video_id, who).zip(tvs(&config).first()) else { return Ok(None) };
+        match self.ask_for(tv, video_id, params, Some(&added), &config, &script).await {
+            Ok(Ok(player)) => Ok(Some(Player { has_additions: true, ..player })),
+            Ok(Err(reason)) if reason.is_offline() => Err(reason.into()),
+            Ok(Err(_)) => {
+                log::info!("YouTube refused a video with what extensions add, so it's asked again without");
+                self.additions.leave_out(video_id, who);
+                Ok(None)
+            }
+            Err(error) if self.additions.on_error(&added, &error, who) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn plain_player_with(&self, video_id: &str, params: Option<&str>) -> Result<Player> {
         let (config, script) = tokio::try_join!(self.config(), self.solver.player(&self.client))?;
         let mut refused: Option<Refused> = None;
         for tv in tvs(&config) {
-            let response = self.ask_tv(tv, video_id, params, &config, &script).await?;
-            match Player::read(&response, tv.user_agent, config.clone(), script.clone()) {
+            match self.ask_for(tv, video_id, params, None, &config, &script).await? {
                 Ok(player) => return Ok(player),
-                // Asking again right away makes a bot check worse, and its text depends on the language.
-                Err(reason) if reason.needs_sign_in() => return Err(reason.into()),
-                // It would show the warning again.
-                Err(mut reason) if reason.warning.is_some() => {
-                    reason.warning.take_if(|_| self.has_agreed_to_warning(video_id));
-                    return Err(reason.into());
-                }
                 Err(reason) => refused = refused.or(Some(reason)),
             }
         }
@@ -286,11 +315,35 @@ impl YouTube {
         }
     }
 
+    // After the inner error, asking in another way may help. The outer one is final.
+    async fn ask_for(
+        &self,
+        tv: &Tv,
+        video_id: &str,
+        params: Option<&str>,
+        added: Option<&Added>,
+        config: &Arc<Config>,
+        script: &Script,
+    ) -> Result<Result<Player, Refused>> {
+        let response = self.ask_tv(tv, video_id, params, added, config, script).await?;
+        match Player::read(&response, tv.user_agent, config.clone(), script.clone()) {
+            // Asking again right away makes a bot check worse, and its text depends on the language.
+            Err(reason) if reason.needs_sign_in() => Err(reason.into()),
+            // It would show the warning again.
+            Err(mut reason) if reason.warning.is_some() => {
+                reason.warning.take_if(|_| self.has_agreed_to_warning(video_id));
+                Err(reason.into())
+            }
+            answer => Ok(answer),
+        }
+    }
+
     async fn ask_tv(
         &self,
         tv: &Tv,
         video_id: &str,
         params: Option<&str>,
+        added: Option<&Added>,
         config: &Config,
         script: &Script,
     ) -> Result<Value> {
@@ -307,6 +360,9 @@ impl YouTube {
         }
         if let Some(params) = params {
             body["params"] = json!(params);
+        }
+        if let Some((added, body)) = added.zip(body.as_object_mut()) {
+            added.add_to(body);
         }
         self.tv(tv.user_agent, "player", body, config).await.context("asking YouTube for the video")
     }

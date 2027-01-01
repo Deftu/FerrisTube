@@ -78,5 +78,10 @@ pub const ICON: usize = 256 << 10;
 pub const ICON_SIDES: (u32, u32) = (64, 512);
 pub const LICENSE: usize = 256 << 10;
 pub const SITES: usize = 10;
+// To the request for a video. The depth is below `playbackContext`.
+pub const ADDITIONS: usize = 8;
+pub const ADDED_DEPTH: usize = 4;
+pub const ADDED_NAME: usize = 64;
+pub const ADDED_TEXT: usize = 100;
 pub const SETTINGS: usize = 50;
 pub const CHOICES: usize = 50;

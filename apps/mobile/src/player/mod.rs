@@ -54,12 +54,13 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use ferristube_backend::devices::{Prepared, Wishes};
 use ferristube_backend::{
-    AdBreak, AudioWish, Backend, Breaks, Hdr, LeftOff, LiveSource, Loaded, Qualities, Screen as Picture, UsualSpeed,
-    explain, normalization,
+    AdBreak, AudioWish, Backend, Breaks, Countdown, Hdr, LeftOff, LiveSource, Loaded, Qualities, Screen as Picture,
+    UsualSpeed, explain, normalization,
 };
 use ferristube_downloads::Saved;
 use ferristube_gpui_sys::{are_animations_on, request_present, shows_hdr};
 use ferristube_innertube::{AudioFormat, Av1, LikeStatus, PlayState, Player as Found, Reports};
+use ferristube_phone_sys::announce;
 use ferristube_player::{Options, Phase, Status};
 use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_ui::icons::Icon;
@@ -189,6 +190,7 @@ struct OfPage {
 
 // One video, from the moment it was picked until it's closed.
 pub struct Player {
+    countdown: Countdown,
     backend: Backend,
     video: Option<Rc<Video>>,
     // The ones that played before it, the newest last.
@@ -426,6 +428,7 @@ impl Player {
             play_icons: (Icon::Pause, Icon::Pause),
             turned: Transition::at(1.0),
             waits_since: None,
+            countdown: Countdown::default(),
             controls: Transition::at(0.0),
             controls_until: None,
             are_prepared: [false; 2],
@@ -640,6 +643,7 @@ impl Player {
 
     // Ends what plays, and keeps where the player is.
     fn stop(&mut self) {
+        self.countdown = Countdown::default();
         self.keep_place();
         if let Some(mut content) = self.content.take() {
             // The window's last picture can keep the playback alive.
@@ -978,6 +982,10 @@ impl Player {
         self.tell_system(cx);
         self.tell_chat(cx);
         self.prepare_to_leave(cx);
+        let is_counted = self.countdown.follow(self.start_of_wait(status.as_ref()));
+        if is_counted && self.countdown.is_on() && self.countdown.text == self.countdown.said {
+            announce(&self.countdown.said);
+        }
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
         let shown = Shown {
             phase: status.as_ref().map(|status| status.phase),
@@ -994,7 +1002,7 @@ impl Player {
             has_picture: self.has_picture,
             live: self.live_look(),
         };
-        if self.shown != Some(shown) {
+        if is_counted || self.shown != Some(shown) {
             self.shown = Some(shown);
             self.tell_time();
             cx.notify();
@@ -1012,6 +1020,9 @@ impl Player {
     }
 
     fn tick_video(&mut self, status: &Status, cx: &mut Context<Self>) {
+        if status.error.is_some() {
+            self.retry_plainly(cx);
+        }
         self.report(status);
         if self.facts.is_some() {
             UserExtensions::get(cx).pass(status.position);
@@ -1035,6 +1046,14 @@ impl Player {
         self.pass_repeat(cx);
         self.pass_over_video(cx);
         self.tick_quality(cx);
+    }
+
+    // When the video can start that the person is waiting for.
+    fn start_of_wait(&self, status: Option<&Status>) -> Option<Instant> {
+        let is_waiting = matches!(self.stage, Stage::Video)
+            && status.is_some_and(|status| status.phase == Phase::Buffering && status.error.is_none());
+        let content = self.content.as_ref().filter(|_| is_waiting)?;
+        content.found.available_at.filter(|_| content.screen.playback.stats().shown == 0)
     }
 
     // It has waited long enough for a sign of that.

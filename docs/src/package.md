@@ -64,11 +64,44 @@ FerrisTube treats any other field as an error, so it catches typos.
 | `slots` | List of `"beside"`, `"video"` and `"bar"` | `["beside"]` | Where it can show things |
 | `sites` | List of up to 10 names | `[]` | The sites it can contact |
 | `control` | `true` or `false` | `false` | [Controlling what plays](events.md#controlling-what-plays) |
+| `request` | Object, up to 8 values | `{}` | [Adding to the request for a video](#adding-to-the-request-for-a-video). Needs `"app": "0.2.0"`. |
 | `pages` | `true` or `false` | `false` | Nothing yet. FerrisTube refuses an extension with `true`. |
 
 If `slots` has both `beside` and `video`, cards go to whichever comes first until the user moves them. Setting `slots` replaces the default, so include `beside` if you still want it.
 
 [Permissions](permissions.md) shows how each one is worded for the user.
+
+### Adding to the request for a video
+
+Before a video plays, FerrisTube asks YouTube for it. With `request`, your extension adds values to that request:
+
+```json
+"app": "0.2.0",
+"permissions": {
+  "request": { "playbackContext.contentPlaybackContext.someName": true }
+}
+```
+
+The name says where the value goes, with a dot for each step. The rules:
+
+- It goes below `playbackContext`, up to 4 names deep. Names are up to 64 letters, digits and `_`. FerrisTube refuses to install an extension that adds anything else, such as `params`.
+- The value is `true`, `false`, a number, or text. Text has up to 100 letters, digits and the signs `-_.~=%+/`, but no `//`.
+- What FerrisTube already sends stays as it is, so you can't replace `signatureTimestamp`, for example.
+- If two extensions add the same name, the first one in the list counts. The list is sorted by name.
+
+None of your code runs for this, so it takes no time. It goes with videos, Shorts, live streams and the previews that play in lists. Downloads are asked for without it, and so are the ads themselves.
+
+FerrisTube doesn't know what your values do, and YouTube can stop accepting them at any time:
+
+| What happens | What FerrisTube does |
+| --- | --- |
+| YouTube refuses the video, or its stream doesn't start | Asks once more without your values, and leaves them out for this video |
+| YouTube doesn't understand the request | The same, and leaves them out for all videos until somebody installs an update or restarts FerrisTube |
+| YouTube wants to know whether the user is a bot | Doesn't ask again, and leaves them out until the app closes |
+
+If the user signs in, signs out or switches accounts, FerrisTube forgets the refused videos and the bot check, and uses your values again. If YouTube didn't understand them, they stay out.
+
+To change a value, publish an update. FerrisTube marks the permission as new when a value is different.
 
 ## Licences
 

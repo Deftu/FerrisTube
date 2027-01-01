@@ -93,7 +93,8 @@ impl PlayerView {
             && !self.left_off.knows(video_id);
         let video_id = video_id.to_owned();
         is_worth_asking.then(|| {
-            let player = self.backend.run(async move { timeout(ACCOUNT_PATIENCE, youtube.player(&video_id)).await? });
+            let player =
+                self.backend.run(async move { timeout(ACCOUNT_PATIENCE, youtube.plain_player(&video_id)).await? });
             async move {
                 player.await.inspect_err(|error| log::debug!("no place from the account: {error:#}")).ok()?.left_at
             }

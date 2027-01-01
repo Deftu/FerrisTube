@@ -1,6 +1,6 @@
 use anyhow::{Result, anyhow};
-use ferristube_backend::{AudioWish, Hdr, Loaded, Rows, normalization, unless_offline};
-use ferristube_innertube::{AdEvent, Av1, BreakPlace, Refused};
+use ferristube_backend::{Loaded, normalization, unless_offline};
+use ferristube_innertube::{AdEvent, BreakPlace, Refused};
 use ferristube_links_sys::Registry;
 use ferristube_player::{Options, Status};
 use ferristube_ui::captions::Captioned;
@@ -37,7 +37,7 @@ impl Player {
         let (youtube, rows) = (self.backend.youtube.clone(), Connection::limited(self.rows, cx));
         let load = self.backend.run(async move {
             let video_id = ad.video_id.ok_or_else(|| anyhow!("the ad has no video"))?;
-            Loaded::load(&youtube, &video_id, Rows::Shown(rows), Hdr::default(), Av1::Auto, &AudioWish::default()).await
+            Loaded::load_ad(&youtube, &video_id, rows).await
         });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = load.await;

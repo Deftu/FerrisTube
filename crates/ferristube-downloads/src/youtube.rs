@@ -35,7 +35,7 @@ impl Site for Arc<YouTube> {
             if has_agreed {
                 self.agree_to_warning(id.as_str());
             }
-            let player = self.player(id.as_str()).await?.finished()?;
+            let player = self.plain_player(id.as_str()).await?.finished()?;
             let offer = offer(&player);
             Ok(Arc::new(Video { youtube: self.clone(), player, offer }) as Arc<dyn SiteVideo>)
         }

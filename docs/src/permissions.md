@@ -9,11 +9,14 @@ An extension can only use what its manifest asks for. FerrisTube compares the ma
 | `"playing": true` | Can see what you watch, with its chapters and captions |
 | `"picture": true` | Can see parts of the video |
 | `"control": true` | Can see and control what plays: pause, seek, mute, and skip or replace what comes next |
+| Anything in `request` | Can add to what FerrisTube sends YouTube for each video |
 | `"video"` in `slots` | Can show things on the video |
 | `"api.example.org"` in `sites` | Can connect to api.example.org |
 | Only `"beside"` or `"bar"` | Nothing. If the list would be empty, it says "It can only show cards and keep its own data." |
 
 With `control`, FerrisTube adds an explanation: "What comes next can be a video or an ad. The extension hears of each one before it plays, and can keep it from playing."
+
+With `request`, it names what you add: "It adds someName = true. YouTube sees this, together with your account if you're signed in, and can answer differently or refuse a video."
 
 If the manifest has at least one site as well as `playing` or `control`, there's a warning: "The sites it connects to can find out what you watch." With `picture`, the warning continues: "It could also send them the parts of the video that it sees."
 
@@ -49,6 +52,8 @@ FerrisTube also asks your extension before a private or unlisted video plays. Un
 | `web` | At least one site |
 | `control`, `playback-hooks` | `control` |
 | `pages`, `page-hooks` | Not possible yet |
+
+`request` isn't in this table because it needs no code. [Adding to the request for a video](package.md#adding-to-the-request-for-a-video) explains it.
 
 ## Ask for little
 

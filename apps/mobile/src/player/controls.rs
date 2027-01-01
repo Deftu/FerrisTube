@@ -15,7 +15,7 @@ use gpui::{
 
 use super::copies::GAP;
 use super::{Player, Stage};
-use crate::letters::grown;
+use crate::letters::{around, grown};
 use crate::press::Touchable;
 use crate::settings::Settings;
 use crate::tools::hides;
@@ -28,6 +28,7 @@ pub const GRIP: Duration = Duration::from_millis(120);
 pub const PLAY: f32 = 56.0;
 pub const BUTTON: f32 = 48.0;
 const SPINNER: f32 = 48.0;
+const UNDER_SPINNER: f32 = 6.0;
 const TURN: Duration = Duration::from_millis(1100);
 // Previous and next, and how far their middles are from that of play.
 const STEP: f32 = 40.0;
@@ -451,6 +452,27 @@ impl Player {
             )
             .child(line)
             .children(knob)
+    }
+
+    // Below the spinner, which stays in the middle and is this large.
+    pub(super) fn render_countdown(&self, size: f32, is_small: bool) -> Option<Div> {
+        let countdown = self.countdown.is_on().then_some(&self.countdown)?;
+        let (letters, height) = if is_small { (11.0, 18.0) } else { (13.0, 26.0) };
+        let height = around(height, letters);
+        let line = div()
+            .id("starts-in")
+            .role(Role::Label)
+            .aria_label(countdown.said.clone())
+            .h(px(height))
+            .px_2()
+            .flex()
+            .items_center()
+            .rounded_full()
+            .bg(black(0.6))
+            .text_size(px(letters))
+            .child(countdown.text.clone());
+        let place = div().absolute().inset_0().flex().flex_col().items_center().justify_center();
+        Some(place.child(div().flex_none().h(px(height + size.min(SPINNER) + 2.0 * UNDER_SPINNER))).child(line))
     }
 
     pub fn render_spinner(size: f32) -> impl IntoElement + use<> {

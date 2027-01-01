@@ -392,6 +392,10 @@ impl Short {
     }
 
     pub fn try_again(&mut self, cx: &mut Context<Self>) {
+        // Its stream never came, which something in the request that isn't ours can be to blame for.
+        if self.clip.as_ref().is_some_and(|clip| clip.playback().stats().shown == 0) {
+            self.backend.youtube.leave_out_additions(&self.link.video_id);
+        }
         self.close(cx);
         self.trouble = None;
         self.loaded = None;

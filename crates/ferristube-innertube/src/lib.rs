@@ -1,5 +1,6 @@
 mod accounts;
 mod ad_breaks;
+mod additions;
 mod ads;
 mod api;
 mod artist;

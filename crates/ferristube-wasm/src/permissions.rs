@@ -2,6 +2,7 @@ use std::ops::Not;
 
 use serde::{Deserialize, Serialize};
 
+use crate::additions::Additions;
 use crate::site::Site;
 
 // Where an extension can show something.
@@ -35,6 +36,9 @@ pub struct Permissions {
     // An older FerrisTube can't read what is installed if this is there.
     #[serde(skip_serializing_if = "Not::not")]
     pub picture: bool,
+    // To the request for a video. The same goes for it.
+    #[serde(skip_serializing_if = "Additions::is_empty")]
+    pub request: Additions,
     pub sites: Vec<Site>,
     // Of the ones for cards, the first is where they go until the person moves them.
     pub slots: Vec<Slot>,
@@ -47,6 +51,7 @@ impl Default for Permissions {
             control: false,
             pages: false,
             picture: false,
+            request: Additions::default(),
             sites: Vec::new(),
             slots: vec![Slot::Beside],
         }
@@ -71,6 +76,9 @@ impl Permissions {
         if self.pages {
             words.push("Can see and change the lists of videos on pages".to_owned());
         }
+        if !self.request.is_empty() {
+            words.push("Can add to what FerrisTube sends YouTube for each video".to_owned());
+        }
         if self.slots.contains(&Slot::Video) {
             words.push("Can show things on the video".to_owned());
         }
@@ -79,10 +87,18 @@ impl Permissions {
     }
 
     // What a person might not expect from the lines above.
-    pub fn notes(&self) -> impl Iterator<Item = &'static str> {
+    pub fn notes(&self) -> impl Iterator<Item = String> {
         let next = "What comes next can be a video or an ad. The extension hears of each one before it plays, and can keep \
                     it from playing.";
-        self.control.then_some(next).into_iter().chain(self.warning())
+        let added = (!self.request.is_empty()).then(|| {
+            let added = self.request.in_words();
+            format!(
+                "It adds {added}. YouTube sees this, together with your account if you're signed in, and can answer \
+                 differently or refuse a video."
+            )
+        });
+        let known = self.control.then_some(next).into_iter().map(str::to_owned);
+        known.chain(added).chain(self.warning().map(str::to_owned))
     }
 
     // What they mean together.
@@ -107,6 +123,7 @@ impl Permissions {
             control: self.control && !other.control,
             pages: self.pages && !other.pages,
             picture: self.picture && !other.picture,
+            request: self.request.beyond(&other.request),
             sites: self.sites.iter().filter(|site| !other.sites.contains(site)).cloned().collect(),
             slots: self.slots.iter().filter(|slot| !other.slots.contains(slot)).copied().collect(),
         }

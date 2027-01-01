@@ -159,6 +159,7 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   marks where a move begins and ends. `src/window.rs`: hitboxes move along, and `Frame::hit_test` knows where they're seen.
   Without `takes_touches`, all of them pass on what hits them, and screen readers don't find what is in it.
 - `src/elements/moved.rs`, `src/window/a11y.rs`: `unread` keeps an element from screen readers while something covers it.
+- `src/elements/div.rs`: `aria_live` has a screen reader say an element's label when it appears or changes.
 - `src/view.rs`: while a screen reader is on, no view is drawn from its cache, as that adds nothing to the reader's tree.
 - `src/scene.rs`: `Change`, with `Window::with_change` and the element `changing`: quads, images and svgs fade, grow or
   swell by themselves right before each present, as animated sprites do. `App::animation_clock` is their time.

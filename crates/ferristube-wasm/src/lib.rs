@@ -1,3 +1,4 @@
+mod additions;
 mod bindings;
 mod cards;
 mod engine;
@@ -24,6 +25,7 @@ mod trouble;
 mod web;
 mod worker;
 
+pub use additions::{Additions, additions};
 pub use bindings::cards::CardPlace;
 pub use bindings::picture::{Availability, Cause, CutOut, WatchedArea};
 pub use bindings::types::{

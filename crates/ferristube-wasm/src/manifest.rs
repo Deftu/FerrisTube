@@ -62,6 +62,7 @@ impl Manifest {
             ensure!(Url::parse(website).is_ok_and(|url| is_safe(&url)), "its website has to start with https://");
         }
         ensure!(self.permissions.sites.len() <= SITES, "it wants to connect to more than {SITES} sites");
+        self.permissions.request.check()?;
         let Permissions { playing, picture, .. } = self.permissions;
         ensure!(playing || !picture, "to see the video, its manifest has to ask for \"playing\" too");
         let slots = &self.permissions.slots;

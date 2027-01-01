@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant as StdInstant};
 
 use anyhow::{Context, Result};
 use ferristube_gpui_sys::{Picture, PictureSource, SYSTEM, Seen};
@@ -81,7 +82,28 @@ impl Loaded {
         audio: &AudioWish,
     ) -> Result<Self> {
         let started = Instant::now();
-        let mut player = youtube.player(video_id).await?;
+        let player = youtube.player(video_id).await?;
+        note_start(&player);
+        Self::load_player(youtube, player, rows, hdr, av1, audio, started).await
+    }
+
+    // An ad's own video is asked for as YouTube expects it.
+    pub async fn load_ad(youtube: &Arc<YouTube>, video_id: &str, rows: u32) -> Result<Self> {
+        let started = Instant::now();
+        let player = youtube.plain_player(video_id).await?;
+        let (hdr, audio) = (Hdr::default(), AudioWish::default());
+        Self::load_player(youtube, player, Rows::Shown(rows), hdr, Av1::Auto, &audio, started).await
+    }
+
+    async fn load_player(
+        youtube: &Arc<YouTube>,
+        mut player: Player,
+        rows: Rows,
+        hdr: Hdr,
+        av1: Av1,
+        audio: &AudioWish,
+        started: Instant,
+    ) -> Result<Self> {
         keep_playable(&mut player).await;
         player.prefer_av1(av1);
         let rows = rows.of(&player);
@@ -89,7 +111,8 @@ impl Loaded {
             Some(timing) => Self::load_live(youtube, player, timing, rows, hdr, audio).await?,
             None => Self::load_streams(youtube, player, rows, hdr, audio).await?,
         };
-        log::info!("{} is ready after {:.1?}: {}", Video(video_id), started.elapsed(), loaded.describe());
+        let id = Video(&loaded.player.video_id);
+        log::info!("{id} is ready after {:.1?}: {}", started.elapsed(), loaded.describe());
         Ok(loaded)
     }
 
@@ -189,6 +212,18 @@ impl Loaded {
         };
         Ok(Arc::new(Screen::new(playback, next)))
     }
+}
+
+// For whoever reads the log to find out why a video starts late.
+fn note_start(player: &Player) {
+    let wait = player.available_at.map_or(Duration::ZERO, |at| at.saturating_duration_since(StdInstant::now()));
+    log::info!(
+        "a video: {} ads before it, {} breaks, held back for {:.1} s, {} additions of extensions",
+        player.ads.len(),
+        player.breaks.len(),
+        wait.as_secs_f64(),
+        if player.has_additions { "with" } else { "without" }
+    );
 }
 
 pub fn sphere(format: &VideoFormat) -> Option<SphereFormat> {

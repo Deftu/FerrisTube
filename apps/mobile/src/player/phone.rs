@@ -151,6 +151,18 @@ impl Player {
         matches!(self.stage, Stage::Failed { .. }) || self.status().is_some_and(|status| status.error.is_some())
     }
 
+    // Once by itself, if the stream never came and the request for it had something in it that isn't ours.
+    pub(super) fn retry_plainly(&self, cx: &mut Context<Self>) {
+        let has_started = self.screen().is_none_or(|screen| screen.playback.stats().shown > 0);
+        let video = self.video.as_ref().filter(|_| !has_started && !self.is_saved());
+        if video.is_some_and(|video| self.backend.youtube.leave_out_additions(&video.id)) {
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, Self::try_again);
+            });
+        }
+    }
+
     pub(super) fn try_again(&mut self, cx: &mut Context<Self>) {
         self.start = self.place_to_reload();
         self.load(cx);

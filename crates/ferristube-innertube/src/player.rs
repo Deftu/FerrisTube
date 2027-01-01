@@ -49,6 +49,8 @@ pub struct Player {
     // Nothing for a download.
     pub answered_at: Option<Instant>,
     pub available_at: Option<Instant>,
+    // Whether the request for it had what extensions add.
+    pub has_additions: bool,
     // Nothing for a normal video.
     pub live: Option<Live>,
     pub(crate) user_agent: &'static str,
@@ -162,6 +164,7 @@ impl Player {
             audios,
             answered_at: Some(Instant::now()),
             available_at: (wait > 0.0).then(|| Instant::now() + Duration::from_secs_f64(wait.min(600.0))),
+            has_additions: false,
             ads,
             live,
             user_agent,

@@ -19,7 +19,7 @@ use ferristube_extension::{Info, Value};
 use ferristube_links_sys::Registry;
 use ferristube_wasm::{
     Ask, Availability, Broken, Decision, Installed, Library, Manifest, Running, Shown, Slot, Status, Trouble, Upcoming,
-    first_wish,
+    additions, first_wish,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -143,7 +143,9 @@ impl UserExtensions {
                 redraw: None,
                 _subscriptions: subscriptions,
             };
-            if !has_none {
+            if has_none {
+                this.pass_additions();
+            } else {
                 this.load(cx);
             }
             this
@@ -187,11 +189,12 @@ impl UserExtensions {
         cx.spawn(async move |this, cx| {
             let listed = listed.await;
             let _ = this.update(cx, |this, cx| {
-                this.is_listed = true;
                 match listed {
                     Ok(listed) => this.show_installed(listed, cx),
                     Err(error) => log::error!("the installed extensions weren't found: {error:#}"),
                 }
+                this.is_listed = true;
+                this.pass_additions();
             });
         })
         .detach();
@@ -233,7 +236,19 @@ impl UserExtensions {
         if is_on {
             self.run(&id, cx);
         }
+        self.pass_additions();
         cx.notify();
+    }
+
+    // To the request for each video from now on. Whenever one comes or goes.
+    fn pass_additions(&self) {
+        // Half of them would count as all.
+        if !self.is_listed {
+            return;
+        }
+        let working = self.all.iter().filter(|extension| extension.is_on && extension.trouble.is_none());
+        let wanting = working.map(|extension| (&*extension.name, &extension.manifest.permissions));
+        self.backend.youtube.set_additions(additions(wanting));
     }
 
     fn forget(&mut self, id: &str, cx: &mut App) {
@@ -265,6 +280,7 @@ impl UserExtensions {
                     if let Some(extension) = this.find_mut(&id) {
                         extension.trouble = Some("It can't be started. Install it again.".into());
                     }
+                    this.pass_additions();
                     cx.notify();
                 }
             });
@@ -355,6 +371,7 @@ impl UserExtensions {
         extension.shows.clear(cx);
         let name = extension.name.clone();
         let runs = extension.runs.take();
+        self.pass_additions();
         cx.emit(UserExtensionEvent::Notice(format!("{name} was turned off. {text}").into()));
         cx.notify();
         let (library, id) = (self.library.clone(), id.to_owned());

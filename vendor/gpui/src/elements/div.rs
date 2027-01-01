@@ -1455,6 +1455,13 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    /// Have assistive technology announce the label of this element when it
+    /// appears or changes, once it has finished what it is saying.
+    fn aria_live(mut self) -> Self {
+        self.interactivity().aria.is_live = true;
+        self
+    }
+
     /// Set the keyboard shortcut(s) that activate this element, announced by
     /// assistive technology (maps to AccessKit's `keyboard_shortcut`).
     ///
@@ -2281,6 +2288,7 @@ pub(crate) struct AriaProperties {
     pub(crate) author_id: Option<SharedString>,
     pub(crate) label: Option<SharedString>,
     pub(crate) description: Option<SharedString>,
+    pub(crate) is_live: bool,
     pub(crate) keyshortcuts: Option<SharedString>,
     pub(crate) selected: Option<bool>,
     pub(crate) expanded: Option<bool>,
@@ -3838,6 +3846,9 @@ impl Interactivity {
         }
         if let Some(description) = &self.aria.description {
             node.set_description(description.to_string());
+        }
+        if self.aria.is_live {
+            node.set_live(accesskit::Live::Polite);
         }
         if let Some(keyshortcuts) = &self.aria.keyshortcuts {
             node.set_keyboard_shortcut(keyshortcuts.to_string());

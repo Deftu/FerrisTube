@@ -142,7 +142,10 @@ impl Player {
             .when(is_plain, |video| video.child(self.zoom_area(cx)).children(self.render_zoom(room.top, opacity, cx)))
             .when(is_plain, |video| video.children(self.render_jump()))
             .when(is_plain && self.is_fast(), |video| video.child(Self::render_hold()))
-            .when(waits, |video| video.child(Self::render_spinner(f32::from(bounds.size.height) / 3.0)))
+            .when(waits, |video| {
+                let size = f32::from(bounds.size.height) / 3.0;
+                video.child(Self::render_spinner(size)).children(self.render_countdown(size, is_small))
+            })
             .when(controls > 0.0 && !is_ad && trouble.is_none() && !self.is_counting_down(), |video| {
                 video.child(self.render_controls(status.as_ref(), controls, around, cx))
             })

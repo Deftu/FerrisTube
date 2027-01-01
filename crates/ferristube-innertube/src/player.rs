@@ -73,7 +73,6 @@ pub struct Refused {
     pub reason: String,
     // Set if the video plays once the person agrees, see `YouTube::agree_to_warning`.
     pub warning: Option<Warning>,
-    // Only its English text tells it apart, so in another language it's every refusal that could be one.
     is_bot_check: bool,
 }
 
@@ -117,13 +116,17 @@ impl Player {
             let warning = Warning::read(playability);
             let shown = &playability["errorScreen"]["playerErrorMessageRenderer"]["reason"];
             let shown = warning.as_ref().and_then(|_| text(shown)).filter(|text| !text.trim().is_empty());
-            let reason = shown.or_else(|| text(&playability["reason"]));
+            let messages = array(&playability["messages"]);
+            let reason = shown.or_else(|| text(&playability["reason"])).or_else(|| messages.iter().find_map(text));
             let reason = reason.unwrap_or_else(|| "This video is unavailable".into());
             let is_age_check = !playability["desktopLegacyAgeGateReason"].is_null();
-            let is_readable = config.language.starts_with("en");
-            let is_bot_check = status == "LOGIN_REQUIRED"
-                && !is_age_check
-                && (!is_readable || reason.to_ascii_lowercase().contains("not a bot"));
+            // YouTube has no code for it, and only the English text says it. In another language, a private video is
+            // known by the messages that it has beside the reason.
+            let is_one = match config.language.starts_with("en") {
+                true => reason.to_ascii_lowercase().contains("not a bot"),
+                false => messages.is_empty(),
+            };
+            let is_bot_check = status == "LOGIN_REQUIRED" && !is_age_check && is_one;
             return Err(Refused { status: status.to_owned(), reason, warning, is_bot_check });
         }
         let details = &response["videoDetails"];

@@ -1,6 +1,6 @@
 # Versions
 
-FerrisTube is at version 0.1.1, and we don't guarantee anything about extensions yet. Until 1.0, an update can break yours. This page describes the plan and what FerrisTube checks today.
+FerrisTube is at version 0.2.0, and we don't guarantee anything about extensions yet. Until 1.0, an update can break yours. This page describes the plan and what FerrisTube checks today.
 
 ## The interface
 
@@ -17,7 +17,7 @@ We may still have to break this plan before FerrisTube 1.0. If we do, the releas
 
 | Check | When | If it fails |
 | --- | --- | --- |
-| `app` in the manifest is this version of FerrisTube or an older one | Installing and starting | It needs FerrisTube 0.9.0 or newer, and this is 0.1.1. |
+| `app` in the manifest is this version of FerrisTube or an older one | Installing and starting | It needs FerrisTube 0.9.0 or newer, and this is 0.2.0. |
 | `api` is `1` | Installing and starting | It needs a newer FerrisTube. |
 | The code only uses interfaces that this FerrisTube has | Installing and starting | It needs a newer FerrisTube, for `name@version`. |
 | The functions and types fit | Installing and starting | Its code uses the interface in a way that doesn't fit. |

@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Comment as Found, Comments as Page, Replies};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -163,11 +164,11 @@ impl Comments {
         match thread.items.get(index) {
             Some(Item::Reply(_)) => self.render_comment(Place::Reply(index), cx),
             Some(Item::More { load, .. }) => {
-                let label = if load.is_some() { "Loading..." } else { "Show more replies" };
+                let label = if load.is_some() { "Loading...".into() } else { word(Word::MoreReplies, cx) };
                 div()
                     .id(("more-replies", index))
                     .role(Role::Button)
-                    .aria_label(label)
+                    .aria_label(label.clone())
                     .tall(48.0)
                     .pl(px(LEFT))
                     .flex()

@@ -1,6 +1,8 @@
 use anyhow::Result;
 use ferristube_innertube::{RichText, TranslateOffer};
-use gpui::SharedString;
+use gpui::{App, SharedString};
+
+use crate::words::{Word, word};
 
 const ORIGINAL: &str = "See original (Translated by Google)";
 
@@ -20,9 +22,9 @@ impl From<TranslateOffer> for Translation {
 
 impl Translation {
     // What the button does next.
-    pub fn label(&self) -> SharedString {
+    pub fn label(&self, cx: &App) -> SharedString {
         if self.is_loading {
-            "Translating...".into()
+            word(Word::Translating, cx)
         } else if self.shown().is_some() {
             self.offer.original.clone().map_or(ORIGINAL.into(), Into::into)
         } else {

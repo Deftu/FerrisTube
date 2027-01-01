@@ -1,6 +1,8 @@
 use anyhow::Result;
 use ferristube_innertube::{Comment, CommentBox, Comments, Order};
-use gpui::SharedString;
+use gpui::{App, SharedString};
+
+use crate::words::{Word, known};
 
 pub struct CommentOrder {
     pub name: SharedString,
@@ -18,7 +20,8 @@ impl CommentOrder {
 
 // The comments below something, as they come in page by page.
 pub struct CommentPages {
-    pub title: SharedString,
+    // Reads like "56,674 Comments", once it is known.
+    pub title: Option<SharedString>,
     pub orders: Vec<CommentOrder>,
     pub is_turned_off: bool,
     // Why, in YouTube's words.
@@ -38,7 +41,7 @@ impl CommentPages {
     // Without a token, comments are turned off.
     pub fn new(token: Option<String>) -> Self {
         Self {
-            title: SharedString::default(),
+            title: None,
             orders: Vec::new(),
             is_turned_off: token.is_none(),
             reason: None,
@@ -83,7 +86,7 @@ impl CommentPages {
             }
         };
         if !self.is_loaded {
-            self.title = page.count.map_or("Comments".into(), SharedString::from);
+            self.title = page.count.map(SharedString::from);
         }
         if !page.orders.is_empty() {
             let order = |order: Order| CommentOrder {
@@ -114,7 +117,37 @@ impl CommentPages {
     }
 }
 
-pub fn reply_label(count: u32) -> SharedString {
+// On the button that opens them.
+#[derive(Clone, Debug, Default)]
+pub struct ReplyCount {
+    count: u32,
+    // How many YouTube counted, and how it says that.
+    theirs: Option<(u32, SharedString)>,
+}
+
+impl ReplyCount {
+    pub fn new(count: u32, label: Option<String>) -> Self {
+        Self { count, theirs: label.map(|label| (count, label.into())) }
+    }
+
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    // One that was just written or deleted counts at once.
+    pub fn change(&mut self, is_there: bool) {
+        self.count = if is_there { self.count + 1 } else { self.count.saturating_sub(1) };
+    }
+
+    pub fn label(&self, cx: &App) -> SharedString {
+        match &self.theirs {
+            Some((count, label)) if *count == self.count => label.clone(),
+            _ => known(Word::ViewReplies, cx).unwrap_or_else(|| reply_label(self.count)),
+        }
+    }
+}
+
+fn reply_label(count: u32) -> SharedString {
     match count {
         0 => "View replies".into(),
         1 => "1 reply".into(),

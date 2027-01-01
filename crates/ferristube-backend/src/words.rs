@@ -65,8 +65,12 @@ pub fn word(word: Word, cx: &App) -> SharedString {
 
 // For a place where the app has another text than elsewhere.
 pub fn word_or(word: Word, ours: &'static str, cx: &App) -> SharedString {
-    let known = cx.try_global::<KnownWords>().and_then(|known| known.0.get(&word));
-    known.cloned().unwrap_or_else(|| ours.into())
+    known(word, cx).unwrap_or_else(|| ours.into())
+}
+
+// Nothing in English, and for what no answer has said yet.
+pub(crate) fn known(word: Word, cx: &App) -> Option<SharedString> {
+    cx.try_global::<KnownWords>()?.0.get(&word).cloned()
 }
 
 // The same for a text that came with the page itself.
@@ -141,5 +145,20 @@ fn ours(word: Word) -> &'static str {
         Word::Next => "Next",
         Word::SaveToLibrary => "Save to library",
         Word::RemoveFromLibrary => "Remove from library",
+        Word::ReadMore => "Read more",
+        Word::ReadLess => "Show less",
+        Word::LikeComment => "Like",
+        Word::DislikeComment => "Dislike",
+        Word::RemoveDislike => "Remove dislike",
+        Word::Reply => "Reply",
+        Word::AddComment => "Add a comment...",
+        Word::SortBy => "Sort by",
+        Word::ViewReplies => "View replies",
+        Word::MoreReplies => "Show more replies",
+        Word::JoinIn => "Want to join the conversation?",
+        Word::SignInToGoOn => "Sign in to continue",
+        Word::SearchEmoji => "Search emoji",
+        Word::NoEmoji => "No emoji found",
+        Word::Translating => "Translating...",
     }
 }

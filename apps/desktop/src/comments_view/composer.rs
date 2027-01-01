@@ -69,19 +69,19 @@ impl EmojiShelf {
 }
 
 impl Purpose {
-    fn placeholder(self) -> &'static str {
+    fn placeholder(self, cx: &App) -> SharedString {
         match self {
-            Self::Comment => "Add a comment...",
-            Self::Reply => "Add a reply...",
-            Self::Edit => "",
+            Self::Comment => word(Word::AddComment, cx),
+            Self::Reply => "Add a reply...".into(),
+            Self::Edit => SharedString::default(),
         }
     }
 
-    fn button(self) -> &'static str {
+    fn button(self, cx: &App) -> SharedString {
         match self {
-            Self::Comment => "Comment",
-            Self::Reply => "Reply",
-            Self::Edit => "Save",
+            Self::Comment => "Comment".into(),
+            Self::Reply => word(Word::Reply, cx),
+            Self::Edit => word(Word::Save, cx),
         }
     }
 
@@ -129,7 +129,7 @@ impl Composer {
     ) -> Self {
         let before = text.into();
         let input = cx.new(|cx| {
-            let mut input = TextInput::with_lines(purpose.placeholder(), cx);
+            let mut input = TextInput::with_lines(purpose.placeholder(cx), cx);
             input.set_text(before.clone(), cx);
             input
         });
@@ -247,7 +247,7 @@ impl Render for Composer {
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
             )
             .child(
-                filled_button("send-comment", self.purpose.button(), self.can_send(cx), theme)
+                filled_button("send-comment", self.purpose.button(cx), self.can_send(cx), theme)
                     .on_click(cx.listener(|this, _, _, cx| this.send(cx))),
             );
         div()

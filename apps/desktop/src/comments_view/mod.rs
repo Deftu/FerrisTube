@@ -13,7 +13,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::{CommentOrder, CommentPages};
+use ferristube_backend::{CommentOrder, CommentPages, Word, word};
 use ferristube_innertube::{CommentBox, CommentSource, Comments, EditFailure, Target};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -278,7 +278,7 @@ impl CommentsView {
                             .text_size(px(14.0))
                             .line_height(px(20.0))
                             .text_color(theme.text_secondary)
-                            .child("Add a comment..."),
+                            .child(word(Word::AddComment, cx)),
                     )
                     .on_click(cx.listener(Self::start_comment)),
             ),
@@ -292,11 +292,9 @@ impl CommentsView {
             .items_center()
             .gap_8()
             .mb_6()
-            .child(div().text_size(px(20.0)).line_height(px(28.0)).headline().child(if hides_counts(cx) {
-                "Comments".into()
-            } else {
-                self.pages.title.clone()
-            }))
+            .child(div().text_size(px(20.0)).line_height(px(28.0)).headline().child(
+                self.pages.title.clone().filter(|_| !hides_counts(cx)).unwrap_or_else(|| word(Word::Comments, cx)),
+            ))
             .when(!self.pages.orders.is_empty() && !hides(Part::CommentOrder, cx), |header| {
                 header.child(
                     div()
@@ -312,7 +310,7 @@ impl CommentsView {
                                 .text_size(px(14.0))
                                 .font_weight(STRONG)
                                 .child(Icon::Sort.view(24.0, theme.text))
-                                .child("Sort by")
+                                .child(word(Word::SortBy, cx))
                                 .child(
                                     canvas(move |area, _, _| bounds.set(area), |_, (), _, _| {}).absolute().inset_0(),
                                 )

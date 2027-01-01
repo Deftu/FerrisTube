@@ -5,7 +5,7 @@ mod viewer;
 
 use std::rc::Rc;
 
-use ferristube_backend::{Backend, Translation};
+use ferristube_backend::{Backend, Translation, Word, word, word_or};
 use ferristube_innertube::{
     Attachment, EditFailure, LikeStatus, Post, PostActions, PostLink, ReportForm, RichText, Target,
 };
@@ -247,7 +247,7 @@ impl PostCard {
     fn offer(&mut self, cx: &mut Context<Self>) {
         let Some(form) = self.report.clone() else { return };
         let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
-        let entries = vec![Entry::new(Icon::ReportHistory, "Report", Rc::new(act))];
+        let entries = vec![Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(act))];
         cx.emit(PageEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 
@@ -263,7 +263,8 @@ impl PostCard {
             return None;
         }
         let words = rich_text(id.into(), text, Self::opens_links(cx));
-        let more = div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child("Read more");
+        let more =
+            div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child(word(Word::ReadMore, cx));
         let end = div().bg(theme.background).pl_1().flex().child("… ").child(more);
         let words = if self.is_whole { words } else { words.shortened_with(px(beside(TEXT, CLOSED)), end) };
         Some(div().px(px(SIDE)).text_size(px(14.0)).line_height(px(LINE)).child(words).into_any_element())
@@ -312,7 +313,7 @@ impl PostCard {
 
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let (is_liked, is_disliked) = (self.rating == LikeStatus::Liked, self.rating == LikeStatus::Disliked);
-        let button = |id: &'static str, icon: Icon, label: &'static str, count: Option<SharedString>| {
+        let button = |id: &'static str, icon: Icon, label: SharedString, count: Option<SharedString>| {
             div()
                 .id(id)
                 .role(Role::Button)
@@ -335,24 +336,35 @@ impl PostCard {
             .text_size(px(12.0))
             .text_color(theme.text_secondary)
             .child(
-                button("like-post", if is_liked { Icon::Liked } else { Icon::Like }, "Like", self.likes.clone())
-                    .aria_selected(is_liked)
-                    .on_click(deed(cx, |this, cx| this.rate(LikeStatus::Liked, cx))),
+                button(
+                    "like-post",
+                    if is_liked { Icon::Liked } else { Icon::Like },
+                    word(Word::LikeComment, cx),
+                    self.likes.clone(),
+                )
+                .aria_selected(is_liked)
+                .on_click(deed(cx, |this, cx| this.rate(LikeStatus::Liked, cx))),
             )
             .child(
-                button("dislike-post", if is_disliked { Icon::Disliked } else { Icon::Dislike }, "Dislike", None)
-                    .aria_selected(is_disliked)
-                    .on_click(deed(cx, |this, cx| this.rate(LikeStatus::Disliked, cx))),
+                button(
+                    "dislike-post",
+                    if is_disliked { Icon::Disliked } else { Icon::Dislike },
+                    word(Word::DislikeComment, cx),
+                    None,
+                )
+                .aria_selected(is_disliked)
+                .on_click(deed(cx, |this, cx| this.rate(LikeStatus::Disliked, cx))),
             )
-            .child(button("share-post", Icon::Share, "Share", None).on_click(deed(cx, Self::share)))
+            .child(button("share-post", Icon::Share, word(Word::Share, cx), None).on_click(deed(cx, Self::share)))
             .when(!self.is_whole, |row| {
                 row.child(
-                    button("post-comments", Icon::Comment, "Comments", self.comments.clone())
+                    button("post-comments", Icon::Comment, word(Word::Comments, cx), self.comments.clone())
                         .on_click(deed(cx, |this, cx| this.open(cx))),
                 )
             })
             .when(self.report.is_some(), |row| {
-                let more = button("post-menu", Icon::More, "More", None).on_click(deed(cx, Self::offer));
+                let more = button("post-menu", Icon::More, word_or(Word::MoreActions, "More", cx), None)
+                    .on_click(deed(cx, Self::offer));
                 row.child(div().flex_1()).child(more)
             })
     }
@@ -382,7 +394,7 @@ impl Render for PostCard {
                 .text_size(px(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.link)
-                .child(translation.label())
+                .child(translation.label(cx))
                 .on_click(deed(cx, Self::translate))
         });
         let shared = self.shared.as_ref().map(|shared| {

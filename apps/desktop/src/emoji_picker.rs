@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{EmojiGroupKind, EmojiSet};
 use gpui::prelude::*;
 use gpui::{
@@ -166,7 +167,7 @@ impl Global for KeysBound {}
 
 impl EmojiPicker {
     pub fn new(choices: Rc<EmojiChoices>, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new("Search emoji", cx));
+        let search = cx.new(|cx| TextInput::new(word(Word::SearchEmoji, cx), cx));
         // After the ones of the text field, which would win otherwise.
         if !cx.has_global::<KeysBound>() {
             cx.set_global(KeysBound);
@@ -486,7 +487,7 @@ impl Render for EmojiPicker {
             })
             .child(if is_empty {
                 let text = div().size_full().flex().items_center().justify_center().text_size(px(14.0));
-                text.text_color(theme.text_secondary).child("No emoji found").into_any_element()
+                text.text_color(theme.text_secondary).child(word(Word::NoEmoji, cx)).into_any_element()
             } else {
                 self.render_rows(theme, cx).into_any_element()
             });

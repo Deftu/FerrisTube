@@ -39,7 +39,7 @@ pub use brandings::{Branded, BrandingChanges, Brandings};
 pub use breaks::{Breaks, Due, load_break};
 pub use clicks::{Clicks, Turn, Turns};
 pub use clip::{Clip, ClipPicture};
-pub use comment_pages::{CommentOrder, CommentPages, reply_label};
+pub use comment_pages::{CommentOrder, CommentPages, ReplyCount};
 pub use dislikes::{DislikeCount, short};
 pub use files::{read_file, replace_file, write_file};
 pub use hdr::Hdr;

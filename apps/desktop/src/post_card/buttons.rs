@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::LikeStatus;
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight, Stateful, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, EventEmitter, FontWeight, SharedString, Stateful, div, px};
 
 use super::{PostCard, PostDeed};
 use crate::cards::hides_counts;
@@ -15,7 +16,14 @@ use crate::tooltip::tooltip;
 
 pub const ROUND: f32 = 32.0;
 
-fn round_button(id: &'static str, size: f32, icon: AnyElement, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn round_button(
+    id: &'static str,
+    size: f32,
+    icon: AnyElement,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let label = label.into();
     let (hover, pressed) = (theme.chip_hover, theme.text.opacity(0.3));
     focusable(id, theme)
         .size(px(size))
@@ -25,7 +33,7 @@ fn round_button(id: &'static str, size: f32, icon: AnyElement, label: &'static s
         .rounded_full()
         .hover(move |style| style.bg(hover))
         .active(move |style| style.bg(pressed))
-        .aria_label(label)
+        .aria_label(label.clone())
         .tooltip(tooltip(label))
         .child(icon)
 }
@@ -40,12 +48,12 @@ pub fn render_buttons<T: EventEmitter<PageEvent>>(post: &Rc<PostCard>, theme: &T
         })
     };
     let (like, like_label) = match rating {
-        LikeStatus::Liked => (Icon::Liked, "Unlike"),
-        _ => (Icon::Like, "Like"),
+        LikeStatus::Liked => (Icon::Liked, Word::Unlike),
+        _ => (Icon::Like, Word::LikeComment),
     };
     let (dislike, dislike_label) = match rating {
-        LikeStatus::Disliked => (Icon::Disliked, "Remove dislike"),
-        _ => (Icon::Dislike, "Dislike"),
+        LikeStatus::Disliked => (Icon::Disliked, Word::RemoveDislike),
+        _ => (Icon::Dislike, Word::DislikeComment),
     };
     let like = post.pop.borrow().view(like.view(24.0, theme.text), "pop");
     let dislike = dislike.view(24.0, theme.text).into_any_element();
@@ -61,8 +69,8 @@ pub fn render_buttons<T: EventEmitter<PageEvent>>(post: &Rc<PostCard>, theme: &T
         .rounded_full()
         .font_weight(FontWeight::MEDIUM)
         .hover(move |style| style.bg(hover))
-        .aria_label("Comments")
-        .tooltip(tooltip("Comments"))
+        .aria_label(word(Word::Comments, cx))
+        .tooltip(tooltip(word(Word::Comments, cx)))
         .child(Icon::Comment.view(18.0, theme.text))
         .children(post.comments.clone().filter(|_| has_counts))
         .on_click(cx.listener(move |_, _, _, cx| {
@@ -77,18 +85,26 @@ pub fn render_buttons<T: EventEmitter<PageEvent>>(post: &Rc<PostCard>, theme: &T
         .items_center()
         .text_size(px(12.0))
         .line_height(px(18.0))
-        .child(round_button("like", ROUND, like, like_label, theme).on_click(rate(LikeStatus::Liked)))
+        .child(round_button("like", ROUND, like, word(like_label, cx), theme).on_click(rate(LikeStatus::Liked)))
         .children(post.likes.clone().filter(|_| has_counts))
         .child(
-            round_button("dislike", ROUND, dislike, dislike_label, theme).ml_2().on_click(rate(LikeStatus::Disliked)),
+            round_button("dislike", ROUND, dislike, word(dislike_label, cx), theme)
+                .ml_2()
+                .on_click(rate(LikeStatus::Disliked)),
         )
         .child(
-            round_button("share", 40.0, Icon::Share.view(24.0, theme.text).into_any_element(), "Share", theme)
-                .ml_4()
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(PageEvent::Act(Action::Share(shared.shared())));
-                })),
+            round_button(
+                "share",
+                40.0,
+                Icon::Share.view(24.0, theme.text).into_any_element(),
+                word(Word::Share, cx),
+                theme,
+            )
+            .ml_4()
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(PageEvent::Act(Action::Share(shared.shared())));
+            })),
         )
         .child(comments.ml_4())
 }

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ferristube_backend::Translation;
+use ferristube_backend::{Translation, Word, word};
 use ferristube_innertube::{
     Comment, CommentActions, EditedComment, Heart, LikeStatus, MemberBadge, RichText, SuperThanks, Target,
 };
@@ -314,7 +314,7 @@ impl Entry {
                 .font_weight(STRONG)
                 .text_color(theme.text_secondary)
                 .hover(|style| style.underline())
-                .child(if self.is_expanded { "Show less" } else { "Read more" })
+                .child(word(if self.is_expanded { Word::ReadLess } else { Word::ReadMore }, cx))
                 .on_click(press(key, Press::Expand, handlers))
         });
         let translate = self.translation.as_ref().map(|translation| {
@@ -326,7 +326,7 @@ impl Entry {
                 .font_weight(STRONG)
                 .text_color(theme.text_secondary)
                 .hover(|style| style.underline())
-                .child(translation.label())
+                .child(translation.label(cx))
                 .on_click(press(key, Press::Translate, handlers))
         });
         row.child(
@@ -338,7 +338,7 @@ impl Entry {
                 .child(text.w_full())
                 .children(toggle)
                 .children(translate)
-                .child(self.render_toolbar(key, handlers, is_signed_in, hides_counts(cx), theme)),
+                .child(self.render_toolbar(key, handlers, is_signed_in, hides_counts(cx), theme, cx)),
         )
         .when(is_signed_in, |row| row.child(render_more(key, handlers, theme)))
     }
@@ -402,10 +402,11 @@ impl Entry {
         is_signed_in: bool,
         has_no_counts: bool,
         theme: &Theme,
+        cx: &App,
     ) -> Div {
         let (is_liked, is_disliked) = (self.rating == LikeStatus::Liked, self.rating == LikeStatus::Disliked);
         let count = if is_liked { self.likes_with_yours.clone() } else { self.likes.clone() };
-        let button = |name, icon: AnyElement, label: &'static str, action| {
+        let button = |name, icon: AnyElement, label: Word, action| {
             let (hover, pressed) = (theme.chip_hover, theme.text.opacity(0.3));
             reachable(div().id(named(name, key)), theme.text)
                 .size(px(32.0))
@@ -417,13 +418,13 @@ impl Entry {
                 .cursor_pointer()
                 .hover(move |style| style.bg(hover))
                 .active(move |style| style.bg(pressed))
-                .tooltip(tooltip(label))
+                .tooltip(tooltip(word(label, cx)))
                 .child(icon)
                 .on_click(press(key, action, handlers))
         };
-        let (like, like_label) = if is_liked { (Icon::Liked, "Unlike") } else { (Icon::Like, "Like") };
+        let (like, like_label) = if is_liked { (Icon::Liked, Word::Unlike) } else { (Icon::Like, Word::LikeComment) };
         let (dislike, dislike_label) =
-            if is_disliked { (Icon::Disliked, "Remove dislike") } else { (Icon::Dislike, "Dislike") };
+            if is_disliked { (Icon::Disliked, Word::RemoveDislike) } else { (Icon::Dislike, Word::DislikeComment) };
         let like = self.pop.view(like.view(18.0, theme.text), named("pop", key));
         let dislike = dislike.view(18.0, theme.text).into_any_element();
         let (hover, pressed) = (theme.chip_hover, theme.text.opacity(0.3));
@@ -460,7 +461,7 @@ impl Entry {
                         .font_weight(STRONG)
                         .hover(move |style| style.bg(hover))
                         .active(move |style| style.bg(pressed))
-                        .child("Reply")
+                        .child(word(Word::Reply, cx))
                         .on_click(press(key, Press::Reply, handlers)),
                 )
             })

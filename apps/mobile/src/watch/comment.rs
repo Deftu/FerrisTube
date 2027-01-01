@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_backend::{Translation, reply_label};
+use ferristube_backend::{ReplyCount, Translation, Word, word, word_or};
 use ferristube_innertube::{Comment as Found, CommentActions, EditedComment, LikeStatus, Replies, RichText};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
@@ -52,8 +52,8 @@ pub struct Comment {
     // It's on its way out.
     pub is_leaving: bool,
     pub is_open: bool,
-    reply_count: u32,
-    replies_label: Option<SharedString>,
+    reply_count: ReplyCount,
+    has_replies: bool,
     pub replies: Option<Replies>,
     // 0 for a comment, more for a reply.
     pub level: usize,
@@ -93,8 +93,8 @@ impl Comment {
             vote: None,
             is_leaving: false,
             is_open: false,
-            reply_count: found.reply_count,
-            replies_label: has_replies.then(|| reply_label(found.reply_count)),
+            reply_count: ReplyCount::new(found.reply_count, found.replies_label),
+            has_replies,
             replies: found.replies,
             level,
         }
@@ -111,8 +111,8 @@ impl Comment {
 
     // One that was just written or deleted counts at once.
     pub fn count_reply(&mut self, is_there: bool) {
-        self.reply_count = if is_there { self.reply_count + 1 } else { self.reply_count.saturating_sub(1) };
-        self.replies_label = (self.reply_count > 0).then(|| reply_label(self.reply_count));
+        self.reply_count.change(is_there);
+        self.has_replies = self.reply_count.count() > 0;
     }
 
     // Kept with the comment, for when its replies are opened again.
@@ -162,22 +162,20 @@ impl Comment {
         // Already open below, so there's no way to them.
         has_replies_below: bool,
         is_signed_in: bool,
-        theme: &Theme,
+        cx: &App,
         on_open: OnOpen,
         on_press: impl Fn(Press, &mut Window, &mut App) + Clone + 'static,
     ) -> Div {
+        let theme = cx.global::<Theme>();
         let press = |what: Press| {
             let on_press = on_press.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| on_press(what, window, cx)
         };
         let like = if self.rating == LikeStatus::Liked { Icon::Liked } else { Icon::Like };
         let dislike = if self.rating == LikeStatus::Disliked { Icon::Disliked } else { Icon::Dislike };
-        let end = div()
-            .bg(theme.background)
-            .pl_1()
-            .flex()
-            .child("… ")
-            .child(div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child("Read more"));
+        let end = div().bg(theme.background).pl_1().flex().child("… ").child(
+            div().text_color(theme.text_secondary).font_weight(FontWeight::MEDIUM).child(word(Word::ReadMore, cx)),
+        );
         let text = rich_text(("comment-text", index).into(), self.shown(), on_open);
         let text = if self.is_open { text } else { text.shortened_with(px(beside(TEXT, CLOSED)), end) };
         let author = div()
@@ -193,7 +191,7 @@ impl Comment {
             div().text_size(px(12.0)).line_height(px(LINE)).font_weight(FontWeight::MEDIUM).child(label)
         };
         let is_reply = self.level > 0;
-        let replies = self.replies_label.clone().filter(|_| !has_replies_below);
+        let replies = (self.has_replies && !has_replies_below).then(|| self.reply_count.label(cx));
         let thread = replies.is_some().then(|| {
             div()
                 .absolute()
@@ -207,7 +205,9 @@ impl Comment {
                 .border_b(px(THREAD))
         });
         let more = self.has_menu().then(|| {
-            button(("more-comment", index), Icon::More, "More", theme).mr(px(-12.0)).on_click(press(Press::More))
+            button(("more-comment", index), Icon::More, word_or(Word::MoreActions, "More", cx), theme)
+                .mr(px(-12.0))
+                .on_click(press(Press::More))
         });
         // Whoever is signed out is asked to sign in.
         let can_reply = !is_signed_in || self.actions.reply.is_some();
@@ -263,7 +263,7 @@ impl Comment {
                             .child(text),
                     )
                     .children(self.translation.as_ref().map(|translation| {
-                        label(translation.label())
+                        label(translation.label(cx))
                             .id(("translate", index))
                             .role(Role::Button)
                             .py_1()
@@ -277,18 +277,18 @@ impl Comment {
                             .text_size(px(12.0))
                             .text_color(theme.text_secondary)
                             .child(
-                                button(("like-comment", index), like, "Like", theme)
+                                button(("like-comment", index), like, word(Word::LikeComment, cx), theme)
                                     .on_click(press(Press::Rate(LikeStatus::Liked))),
                             )
                             .children(self.likes())
                             .child(
-                                button(("dislike-comment", index), dislike, "Dislike", theme)
+                                button(("dislike-comment", index), dislike, word(Word::DislikeComment, cx), theme)
                                     .ml_2()
                                     .on_click(press(Press::Rate(LikeStatus::Disliked))),
                             )
                             .when(can_reply, |row| {
                                 row.child(
-                                    button(("reply", index), Icon::Comment, "Reply", theme)
+                                    button(("reply", index), Icon::Comment, word(Word::Reply, cx), theme)
                                         .ml_2()
                                         .on_click(press(Press::Reply)),
                                 )
@@ -316,7 +316,7 @@ impl Comment {
     }
 }
 
-fn button(id: (&'static str, usize), icon: Icon, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn button(id: (&'static str, usize), icon: Icon, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)

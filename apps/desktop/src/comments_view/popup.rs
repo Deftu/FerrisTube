@@ -85,8 +85,8 @@ impl Popup {
             .min_w(px(301.0))
             .whitespace_nowrap()
             .p_6()
-            .child(title("Want to join the conversation?".into()))
-            .child(message("Sign in to continue".into(), theme))
+            .child(title(word(Word::JoinIn, cx)))
+            .child(message(word(Word::SignInToGoOn, cx), theme))
             .child(
                 filled_button("sign-in-to-comment", word(Word::SignIn, cx), true, theme)
                     .mt_4()

@@ -2,7 +2,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::Translation;
+use ferristube_backend::{Translation, Word, word};
 use ferristube_innertube::{
     Comment, CommentAnswer, CommentSource, Comments, DeleteAction, EditFailure, EditedComment, LikeStatus, RichText,
     Target,
@@ -344,10 +344,10 @@ impl ThreadList {
             return line.child(div().px_4().py_2().child(spinner)).into_any_element();
         }
         let (label, icon) = match row {
-            Row::Show if hides_counts(cx) => ("View replies".into(), Icon::ExpandMore),
-            Row::Show => (thread.label(), Icon::ExpandMore),
+            Row::Show if hides_counts(cx) => (word(Word::ViewReplies, cx), Icon::ExpandMore),
+            Row::Show => (thread.label(cx), Icon::ExpandMore),
             Row::Hide => ("Hide replies".into(), Icon::ExpandLess),
-            _ => ("Show more replies".into(), Icon::ExpandMore),
+            _ => (word(Word::MoreReplies, cx), Icon::ExpandMore),
         };
         let hover = theme.chip_hover;
         let button = reachable(div().id("replies"), theme.text)

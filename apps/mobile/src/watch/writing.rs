@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::{DeleteAction, EditFailure};
 use ferristube_ui::chat::ChatEmojis;
 use ferristube_ui::icons::Icon;
@@ -175,7 +176,7 @@ impl Comments {
         }
         if let Some(form) = comment.actions.report.clone() {
             let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
-            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(act)));
+            entries.push(Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(act)));
         }
         cx.emit(CommentsEvent::Menu(Menu { entries, ..Menu::default() }));
     }
@@ -257,13 +258,13 @@ impl Comments {
         let (text, color) = match draft {
             Some((_, Stage::Sending)) => ("Sending...".into(), theme.text_secondary),
             Some((text, _)) => (text, theme.text),
-            None => ("Add a comment...".into(), theme.text_secondary),
+            None => (word(Word::AddComment, cx), theme.text_secondary),
         };
         let picture = self.own_box.as_ref().and_then(|own_box| own_box.avatar.clone()).filter(|_| is_signed_in);
         let field = div()
             .id("write-comment")
             .role(Role::Button)
-            .aria_label("Add a comment")
+            .aria_label(word_or(Word::AddComment, "Add a comment", cx))
             .flex_1()
             .min_w_0()
             .tall(BOX)

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Backend, CommentPages, Translation, short};
-use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, Target};
+use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, Target, plain_digit};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -184,7 +184,7 @@ impl Comments {
 
     // As short as YouTube writes it.
     pub fn count(&self) -> Option<SharedString> {
-        let digits: String = self.pages.title.chars().filter(char::is_ascii_digit).collect();
+        let digits: String = self.pages.title.as_ref()?.chars().map(plain_digit).filter(char::is_ascii_digit).collect();
         digits.parse().ok().map(|count| short(count).into())
     }
 
@@ -338,9 +338,7 @@ impl Comments {
             let _ = presser.update(cx, |this, cx| this.press(place, press, cx));
         };
         let is_signed_in = self.backend.youtube.account().is_signed_in();
-        comment
-            .view(index, self.thread.is_some(), is_signed_in, cx.global::<Theme>(), on_open, on_press)
-            .into_any_element()
+        comment.view(index, self.thread.is_some(), is_signed_in, cx, on_open, on_press).into_any_element()
     }
 
     fn render_head(&self, cx: &Context<Self>) -> Div {

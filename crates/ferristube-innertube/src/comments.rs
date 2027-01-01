@@ -15,6 +15,7 @@ use crate::posts::MemberBadge;
 use crate::rich_text::RichText;
 use crate::translate::TranslateOffer;
 use crate::watch::LikeStatus;
+use crate::words::is_english;
 
 const AVATAR_WIDTH: u64 = 88;
 const HIGHLIGHTED: &str = "Highlighted comment";
@@ -25,6 +26,15 @@ pub enum CommentSource {
     #[default]
     Video,
     Post,
+}
+
+impl CommentSource {
+    fn endpoint(self) -> &'static str {
+        match self {
+            Self::Video => "next",
+            Self::Post => "browse",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -77,6 +87,8 @@ pub struct Comment {
     // The count once you like it.
     pub likes_with_yours: Option<String>,
     pub reply_count: u32,
+    // Reads like "9 replies". Nothing in English, where the apps have their own.
+    pub replies_label: Option<String>,
     pub replies: Option<Replies>,
     pub actions: CommentActions,
 }
@@ -158,16 +170,17 @@ type Entities<'a> = HashMap<&'a str, &'a Value>;
 impl YouTube {
     // `token` comes from `Watch::comments`, `PostPage::comments`, `Order::token`, `Comments::next` or `Replies::next`.
     pub async fn comments(&self, source: CommentSource, token: &str) -> Result<Comments> {
-        self.comments_as(&*self.config().await?, source, token).await
+        let response = self.web(source.endpoint(), json!({"continuation": token})).await.context("loading comments")?;
+        let mut comments = Comments::read(&response);
+        if is_english(&self.config().await?.language) {
+            comments.threads.iter_mut().for_each(Comment::drop_labels);
+        }
+        Ok(comments)
     }
 
     async fn comments_as(&self, config: &Config, source: CommentSource, token: &str) -> Result<Comments> {
-        let endpoint = match source {
-            CommentSource::Video => "next",
-            CommentSource::Post => "browse",
-        };
         let body = json!({"continuation": token});
-        let response = self.web_as(config, endpoint, body).await.context("loading comments")?;
+        let response = self.web_as(config, source.endpoint(), body).await.context("loading comments")?;
         Ok(Comments::read(&response))
     }
 
@@ -190,7 +203,7 @@ impl YouTube {
         };
         // It's there, whatever happens from here on.
         let own = match self.config().await {
-            Ok(own) if !own.language.starts_with("en") => self.comments_as(&own, source, token).await.ok(),
+            Ok(own) if !is_english(&own.language) => self.comments(source, token).await.ok(),
             _ => None,
         };
         let own = own.and_then(|page| page.threads.into_iter().find(|comment| comment.id == found.id));
@@ -338,6 +351,11 @@ impl Replies {
 }
 
 impl Comment {
+    fn drop_labels(&mut self) {
+        self.replies_label = None;
+        self.replies.iter_mut().flat_map(|replies| &mut replies.threads).for_each(Self::drop_labels);
+    }
+
     fn read_thread(thread: &Value, entities: &Entities) -> Option<Self> {
         let mut comment = Self::read(&thread["commentViewModel"]["commentViewModel"], entities)?;
         if comment.highlighted.is_none() && thread["renderingPriority"] == "RENDERING_PRIORITY_LINKED_COMMENT" {
@@ -350,7 +368,10 @@ impl Comment {
             .into_iter()
             .map(|items| Replies::read(array(items), entities))
             .find(|replies| !replies.threads.is_empty() || replies.next.is_some());
-        Some(Self { replies, ..comment })
+        let label = text(&renderer["viewReplies"]["buttonRenderer"]["text"]);
+        // Some have no number, and Arabic ones begin with a mark that nothing ends.
+        let label = label.map(|label| label.replace('\u{202b}', "")).filter(|label| label.contains(char::is_numeric));
+        Some(Self { replies, replies_label: label, ..comment })
     }
 
     fn read(view: &Value, entities: &Entities) -> Option<Self> {
@@ -391,6 +412,7 @@ impl Comment {
             likes: likes("likeCountNotliked"),
             likes_with_yours: likes("likeCountLiked"),
             reply_count: toolbar["replyCount"].as_str().and_then(count).unwrap_or(0),
+            replies_label: None,
             replies: None,
             actions: CommentActions::read(surface, is("isCurrentUser")),
         })

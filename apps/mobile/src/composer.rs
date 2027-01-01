@@ -80,7 +80,7 @@ impl Composer {
             input_action: TextInputAction::Enter,
         };
         let placeholder: SharedString = match &writing.way {
-            Way::Comment { .. } => "Add a comment...".into(),
+            Way::Comment { .. } => word(Word::AddComment, cx),
             Way::Reply(_) => "Add a reply...".into(),
             Way::Edit(_) => "".into(),
             Way::Chat(form) => form.placeholder.clone().map_or("Chat...".into(), SharedString::from),

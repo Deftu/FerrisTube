@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
@@ -184,7 +185,7 @@ fn render_text<T: EventEmitter<PageEvent>>(post: &Rc<PostCard>, theme: &Theme, c
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_secondary)
             .hover(|style| style.underline())
-            .child(if is_unfolded { "Show less" } else { "Read more" })
+            .child(word(if is_unfolded { Word::ReadLess } else { Word::ReadMore }, cx))
             .on_click(cx.listener(move |_, _, _, cx| {
                 folded.is_unfolded.set(!is_unfolded);
                 cx.notify();
@@ -201,7 +202,7 @@ fn render_text<T: EventEmitter<PageEvent>>(post: &Rc<PostCard>, theme: &Theme, c
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.text_secondary)
             .hover(|style| style.underline())
-            .child(translation.borrow().label())
+            .child(translation.borrow().label(cx))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
                 cx.emit(PageEvent::Act(Action::Post(translated.clone(), PostDeed::Translate)));

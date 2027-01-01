@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch::Receiver;
 
+mod comments;
 mod video_page;
 
 use crate::api::YouTube;
@@ -78,6 +79,22 @@ pub enum Word {
     Next,
     SaveToLibrary,
     RemoveFromLibrary,
+    // The next ones are about comments and posts. YouTube has its own word for a video and for a comment that are liked.
+    ReadMore,
+    ReadLess,
+    LikeComment,
+    DislikeComment,
+    RemoveDislike,
+    Reply,
+    AddComment,
+    SortBy,
+    ViewReplies,
+    MoreReplies,
+    JoinIn,
+    SignInToGoOn,
+    SearchEmoji,
+    NoEmoji,
+    Translating,
 }
 
 // How YouTube writes them in the language of the requests, as far as its answers have said. None in English.
@@ -131,7 +148,12 @@ impl Words {
         if is_english(language) {
             return is_new;
         }
-        for (word, text) in top_bar(response).into_iter().chain(guide(response)).chain(video_page::words(response)) {
+        for (word, text) in top_bar(response)
+            .into_iter()
+            .chain(guide(response))
+            .chain(video_page::words(response))
+            .chain(comments::words(response))
+        {
             let text = text.trim();
             if !text.is_empty() && self.texts.get(&word).is_none_or(|known| known != text) {
                 self.texts.insert(word, text.to_owned());
@@ -143,7 +165,7 @@ impl Words {
 }
 
 // Not known yet, or one that the apps are written in.
-fn is_english(language: &str) -> bool {
+pub(crate) fn is_english(language: &str) -> bool {
     matches!(language.split('-').next(), Some("" | "en"))
 }
 

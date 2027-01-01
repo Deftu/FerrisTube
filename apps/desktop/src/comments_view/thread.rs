@@ -1,4 +1,4 @@
-use ferristube_backend::reply_label;
+use ferristube_backend::ReplyCount;
 use ferristube_innertube::Comment;
 use ferristube_tidy::{Part, Parts};
 use gpui::{App, Entity, Pixels, SharedString, Subscription, Task, Window, px};
@@ -19,7 +19,7 @@ const GAP: f32 = 16.0;
 // A comment, then its replies and theirs, in the order they are drawn.
 pub struct Thread {
     items: Vec<Item>,
-    reply_count: u32,
+    replies: ReplyCount,
     pub is_open: bool,
     // The height of everything below the comment and its box, while it changes.
     fold: Option<Glide>,
@@ -155,11 +155,11 @@ fn more(token: String, level: usize, keys: &mut Keys) -> Item {
 }
 
 impl Thread {
-    pub fn new(comment: Comment, hidden: Parts, keys: &mut Keys) -> Self {
-        let reply_count = comment.reply_count;
+    pub fn new(mut comment: Comment, hidden: Parts, keys: &mut Keys) -> Self {
+        let replies = ReplyCount::new(comment.reply_count, comment.replies_label.take());
         let mut items = Vec::new();
         flatten(comment, 0, keys, &mut items);
-        let mut thread = Self { items, reply_count, is_open: false, fold: None, hidden };
+        let mut thread = Self { items, replies, is_open: false, fold: None, hidden };
         thread.connect();
         thread
     }
@@ -283,8 +283,8 @@ impl Thread {
         self.items.iter().position(|item| item.key == key)
     }
 
-    pub fn label(&self) -> SharedString {
-        reply_label(self.reply_count)
+    pub fn label(&self, cx: &App) -> SharedString {
+        self.replies.label(cx)
     }
 
     // The first place to load replies from, while there are none yet.
@@ -319,7 +319,7 @@ impl Thread {
             comment.entry.appear(cx);
         }
         self.items.splice(index + 1..index + 1, items);
-        self.reply_count += 1;
+        self.replies.change(true);
         self.is_open = true;
         self.connect();
     }
@@ -329,7 +329,7 @@ impl Thread {
         let Some(level) = self.items.get(index).map(|item| item.level) else { return };
         let count = self.items[index + 1..].iter().take_while(|item| item.level > level).count();
         self.items.drain(index..=index + count);
-        self.reply_count = self.reply_count.saturating_sub(1);
+        self.replies.change(false);
         self.is_open &= self.has_replies();
         self.connect();
     }

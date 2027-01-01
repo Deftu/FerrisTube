@@ -89,6 +89,8 @@ jobs:
             target/dist/*.dmg
             target/dist/*.json
           if-no-files-found: error
+          # For a second try, which finds the files of the first one.
+          overwrite: true
           # They're compressed already.
           compression-level: 0
           retention-days: 14
@@ -99,6 +101,7 @@ jobs:
           name: symbols-windows
           path: target/package/release/ferristube.pdb
           if-no-files-found: error
+          overwrite: true
           retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
 
   android:
@@ -131,6 +134,7 @@ jobs:
             target/dist/*-test-key.apk
             target/dist/*.json
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
           retention-days: 14
       # The library before the packager takes the names of its functions out.
@@ -139,6 +143,7 @@ jobs:
           name: symbols-android
           path: target/package/aarch64-linux-android/release/libferristube_mobile.so
           if-no-files-found: error
+          overwrite: true
           retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
 
   iphone:
@@ -168,5 +173,6 @@ jobs:
             target/dist/*.ipa
             target/dist/*.json
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
           retention-days: 14

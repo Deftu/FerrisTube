@@ -109,7 +109,7 @@ git tag -s v0.2.0 -m "FerrisTube 0.2.0"
 git push origin v0.2.0
 ```
 
-3. GitHub checks the tag, builds all packages and puts them into a draft release. If a job fails, choose "Re-run failed jobs". Then the run waits for a maintainer's approval.
+3. GitHub checks the tag, builds all packages and puts them into a draft release. If a job fails, choose "Re-run failed jobs". Do the same if the iPhone job was cancelled after 15 minutes with "The job was not acquired by Runner": GitHub has too few of these Macs, so it can take several tries. Finished packages stay, and there is no draft until all packages are there. Then the run waits for a maintainer's approval.
 4. Try the packages. On Android, install the new one over the last release, because Android can't go back. Write the release notes in the draft.
 5. Review the release on your own computer, as described below. The review gives the approval, and GitHub then signs the list of packages.
 6. Publish the draft once it has a file called `update.json.minisig`.

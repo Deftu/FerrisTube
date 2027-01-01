@@ -427,6 +427,10 @@ impl NotificationsPanel {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.presence.is_shown()
+    }
+
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.presence.is_shown() {
             return self.close(window, cx);

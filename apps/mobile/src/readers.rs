@@ -1,7 +1,8 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{AccessibleAction, App, Orientation, Role, StatefulInteractiveElement};
+use gpui::prelude::*;
+use gpui::{AccessibleAction, App, Div, Orientation, Role, SharedString, Stateful, StatefulInteractiveElement, div};
 
 // For a slider that somebody can't see or can't hold.
 pub trait Spoken: StatefulInteractiveElement {
@@ -30,3 +31,8 @@ pub trait Spoken: StatefulInteractiveElement {
 }
 
 impl<T: StatefulInteractiveElement> Spoken for T {}
+
+// Words that no button or row around them says. A screen reader only finds what has a role.
+pub fn said(role: Role, text: SharedString) -> Stateful<Div> {
+    div().id(text.clone()).role(role).aria_label(text.clone()).child(text)
+}

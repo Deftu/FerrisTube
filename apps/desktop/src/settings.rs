@@ -82,6 +82,7 @@ pub struct Settings {
     // Whether a link leaves out what tells YouTube who shared it.
     pub clean_links: bool,
     pub exact_dates: bool,
+    pub looks_for_updates: bool,
     pub shortcuts: SavedShortcuts,
     pub desktop_notifications: bool,
     // Beside the clock, after the window is closed.
@@ -136,6 +137,7 @@ impl Default for Settings {
             start_page: StartPage::default(),
             clean_links: false,
             exact_dates: false,
+            looks_for_updates: true,
             shortcuts: SavedShortcuts::default(),
             desktop_notifications: false,
             keeps_running: false,

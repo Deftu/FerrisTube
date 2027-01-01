@@ -80,6 +80,7 @@ use crate::shorts_page::{ShortChanged, ShortsPage};
 use crate::streamer::{Streamer, YOU, cover_panel, covers, without_handles};
 use crate::theme::{Theme, black};
 use crate::top_bar::{AccountState, TopBar, top_bar};
+use crate::updates::{CARD_WIDTH, UpdateCard, Updates, must_hide};
 use crate::user_extensions::{ExtensionDeed, InstallDialog, UserExtensionEvent, UserExtensions};
 use crate::voice_search::{VoiceDialog, VoiceEvent};
 use crate::watch_page::{Beside, Room, SaveMenu, TOP_BAR, WatchPage};
@@ -179,11 +180,13 @@ pub struct Root {
     help: Entity<HelpWindow>,
     tv_window: Entity<TvWindow>,
     device_bar: Entity<DeviceBar>,
+    update_card: Entity<UpdateCard>,
+    has_update: bool,
     media: Entity<MediaControls>,
     // Before another device asked for the video.
     pub was_playing: bool,
     _device_subscriptions: [Subscription; 6],
-    _subscriptions: [Subscription; 49],
+    _subscriptions: [Subscription; 50],
 }
 
 struct Visit {
@@ -354,6 +357,12 @@ impl Root {
                     }
                 }
             }),
+            cx.observe(&Updates::of(cx), |this, updates, cx| {
+                let has_update = updates.read(cx).has_news();
+                if replace(&mut this.has_update, has_update) != has_update {
+                    cx.notify();
+                }
+            }),
             cx.subscribe(&Preferences::of(cx), |this, _, change, cx| this.reload(*change, cx)),
             cx.subscribe(&Backups::of(cx), |this, _, _: &SettingsRestored, cx| {
                 this.player.update(cx, |player, cx| player.follow_settings(cx));
@@ -422,6 +431,8 @@ impl Root {
         let root = cx.weak_entity();
         let sources = (player.clone(), page.clone(), shorts.clone());
         let media = cx.new(|cx| MediaControls::new(root, sources, window, cx));
+        let root = cx.weak_entity();
+        let update_card = cx.new(|cx| UpdateCard::new(root, window, cx));
 
         let mut this = Self {
             backend,
@@ -490,6 +501,8 @@ impl Root {
             help,
             tv_window,
             device_bar,
+            update_card,
+            has_update: false,
             media,
             was_playing: false,
             _device_subscriptions: device_subscriptions,
@@ -774,6 +787,24 @@ impl Root {
             Some(place) => self.play(place, cx),
             None => {}
         }
+    }
+
+    // In the corner, or in a window of its own.
+    pub fn has_small_player(&self) -> bool {
+        self.mini.is_some() || self.pip.is_some() || self.pip_load.is_some()
+    }
+
+    // Besides the dialogs, which cover the whole window.
+    pub fn has_open_panel(&self, cx: &App) -> bool {
+        self.account_menu.read(cx).is_open()
+            || self.notifications.read(cx).is_open()
+            || self.downloads_panel.read(cx).is_open()
+            || self.create.read(cx).is_shown()
+            || self.save.read(cx).is_open()
+    }
+
+    pub fn is_at_about(&self, cx: &App) -> bool {
+        self.place == Place::Settings && self.settings.read(cx).is_at_about()
     }
 
     pub fn has_video(&self) -> bool {
@@ -1920,6 +1951,7 @@ impl Root {
             unseen: self.notifications.read(cx).count(),
             downloads: self.downloads_button.clone(),
             is_at_settings: self.place == Place::Settings,
+            has_update: self.has_update,
             on_create: Box::new(cx.listener(|this, event: &ClickEvent, window, cx| {
                 let channel = this.accounts.read(cx).current().and_then(|entry| entry.channel_id.clone());
                 let entries = create_menu(channel);
@@ -1944,6 +1976,8 @@ impl Root {
     fn render_notice(&self, bottom: f32, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let look = self.notice_look.look(cx)?;
         look.follow(window);
+        let card = if self.update_card.read(cx).is_shown() { CARD_WIDTH + MINI_MARGIN } else { 0.0 };
+        let room = window.viewport_size().width - px(card + 2.0 * MINI_MARGIN);
         let undo = (self.has_undo && !look.is_leaving && self.queue.read(cx).can_undo()).then(|| {
             div()
                 .id("undo")
@@ -1960,7 +1994,7 @@ impl Root {
                 .opacity(look.value)
                 .flex()
                 .gap_6()
-                .max_w(px(480.0))
+                .max_w(px(480.0).min(room))
                 .absolute()
                 .left_4()
                 .bottom(px(bottom - NOTICE_RISE * (1.0 - look.value)))
@@ -2007,6 +2041,9 @@ impl Render for Root {
             self.change.stop();
         }
         self.go_on_returning(cx);
+        if self.update_card.read(cx).is_shown() && must_hide(self, window, cx) {
+            self.update_card.update(cx, |card, cx| card.make_way(window, cx));
+        }
         let has_mini = self.mini.is_some() && self.pip.is_none();
         let has_own_video = self.has_video() || matches!(self.place, Place::Short(_));
         let bar = self.device_bar.update(cx, |bar, cx| bar.fit(has_own_video, cx));
@@ -2192,6 +2229,7 @@ impl Render for Root {
                     .children(mini_queue)
             }))
             .children(flying.map(|place| render_flying(self.player.clone(), place, Point::default())))
+            .child(div().absolute().right_4().bottom(px(MINI_MARGIN + bar)).child(self.update_card.clone()))
             .children(self.returning.map(|_| {
                 let root = cx.weak_entity();
                 watch_mouse(move |cx| {

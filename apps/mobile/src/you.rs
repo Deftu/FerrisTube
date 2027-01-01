@@ -4,11 +4,11 @@ use ferristube_backend::accounts::{Accounts, Entry};
 use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{Card, FeedKind, Message, Section};
 use ferristube_ui::icons::Icon;
-use ferristube_ui::theme::Theme;
+use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Role, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, Window, div, img, linear_color_stop, linear_gradient, px,
+    Stateful, Subscription, Task, Window, div, img, linear_color_stop, linear_gradient, px, rgb,
 };
 
 use crate::downloads::DownloadList;
@@ -17,9 +17,10 @@ use crate::list_page::Listing;
 use crate::press::Touchable;
 use crate::small_row::{small_card, waiting_small_row};
 use crate::soon::{message, wide_button};
-use crate::tabs::bar_height;
+use crate::tabs::{DOT, bar_height};
 use crate::tone::{Tone, is_light, on_tone};
 use crate::top_bar::{TOP_BAR, icon_button};
+use crate::updates::Updates;
 use crate::video::Video;
 use crate::video_row::avatar_of;
 use crate::wide::page_insets;
@@ -94,6 +95,7 @@ impl EventEmitter<YouEvent> for You {}
 
 impl You {
     pub fn new(accounts: Entity<Accounts>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()).detach();
         Self {
             backend: cx.global::<Backend>().clone(),
             lists: Lists::Waiting,
@@ -331,7 +333,13 @@ impl Render for You {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let page = div().size_full().flex().flex_col().pt(safe.top).pl(safe.left).pr(safe.right).bg(theme.background);
-        let gear = icon_button("settings", Icon::SettingsOutline, word(Word::Settings, cx), 24.0, &theme)
+        let has_update = Updates::of(cx).read(cx).has_news();
+        let dot = || div().absolute().top(px(12.0)).right(px(12.0)).size(px(DOT)).rounded_full().bg(rgb(BRAND));
+        let settings = word(Word::Settings, cx);
+        let gear = icon_button("settings", Icon::SettingsOutline, settings.clone(), 24.0, &theme)
+            .when(has_update, |gear| {
+                gear.relative().aria_label(format!("{settings}, a new version is out")).child(dot())
+            })
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Settings)));
         let top = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().justify_between();
         let accounts = self.accounts.read(cx);

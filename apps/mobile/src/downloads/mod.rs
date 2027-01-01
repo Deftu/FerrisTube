@@ -242,6 +242,11 @@ impl DownloadList {
         self.round.active
     }
 
+    // Whether something goes on that shouldn't be cut off. What only waits for Wi-Fi can take days.
+    pub fn is_busy(&self) -> bool {
+        !self.exports.is_empty() || (self.active() > 0 && self.waits_for().is_none())
+    }
+
     // What downloads may still fill. Nothing if the phone doesn't say.
     pub fn free_space(&self, cx: &App) -> Task<Option<u64>> {
         let (disk, folder) = (self.disk.clone(), cx.global::<Phone>().folders.files.clone());

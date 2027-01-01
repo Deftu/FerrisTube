@@ -93,6 +93,7 @@ const SETTINGS: &[Setting] = &[
     }),
     setting!("clean_links", clean_links, any),
     setting!("exact_dates", exact_dates, any),
+    setting!("looks_for_updates", looks_for_updates, any),
     Setting { name: "shortcuts", read: |settings| json!(settings.shortcuts), write: write_shortcuts },
     setting!("mini_width", mini_width, |value| number(value, 200.0, 4000.0)),
     setting!("animates_full_screen", animates_full_screen, any),

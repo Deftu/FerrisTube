@@ -1,6 +1,7 @@
 mod check;
 mod clock;
 mod destination;
+mod install;
 mod kind;
 mod list;
 mod load;
@@ -16,6 +17,7 @@ mod web;
 
 pub use clock::{Clock, system_clock};
 pub use destination::{Destination, Incoming, Loaded};
+pub use install::{Edition, Installer, Order, Prepared};
 pub use kind::Kind;
 pub use package::Package;
 pub use package_folder::{FreeSpace, PackageFolder};

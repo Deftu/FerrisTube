@@ -15,7 +15,7 @@ use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::piece::{Piece, filled};
 use crate::press::Touchable;
-use crate::readers::Spoken;
+use crate::readers::{Spoken, said};
 use crate::slide_up::{OUT, follow, is_up};
 use crate::touch::{Finger, Pull};
 use crate::video_row::avatar;
@@ -515,17 +515,16 @@ impl Sheet {
                 .items_center()
                 .text_size(px(18.0))
                 .font_weight(FontWeight::BOLD)
-                .child(div().min_w_0().truncate().child(title))
+                .child(said(Role::Heading, title).min_w_0().truncate())
         });
         let note = self.menu.note.clone().map(|note| {
-            div()
+            said(Role::Paragraph, note)
                 .h(px(self.note_height()))
                 .px(px(SIDE))
                 .text_size(px(14.0))
                 .line_height(px(NOTE_LINE))
                 .text_color(theme.text_secondary)
                 .line_clamp(self.note_lines())
-                .child(note)
         });
         let area = self.over.area(is_up(&self.scroll), move |pulled, window, cx| {
             let _ = over.update(cx, |this, cx| {

@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "apps/desktop",
     "apps/mobile",
+    "apps/setup",
     "crates/ferristube-account",
     "crates/ferristube-account-sys",
     "crates/ferristube-ambient",
@@ -32,6 +33,7 @@ members = [
     "crates/ferristube-player",
     "crates/ferristube-processes-sys",
     "crates/ferristube-return-dislike",
+    "crates/ferristube-setup-sys",
     "crates/ferristube-sign-in-page",
     "crates/ferristube-sign-in-sys",
     "crates/ferristube-sponsorblock",
@@ -82,6 +84,7 @@ ferristube-phone-sys = { path = "crates/ferristube-phone-sys" }
 ferristube-player = { path = "crates/ferristube-player" }
 ferristube-processes-sys = { path = "crates/ferristube-processes-sys" }
 ferristube-return-dislike = { path = "crates/ferristube-return-dislike" }
+ferristube-setup-sys = { path = "crates/ferristube-setup-sys" }
 ferristube-sign-in-page = { path = "crates/ferristube-sign-in-page" }
 ferristube-sign-in-sys = { path = "crates/ferristube-sign-in-sys" }
 ferristube-sponsorblock = { path = "crates/ferristube-sponsorblock" }
@@ -132,6 +135,15 @@ debug = false
 
 [profile.release]
 lto = "thin"
+
+# The setup is small instead of fast. `cargo build --profile setup --package ferristube-setup`
+[profile.setup]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
 
 # Without it, the crate's build script leaves out the optimizations of the C++ code, which is then seven times slower.
 [profile.release.package.whisper-rs-sys]

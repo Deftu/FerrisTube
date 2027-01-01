@@ -15,6 +15,8 @@ use crate::scrollbar::scrollbar;
 use crate::settings::Settings;
 use crate::theme::Theme;
 use crate::tooltip::tooltip;
+use crate::top_bar::{UPDATE, update_dot};
+use crate::updates::Updates;
 
 const WIDTH: f32 = 264.0;
 
@@ -154,6 +156,7 @@ impl SettingsPage {
         let is_stop = self.is_narrow || is_open;
         let saved = &cx.global::<Settings>().extensions;
         let state = entry.page.extension().map(|info| if is_on(info, saved) { "On" } else { "Off" });
+        let has_update = matches!(entry.page, Page::About) && Updates::of(cx).read(cx).has_news();
         let hover = theme.chip;
         focusable(("settings-entry", index), theme)
             .track_focus(&entry.focus.clone().tab_stop(is_stop))
@@ -172,6 +175,7 @@ impl SettingsPage {
             .child(entry.page.icon().view(24.0, theme.text))
             .child(div().flex_1().min_w_0().truncate().child(entry.page.name()))
             .children(state.map(|state| small(state, theme).flex_none().font_weight(FontWeight::NORMAL)))
+            .when(has_update, |entry| entry.aria_description(UPDATE).child(update_dot(theme)))
             .on_click(cx.listener(move |this, _, window, cx| this.open_entry(index, window, cx)))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers.modified() {

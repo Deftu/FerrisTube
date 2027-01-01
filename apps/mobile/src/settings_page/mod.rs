@@ -5,6 +5,7 @@ mod lists;
 mod options;
 mod playback;
 mod rows;
+mod updates;
 mod user_extensions;
 mod words;
 
@@ -39,6 +40,7 @@ use crate::sheet::Entry;
 use crate::tabs::bar_height;
 use crate::tools::Tools;
 use crate::top_bar::title_bar;
+use crate::updates::Updates;
 use crate::user_extensions::UserExtensions;
 use crate::wide::{READ, margin, page_insets};
 
@@ -113,6 +115,7 @@ impl EventEmitter<SettingsEvent> for SettingsPage {}
 
 impl SettingsPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&UserExtensions::of(cx), |this, _, cx| this.follow_extensions(cx)).detach();
         let mut this = Self {
             place: Place::Main,
@@ -128,6 +131,10 @@ impl SettingsPage {
         };
         this.follow_extensions(cx);
         this
+    }
+
+    pub fn is_main(&self) -> bool {
+        self.place == Place::Main
     }
 
     // One step within the page. Returns whether there was one.
@@ -256,6 +263,7 @@ impl SettingsPage {
             .child(tvs)
             .child(heading("About"))
             .child(version)
+            .children(Self::render_updates(theme, cx))
             .child(source)
             .child(support)
             .child(licences)

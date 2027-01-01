@@ -1,4 +1,5 @@
 mod clip;
+mod moment;
 mod remote;
 
 use std::mem::replace;
@@ -20,8 +21,8 @@ use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, BackGestureEvent, BackGesturePhase, ClipboardItem, Context, DispatchPhase, Div, Entity, Move,
-    SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div, moved, point,
-    px, unread,
+    Pixels, SharedString, StyleRefinement, Subscription, Task, WeakEntity, Window, WindowAppearance, canvas, div,
+    moved, point, px, unread,
 };
 use url::Url;
 
@@ -64,6 +65,7 @@ use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
 use crate::turn::{Kind, Lean, Shown, Turn};
 use crate::tv_form::TvForm;
+use crate::updates::{CardResized, UpdateCard, Updates};
 use crate::user_extensions::{InstallSheet, UserExtensionEvent, UserExtensions};
 use crate::video::Video;
 use crate::wide::{RAIL, is_large};
@@ -121,6 +123,9 @@ pub struct Shell {
     // Whether the player's bar shows marks of extensions.
     has_marks: bool,
     notice: Entity<Notice>,
+    update_card: Entity<UpdateCard>,
+    // While it shows.
+    card_height: Pixels,
     images: Entity<RecentImages>,
     back: Option<Back>,
     // From the page that showed before.
@@ -309,9 +314,20 @@ impl Shell {
             this.queue_view.update(cx, |view, cx| view.open(Some(*target), cx));
         })
         .detach();
-        cx.observe(&remote, |this, remote, cx| {
-            let height = remote.read(cx).height();
-            this.notice.update(cx, |notice, cx| notice.stay_above(height, cx));
+        let notice = cx.new(Notice::new);
+        let whole = cx.weak_entity();
+        let update_card = cx.new(|cx| UpdateCard::new(whole, window, cx));
+        cx.observe(&remote, |this, _, cx| this.stack(cx)).detach();
+        cx.subscribe(&update_card, |this, _, CardResized(height), cx| {
+            this.card_height = *height;
+            this.stack(cx);
+        })
+        .detach();
+        cx.observe(&Updates::of(cx), |this, updates, cx| {
+            let has_update = updates.read(cx).has_news();
+            if replace(&mut this.marks.has_update, has_update) != has_update {
+                cx.notify();
+            }
         })
         .detach();
         let queue_view = cx.new(|cx| QueueView::new(computers.clone(), player.clone(), cx));
@@ -352,7 +368,9 @@ impl Shell {
             sheet,
             install: cx.new(|_| InstallSheet::new()),
             has_marks: false,
-            notice: cx.new(Notice::new),
+            notice,
+            update_card,
+            card_height: px(0.0),
             images,
             back: None,
             turn: None,
@@ -455,6 +473,7 @@ impl Shell {
         Language::follow(cx);
         self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
         self.bell.update(cx, Bell::ask);
+        Updates::of(cx).update(cx, Updates::wake);
         let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
         if is_old && self.tab != Tab::Subscriptions && self.accounts.read(cx).is_signed_in() {
             self.looked = SystemTime::now();
@@ -950,6 +969,13 @@ impl Shell {
         cx.notify();
     }
 
+    // What comes up above the tabs, one over the other.
+    fn stack(&self, cx: &mut Context<Self>) {
+        let (remote, card) = (self.remote.read(cx).height(), self.card_height);
+        self.update_card.update(cx, |update_card, cx| update_card.stay_above(remote, cx));
+        self.notice.update(cx, |notice, cx| notice.stay_above(remote + card, cx));
+    }
+
     fn say(&self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.notice.update(cx, |notice, cx| notice.say(text, cx));
     }
@@ -1319,6 +1345,13 @@ impl Render for Shell {
         let has_queue = self.queue_view.read(cx).is_open();
         let is_remote_covered = is_player_covered || has_queue || self.player.read(cx).is_whole();
         let is_page_covered = is_remote_covered || self.remote.read(cx).is_open();
+        // A video gets its place in the same frame.
+        let hides_card = self.hides_updates(cx);
+        if hides_card && self.update_card.read(cx).is_shown() {
+            cx.defer_in(window, |this, window, cx| {
+                this.update_card.update(cx, |update_card, cx| update_card.make_way(window, cx));
+            });
+        }
         div()
             .relative()
             .size_full()
@@ -1348,6 +1381,7 @@ impl Render for Shell {
             .child(unread(self.composer.clone(), is_form_covered || !has_composer))
             .child(unread(self.playlist_form.clone(), is_form_covered || !has_form))
             .child(unread(self.tv_form.clone(), is_form_covered || !has_form))
+            .children((!hides_card).then(|| unread(self.update_card.clone(), is_player_covered || has_queue)))
             .child(self.notice.clone())
             .child(unread(self.install.clone(), has_sheet || !has_install))
             .child(unread(self.sheet.clone(), !has_sheet))

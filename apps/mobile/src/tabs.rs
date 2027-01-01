@@ -23,7 +23,7 @@ const ICON_MIDDLE_ALONE: f32 = 30.0;
 const NAME_MIDDLE: f32 = 37.0;
 const CREATE: f32 = 36.5;
 const PICTURE: f32 = 24.0;
-const DOT: f32 = 8.0;
+pub const DOT: f32 = 8.0;
 // Until October 2026 the subscriptions had a place in the bar, and every place had its name. Both can come back.
 pub const SUBSCRIPTIONS_IN_BAR: bool = false;
 const HAS_NAMES: bool = false;
@@ -90,6 +90,8 @@ impl Tab {
 pub struct Marks {
     // Something came out in the subscriptions.
     pub has_news: bool,
+    // There is a new version of the app, which the settings have.
+    pub has_update: bool,
     // The account's own, in place of an icon.
     pub picture: Option<ImageSource>,
     pub has_shorts: bool,
@@ -98,7 +100,7 @@ pub struct Marks {
 
 impl Default for Marks {
     fn default() -> Self {
-        Self { has_news: false, picture: None, has_shorts: true, has_create: true }
+        Self { has_news: false, has_update: false, picture: None, has_shorts: true, has_create: true }
     }
 }
 
@@ -146,8 +148,12 @@ pub fn tab_bar(
                 .child(img(picture).size_full().rounded_full().object_fit(ObjectFit::Cover)),
             None => div().child(tab.icon(is_open).view(ICON, theme.text)),
         };
-        let dot = (marks.has_news && tab == Tab::Subscriptions)
-            .then(|| div().absolute().top_0().right_0().size(px(DOT)).rounded_full().bg(rgb(BRAND)));
+        let has_dot = match tab {
+            Tab::Subscriptions => marks.has_news,
+            Tab::You => marks.has_update,
+            _ => false,
+        };
+        let dot = has_dot.then(|| div().absolute().top_0().right_0().size(px(DOT)).rounded_full().bg(rgb(BRAND)));
         div()
             .id(tab.name())
             .role(Role::Tab)

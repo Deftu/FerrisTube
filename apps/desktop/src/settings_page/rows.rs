@@ -31,14 +31,24 @@ pub fn row(
     description: Option<&'static str>,
     theme: &Theme,
 ) -> Stateful<Div> {
+    told_row(id, name, description.map(Into::into), theme)
+}
+
+// The same with a description that changes.
+pub fn told_row(
+    id: impl Into<ElementId>,
+    name: &'static str,
+    description: Option<SharedString>,
+    theme: &Theme,
+) -> Stateful<Div> {
     fill(div().id(id).border_2().border_color(transparent_black()), name.into(), description, theme)
 }
 
-pub fn small(text: &'static str, theme: &Theme) -> Div {
-    div().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(text)
+pub fn small(text: impl Into<SharedString>, theme: &Theme) -> Div {
+    div().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(text.into())
 }
 
-fn fill(base: Stateful<Div>, name: SharedString, description: Option<&'static str>, theme: &Theme) -> Stateful<Div> {
+fn fill(base: Stateful<Div>, name: SharedString, description: Option<SharedString>, theme: &Theme) -> Stateful<Div> {
     base.relative()
         .w_full()
         .min_h(px(56.0))
@@ -82,7 +92,7 @@ impl SettingsPage {
         let hover = theme.chip;
         let name = name.into();
         let base = self.reachable(focusable(id, theme), id, is_active);
-        let row = fill(base, name.clone(), description, theme)
+        let row = fill(base, name.clone(), description.map(Into::into), theme)
             .role(Role::Switch)
             .aria_label(name)
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })

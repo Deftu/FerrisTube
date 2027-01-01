@@ -16,6 +16,8 @@ const MARGIN: f32 = 8.0;
 const DETAIL_WIDTH: f32 = 263.0;
 // Above a dialog, which can have a menu too.
 const LAYER: usize = 4;
+// By which others know that the keys belong to a menu.
+pub const CONTEXT: &str = "PageMenu";
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -228,6 +230,7 @@ impl Render for PageMenu {
         let menu = anchored().position(self.position).snap_to_window_with_margin(px(MARGIN)).child(menu);
         div()
             .track_focus(&self.focus)
+            .key_context(CONTEXT)
             .on_key_down(cx.listener(Self::on_key))
             .child(deferred(menu).with_priority(LAYER))
             .into_any_element()

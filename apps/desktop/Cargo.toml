@@ -41,6 +41,7 @@ ferristube-processes-sys.workspace = true
 ferristube-streamer.workspace = true
 ferristube-tray-sys.workspace = true
 ferristube-ui.workspace = true
+ferristube-update.workspace = true
 ferristube-voice-sys.workspace = true
 ferristube-wasm.workspace = true
 futures.workspace = true

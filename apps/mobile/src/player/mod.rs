@@ -704,6 +704,11 @@ impl Player {
         self.video.is_some() && !self.place.is_gone() && self.place.is_whole()
     }
 
+    // With nothing to follow.
+    pub fn is_over(&self) -> bool {
+        self.has_ended && !self.is_counting_down()
+    }
+
     pub fn watch(&self) -> &Entity<Watch> {
         &self.watch
     }

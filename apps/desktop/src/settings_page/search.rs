@@ -9,7 +9,7 @@ use gpui::prelude::*;
 use gpui::{App, Context};
 
 use super::SettingsPage;
-use super::about::{LICENSE, MUSIC, SOURCE, SUPPORT, VERSION};
+use super::about::{LICENSE, LOOKS, MUSIC, SOURCE, SUPPORT, VERSION};
 use super::backup::BACKUP;
 use super::channel_speeds::CHANNEL_SPEEDS;
 use super::devices::DEVICES;
@@ -34,6 +34,7 @@ use crate::background::IS_SUPPORTED as CAN_RUN_IN_BACKGROUND;
 use crate::desktop_notifications::IS_SUPPORTED as HAS_NOTIFICATIONS;
 use crate::extensions::Extensions;
 use crate::text_input::TextInput;
+use crate::updates::Updates;
 
 pub struct Search {
     pub field: Field,
@@ -41,6 +42,7 @@ pub struct Search {
     // Places in `settings`, the best first.
     pub found: Vec<usize>,
     pub chosen: usize,
+    has_updates: bool,
 }
 
 pub struct Setting {
@@ -58,9 +60,20 @@ impl Search {
         let input = cx.new(|cx| TextInput::new("Search settings", cx));
         Self {
             field: Field::new(input, cx),
-            settings: all_settings(pages, cx.global::<Extensions>()),
+            settings: all_settings(pages, cx.global::<Extensions>(), false),
             found: Vec::new(),
             chosen: 0,
+            has_updates: false,
+        }
+    }
+
+    // It's only known after the start whether this copy looks for updates.
+    pub fn follow_updates(&mut self, pages: impl Iterator<Item = Page>, cx: &App) {
+        let has_updates = Updates::of(cx).read(cx).is_offered();
+        if has_updates != self.has_updates {
+            self.has_updates = has_updates;
+            self.settings = all_settings(&pages.collect::<Vec<_>>(), cx.global::<Extensions>(), has_updates);
+            self.update(cx);
         }
     }
 
@@ -127,7 +140,7 @@ impl Setting {
     }
 }
 
-fn all_settings(pages: &[Page], extensions: &Extensions) -> Vec<Setting> {
+fn all_settings(pages: &[Page], extensions: &Extensions, has_updates: bool) -> Vec<Setting> {
     let mut settings = Vec::new();
     for (index, page) in pages.iter().enumerate() {
         match page {
@@ -276,7 +289,13 @@ fn all_settings(pages: &[Page], extensions: &Extensions) -> Vec<Setting> {
                 settings.push(Setting::new(index, id, name, "your extensions add plugin addon remove", "extensions"));
             }
             Page::About => {
-                settings.push(Setting { has_control: false, ..Setting::new(index, VERSION, "Version", "", "") });
+                let words = if has_updates { "update check new download" } else { "" };
+                settings
+                    .push(Setting { has_control: has_updates, ..Setting::new(index, VERSION, "Version", words, "") });
+                if has_updates {
+                    let (id, name, description) = LOOKS;
+                    settings.push(Setting::new(index, id, name, description, "update updates automatic check"));
+                }
                 settings.push(Setting::new(index, LICENSE, "License", "", ""));
                 settings.push(Setting::new(index, SOURCE, "Source code", "", ""));
                 settings.push(Setting::new(

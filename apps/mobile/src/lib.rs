@@ -67,6 +67,7 @@ mod touch;
 mod trailer;
 mod turn;
 mod tv_form;
+mod updates;
 mod user_extensions;
 mod video;
 mod video_row;
@@ -98,11 +99,13 @@ use crate::language::Language;
 use crate::own_playlists::OwnPlaylists;
 use crate::settings::Settings;
 use crate::tools::Tools;
+use crate::updates::Updates;
 use crate::user_extensions::UserExtensions;
 
 pub use computers::Setup as LinkSetup;
 pub use computers::TvFinders;
 pub use shell::Shell;
+pub use updates::Edition;
 
 phone_app!(Assets, start);
 
@@ -127,6 +130,8 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
         }
     };
     prepare(backend, client, folders, cx);
+    // Nobody can sign a release yet, so this copy doesn't look for any.
+    look_for_updates(|| None, cx);
     cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)))
         .detach_and_log_err(cx);
     Ok(())
@@ -156,8 +161,14 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     OwnPlaylists::start(cx);
     Connection::start(cx);
     DownloadList::start(cx);
+    Updates::start(cx);
     Settings::tell_appearance(cx);
     Settings::show_appearance(cx.window_appearance(), cx);
+}
+
+// Before the window opens. `find` may block, and says nothing for a copy that never looks for updates.
+pub fn look_for_updates(find: impl FnOnce() -> Option<Edition> + Send + 'static, cx: &mut App) {
+    Updates::of(cx).update(cx, |updates, _| updates.look_with(find));
 }
 
 pub type SharedLinks = UnboundedReceiver<String>;

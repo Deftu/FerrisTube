@@ -242,6 +242,10 @@ impl DownloadList {
         .detach();
     }
 
+    pub fn is_exporting(&self) -> bool {
+        !self.exports.is_empty()
+    }
+
     pub fn is_updating(&self, id: VideoId) -> bool {
         self.updating.contains(&id)
     }

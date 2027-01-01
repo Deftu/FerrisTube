@@ -61,6 +61,7 @@ use crate::shortcut_editor::ShortcutEditor;
 use crate::text_input::Edited;
 use crate::theme::Theme;
 use crate::tooltip::tooltip;
+use crate::updates::Updates;
 use crate::user_extensions::UserExtensions;
 
 const CONTENT: f32 = 840.0;
@@ -90,7 +91,7 @@ pub struct SettingsPage {
     dragged: Option<OptionId>,
     confirm: Entity<Confirm>,
     device_name: Field,
-    _subscriptions: [Subscription; 8],
+    _subscriptions: [Subscription; 9],
 }
 
 struct Entry {
@@ -138,6 +139,11 @@ impl SettingsPage {
                     cx.notify();
                 }
             }),
+            // Only the version and the dot beside "About" are about it.
+            cx.observe(&Updates::of(cx), |this, _, cx| {
+                this.search.follow_updates(this.pages.iter().map(|entry| entry.page), cx);
+                cx.notify();
+            }),
             cx.observe(&DownloadList::of(cx), |this, _, cx| {
                 if matches!(this.pages[this.open].page, Page::Downloads) {
                     cx.notify();
@@ -178,6 +184,11 @@ impl SettingsPage {
         if let Some(setting) = self.search.find(id) {
             self.jump(setting, window, cx);
         }
+    }
+
+    // Where everything about updates is on screen.
+    pub fn is_at_about(&self) -> bool {
+        self.has_page() && matches!(self.pages[self.open].page, Page::About)
     }
 
     fn has_column(&self) -> bool {

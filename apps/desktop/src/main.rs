@@ -110,6 +110,7 @@ mod summary;
 mod tooltip;
 mod top_bar;
 mod trailer_card;
+mod updates;
 mod user_extensions;
 mod video_tile;
 mod voice_search;
@@ -151,6 +152,7 @@ use crate::root::Root;
 use crate::secrets::{Secrets, Store};
 use crate::settings::{Folders, Settings};
 use crate::theme::Theme;
+use crate::updates::Updates;
 use crate::voice_search::VoiceModel;
 
 // By which a desktop finds the app's name and icon: its desktop file has the same name.
@@ -222,6 +224,7 @@ fn main() -> Result<()> {
         Devices::start(usual_setup(), cx);
         Devices::start_tvs(vec![Arc::new(Mdns), Arc::new(Ssdp { only: None })], cx);
         VoiceModel::start(&client, cx);
+        Updates::start(|| None, cx);
         // Only what is beside the clock shows then.
         let is_hidden = first == START_FLAG && cx.global::<Settings>().keeps_running && CAN_RUN_IN_BACKGROUND;
         open_window(Place::at(&first), package_path(&first), is_hidden, links, cx);

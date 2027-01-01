@@ -42,6 +42,8 @@ const VOICE_GAP: f32 = 12.0;
 const SIGN: f32 = 32.0;
 // The badge says "9+" from ten on.
 const MAX_COUNT: u32 = 9;
+// What the dot says to those who don't see it.
+pub const UPDATE: &str = "An update is available.";
 
 // What gives way first, until the search field has its smallest width: the logo's name, then words, then "Create", which
 // a menu has too, then the microphone.
@@ -68,6 +70,7 @@ pub struct TopBar {
     pub unseen: u32,
     pub downloads: Entity<DownloadsButton>,
     pub is_at_settings: bool,
+    pub has_update: bool,
     // Only for someone who is signed in.
     pub on_create: OnClick,
     pub on_settings: OnClick,
@@ -174,7 +177,7 @@ fn has_button(is_signed_in: bool, cx: &App) -> bool {
 }
 
 pub fn top_bar(
-    TopBar { field, account, unseen, downloads, is_at_settings, on_create, on_settings, on_voice, shade }: TopBar,
+    TopBar { field, account, unseen, downloads, is_at_settings, has_update, on_create, on_settings, on_voice, shade }: TopBar,
     on_guide: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_logo: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     // The bell when signed in, the three dots when not.
@@ -280,7 +283,7 @@ pub fn top_bar(
                 })
                 .child(
                     shade
-                        .soft(settings_button(is_at_settings, theme, cx))
+                        .soft(settings_button(is_at_settings, has_update, theme, cx))
                         .rounded_full()
                         .occlude()
                         .mr(px(GAP))
@@ -362,10 +365,20 @@ fn more_button(theme: &Theme) -> Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
-fn settings_button(is_selected: bool, theme: &Theme, cx: &App) -> Stateful<Div> {
+fn settings_button(is_selected: bool, has_update: bool, theme: &Theme, cx: &App) -> Stateful<Div> {
     let icon = if is_selected { Icon::Settings } else { Icon::SettingsOutline };
-    round_button("settings", icon, word(Word::Settings, cx), theme)
+    let name = word(Word::Settings, cx);
+    round_button("settings", icon, name.clone(), theme)
+        .when(has_update, |button| {
+            let dot = update_dot(theme).absolute().top(px(5.0)).right(px(5.0));
+            button.aria_label(name).aria_description(UPDATE).child(dot)
+        })
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+}
+
+// Leads from the button to the page that has the new version.
+pub fn update_dot(theme: &Theme) -> Stateful<Div> {
+    div().id("update-dot").flex_none().size(px(8.0)).rounded_full().bg(theme.link)
 }
 
 fn bell_button(unseen: u32, theme: &Theme) -> Stateful<Div> {

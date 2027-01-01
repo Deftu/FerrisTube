@@ -50,6 +50,9 @@ pub struct Settings {
     pub seen: Option<Seen>,
     // Whether the person has said yes to unlisted videos on a TV.
     pub unlisted_on_tv: bool,
+    pub looks_for_updates: bool,
+    // The version that the person was about to load when they went to the phone's settings to allow it.
+    pub awaited_update: Option<String>,
     // The newest text that has to be on the disk. Nothing if the file can't be read, so that it isn't lost.
     #[serde(skip)]
     wanted: Option<Arc<Mutex<Vec<u8>>>>,
@@ -166,6 +169,8 @@ impl Default for Settings {
             downloads_wifi_only: true,
             seen: None,
             unlisted_on_tv: false,
+            looks_for_updates: true,
+            awaited_update: None,
             wanted: None,
         }
     }

@@ -137,6 +137,10 @@ impl AccountMenu {
     }
 
     // For the button in the top bar.
+    pub fn is_open(&self) -> bool {
+        self.presence.is_shown()
+    }
+
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         if self.presence.is_shown() {
             self.close(cx);

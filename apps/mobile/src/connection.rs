@@ -40,7 +40,7 @@ impl Connection {
         cx.global::<Self>().network
     }
 
-    fn costs_money(cx: &App) -> bool {
+    pub fn costs_money(cx: &App) -> bool {
         cx.global::<Self>().costs_money.unwrap_or_else(is_on_mobile_data)
     }
 

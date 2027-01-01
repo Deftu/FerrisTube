@@ -2493,6 +2493,7 @@ dependencies = [
  "ferristube-tidy",
  "ferristube-tray-sys",
  "ferristube-ui",
+ "ferristube-update",
  "ferristube-voice-sys",
  "ferristube-wasm",
  "futures",
@@ -2906,9 +2907,11 @@ dependencies = [
  "ferristube-sponsorblock",
  "ferristube-tidy",
  "ferristube-ui",
+ "ferristube-update",
  "ferristube-wasm",
  "futures",
  "gpui",
+ "jiff 1.1.1",
  "log",
  "parking_lot",
  "reqwest",
@@ -3054,6 +3057,28 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "ferristube-setup"
+version = "0.1.1"
+dependencies = [
+ "anyhow",
+ "ferristube-look",
+ "ferristube-setup-sys",
+ "futures",
+ "gpui",
+ "gpui_platform",
+ "image",
+]
+
+[[package]]
+name = "ferristube-setup-sys"
+version = "0.1.1"
+dependencies = [
+ "futures",
+ "raw-window-handle",
+ "windows 0.62.2",
 ]
 
 [[package]]

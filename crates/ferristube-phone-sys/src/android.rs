@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use ferristube_android_sys::Argument::{Bytes, Int, Text};
 use ferristube_android_sys::{call_static, call_static_bool, call_static_text, prepare};
 use gpui::{App, Application, ApplicationHandle, AssetSource};
-use gpui_platform_android::current_platform;
+use gpui_platform_android::{Logcat, current_platform};
 
 use crate::home_icon::repair_home_icon;
 use crate::{Folders, Haptic, Turn};
@@ -18,6 +18,7 @@ const CERTIFICATE: [u8; 32] = [
 ];
 
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
+    ferristube_log::start(Logcat, Logcat::LEVEL);
     // Java passes on the link that the app was opened with right after this function.
     if let Err(error) = prepare() {
         log::error!("reaching Java: {error:#}");
@@ -25,7 +26,7 @@ pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<(
     repair_home_icon();
     let platform = current_platform().expect("Android starts apps on the main thread");
     Application::with_platform(platform).with_assets(assets).run_embedded(move |cx| {
-        if let Err(error) = Folders::find().and_then(|folders| start(folders, cx)) {
+        if let Err(error) = Folders::find().and_then(|folders| start(folders.with_log(), cx)) {
             log::error!("starting: {error:#}");
         }
     })

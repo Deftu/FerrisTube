@@ -186,6 +186,7 @@ impl Running {
 
     // Waits until its store is on disk, so not for the thread that draws. One that still compiles ends by itself.
     pub fn stop(mut self) {
+        log::info!("the extension {} is switched off", self.manifest.id);
         self.shared.inbox.stop();
         let is_compiled = self.shared.is_compiled.load(Ordering::Acquire);
         if is_compiled && self.thread.take().is_some_and(|thread| thread.join().is_err()) {

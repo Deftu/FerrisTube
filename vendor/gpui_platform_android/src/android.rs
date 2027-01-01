@@ -30,4 +30,5 @@ pub use environment::refresh_rate;
 pub use frame_times::{FrameSummary, frame_summary};
 pub use headroom::is_showing_hdr;
 pub use jni_bridge::on_load;
+pub use logging::Logcat;
 pub use platform::{current_platform, keep_gestures};

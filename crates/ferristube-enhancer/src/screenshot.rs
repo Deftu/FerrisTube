@@ -219,7 +219,7 @@ pub fn save(png: &[u8], folder: &Path, name: &str) -> Result<PathBuf> {
         let path = folder.join(name);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(mut file) => {
-                let written = file.write_all(png).with_context(|| format!("writing {}", path.display()));
+                let written = file.write_all(png).context("writing the picture");
                 if written.is_err() {
                     drop(file);
                     let _ = remove_file(&path);
@@ -227,7 +227,7 @@ pub fn save(png: &[u8], folder: &Path, name: &str) -> Result<PathBuf> {
                 return written.map(|()| path);
             }
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error).with_context(|| format!("making {}", path.display())),
+            Err(error) => return Err(error).context("making the picture's file"),
         }
     }
     bail!("there are {MAX_COPIES} pictures of this moment")

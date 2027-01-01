@@ -9,9 +9,10 @@ use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Context, Div, EventEmitter, FontWeight, Hsla, Pixels, SharedString,
     Stateful, Subscription, Task, TextSpot, Window, WindowAppearance, canvas, div, point, px, size,
 };
+use log::Level;
 
 pub use self::grid::Grid;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::buttons::{chip_colors, outlined};
 use crate::card_hover::{hover_layer, hovering};
 use crate::card_list::{CardList, Sieve, Spot};
@@ -245,7 +246,7 @@ impl RelatedView {
                 self.add(more, cx);
             }
             Err(error) => {
-                log::error!("related videos didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "related videos didn't load: {error:#}");
                 self.has_failed = true;
             }
         }

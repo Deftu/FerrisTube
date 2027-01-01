@@ -158,7 +158,7 @@ impl Shared {
 
     pub fn save_store(&self) {
         if let Err(error) = self.store.lock().save() {
-            log::warn!("{error:#}");
+            log::warn!("what an extension keeps wasn't saved: {error:#}");
         }
     }
 }

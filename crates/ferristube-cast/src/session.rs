@@ -270,6 +270,7 @@ impl Session {
             } else {
                 without_screen = None;
                 if self.stage != Stage::Connected {
+                    log::info!("connected to the TV");
                     self.stage = Stage::Connected;
                     self.was_connected = true;
                 }

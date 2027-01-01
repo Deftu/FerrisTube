@@ -44,7 +44,7 @@ pub fn is_at(url: &Url, ip: IpAddr) -> bool {
 
 // Nothing if the TV doesn't have it.
 pub async fn look(client: &Client, youtube: &Url) -> Result<Option<App>> {
-    let response = client.get(youtube.clone()).send().await?;
+    let response = client.get(youtube.clone()).send().await.map_err(reqwest::Error::without_url)?;
     if response.status() == StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -77,7 +77,7 @@ pub async fn open_youtube(client: &Client, lounge: &Lounge, youtube: &Url) -> Re
             return Err(Problem::NotOpened);
         }
         Err(error) => {
-            log::warn!("the TV doesn't open YouTube: {error:#}");
+            log::warn!("the TV doesn't open YouTube: {:#}", error.without_url());
             return Err(Problem::NotReached);
         }
     }

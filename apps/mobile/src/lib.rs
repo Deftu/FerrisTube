@@ -80,6 +80,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use ferristube_account::Account;
 use ferristube_backend::{Backend, Images, KnownWords};
+use ferristube_gpui_sys::graphics;
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
 use ferristube_phone_sys::{Folders, HAS_STORES, is_published, phone_app, say_cannot_draw, self_update};
@@ -132,7 +133,10 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
     };
     prepare(backend, client, folders, cx);
     look_for_updates(edition, cx);
-    let opened = cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)));
+    let opened = cx.open_window(WindowOptions::default(), |window, cx| {
+        log::info!("the window is open, drawn with {}", graphics(window));
+        cx.new(|cx| Shell::new(links, window, cx))
+    });
     cx.spawn(async move |_| {
         if let Err(error) = opened.await {
             log::error!("opening the window: {error:#}");

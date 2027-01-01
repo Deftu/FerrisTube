@@ -286,7 +286,7 @@ python .github/check-libraries.py
 If it only says that it couldn't load the list, run it again. If it finds a hole:
 
 1. Read the advisory that it names. `cargo tree --target all --invert NAME` shows what uses the library.
-2. Update the library with `cargo update --package NAME`.
+2. Update the library with `cargo update --package NAME`. Then look at what else changed in `Cargo.lock`, because Cargo can also move other packages to older versions of their libraries.
 3. If it's one of the copies in `vendor`, bring the fix into the copy. The check only compares version numbers, so raise the version of the copy too, or add an entry as in step 4.
 4. If there is no fixed version and the hole doesn't reach FerrisTube, add it to `ignore` in `deny.toml` and say why it doesn't.
 5. If it does reach FerrisTube, stop using that part of the library until there's a fix.

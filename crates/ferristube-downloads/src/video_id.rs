@@ -1,6 +1,7 @@
 use std::fmt::{Arguments, Debug, Display, Formatter, Result as FmtResult};
 use std::str::{FromStr, from_utf8};
 
+use ferristube_log::Video;
 use log::Level;
 use serde::{Deserialize, Serialize};
 
@@ -13,10 +14,8 @@ const LENGTH: usize = 11;
 pub struct VideoId([u8; LENGTH]);
 
 impl VideoId {
-    // Other people can get to read the log, so it only names the video for somebody who asks for details.
     pub(crate) fn note(&self, level: Level, what: Arguments<'_>) {
-        log::log!(level, "a download: {what}");
-        log::debug!("that was {self}");
+        log::log!(level, "the download of {}: {what}", Video(self.as_str()));
     }
 
     pub fn as_str(&self) -> &str {

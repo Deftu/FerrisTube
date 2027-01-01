@@ -242,7 +242,7 @@ impl VoiceDialog {
                     match backend.run(async move { youtube.language().await }).await {
                         Ok(code) => code,
                         Err(error) => {
-                            log::warn!("{error:#}");
+                            log::warn!("voice search doesn't know YouTube's language: {error:#}");
                             return Ok(None);
                         }
                     }
@@ -274,7 +274,7 @@ impl VoiceDialog {
                     Problem::NoMicrophone => Stage::NoMicrophone,
                     Problem::NoPermission => Stage::NoPermission,
                     Problem::Other(error) => {
-                        log::error!("{error:#}");
+                        log::error!("voice search stopped: {error:#}");
                         Stage::Broken
                     }
                 };

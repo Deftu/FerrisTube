@@ -14,11 +14,12 @@ use gpui::{
     ScrollHandle, SharedString, Stateful, StyledText, Subscription, Task, TextSpot, Transformation, Window, div, img,
     list, percentage, px,
 };
+use log::Level;
 
 use super::find::row_at_top;
 use super::hold_page;
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::buttons::pill;
 use crate::find::Texts;
 use crate::fonts::Headline;
@@ -199,7 +200,7 @@ impl SidePanel {
         *state = match lines {
             Ok(lines) => Transcript::Ready { lines: lines.into_iter().map(Into::into).collect(), found: Vec::new() },
             Err(error) => {
-                log::error!("the transcript didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "the transcript didn't load: {error:#}");
                 Transcript::Failed
             }
         };

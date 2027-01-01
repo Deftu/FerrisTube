@@ -16,6 +16,7 @@ futures.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 ferristube-android-sys.workspace = true
+ferristube-log.workspace = true
 gpui.workspace = true
 gpui_platform_android = { path = "../../vendor/gpui_platform_android" }
 log.workspace = true
@@ -24,6 +25,7 @@ log.workspace = true
 block2 = "0.6"
 dispatch2 = "0.3"
 ferristube-ios-sys.workspace = true
+ferristube-log.workspace = true
 gpui.workspace = true
 gpui_platform_ios = "0.3"
 log.workspace = true

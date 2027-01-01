@@ -174,7 +174,7 @@ impl Feel {
                     });
                     self.battery = Some((watch, task));
                 }
-                Err(error) => log::warn!("{error:#}"),
+                Err(error) => log::warn!("nobody tells whether the computer runs on battery: {error:#}"),
             }
         }
     }

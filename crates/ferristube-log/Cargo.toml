@@ -1,0 +1,18 @@
+[package]
+name = "ferristube-log"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Keeps what happened in files that say nothing about the person"
+
+[lints]
+workspace = true
+
+[dependencies]
+backtrace = "0.3"
+env_filter = { version = "2", default-features = false, features = ["std"] }
+ferristube-log-sys.workspace = true
+jiff.workspace = true
+log.workspace = true
+regex = "1"

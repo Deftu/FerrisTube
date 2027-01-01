@@ -40,7 +40,7 @@ impl YouTube {
             return Ok(false);
         }
         let google = self.google_accounts(&config, Vec::new()).await.unwrap_or_else(|error| {
-            log::warn!("{error:#}");
+            log::warn!("the accounts behind a sign-in didn't load: {error:#}");
             Vec::new()
         });
         let (account, profile) = (self.account().clone(), config.profile.clone());

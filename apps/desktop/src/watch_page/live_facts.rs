@@ -1,6 +1,9 @@
 use std::time::Duration;
 
 use gpui::{Context, Task, Window};
+use log::Level;
+
+use crate::backend::unless_offline;
 
 use super::WatchPage;
 use super::on_screen::OnScreen;
@@ -61,7 +64,10 @@ impl WatchPage {
                 let facts = match backend.run(async move { youtube.live_facts(&id, token.as_deref()).await }).await {
                     Ok(facts) => facts,
                     Err(error) => {
-                        log::warn!("{error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the numbers of a live stream didn't load: {error:#}"
+                        );
                         wait = WAIT_AFTER_ERROR;
                         continue;
                     }

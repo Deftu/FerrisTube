@@ -13,6 +13,7 @@ mod elsewhere;
 mod end;
 mod filter;
 mod glow;
+mod graphics;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(target_os = "linux")]
@@ -50,6 +51,7 @@ use ferristube_video_sys::{Colors, Sphere, Texture, View};
 pub use end::run_until_end;
 pub use filter::Filter;
 pub use glow::Glow;
+pub use graphics::graphics;
 pub use shape::{Shape, Side, Standing, Widths};
 pub use system::{ProgramIcon, System};
 #[cfg(not(target_os = "android"))]

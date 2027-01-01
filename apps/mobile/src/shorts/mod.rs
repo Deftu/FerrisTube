@@ -16,7 +16,7 @@ use std::mem::{replace, take};
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Hdr, Word, word};
+use ferristube_backend::{Backend, Hdr, Word, unless_offline, word};
 use ferristube_gpui_sys::shows_hdr;
 use ferristube_innertube::{Short as Found, ShortLink, ShortsOrder, Target};
 use ferristube_tidy::{Listed, ListedKind};
@@ -27,6 +27,7 @@ use gpui::{
     AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, ScrollEvent, SharedString, Size, Subscription, Task,
     Window, div, img, moved, point, px, rgb, size, unread,
 };
+use log::Level;
 
 use self::panel::PanelState;
 use self::short::{Manner, Short, ShortEvent};
@@ -315,7 +316,7 @@ impl ShortsPage {
             let _ = this.update(cx, |this, cx| match first {
                 Ok((link, short)) => this.start(link, Some(short), cx),
                 Err(error) => {
-                    log::error!("Shorts didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "Shorts didn't load: {error:#}");
                     this.first = First::Failed;
                     cx.notify();
                 }
@@ -521,7 +522,7 @@ impl ShortsPage {
                         }
                     }
                     Err(error) => {
-                        log::error!("more Shorts didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "more Shorts didn't load: {error:#}");
                         if waited {
                             cx.emit(PageEvent::Say("More Shorts didn't load. Try again.".into()));
                         }

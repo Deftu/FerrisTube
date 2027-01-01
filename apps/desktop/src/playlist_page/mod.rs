@@ -21,6 +21,7 @@ use gpui::{
     ListState, Pixels, Point, ScrollEvent, ScrollHandle, SharedString, Subscription, Task, Window, anchored, deferred,
     div, list, point, px,
 };
+use log::Level;
 
 use self::add_videos::{AddEvent, AddVideos};
 use self::changes::{Changes, Request, Step, Words};
@@ -28,7 +29,7 @@ use self::description::Summary;
 use self::header::Header;
 use self::row::{ROW, Row};
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::buttons::chip_colors;
 use crate::cards::{failure, notice, spinner};
 use crate::confirm::Confirm;
@@ -312,7 +313,7 @@ impl PlaylistPage {
                 self.is_missing = true;
             }
             Err(error) => {
-                log::error!("the playlist didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "the playlist didn't load: {error:#}");
                 self.has_failed = true;
             }
         }

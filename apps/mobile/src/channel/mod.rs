@@ -3,7 +3,7 @@ mod header;
 
 use std::mem::take;
 
-use ferristube_backend::{Backend, Word, word_or};
+use ferristube_backend::{Backend, Word, unless_offline, word_or};
 use ferristube_innertube::ChannelPage as Found;
 use ferristube_tidy::Spot;
 use ferristube_ui::icons::Icon;
@@ -14,6 +14,7 @@ use gpui::{
     Context, Div, Entity, EventEmitter, FontWeight, Hsla, Pixels, SharedString, Stateful, StyleRefinement,
     Subscription, Task, Window, div, px, unread,
 };
+use log::Level;
 
 use self::about::About;
 use self::header::{ChannelHeader, HeaderEvent};
@@ -162,7 +163,7 @@ impl ChannelPage {
                 match page {
                     Ok(page) => this.set(index, page, cx),
                     Err(error) => {
-                        log::error!("the channel didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the channel didn't load: {error:#}");
                         feed.update(cx, FeedView::fail);
                     }
                 }

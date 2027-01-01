@@ -3,10 +3,11 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ferristube_account::Identity;
-use ferristube_backend::{Backend, Word, theirs, word};
+use ferristube_backend::{Backend, Word, theirs, unless_offline, word};
 use ferristube_innertube::{EditFailure, ReportForm, ReportReason};
 use ferristube_ui::icons::Icon;
 use gpui::{App, SharedString, Window};
+use log::Level;
 
 use crate::notice::Notice;
 use crate::sheet::{Entry, Menu, Sheet};
@@ -41,7 +42,7 @@ pub fn report(form: ReportForm, cx: &mut App) {
                     Menu { title: Some(found.title.into()), entries, ..menu }
                 }
                 Err(error) => {
-                    log::warn!("{error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "the reasons for a report didn't load: {error:#}");
                     let again = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
                     let entries = vec![Entry::new(Icon::Replay, "Try again", Rc::new(again))];
                     Menu { note: Some("The reasons didn't load.".into()), entries, ..menu }

@@ -66,7 +66,7 @@ fn run(wishes: &Receiver<Wish>) {
         match show(&mut connection, watching.activity(choices)) {
             Ok(()) => shown.clone_from(&wish),
             Err(error) => {
-                log::debug!("{error:#}");
+                log::debug!("Discord doesn't show what plays: {error:#}");
                 connection = None;
                 shown = None;
                 next_try = Instant::now() + RETRY_INTERVAL;

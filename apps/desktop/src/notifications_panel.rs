@@ -17,8 +17,9 @@ use gpui::{
     Global, ImageSource, KeyDownEvent, ListAlignment, ListState, ObjectFit, Pixels, Point, SharedString, Stateful,
     Subscription, Task, Window, div, img, list, px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_state::Turns;
 use crate::cards::{avatar, failure, spinner};
 use crate::context_menu::Action;
@@ -342,7 +343,7 @@ impl NotificationsPanel {
             let _ = this.update(cx, |this, cx| match count {
                 Ok(count) => this.receive_count(count, cx),
                 Err(error) => {
-                    log::warn!("the count of notifications didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "the count of notifications didn't load: {error:#}");
                     this.desktop.fail(&error);
                 }
             });
@@ -386,7 +387,7 @@ impl NotificationsPanel {
                     Some(this.desktop.prepare(new, list, cx))
                 }
                 Err(error) => {
-                    log::warn!("the new notifications didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "the new notifications didn't load: {error:#}");
                     this.desktop.fail(&error);
                     this.show_count(count, cx);
                     None
@@ -515,7 +516,7 @@ impl NotificationsPanel {
                         this.add(loaded);
                     }
                     Err(error) => {
-                        log::error!("{error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the notifications didn't load: {error:#}");
                         this.status = failure;
                     }
                 }
@@ -677,7 +678,7 @@ impl NotificationsPanel {
             let sent = backend.run(async move { Ok(youtube.change_notification(&who, &command).await) }).await;
             let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             if let Err(failure) = &result {
-                log::warn!("{failure}");
+                log::warn!("a notification wasn't changed: {failure}");
             }
             let _ = this.update(cx, |this, cx| then(this, result, cx));
         })

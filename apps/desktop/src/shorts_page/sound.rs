@@ -3,8 +3,9 @@ use ferristube_innertube::Feed;
 use ferristube_ui::short::Texts;
 use gpui::prelude::*;
 use gpui::{Context, Div, EventEmitter, FontWeight, SharedString, Task, Window, canvas, div, px};
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_margin::Margin;
 use crate::cards::{CardView, failure, grid_card, spinner};
 use crate::navigation::PageEvent;
@@ -79,7 +80,7 @@ impl SoundView {
                 self.next = feed.next.filter(|_| self.cards.len() > count);
             }
             Err(error) => {
-                log::error!("the Shorts with this sound didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "the Shorts with this sound didn't load: {error:#}");
                 self.has_failed = true;
             }
         }

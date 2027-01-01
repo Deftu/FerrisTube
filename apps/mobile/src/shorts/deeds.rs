@@ -93,7 +93,7 @@ impl Short {
                     cx.emit(ShortEvent::Dismissed);
                 }
                 Err(failure) => {
-                    log::warn!("{failure}");
+                    log::warn!("a Short wasn't removed: {failure}");
                     let text = match failure {
                         EditFailure::Refused(_) => "Couldn't save. Try again.",
                         EditFailure::Unclear(_) => "No answer from YouTube",

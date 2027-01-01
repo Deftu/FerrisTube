@@ -1,11 +1,12 @@
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
+use log::Level;
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
@@ -171,7 +172,7 @@ impl Watch {
                         Menu { note, entries: entries.chain([new]).collect(), ..menu }
                     }
                     Err(error) => {
-                        log::warn!("the playlists didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the playlists didn't load: {error:#}");
                         let this = cx.weak_entity();
                         let again = move |_: &mut Window, cx: &mut App| {
                             let _ = this.update(cx, |this, cx| this.save(video.clone(), cx));

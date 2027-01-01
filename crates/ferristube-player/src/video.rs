@@ -157,6 +157,7 @@ impl VideoTrack {
                     recoveries: 0,
                     pipeline: None,
                     eyes: Eyes::new(watch),
+                    told: None,
                 };
                 worker.run();
             })
@@ -375,6 +376,15 @@ struct Worker {
     recoveries: u32,
     pipeline: Option<Pipeline>,
     eyes: Eyes,
+    // What the log was last told about the pictures.
+    told: Option<Told>,
+}
+
+#[derive(PartialEq)]
+struct Told {
+    codec: &'static str,
+    size: [u32; 2],
+    is_hardware: bool,
 }
 
 struct Pipeline {
@@ -554,6 +564,12 @@ impl Worker {
                 };
                 failures = 0;
                 self.recoveries = 0;
+                let told = Told { codec: codec_name(pipeline.decoder.id()), size: [width, height], is_hardware };
+                if self.told.as_ref() != Some(&told) {
+                    let who = if is_hardware { "the graphics card" } else { "the processor" };
+                    log::info!("{who} decodes {} in {width}x{height}, {frame_rate:.0} fps", told.codec);
+                    self.told = Some(told);
+                }
                 {
                     let stats = &mut self.track.queue.lock().stats;
                     stats.codec = codec_name(pipeline.decoder.id());

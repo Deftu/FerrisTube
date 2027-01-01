@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ferristube_backend::downloads::is_unreachable;
-use ferristube_backend::{Backend, DislikeCount};
+use ferristube_backend::{Backend, DislikeCount, unless_offline};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
 use ferristube_ui::Replays;
@@ -39,6 +39,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState,
     Pixels, Point, Role, ScrollHandle, SharedString, Subscription, Task, Window, div, list, px, unread,
 };
+use log::Level;
 
 pub use self::comments::{Comments, CommentsEvent};
 use self::course::Course;
@@ -319,7 +320,7 @@ impl Watch {
                     }
                     Err(error) if is_unreachable(&error) && this.is_downloaded(cx) => this.load_saved(cx),
                     Err(error) => {
-                        log::error!("the page didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the page didn't load: {error:#}");
                         this.has_failed = true;
                         this.comments.update(cx, Comments::give_up);
                     }
@@ -475,7 +476,7 @@ impl Watch {
                 match page {
                     Ok(page) => this.add(page),
                     Err(error) => {
-                        log::warn!("more related videos didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "more related videos didn't load: {error:#}");
                         this.has_more_failed = true;
                     }
                 }

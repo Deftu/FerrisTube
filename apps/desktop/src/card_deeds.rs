@@ -93,7 +93,7 @@ impl Root {
             let youtube = backend.youtube.clone();
             let sent = backend.run(async move { Ok(youtube.send_feedback(&who, &[token]).await) }).await;
             let Err(failure) = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error))) else { return };
-            log::warn!("{failure}");
+            log::warn!("a removed card didn't come back: {failure}");
             let _ = this.update(cx, |this, cx| {
                 if !card.is_gone() {
                     card.set_gone(Some(gone));
@@ -149,7 +149,7 @@ impl Root {
             let sent = backend.run(async move { Ok(youtube.send_feedback(&who, &tokens).await) }).await;
             let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             if let Err(failure) = &result {
-                log::warn!("{failure}");
+                log::warn!("YouTube didn't hear what isn't wanted: {failure}");
             }
             let _ = this.update(cx, |this, cx| {
                 then(this, &card, result, cx);
@@ -197,7 +197,7 @@ impl Root {
                 on_library_change(cx);
                 then(this, result.is_ok(), cx);
                 let Err(failure) = result else { return };
-                log::warn!("{failure}");
+                log::warn!("Watch later wasn't changed: {failure}");
                 let notice = match (failure, is_saved) {
                     (EditFailure::Refused(_), true) => "The video wasn't saved to Watch later. Try again.",
                     (EditFailure::Refused(_), false) => "The video wasn't removed from Watch later. Try again.",

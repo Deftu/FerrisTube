@@ -1,7 +1,7 @@
 use std::mem::take;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use ferristube_video_sys::{CAN_WATCH, Texture, Viewer, Watch};
@@ -25,6 +25,8 @@ const MOST_CAUGHT_UP: f64 = 3.0;
 const EARLY: Duration = Duration::from_millis(5);
 // The glow around a video and its captions move on in between two pictures that are far apart.
 const LONGEST_REST: Duration = Duration::from_millis(30);
+// Starting and seeking take less most of the time.
+const LONG_WAIT: Duration = Duration::from_secs(2);
 
 pub struct Tracks {
     pub video: Location,
@@ -79,6 +81,36 @@ struct Videos {
     // A new quality loads while the old one keeps playing.
     next: Option<Arc<VideoTrack>>,
     has_failed: bool,
+    wait: Wait,
+}
+
+// For the log: since when somebody waits for the picture or the sound to go on.
+#[derive(Default)]
+struct Wait {
+    since: Option<Instant>,
+    is_told: bool,
+}
+
+impl Wait {
+    // Runs for each frame, and only says something about a wait that is long.
+    fn follow(&mut self, is_waiting: bool, position: f64) {
+        match self.since {
+            None if is_waiting => self.since = Some(Instant::now()),
+            Some(since) if is_waiting => {
+                if !self.is_told && since.elapsed() >= LONG_WAIT {
+                    self.is_told = true;
+                    log::info!("the video waits for more at {position:.0} s");
+                }
+            }
+            Some(since) => {
+                if self.is_told {
+                    log::info!("the video goes on after {:.1?}", since.elapsed());
+                }
+                *self = Self::default();
+            }
+            None => {}
+        }
+    }
 }
 
 impl Videos {
@@ -146,7 +178,7 @@ impl Playback {
             Some(current) => current.activate(),
             None => clock.control.set_video_ready(true),
         }
-        let videos = Mutex::new(Videos { current, next: None, has_failed: false });
+        let videos = Mutex::new(Videos { current, next: None, has_failed: false, wait: Wait::default() });
         Ok(Self { clock, runtime: runtime.clone(), client, adapter, watch, videos })
     }
 
@@ -325,6 +357,7 @@ impl Playback {
     pub fn poll(&self) -> bool {
         let position = self.clock.position();
         let mut videos = self.videos.lock();
+        videos.wait.follow(self.clock.control.is_wanted() && !self.clock.control.is_ready(), position);
         videos.drop_failed();
         if let Some(next) = videos.next.take_if(|next| next.has_caught_up(position)) {
             if let Some(old) = &videos.current {

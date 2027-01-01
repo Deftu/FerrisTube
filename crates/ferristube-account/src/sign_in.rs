@@ -103,7 +103,7 @@ fn wait_for(way: &Way, profile: &Path, remote: &Remote) -> Result<SignIn> {
     }
     let output = child.wait_with_output().context("waiting for the sign-in")?;
     if let Err(error) = forget_profile(profile) {
-        log::warn!("{error:#}");
+        log::warn!("the folder of the sign-in window stays: {error:#}");
     }
     if remote.is_cancelled() {
         return Ok(SignIn::Cancelled);
@@ -197,7 +197,7 @@ pub fn delete_leftover_profile(profile: &Path) {
     let turn = turn(profile);
     let _guard = turn.lock();
     if let Err(error) = forget_profile(profile) {
-        log::warn!("{error:#}");
+        log::warn!("the folder of an earlier sign-in window stays: {error:#}");
     }
 }
 

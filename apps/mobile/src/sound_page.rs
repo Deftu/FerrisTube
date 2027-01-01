@@ -1,10 +1,11 @@
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::{Feed, Layout};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, Subscription, Task, Window, div, px};
+use log::Level;
 
 use crate::destination::{PageEvent, SoundLink};
 use crate::feed_view::{FeedEvent, FeedView, Kind};
@@ -48,7 +49,10 @@ impl SoundPage {
                 match found {
                     Ok(found) => this.feed.update(cx, |feed, cx| feed.set(in_a_grid(found), cx)),
                     Err(error) => {
-                        log::error!("the Shorts with a sound didn't load: {error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Error),
+                            "the Shorts with a sound didn't load: {error:#}"
+                        );
                         this.feed.update(cx, FeedView::fail);
                     }
                 }

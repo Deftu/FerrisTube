@@ -103,7 +103,7 @@ impl Root {
                 Ok(CommentAnswer::Done(())) => None,
                 Ok(CommentAnswer::Refused(reason)) => Some(reason.map_or(failed.into(), SharedString::from)),
                 Err(failure) => {
-                    log::warn!("{failure}");
+                    log::warn!("a post wasn't changed: {failure}");
                     Some(match failure {
                         EditFailure::Refused(_) => failed.into(),
                         EditFailure::Unclear(_) => {

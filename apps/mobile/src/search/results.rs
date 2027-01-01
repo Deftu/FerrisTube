@@ -1,9 +1,11 @@
 use std::mem::take;
 
+use ferristube_backend::unless_offline;
 use ferristube_innertube::FilterGroup;
 use ferristube_tidy::Spot;
 use gpui::prelude::*;
 use gpui::{Context, Entity, SharedString, Subscription, Task};
+use log::Level;
 
 use super::SearchPage;
 use super::correction::{Corrected, Corrections};
@@ -87,7 +89,7 @@ impl SearchPage {
                         });
                     }
                     Err(error) => {
-                        log::error!("the search didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the search didn't load: {error:#}");
                         results.feed.update(cx, FeedView::fail);
                     }
                 }

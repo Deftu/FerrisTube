@@ -272,6 +272,7 @@ impl Engine {
             Order::Load => self.start_load(),
             Order::Stop => {
                 if let Some(Job::Load { offer, .. }) = self.job.take_if(|job| matches!(job, Job::Load { .. })) {
+                    log::info!("the download of FerrisTube {} was stopped", offer.version);
                     self.change(|state| state.stage = Stage::Available(offer));
                 }
             }
@@ -284,6 +285,7 @@ impl Engine {
         }
         let Some(offer) = self.state.borrow().stage.offer().cloned() else { return };
         let Way::Install(package) = &offer.way else { return };
+        log::info!("downloading FerrisTube {}", offer.version);
         let urls: Result<VecDeque<_>, _> =
             offer.homes.iter().map(|home| home.file(&offer.version, &package.file)).collect();
         let urls = match urls {
@@ -326,7 +328,10 @@ impl Engine {
                 self.finish_check(is_asked, at, since, result).await;
             }
             (Some(Job::Load { offer, .. }), Done::Load(result)) => self.change(|state| match result {
-                Ok(loaded) => state.stage = Stage::Ready { offer, loaded },
+                Ok(loaded) => {
+                    log::info!("FerrisTube {} is downloaded and checked", offer.version);
+                    state.stage = Stage::Ready { offer, loaded };
+                }
                 Err(problem) => {
                     log::warn!("downloading an update: {problem}");
                     state.load_problem = Some(problem.kind);
@@ -340,6 +345,10 @@ impl Engine {
     async fn finish_check(&mut self, is_asked: bool, at: Timestamp, since: Instant, result: Result<Found, Problem>) {
         match result {
             Ok(found) => {
+                match &found.newest {
+                    Some(offer) => log::info!("FerrisTube {} is out", offer.version),
+                    None => log::info!("there's no newer version"),
+                }
                 self.schedule.worked(at, since);
                 let stays = self.state.borrow().stage.offer().is_some_and(|offer| found.keeps(offer));
                 if found.newest.is_none() && !stays {
@@ -423,7 +432,7 @@ impl Engine {
         let saved =
             blocking(move || memory.save(&path).map_err(|error| Problem::new(ProblemKind::Disk, format!("{error:#}"))));
         if let Err(problem) = saved.await {
-            log::warn!("{problem}");
+            log::warn!("what's known about updates wasn't saved: {problem}");
         }
     }
 }

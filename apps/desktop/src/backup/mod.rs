@@ -18,6 +18,7 @@ use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Global, PathPromptOptions, ScrollHandle, SharedString,
     Subscription, Task, Window, point, px,
 };
+use log::Level;
 
 use self::apply::apply;
 use self::channel::Channel;
@@ -26,7 +27,7 @@ pub use self::installed::use_waiting;
 use self::installed::{Installed, describe_missing};
 use self::kept::Kept;
 use self::wanted::Wanted;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::extensions::Extensions;
 use crate::motion::Presence;
 use crate::navigation::PageEvent;
@@ -236,7 +237,10 @@ impl Backups {
                 match backend.run(async move { Channel::subscribed(&youtube, &who).await }).await {
                     Ok(found) => channels = Some(found),
                     Err(error) => {
-                        log::error!("{error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Error),
+                            "the subscriptions for a backup didn't load: {error:#}"
+                        );
                         let text = "Your subscriptions didn't load, so nothing was saved. Try again.";
                         let _ = this.update(cx, |this, cx| this.fail_saving(text, cx));
                         return;
@@ -247,7 +251,7 @@ impl Backups {
             let saved = backend.run_blocking(move || save(&target, kept.as_ref(), channels.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = saved {
-                    log::error!("{error:#}");
+                    log::error!("a backup wasn't saved: {error:#}");
                     return this.fail_saving("The file couldn't be saved there. Try another folder.", cx);
                 }
                 this.leave(cx);
@@ -308,7 +312,7 @@ impl Backups {
             let _ = this.update(cx, |this, cx| match opened {
                 Ok(Ok(opened)) => this.show_opened(opened, cx),
                 Ok(Err(problem)) => this.show(Step::Problem(problem.text()), cx),
-                Err(error) => log::error!("{error:#}"),
+                Err(error) => log::error!("a backup wasn't read: {error:#}"),
             });
         })
         .detach();
@@ -358,7 +362,7 @@ impl Backups {
                 let Step::Restore(step) = &mut this.step else { return };
                 step.work = None;
                 if let Err(error) = kept {
-                    log::error!("{error:#}");
+                    log::error!("the settings weren't copied before a restore: {error:#}");
                     step.problem = Some("Your settings of today couldn't be copied first, so nothing was changed.");
                     return cx.notify();
                 }

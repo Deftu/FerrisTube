@@ -71,7 +71,7 @@ pub fn link_to_show(registry: Registry, saved: &SavedLinks, link: String) -> Opt
         return Some(link.into());
     }
     if let Err(error) = registry.open(&link, saved.browser.as_ref()) {
-        log::error!("{error:#}");
+        log::error!("a link wasn't opened: {error:#}");
     }
     None
 }
@@ -101,7 +101,7 @@ pub fn forget_links(registry: Registry, saved: &SavedLinks) {
         if is_default { registry.open_settings(saved.browser.as_ref()) } else { Ok(()) }
     };
     if let Err(error) = forget() {
-        log::error!("{error:#}");
+        log::error!("the app still opens YouTube's links: {error:#}");
     }
 }
 
@@ -112,7 +112,7 @@ fn is_any_default(registry: Registry) -> bool {
 // Never comes back here, even if Windows gives all links to FerrisTube.
 pub fn open_in_browser(url: &str, cx: &App) {
     let Some(link) = web_link(url) else {
-        log::warn!("not a web link: {url}");
+        log::warn!("a link stays closed, as it isn't one of the web");
         return;
     };
     let registry = cx.global::<Links>().registry;
@@ -124,7 +124,7 @@ pub fn open_in_browser(url: &str, cx: &App) {
                     return (link, false);
                 }
                 if let Err(error) = registry.open(&link, browser.as_ref()) {
-                    log::error!("{error:#}");
+                    log::error!("a link wasn't opened: {error:#}");
                 }
                 (link, true)
             })

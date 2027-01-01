@@ -1,8 +1,9 @@
 use std::time::{Duration, SystemTime};
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::EditFailure;
 use gpui::{App, Context, Global, SharedString, Task};
+use log::Level;
 
 // YouTube is never asked for the number more often than this.
 const PAUSE: Duration = Duration::from_secs(5 * 60);
@@ -49,7 +50,9 @@ impl Bell {
         let count = self.backend.run(async move { youtube.unseen_notifications(&who).await });
         self.load = Some(cx.spawn(async move |_, cx| match count.await {
             Ok(count) => cx.update(|cx| show(count, cx)),
-            Err(error) => log::warn!("the number of notifications didn't load: {error:#}"),
+            Err(error) => {
+                log::log!(unless_offline(&error, Level::Warn), "the number of notifications didn't load: {error:#}")
+            }
         }));
     }
 

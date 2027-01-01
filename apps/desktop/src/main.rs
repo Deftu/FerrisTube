@@ -130,7 +130,7 @@ use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_
 use ferristube_backend::{self as backend, KnownWords, accounts, saved_playback};
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
-use ferristube_gpui_sys::{Showing, run_until_end, titlebar};
+use ferristube_gpui_sys::{Showing, graphics, run_until_end, titlebar};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Claim, Registry, Start, claim};
 use ferristube_ui::{argb, fonts, icons, images, motion, text_input, theme};
@@ -167,13 +167,23 @@ const APP_ID: &str = "dev.deftu.FerrisTube";
 // A new version that runs for this long is fine.
 const SETTLED: Duration = Duration::from_secs(10);
 
-fn main() -> Result<()> {
+fn main() {
     if let Some(request) = sign_in_request(env::args_os()) {
-        run_sign_in(request);
-        return Ok(());
+        return run_sign_in(request);
     }
-    env_logger::Builder::new().parse_filters(&env::var("RUST_LOG").unwrap_or_else(|_| "warn".into())).init();
+    let filters = env::var("RUST_LOG").unwrap_or_else(|_| "warn".into());
+    let terminal = env_logger::Builder::new().parse_filters(&filters).build();
+    let level = terminal.filter();
+    ferristube_log::start(terminal, level);
+    if let Err(error) = run() {
+        log::error!("FerrisTube can't start: {error:#}");
+        ferristube_log::close();
+        exit(1);
+    }
+    ferristube_log::close();
+}
 
+fn run() -> Result<()> {
     if let Some(request) = your_data::request(env::args_os()) {
         exit(Forget::of_this_program()?.run(request));
     }
@@ -196,6 +206,8 @@ fn main() -> Result<()> {
             (unbounded().1, None)
         }
     };
+    // Only now, because a start that passes on its link isn't worth a file.
+    ferristube_log::open(folders.logs.clone(), env!("CARGO_PKG_VERSION"));
     let saved = folders.settings.clone();
     let finish = move |update: Update, arguments: Vec<OsString>| {
         let is_hidden = arguments.first().is_some_and(|argument| argument == START_FLAG);
@@ -224,7 +236,10 @@ fn main() -> Result<()> {
             }
             (None, now_failed.or_else(|| TakenBack::read(&failed, &running)))
         }
-        Begin::Updated(sign) => (Some(sign), TakenBack::read(&failed, &running)),
+        Begin::Updated(sign) => {
+            log::info!("this version was just put in");
+            (Some(sign), TakenBack::read(&failed, &running))
+        }
         Begin::WentBack(note) => {
             let taken_back = note.take(&failed);
             log::error!("FerrisTube {} couldn't be installed: {:?}", taken_back.version, taken_back.why);
@@ -289,6 +304,7 @@ fn main() -> Result<()> {
     };
     // Nothing may come after it: on a Mac, this never returns.
     run_until_end(app, start, || {
+        log::info!("the app ends");
         shut_down(runtime);
         if let Some(sign) = last_sign {
             sign.give();
@@ -297,6 +313,7 @@ fn main() -> Result<()> {
         if let Some((update, arguments)) = Update::take() {
             finish(update, arguments);
         }
+        ferristube_log::close();
     });
     Ok(())
 }
@@ -329,6 +346,7 @@ fn open_window(
         ..Default::default()
     };
     let opened = cx.open_window(options, move |window, cx| {
+        log::info!("the window is open, drawn with {}", graphics(window));
         if let Some(sign) = sign {
             tell_that_it_runs(sign, is_hidden, window, cx);
         }
@@ -360,6 +378,7 @@ fn open_window(
         if let Err(error) = opened.await {
             // It would run on unseen, and take the links of every later start.
             log::error!("the window didn't open: {error:#}");
+            ferristube_log::close();
             exit(1);
         }
     })

@@ -20,6 +20,7 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString, Size,
     Subscription, Task, Window, WindowAppearance, WindowId, canvas, div, px, rgb, size,
 };
+use log::Level;
 
 use super::ad_reasons::AdReasons;
 use super::ambient::{GlowState, Place, is_light};
@@ -54,7 +55,7 @@ use super::volume::VolumePanel;
 use super::warned::Warned;
 use super::watermark::Mark;
 use super::zoom::{Look, Spot, Zoom};
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::devices::TvSearch;
 use crate::discord::Moment;
@@ -631,7 +632,7 @@ impl PlayerView {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = loaded.and_then(|loaded| this.start_ad(&loaded, cx)) {
-                    log::warn!("an ad didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "an ad didn't load: {error:#}");
                     this.report_ad(AdEvent::Error);
                     // It would refuse the next one as well.
                     if error.downcast_ref::<Refused>().is_some_and(Refused::needs_sign_in) {

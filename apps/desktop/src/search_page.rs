@@ -9,10 +9,11 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, FontWeight, ListAlignment, ListOffset, ListState,
     Pixels, SharedString, Stateful, Subscription, Task, TextSpot, Window, anchored, deferred, div, list, point, px,
 };
+use log::Level;
 
 use crate::artist_panel::{ARTIST, ARTIST_CARD, ArtistPanel};
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::buttons::{BUTTON, BUTTON_ICON, outlined, plain};
 use crate::card_list::{CardList, Sieve, Spot, reveal_row};
 use crate::card_margin::Margin;
@@ -243,7 +244,7 @@ impl SearchPage {
                         }
                     }
                     Err(error) => {
-                        log::error!("the search didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the search didn't load: {error:#}");
                         search.has_failed = true;
                     }
                 }

@@ -1,0 +1,35 @@
+[package]
+name = "ferristube-log-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Writes down crashes of native code, and knows what the app runs on"
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+sys-locale = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ferristube-android-sys.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+libc = "0.2"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+windows-registry = "0.6"

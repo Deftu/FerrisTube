@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::buttons::pill;
 use crate::cards::{RADIUS, failure, notice};
@@ -25,6 +25,7 @@ use crate::scrollbar::page_scrollbar;
 use crate::streamer::is_hidden_channel;
 use crate::theme::Theme;
 use ferristube_tidy::Part;
+use log::Level;
 
 const AVATAR: f32 = 40.0;
 // Of a post that nobody has seen yet.
@@ -121,7 +122,7 @@ impl PostView {
                 match page {
                     Ok(page) => this.set(page, cx),
                     Err(error) => {
-                        log::error!("the post didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the post didn't load: {error:#}");
                         this.has_failed = true;
                     }
                 }

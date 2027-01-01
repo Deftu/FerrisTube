@@ -24,6 +24,7 @@ use ferristube_streamer::Cover;
 use gethostname::gethostname;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Global, ImageSource, SharedString, Subscription, Task};
+use log::Level;
 
 pub use self::bar::DeviceBar;
 use self::help::Help;
@@ -34,7 +35,7 @@ pub use self::tv_window::TvWindow;
 use self::tvs::Tvs;
 pub use self::tvs::{Again, Elsewhere, Target, TvSearch};
 pub use self::window::PairingWindow;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::VideoCard;
 use crate::queue::Facts;
 use crate::settings::Settings;
@@ -348,7 +349,10 @@ impl Devices {
                 let _ = this.update(cx, |this, cx| {
                     match card {
                         Ok(card) => this.titles.learn(id, VideoCard::from(card).facts.clone()),
-                        Err(error) => log::warn!("the title of another device's video didn't load: {error:#}"),
+                        Err(error) => log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the title of another device's video didn't load: {error:#}"
+                        ),
                     }
                     cx.notify();
                 });

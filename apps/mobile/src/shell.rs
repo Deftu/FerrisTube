@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
 use ferristube_backend::{Backend, LeftOff, PastSearches, Word, owner_key, word};
 use ferristube_innertube::{FeedKind, ShortLink};
@@ -693,9 +693,9 @@ impl Shell {
 
     fn open_outside(&self, address: &str, cx: &mut Context<Self>) {
         let url = Url::parse(address).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
-        let opened = url.map(|url| Registry::SYSTEM.open(&url, None));
-        if !matches!(opened, Some(Ok(()))) {
-            log::warn!("a link wasn't opened: {opened:?}");
+        let opened = url.context("it isn't one of the web").and_then(|url| Registry::SYSTEM.open(&url, None));
+        if let Err(error) = opened {
+            log::warn!("a link wasn't opened: {error:#}");
             self.say("Couldn't open the link", cx);
         }
     }

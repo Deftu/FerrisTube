@@ -3,8 +3,9 @@ use std::rc::Rc;
 use ferristube_innertube::{Locale, LocaleChoice, LocaleMenu};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, Task};
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::page_direction::PageDirection;
 use crate::settings::Settings;
 use crate::theme::{Appearance, Theme};
@@ -120,7 +121,10 @@ impl Preferences {
                 match loaded {
                     Ok(menu) => this.menu = Some(Menu::new(menu)),
                     Err(error) => {
-                        log::warn!("{error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the languages and countries didn't load: {error:#}"
+                        );
                         this.has_failed = true;
                     }
                 }

@@ -1,5 +1,5 @@
 use anyhow::{Result, anyhow};
-use ferristube_backend::{AudioWish, Hdr, Loaded, Rows, normalization};
+use ferristube_backend::{AudioWish, Hdr, Loaded, Rows, normalization, unless_offline};
 use ferristube_innertube::{AdEvent, Av1, BreakPlace, Refused};
 use ferristube_links_sys::Registry;
 use ferristube_player::{Options, Status};
@@ -8,6 +8,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{Context, FontWeight, Role, div, px, rgb};
+use log::Level;
 use url::Url;
 
 use super::{Player, Stage};
@@ -42,7 +43,7 @@ impl Player {
             let loaded = load.await;
             let _ = this.update(cx, |this, cx| {
                 if let Err(error) = loaded.and_then(|loaded| this.start_ad(&loaded)) {
-                    log::warn!("an ad didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "an ad didn't load: {error:#}");
                     this.report_ad(AdEvent::Error);
                     // It would refuse the next one as well.
                     if error.downcast_ref::<Refused>().is_some_and(Refused::needs_sign_in) {
@@ -110,7 +111,7 @@ impl Player {
         self.report_ad(AdEvent::Click);
         self.set_playing(false, cx);
         if let Err(error) = Registry::SYSTEM.open(&url, None) {
-            log::error!("{error:#}");
+            log::error!("an ad's page wasn't opened: {error:#}");
         }
     }
 

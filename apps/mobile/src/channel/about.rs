@@ -1,12 +1,13 @@
 use std::mem::take;
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::ChannelAbout;
 use ferristube_ui::ChannelDetails;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, SharedString, Task, Window, div, px};
+use log::Level;
 
 use super::ChannelPage;
 use crate::destination::{Destination, PageEvent};
@@ -76,7 +77,7 @@ impl ChannelPage {
                 match about {
                     Ok(about) => this.about.set(about),
                     Err(error) => {
-                        log::error!("the channel's details didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the channel's details didn't load: {error:#}");
                         this.about.has_failed = true;
                     }
                 }

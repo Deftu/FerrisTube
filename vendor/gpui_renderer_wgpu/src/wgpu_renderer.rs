@@ -1263,7 +1263,7 @@ impl WgpuRenderer {
         Some(GpuSpecs {
             is_software_emulated: adapter_info.device_type == wgpu::DeviceType::Cpu,
             device_name: adapter_info.name.clone(),
-            driver_name: adapter_info.driver.clone(),
+            driver_name: format!("{:?} {}", adapter_info.backend, adapter_info.driver),
             driver_info: adapter_info.driver_info.clone(),
         })
     }

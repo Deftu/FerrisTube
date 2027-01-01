@@ -41,6 +41,7 @@ video surfaces, for Linux and Android:
   drawn again instead, first with copied pictures, then with 8 bits and no light, and at last without the video. `Without` in
   `src/wgpu_video.rs` has the steps. The next video starts at the second to last one. If the graphics card is lost soon after its
   first video, the new device starts one step further. The log says so once for each step.
+- `src/wgpu_renderer.rs`: the name of the driver in `gpu_specs` begins with Vulkan or OpenGL.
 - `src/wgpu_context.rs`: logs the first errors of a device, because the last one is often only a consequence.
 - `src/wgpu_context.rs`: asks for `TEXTURE_FORMAT_16BIT_NORM` where the graphics card has it.
 - `src/wgpu_context.rs`: on Android, `WgpuContext::instance` has either Vulkan or OpenGL, never both, as only one of them can

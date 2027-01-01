@@ -10,8 +10,9 @@ use gpui::{
     Pixels, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, actions, deferred, div, is_right_to_left,
     px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::extensions::hides;
 use crate::form::reachable;
 use crate::icons::Icon;
@@ -139,7 +140,7 @@ impl SearchField {
             let answer = match answer.await {
                 Ok(answer) => answer,
                 Err(error) => {
-                    log::warn!("{error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "no suggestions: {error:#}");
                     return;
                 }
             };

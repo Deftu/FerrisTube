@@ -1,10 +1,11 @@
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::LocaleChoice;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Context, Div, Stateful, Window};
+use log::Level;
 
 use super::SettingsPage;
 use super::rows::{row, value};
@@ -45,7 +46,7 @@ impl SettingsPage {
                 match menu {
                     Ok(menu) => Self::offer_languages(menu.languages, cx),
                     Err(error) => {
-                        log::warn!("{error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the languages didn't load: {error:#}");
                         cx.emit(PageEvent::Say("The languages didn't load. Try again.".into()));
                     }
                 }

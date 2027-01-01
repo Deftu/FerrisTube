@@ -1,8 +1,9 @@
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::{Comment as Found, Comments as Page, Replies};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, FontWeight, ListAlignment, ListState, Role, Task, div, px};
+use log::Level;
 
 use super::comment::Comment;
 use super::comments::{Comments, CommentsEvent};
@@ -125,7 +126,7 @@ impl Comments {
                 match page {
                     Ok(page) => this.receive_replies(&token, page),
                     Err(error) => {
-                        log::error!("replies didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "replies didn't load: {error:#}");
                         if let Some(Item::More { load, .. }) = this.more_mut(&token).map(|(_, item)| item) {
                             *load = None;
                         }

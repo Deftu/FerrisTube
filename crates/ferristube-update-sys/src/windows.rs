@@ -206,6 +206,7 @@ fn start_setup(ready: &Ready, finish: &Finish<'_>) -> IoResult<()> {
 }
 
 pub fn finish(ready: Ready, finish: Finish<'_>) {
+    log::info!("starting the setup of FerrisTube {}", ready.version);
     let Err(error) = start_setup(&ready, &finish) else { return };
     log::error!("starting the setup of {}: {error}", ready.version);
     // Nothing has changed, and the window is gone. So this version opens again and tells the person.

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Turns};
+use ferristube_backend::{Backend, Turns, unless_offline};
 use ferristube_innertube::{EditFailure, Notification, NotificationChoice, NotificationCommand, Notifications, Target};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, Context, EventEmitter, FontWeight, ImageSource, ListAlignment, ListScrollEvent, ListState,
     ObjectFit, Role, SharedString, Task, Window, div, img, list, px,
 };
+use log::Level;
 
 use crate::bell::failed;
 use crate::destination::{Destination, PageEvent};
@@ -121,7 +122,7 @@ impl NotificationsPage {
                 match found {
                     Ok(found) => this.add(found),
                     Err(error) => {
-                        log::error!("{error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the notifications didn't load: {error:#}");
                         this.has_failed = true;
                     }
                 }

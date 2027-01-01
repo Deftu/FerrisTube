@@ -56,7 +56,7 @@ impl Translation {
         match text {
             Ok(text) => self.text = Some(text),
             Err(error) => {
-                log::warn!("{error:#}");
+                log::warn!("a translation didn't load: {error:#}");
                 self.is_shown = false;
             }
         }

@@ -7,8 +7,9 @@ use gpui::{
     App, ClickEvent, Context, Div, Empty, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle,
     SharedString, Stateful, Subscription, Task, Window, div, px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_state::Clicks;
 use crate::cards::{failure, spinner};
 use crate::icons::Icon;
@@ -138,7 +139,7 @@ impl SaveMenu {
                 Options::Ready(options.into_iter().map(row).collect())
             }
             Err(error) => {
-                log::error!("the playlists didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "the playlists didn't load: {error:#}");
                 Options::Failed
             }
         };
@@ -170,14 +171,14 @@ impl SaveMenu {
                     Ok(()) if is_saved => format!("Saved to {title}"),
                     Ok(()) => format!("Removed from {title}"),
                     Err(failure @ EditFailure::Unclear(_)) => {
-                        log::warn!("{failure}");
+                        log::warn!("nobody knows whether a playlist was changed: {failure}");
                         if row.is_some() && settled.is_some() && this.is_open() {
                             this.load(cx);
                         }
                         format!("YouTube didn't answer, so it's unclear whether {title} was changed.")
                     }
                     Err(failure) => {
-                        log::warn!("{failure}");
+                        log::warn!("a playlist wasn't changed: {failure}");
                         if let Some((row, settled)) = row.zip(settled) {
                             row.is_saved = settled.value;
                         }

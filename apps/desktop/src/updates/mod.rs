@@ -374,6 +374,7 @@ impl Updates {
         let (Some(installer), Some(order)) = (self.installer.clone(), self.order()) else {
             return self.set_step(Step::Idle, cx);
         };
+        log::info!("getting FerrisTube {} ready to be put in", order.version);
         self.set_step(step, cx);
         let prepared = cx.background_spawn(async move { installer.prepare(&order) });
         self.check = Some(cx.spawn(async move |this, cx| {

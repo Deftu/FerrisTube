@@ -1,10 +1,12 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ferristube_backend::unless_offline;
 use ferristube_innertube::{ChatAction, ChatDeed, ChatItem, ChatMenuEntry, EditFailure};
 use ferristube_ui::chat::{menu_icon, words};
 use ferristube_ui::icons::Icon;
 use gpui::{App, ClipboardItem, Context, SharedString, Window};
+use log::Level;
 
 use super::{LiveChat, LiveChatEvent};
 use crate::report::report;
@@ -31,7 +33,7 @@ impl LiveChat {
         let item = item.clone();
         self.menu_load = Some(cx.spawn(async move |this, cx| {
             let entries = entries.await.unwrap_or_else(|error| {
-                log::warn!("{error:#}");
+                log::log!(unless_offline(&error, Level::Warn), "the menu of a chat message didn't load: {error:#}");
                 Vec::new()
             });
             let _ = this.update(cx, |this, cx| {

@@ -25,7 +25,7 @@ impl ShortView {
                     cx.emit(ShortEvent::Dismissed);
                 }
                 Err(failure) => {
-                    log::warn!("{failure}");
+                    log::warn!("a Short wasn't removed: {failure}");
                     let notice = match failure {
                         EditFailure::Refused(_) => "YouTube didn't take that. Try again.",
                         EditFailure::Unclear(_) => {

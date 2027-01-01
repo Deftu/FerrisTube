@@ -182,7 +182,7 @@ impl SubscribeButton {
                     Ok(()) if is_here => change.apply(&mut this.known),
                     Ok(()) => {}
                     Err(failure) => {
-                        log::warn!("{failure}");
+                        log::warn!("a subscription wasn't changed: {failure}");
                         // A later change shows its own outcome.
                         if is_here && this.pending == 0 {
                             this.show(this.known, cx);

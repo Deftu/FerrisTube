@@ -185,7 +185,7 @@ impl Account {
             match self.renew(client, id).await {
                 Ok(None) => {}
                 Ok(Some(_)) => bail!(Revoked),
-                Err(error) => log::warn!("{error:#}"),
+                Err(error) => log::warn!("a session that wasn't used for a while isn't renewed: {error:#}"),
             }
         }
         let account = self.clone();
@@ -251,7 +251,7 @@ impl Account {
             self.store.delete(id)
         };
         if let Err(error) = saved {
-            log::warn!("{error:#}");
+            log::warn!("the sign-in wasn't deleted here: {error:#}");
         }
         Some(was_current)
     }

@@ -8,8 +8,9 @@ use gpui::{
     AnyElement, App, Context, Div, ElementId, Empty, Entity, EventEmitter, Focusable, FontWeight, KeyDownEvent,
     MouseButton, MouseDownEvent, Role, SharedString, Stateful, Subscription, Task, Window, div, px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::buttons::{BUTTON, idle_pill, pill};
 use crate::context_menu::ContextMenu;
@@ -264,7 +265,7 @@ impl ContextPanel {
                         Part::Ready((!facts.is_empty()).then(|| facts.join(" • ").into()))
                     }
                     Err(error) => {
-                        log::warn!("the channel's details didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the channel's details didn't load: {error:#}");
                         Part::Failed
                     }
                 };
@@ -285,7 +286,10 @@ impl ContextPanel {
                 this.article = match article {
                     Ok(article) => Part::Ready(article.map(Into::into)),
                     Err(error) => {
-                        log::warn!("the article about the channel didn't load: {error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the article about the channel didn't load: {error:#}"
+                        );
                         Part::Failed
                     }
                 };

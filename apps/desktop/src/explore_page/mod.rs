@@ -6,10 +6,11 @@ use std::mem::take;
 use ferristube_innertube::{CardSize, ExplorePage, Topic};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Subscription, Task, Window, div};
+use log::Level;
 
 use self::header::ExploreHeader;
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_list::Spot;
 use crate::feed_view::{FeedView, Outside, Retry};
 use crate::navigation::PageEvent;
@@ -130,7 +131,7 @@ impl ExploreView {
                         open.feed.update(cx, |view, cx| view.set(Some(feed), cx));
                     }
                     Err(error) => {
-                        log::error!("a page to explore didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "a page to explore didn't load: {error:#}");
                         open.feed.update(cx, FeedView::fail);
                     }
                 }

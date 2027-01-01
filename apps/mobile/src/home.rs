@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Clicks, KnownWords, Word, word, word_or};
+use ferristube_backend::{Backend, Clicks, KnownWords, Word, unless_offline, word, word_or};
 use ferristube_innertube::{
     Card, ExplorePage, Feed as FoundFeed, FeedKind, LikeStatus, PageLink, Section, YouTube, page_link,
 };
@@ -19,6 +19,7 @@ use gpui::{
     ListAlignment, ListOffset, ListScrollEvent, ListState, Pixels, Rgba, Role, ScrollEvent, ScrollHandle, ScrollSource,
     SharedString, Subscription, Task, TouchPhase, Window, canvas, div, list, px,
 };
+use log::Level;
 
 use crate::account::Deed as NeedsAccount;
 use crate::bell::Unseen;
@@ -352,7 +353,7 @@ impl Home {
                 match guide {
                     Ok(guide) => this.channels = guide.subscriptions.into_iter().map(Followed::from).collect(),
                     // The videos are what matters.
-                    Err(error) => log::warn!("the channels didn't load: {error:#}"),
+                    Err(error) => log::log!(unless_offline(&error, Level::Warn), "the channels didn't load: {error:#}"),
                 }
                 this.list.remeasure_items(0..1);
                 cx.notify();
@@ -465,7 +466,7 @@ impl Home {
                         cx.emit(HomeEvent::Loaded);
                     }
                     Err(error) => {
-                        log::error!("{:?} didn't load: {error:#}", this.kind);
+                        log::log!(unless_offline(&error, Level::Error), "{:?} didn't load: {error:#}", this.kind);
                         if keeps {
                             cx.emit(HomeEvent::Say("Couldn't refresh".into()));
                         } else {
@@ -535,7 +536,11 @@ impl Home {
                         this.fill(cx);
                     }
                     Err(error) => {
-                        log::warn!("more of {:?} didn't load: {error:#}", this.kind);
+                        log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "more of {:?} didn't load: {error:#}",
+                            this.kind
+                        );
                         this.has_more_failed = true;
                     }
                 }

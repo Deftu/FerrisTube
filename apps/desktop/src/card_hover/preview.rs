@@ -10,11 +10,12 @@ use ferristube_gpui_sys::{paint_video, request_present};
 use ferristube_player::{Options, Phase};
 use gpui::prelude::*;
 use gpui::{Context, Corners, Direction, Div, FontWeight, SharedString, Task, Window, canvas, div, fill, px};
+use log::Level;
 
 use super::CardHover;
 use super::buttons::picture_button;
 use super::rest::{Fault, is_refused_stream};
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::{RADIUS, progress_bar};
 use crate::icons::Icon;
 use crate::navigation::PageEvent;
@@ -203,7 +204,7 @@ impl CardHover {
             }
             Ok(None) => self.previews.give_up_on(video_id),
             Err(error) => {
-                log::warn!("the preview didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Warn), "the preview didn't load: {error:#}");
                 match Fault::of(&error) {
                     Fault::Connection => {}
                     Fault::Video => self.previews.give_up_on(video_id),
@@ -354,7 +355,7 @@ impl CardHover {
                 match captions {
                     Ok(captions) => overlay.borrow_mut().set_captions(Some(Arc::new(captions))),
                     Err(error) => {
-                        log::warn!("the preview's captions didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the preview's captions didn't load: {error:#}");
                         this.previews.has_captions = false;
                         cx.emit(PageEvent::Notice("YouTube didn't send the captions for this video.".into()));
                     }

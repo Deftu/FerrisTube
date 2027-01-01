@@ -10,9 +10,10 @@ use gpui::{
     ListAlignment, ListOffset, ListState, Pixels, SharedString, Stateful, Subscription, Task, TextSpot, Window, div,
     list, px,
 };
+use log::Level;
 
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::buttons::{BUTTON_ICON, chip_colors, pill, plain};
 use crate::card_hover::TrailerPlayer;
@@ -550,7 +551,7 @@ impl FeedView {
                 match feed {
                     Ok(feed) => this.add(feed, cx),
                     Err(error) => {
-                        log::error!("the feed didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the feed didn't load: {error:#}");
                         this.status = failure;
                     }
                 }

@@ -121,7 +121,7 @@ impl Unwanted {
             let (youtube, who) = (backend.youtube.clone(), gone.who.clone());
             let sent = backend.run(async move { Ok(youtube.send_feedback(&who, &[token]).await) }).await;
             let Err(failure) = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error))) else { return };
-            log::warn!("{failure}");
+            log::warn!("a removed card didn't come back: {failure}");
             cx.update(|cx| {
                 if !this.is_gone() {
                     this.set(Some(gone), &on_change, cx);
@@ -197,7 +197,7 @@ impl Unwanted {
             let sent = backend.run(async move { Ok(youtube.send_feedback(&who, &[token]).await) }).await;
             let result = sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             if let Err(failure) = &result {
-                log::warn!("{failure}");
+                log::warn!("YouTube didn't hear what isn't wanted: {failure}");
             }
             cx.update(|cx| then(result, cx));
         })

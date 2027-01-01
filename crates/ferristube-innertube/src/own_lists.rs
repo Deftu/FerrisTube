@@ -32,7 +32,7 @@ impl YouTube {
                 Ok(cards) if cards.is_empty() => {}
                 Ok(cards) => sections.push(section(title, page, cards)),
                 Err(error) => {
-                    log::warn!("{title} is left out: {error:#}");
+                    log::warn!("{title} didn't load: {error:#}");
                     failure = Some(error);
                 }
             }

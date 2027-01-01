@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use ferristube_downloads::{Community, CommunityNotes, SavedSegment, VideoId};
 use ferristube_extension::{Branding, Segment, VideoExtras};
+use ferristube_log::Video;
 use futures::FutureExt;
 use futures::future::{BoxFuture, join};
 use parking_lot::RwLock;
@@ -16,7 +17,7 @@ pub fn notes_of(
     branding: Result<Option<Branding>>,
     other_title: impl FnOnce() -> Option<String>,
 ) -> CommunityNotes {
-    let branding = branding.inspect_err(|error| log::warn!("no better title for {id}: {error:#}"));
+    let branding = branding.inspect_err(|error| log::warn!("no better title for {}: {error:#}", Video(id.as_str())));
     let better_title = branding.ok().flatten().and_then(|branding| branding.title);
     let segment = |segment: Segment| SavedSegment {
         id: segment.id,

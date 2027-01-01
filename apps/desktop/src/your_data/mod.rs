@@ -150,7 +150,7 @@ impl YourData {
         match self.start_helper(what) {
             Ok(()) => cx.quit(),
             Err(error) => {
-                log::error!("{error:#}");
+                log::error!("nothing was deleted: {error:#}");
                 self.problem = Some(words::NOT_STARTED);
                 cx.notify();
             }
@@ -183,6 +183,8 @@ impl Known {
 // For when everything is written. Nothing is deleted before.
 pub fn let_go() {
     let Some(mut helper) = HELPER.lock().take() else { return };
+    // Its files go too.
+    ferristube_log::close();
     drop(helper.stdin.take());
     if HELPERS_END_WITH_APP {
         let _ = helper.wait();

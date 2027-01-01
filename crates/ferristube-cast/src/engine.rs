@@ -294,6 +294,13 @@ impl Engine {
     }
 
     fn begin(&mut self, tv: Tv, aim: Aim) {
+        let way = match &aim {
+            Aim::Screen(_) => "linked before",
+            Aim::Again(_) => "connected before",
+            Aim::Door(Door::Chromecast(_)) => "found as a Chromecast",
+            Aim::Door(Door::Dial(_)) => "found with DIAL",
+        };
+        log::info!("connecting to a TV, {way}");
         let screen = match &aim {
             Aim::Screen(screen) | Aim::Again(screen) => Some(screen.clone()),
             Aim::Door(_) => None,
@@ -309,6 +316,10 @@ impl Engine {
         let running = self.running.take().map(|running| running.tv);
         let resting = self.resting.take().map(|(tv, _)| tv);
         if let Some(tv) = running.or(resting) {
+            match problem {
+                Some(problem) => log::info!("the connection to the TV ended: {problem:?}"),
+                None => log::info!("the connection to the TV ended"),
+            }
             self.send(Event::Ended { tv, problem }).await;
         }
     }
@@ -337,6 +348,7 @@ impl Engine {
             Ok(linked) => linked,
             Err(problem) => return self.send(Event::NotLinked(problem)).await,
         };
+        log::info!("a TV was linked");
         let id = TvId::linked(&screen);
         // It keeps the name that the person gave it.
         if !self.linked.iter().any(|tv| tv.screen == screen) {

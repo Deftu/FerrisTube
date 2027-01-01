@@ -1,11 +1,14 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::*};
+use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{Device, ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{
+    Device, Error as StreamError, ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream,
+    StreamConfig,
+};
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::control::{Control, Cut, Splice, now_nanos};
@@ -58,6 +61,10 @@ impl Output {
     // Gets a working device running for the sound that comes next.
     pub fn prepare(&mut self) {
         if self.line.state.is_lost() {
+            match self.line.state.fault.get() {
+                Some(fault) => log::info!("the sound device has changed or is gone: {fault}"),
+                None => log::info!("the sound device has changed or is gone"),
+            }
             self.trial = None;
             if self.line.opened.elapsed() > SHORT_LIFE {
                 self.quick_losses = 0;
@@ -198,6 +205,7 @@ struct LineState {
     attached: AtomicBool,
     called: AtomicBool,
     lost: AtomicBool,
+    fault: OnceLock<StreamError>,
 }
 
 impl LineState {
@@ -232,6 +240,7 @@ impl Line {
             format => bail!("the audio device uses an unsupported format ({format})"),
         }?;
         stream.play().context("starting the audio device")?;
+        log::info!("sound goes out with {rate} Hz, {} channels, {}", config.channels, supported.sample_format());
         Ok(Self::new(Sink::Device(stream), producer, state, rate))
     }
 
@@ -354,7 +363,8 @@ impl Callback {
                 move |error| match error.kind() {
                     ErrorKind::Xrun | ErrorKind::RealtimeDenied => {}
                     _ => {
-                        log::warn!("audio device: {error}");
+                        // Said later, by a thread that may wait.
+                        let _ = state.fault.set(error);
                         state.lost.store(true, Release);
                     }
                 },

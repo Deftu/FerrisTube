@@ -9,12 +9,13 @@ use anyhow::{Context as _, Result, ensure};
 use ferristube_voice_sys::MODEL;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Global, Task};
+use log::Level;
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::settings::Folders;
 
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -111,7 +112,7 @@ impl VoiceModel {
             let stage = match loaded.await.context("a background task stopped").flatten() {
                 Ok(()) => ModelStage::Ready,
                 Err(error) => {
-                    log::warn!("{error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "the file for voice search didn't load: {error:#}");
                     ModelStage::Failed
                 }
             };

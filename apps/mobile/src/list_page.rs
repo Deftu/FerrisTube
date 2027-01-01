@@ -2,7 +2,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Word, word};
+use ferristube_backend::{Backend, Word, unless_offline, word};
 use ferristube_innertube::{Card, FeedKind, PageLink, YouTube};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -11,6 +11,7 @@ use gpui::{
     AnyElement, App, Context, Div, EventEmitter, FontWeight, ListAlignment, ListScrollEvent, ListState, Role,
     SharedString, Stateful, Subscription, Task, Window, div, list, px,
 };
+use log::Level;
 
 use crate::letters::Grows;
 use crate::own_playlists::{OwnPlaylists, PlaylistEvent};
@@ -181,7 +182,7 @@ impl ListPage {
                         }
                     }
                     Err(error) => {
-                        log::warn!("a list didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "a list didn't load: {error:#}");
                         this.has_failed = true;
                     }
                 }

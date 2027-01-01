@@ -13,6 +13,7 @@ use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Context, Entity, EventEmitter, Focusable, MouseButton,
     MouseDownEvent, Pixels, Point, SharedString, Subscription, TextRow, Window, canvas, div, point, px, size,
 };
+use log::Level;
 
 use super::CommentsEvent;
 use super::branches::{button_left, text_left};
@@ -22,7 +23,7 @@ use super::find::comment_spot;
 use super::parts::{STRONG, spinner};
 use super::popup::{Choice, Content, Popup};
 use super::thread::{CommentItem, Item, Keys, Kind, OpenBox, Row, Thread};
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::hides_counts;
 use crate::context_menu::ContextMenu;
 use crate::extensions::Extensions;
@@ -731,7 +732,7 @@ impl ThreadList {
                 thread.replace_more(item, page.threads, next, &mut self.keys);
             }
             Err(error) => {
-                log::error!("replies didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Error), "replies didn't load: {error:#}");
                 if let Some(Kind::More { load, .. }) = thread.item_mut(item).map(|item| &mut item.kind) {
                     *load = None;
                 }

@@ -9,6 +9,7 @@ use gpui::{
     MouseButton, MouseDownEvent, Role, SharedString, Stateful, Subscription, Task, Toggled, Window, div, px, rgba,
     uniform_list,
 };
+use log::Level;
 
 use super::bar::Bar;
 use super::keys::{
@@ -24,7 +25,7 @@ use super::receipt::Receipt;
 use super::table::Table;
 use super::work::{Report, Work};
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::{failure, notice, spinner};
 use crate::extensions::Extensions;
 use crate::feed_view::list_width;
@@ -210,7 +211,7 @@ impl<K: Kind> Cleaner<K> {
         let (found, next) = match page {
             Ok(page) => page,
             Err(error) => {
-                log::error!("{:?} didn't load: {error:#}", K::LIST);
+                log::log!(unless_offline(&error, Level::Error), "{:?} didn't load: {error:#}", K::LIST);
                 self.load = Load::Failed;
                 return None;
             }

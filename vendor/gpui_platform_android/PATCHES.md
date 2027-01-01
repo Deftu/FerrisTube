@@ -37,6 +37,7 @@ GPUI has no crate for Android yet. This one began as the draft
   (`GpuiView.sendHistory`). Else a throw after a late frame would count as a stop.
 - Areas at the edges that the back gesture leaves to the app: `keep_gestures`, `GpuiView.keepGestures`.
 - A lost surface is made anew, as Android doesn't always say that it's gone (`window.rs`).
+- `Logcat` is public, so that the app's own logger can pass records on to it.
 - `log_privacy.rs`: logcat only gets the hosts of web addresses, and no paths of files. A bug report has all of logcat in it.
 - `host.rs` calls the view, `app_file.rs` opens files in the APK, and `frame_times.rs` measures frames.
 

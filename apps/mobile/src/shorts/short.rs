@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Error;
-use ferristube_backend::{AudioWish, Backend, Clip, DislikeCount, Hdr, Loaded, Qualities, explain};
+use ferristube_backend::{AudioWish, Backend, Clip, DislikeCount, Hdr, Loaded, Qualities, explain, unless_offline};
 use ferristube_gpui_sys::request_present;
 use ferristube_innertube::{Av1, LikeStatus, Refused, Short as Found, ShortLink};
 use ferristube_player::Phase;
@@ -16,6 +16,7 @@ use gpui::prelude::*;
 use gpui::{
     App, Context, Entity, EventEmitter, ImageSource, Pixels, SharedString, Subscription, Task, WeakEntity, Window,
 };
+use log::Level;
 
 use super::overlay::PATIENCE;
 use super::panel::Panel;
@@ -259,7 +260,9 @@ impl Short {
                 this.about_load = None;
                 match short {
                     Ok(short) => this.describe(short, cx),
-                    Err(error) => log::error!("the Short's details didn't load: {error:#}"),
+                    Err(error) => {
+                        log::log!(unless_offline(&error, Level::Error), "the Short's details didn't load: {error:#}")
+                    }
                 }
                 cx.notify();
             });

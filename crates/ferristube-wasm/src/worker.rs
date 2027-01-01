@@ -34,6 +34,7 @@ impl Worker {
                 self.keep_alive(&prepared, web.as_ref());
             }
             Err(error) => {
+                log::warn!("the extension {} can't start: {error:#}", self.package.manifest.id);
                 self.shared.write_log(format!("Not started: {error:#}"));
                 self.shared.restart(Status::Off(Trouble::Unusable));
             }
@@ -57,7 +58,9 @@ impl Worker {
             failures.retain(|failure: &Instant| failure.elapsed() < FAILURES_WITHIN);
             failures.push_back(Instant::now());
             self.shared.inbox.clear();
+            log::warn!("the extension {} was stopped: {trouble}", self.package.manifest.id);
             if failures.len() >= FAILURES {
+                log::warn!("the extension {} stays off", self.package.manifest.id);
                 self.shared.restart(Status::Off(trouble));
                 return;
             }
@@ -75,6 +78,7 @@ impl Worker {
         let slots = self.package.manifest.permissions.slots.clone();
         let state = State::new(self.shared.clone(), slots, prepared.has_picture_hooks, web.map(Web::requests));
         let mut guest = Guest::start(&self.engine, prepared, state)?;
+        log::info!("the extension {} {} runs", self.package.manifest.id, self.package.manifest.version);
         self.shared.shown.send_modify(|shown| shown.status = Status::Running);
         if self.shared.playing.lock().now.is_some() && self.package.manifest.permissions.playing {
             self.shared.inbox.change_playing();

@@ -350,7 +350,7 @@ impl SettingsPage {
     fn tell_failure(work: Task<Result<()>>, cx: &Context<Self>) {
         cx.spawn(async move |this, cx| {
             if let Err(error) = work.await {
-                log::error!("{error:#}");
+                log::error!("opening links here wasn't changed: {error:#}");
                 let _ = this.update(cx, |_, cx| cx.emit(PageEvent::Notice("That didn't work. Try again.".into())));
             }
         })

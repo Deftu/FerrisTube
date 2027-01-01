@@ -2,7 +2,7 @@ use std::mem::{replace, take};
 use std::ops::Range;
 use std::rc::Rc;
 
-use ferristube_backend::{Backend, Word, word};
+use ferristube_backend::{Backend, Word, unless_offline, word};
 use ferristube_innertube::{Card, Feed, FeedOrder, Layout, SearchResults, Section, is_mix};
 use ferristube_tidy::{Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
@@ -13,6 +13,7 @@ use gpui::{
     ListOffset, ListScrollEvent, ListState, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window, div,
     list, px,
 };
+use log::Level;
 
 use crate::channel_card::ChannelCard;
 use crate::chips::chips;
@@ -470,7 +471,7 @@ impl FeedView {
                 match feed {
                     Ok(feed) => this.add(feed, cx),
                     Err(error) => {
-                        log::warn!("a list didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "a list didn't load: {error:#}");
                         this.state = failure;
                         this.list.remeasure_items(ABOVE + this.lines.len()..ABOVE + this.lines.len() + 1);
                     }

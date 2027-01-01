@@ -127,6 +127,7 @@ impl Ready {
     pub fn finish(mut self, finish: Finish<'_>, patience: Duration) {
         let Finish { settings, arguments, let_go, .. } = finish;
         let sign = self.work.join("sign");
+        log::info!("putting FerrisTube {} in", self.plan.version);
         let put_in = self.put_in(settings);
         let_go();
         let why = if put_in.is_ok() { Why::DidntStart } else { Why::NotReplaced };
@@ -140,13 +141,17 @@ impl Ready {
         };
         match end {
             End::Well => {
+                log::info!("FerrisTube {} runs", self.plan.version);
                 if let Err(error) = remove_dir_all(&self.work) {
                     log::warn!("deleting the old version: {error}");
                 }
             }
             // The old version stays until the next start.
-            End::Unclear => {}
-            End::Crashed => self.go_back(settings, &arguments, why),
+            End::Unclear => log::info!("FerrisTube {} doesn't say that it runs", self.plan.version),
+            End::Crashed => {
+                log::warn!("the old version comes back");
+                self.go_back(settings, &arguments, why);
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, unless_offline, word};
 use ferristube_ui::TranscriptRow;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -9,6 +9,7 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, HighlightStyle, ListAlignment, ListState, Role, StyledText, Subscription,
     Task, Window, div, list, px,
 };
+use log::Level;
 
 use super::panel::PanelKind;
 use super::{Watch, WatchEvent};
@@ -86,7 +87,7 @@ impl Watch {
                 this.transcript.state = match lines {
                     Ok(lines) => State::Ready(lines.into_iter().map(Into::into).collect()),
                     Err(error) => {
-                        log::warn!("the transcript didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the transcript didn't load: {error:#}");
                         State::Failed
                     }
                 };

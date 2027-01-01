@@ -11,9 +11,10 @@ use gpui::{
     Bounds, Context, Corners, Direction, Div, FontWeight, KeyDownEvent, Pixels, SharedString, Size, Subscription, Task,
     Window, canvas, div, fill, linear_color_stop, linear_gradient, px, relative, rgb, rgba,
 };
+use log::Level;
 
 use super::CardHover;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_margin::Margin;
 use crate::card_state::CardState;
 use crate::cards::{RADIUS, focus_ring};
@@ -165,7 +166,7 @@ impl TrailerPlayer {
             }
             Ok(None) => self.stage = Stage::Unfit,
             Err(error) => {
-                log::warn!("the trailer didn't load: {error:#}");
+                log::log!(unless_offline(&error, Level::Warn), "the trailer didn't load: {error:#}");
                 CardHover::report_failure(&self.video_id, &error, asked, cx);
                 self.stage = Stage::Unfit;
             }

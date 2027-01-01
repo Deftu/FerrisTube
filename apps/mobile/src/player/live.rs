@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use anyhow::{Error, Result};
-use ferristube_backend::{Step, Waiting};
+use ferristube_backend::{Step, Waiting, unless_offline};
 use ferristube_innertube::{EditFailure, Refused, Upcoming};
 use ferristube_player::LiveStatus;
 use ferristube_ui::clock;
@@ -14,6 +14,7 @@ use gpui::{
     Context, Div, Edges, FontWeight, ImageSource, Img, ObjectFit, Pixels, Role, SharedString, Stateful, Task, div, img,
     px, rgb,
 };
+use log::Level;
 
 use super::controls::time_height;
 use super::{Player, PlayerEvent, Stage};
@@ -188,7 +189,7 @@ impl Player {
                     }
                     Ok(None) => this.stage = failed,
                     Err(error) => {
-                        log::warn!("the start of a stream didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the start of a stream didn't load: {error:#}");
                         this.stage = failed;
                     }
                 }
@@ -249,7 +250,9 @@ impl Player {
                 cx.notify();
             }
             Ok(None) => self.load(cx),
-            Err(error) => log::warn!("the start of a stream didn't load: {error:#}"),
+            Err(error) => {
+                log::log!(unless_offline(&error, Level::Warn), "the start of a stream didn't load: {error:#}")
+            }
         }
     }
 

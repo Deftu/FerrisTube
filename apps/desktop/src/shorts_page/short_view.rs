@@ -13,12 +13,13 @@ use gpui::{
     AnyWindowHandle, App, Context, Entity, EventEmitter, KeyDownEvent, Pixels, Point, SharedString, Subscription, Task,
     Window,
 };
+use log::Level;
 
 use super::layout::Frame;
 use super::menu::Menu;
 use super::panel::Panel;
 use super::seek_bar::SeekBar;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::discord::{Moment, Shareable, Source, show as show_on_discord};
 use crate::icons::Icon;
 use crate::library::Subscriptions;
@@ -290,7 +291,9 @@ impl ShortView {
                         this.about = Some(short.into());
                         cx.emit(ShortEvent::Described);
                     }
-                    Err(error) => log::error!("the Short's details didn't load: {error:#}"),
+                    Err(error) => {
+                        log::log!(unless_offline(&error, Level::Error), "the Short's details didn't load: {error:#}")
+                    }
                 }
                 cx.notify();
             });

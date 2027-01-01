@@ -10,8 +10,9 @@ use gpui::{
     MouseButton, MouseDownEvent, Pixels, Point, SharedString, Stateful, Subscription as KeyListener, Task, Window, div,
     img, list, px, rgb, transparent_black,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::buttons::outlined;
 use crate::context_menu::ContextMenu;
@@ -257,7 +258,7 @@ impl Guide {
                         this.arrange(cx);
                     }
                     Err(error) => {
-                        log::error!("the guide didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the guide didn't load: {error:#}");
                         this.has_failed = true;
                     }
                 }

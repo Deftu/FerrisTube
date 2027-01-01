@@ -36,6 +36,7 @@ use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Entity, EventEmitter, Global, Pixels, ScrollEvent, ScrollHandle,
     SharedString, StyleRefinement, Subscription, Task, Window, WindowHandle, canvas, div, point, px,
 };
+use log::Level;
 
 use self::context::ContextPanel;
 pub use self::details::rating;
@@ -56,7 +57,7 @@ pub use self::shade::Shade;
 use self::side_panel::{SideEvent, SidePanel};
 use self::up_next::UpNextView;
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::card_state::Clicks;
 use crate::cards::VideoCard;
@@ -354,7 +355,7 @@ impl WatchPage {
                     });
                 }
                 Err(error) => {
-                    log::error!("the page didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "the page didn't load: {error:#}");
                     this.has_failed = true;
                     cx.notify();
                     if DownloadList::of(cx).read(cx).is_downloaded(&this.video_id) {
@@ -761,7 +762,7 @@ impl WatchPage {
                     comments.reveal_first(cx);
                 }),
                 Err(error) => {
-                    log::error!("the comment didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "the comment didn't load: {error:#}");
                     cx.emit(PageEvent::Notice("The comment didn't load. Try again.".into()));
                 }
             });

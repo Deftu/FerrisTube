@@ -34,6 +34,7 @@ ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
 ferristube-link = { workspace = true, features = ["mdns", "system-store"] }
 ferristube-links-sys.workspace = true
+ferristube-log.workspace = true
 ferristube-media-sys.workspace = true
 ferristube-notifications-sys.workspace = true
 ferristube-overlay.workspace = true

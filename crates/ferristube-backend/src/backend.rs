@@ -75,7 +75,7 @@ impl Backend {
             if let Err(error) = work.await
                 && !is_leaving()
             {
-                log::warn!("{error:#}");
+                log::warn!("something in the background failed: {error:#}");
             }
         });
     }

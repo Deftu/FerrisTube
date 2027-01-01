@@ -30,6 +30,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, KeyDownEvent, Pixels, Point, ScrollEvent, Stateful,
     Subscription, Task, Window, anchored, deferred, div, px,
 };
+use log::Level;
 
 use self::layout::{ARROW, ARROW_MARGIN, Layout, PanelStyle};
 use self::mode::Mode;
@@ -37,7 +38,7 @@ use self::panel::PanelState;
 use self::short_view::{ShortEvent, ShortView};
 use self::sound::SoundView;
 use self::wheel::Wheel;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::{failure, spinner};
 use crate::comments_view::{CommentsEvent, CommentsView};
 use crate::extensions::Extensions;
@@ -255,7 +256,7 @@ impl ShortsPage {
             let _ = this.update(cx, |this, cx| match first {
                 Ok((link, short)) => this.start(link, Some(short), cx),
                 Err(error) => {
-                    log::error!("Shorts didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "Shorts didn't load: {error:#}");
                     this.first = First::Failed;
                     cx.notify();
                 }
@@ -499,7 +500,7 @@ impl ShortsPage {
                         this.prepare_next(cx);
                     }
                     Err(error) => {
-                        log::error!("more Shorts didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "more Shorts didn't load: {error:#}");
                         if take(&mut this.waits_for_more) {
                             cx.emit(PageEvent::Notice("More Shorts didn't load. Try again.".into()));
                         }

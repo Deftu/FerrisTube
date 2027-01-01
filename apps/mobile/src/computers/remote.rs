@@ -2,11 +2,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ferristube_backend::devices::{Ahead, AheadEvent, Prepared, Titles, can_play, has_volume};
+use ferristube_backend::unless_offline;
 use ferristube_cast::TvId;
 use ferristube_link::{
     Command, Device, DeviceId, Event, HandoverId, HandoverProblem, Playback, Queue, Video as SharedVideo, VideoId,
 };
 use gpui::{Context, Entity, EventEmitter, ImageSource, SharedString};
+use log::Level;
 
 use super::{Computers, Target, is_connected};
 use crate::video::Video;
@@ -318,7 +320,10 @@ impl Computers {
                 let _ = this.update(cx, |this, cx| {
                     match card {
                         Ok(card) => this.titles.learn(id, Rc::new(card.video.into())),
-                        Err(error) => log::warn!("the title of another device's video didn't load: {error:#}"),
+                        Err(error) => log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the title of another device's video didn't load: {error:#}"
+                        ),
                     }
                     cx.notify();
                 });

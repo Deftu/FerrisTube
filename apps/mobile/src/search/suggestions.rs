@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE};
+use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE, unless_offline};
 use ferristube_innertube::page_link;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
@@ -10,6 +10,7 @@ use gpui::{
     Context, Direction, FontWeight, Pixels, Role, ScrollHandle, SharedString, Task, Transformation, div,
     is_right_to_left, percentage, px,
 };
+use log::Level;
 
 use super::SearchPage;
 use crate::field::focus;
@@ -61,7 +62,7 @@ impl SearchPage {
             let (youtube, asked) = (backend.youtube.clone(), query.clone());
             let answer = match backend.run(async move { youtube.suggestions(&asked).await }).await {
                 Ok(answer) => answer,
-                Err(error) => return log::warn!("{error:#}"),
+                Err(error) => return log::log!(unless_offline(&error, Level::Warn), "no suggestions: {error:#}"),
             };
             let _ = this.update(cx, |this, cx| {
                 let answer: Rc<[SharedString]> = answer.into_iter().map(Into::into).collect();

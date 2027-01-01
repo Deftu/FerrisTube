@@ -1,4 +1,4 @@
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::{CommentSource, PostLink, PostPage as Found};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, AnyView, App, Context, Div, Entity, EventEmitter, SharedString, StyleRefinement, Subscription, Task,
     Window, div, px,
 };
+use log::Level;
 
 use super::PostCard;
 use crate::destination::{Destination, PageEvent};
@@ -87,7 +88,7 @@ impl PostPage {
                 match page {
                     Ok(page) => this.set(page, cx),
                     Err(error) => {
-                        log::error!("the post didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the post didn't load: {error:#}");
                         this.state = State::Failed;
                     }
                 }

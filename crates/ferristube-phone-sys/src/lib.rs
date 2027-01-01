@@ -55,6 +55,18 @@ pub struct Folders {
     pub cache: PathBuf,
 }
 
+impl Folders {
+    pub fn logs(&self) -> PathBuf {
+        self.files.join("logs")
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn with_log(self) -> Self {
+        ferristube_log::open(self.logs(), env!("CARGO_PKG_VERSION"));
+        self
+    }
+}
+
 // Which way round the app shows, whatever way the phone is held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {

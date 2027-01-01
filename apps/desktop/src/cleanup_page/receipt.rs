@@ -143,7 +143,7 @@ impl Receipt {
         receipts.sort_unstable_by_key(|receipt| -receipt.time);
         for old in receipts.drain(MAX_RECEIPTS.min(receipts.len())..) {
             if let Err(error) = old.delete(folder) {
-                log::warn!("{error:#}");
+                log::warn!("an old list of removed items stays: {error:#}");
             }
         }
         receipts.retain(|receipt| receipt.list == list && receipt.owner.is(owner));

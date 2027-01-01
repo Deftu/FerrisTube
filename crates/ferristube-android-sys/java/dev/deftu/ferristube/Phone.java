@@ -1,7 +1,9 @@
 package dev.deftu.ferristube;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.ApplicationExitInfo;
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.Intent;
@@ -20,6 +22,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.GregorianCalendar;
+import java.util.List;
 import java.util.Locale;
 
 /** Questions about the phone and its settings. */
@@ -73,6 +76,38 @@ final class Phone {
     static String deviceName(Context context) {
         String name = Settings.Global.getString(context.getContentResolver(), Settings.Global.DEVICE_NAME);
         return name == null || name.trim().isEmpty() ? Build.MODEL : name;
+    }
+
+    /** How the app ended the last time: when, whether it crashed, and in the next line why. Nothing before Android 11. */
+    static String lastEnd(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return null;
+        }
+        List<ApplicationExitInfo> ends =
+            context.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1);
+        if (ends.isEmpty()) {
+            return null;
+        }
+        ApplicationExitInfo end = ends.get(0);
+        String why = crash(end.getReason());
+        String words = why == null ? "Android's reason " + end.getReason() : why;
+        return end.getTimestamp() + " " + (why != null) + "\n"
+            + words + ", status " + end.getStatus() + ", " + end.getDescription();
+    }
+
+    private static String crash(int reason) {
+        switch (reason) {
+            case ApplicationExitInfo.REASON_CRASH:
+                return "an error in Java";
+            case ApplicationExitInfo.REASON_CRASH_NATIVE:
+                return "native code crashed";
+            case ApplicationExitInfo.REASON_ANR:
+                return "the app didn't answer any more";
+            case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE:
+                return "the app couldn't start";
+            default:
+                return null;
+        }
     }
 
     /** The names of the licences in the package, one on each line. */

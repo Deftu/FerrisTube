@@ -11,7 +11,7 @@ mod videos;
 pub use delete::What;
 pub use find::{Found, Part, Videos, find};
 pub use left::{Left, Thing, Why};
-pub use names::{CACHE, CHECKED_NAMES, DOWNLOADS, SETTINGS, SIGN_IN, VOICE};
+pub use names::{CACHE, CHECKED_NAMES, DOWNLOADS, LOGS, SETTINGS, SIGN_IN, VOICE};
 pub use places::{Own, Places};
 pub use vault::{SystemVault, Vault};
 

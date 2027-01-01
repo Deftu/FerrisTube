@@ -1,0 +1,173 @@
+use std::env::var;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::thread::{Builder, sleep};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use env_filter::{Builder as FilterBuilder, Filter};
+use log::{LevelFilter, Log, Metadata, Record, set_boxed_logger, set_max_level};
+
+use crate::line::Line;
+use crate::panics;
+use crate::writer::Writer;
+
+// Several seconds of the worst that was ever seen, and a megabyte at most times.
+const QUEUE: usize = 4096;
+const PATIENCE: Duration = Duration::from_secs(2);
+const DAY: u64 = 24 * 60 * 60;
+
+pub enum Message {
+    Line(Line),
+    // Answers once everything before it is in the file.
+    Flush(SyncSender<()>),
+    // The same, and it's the last one.
+    Close(SyncSender<()>),
+}
+
+struct Shared {
+    sender: SyncSender<Message>,
+    // Until the folder is known.
+    receiver: Mutex<Option<Receiver<Message>>>,
+    // What `RUST_LOG` says, which then decides alone.
+    chosen: Option<Filter>,
+    // Of the log that isn't a file.
+    level: LevelFilter,
+}
+
+static SHARED: OnceLock<Shared> = OnceLock::new();
+static IS_CLOSED: AtomicBool = AtomicBool::new(false);
+// In seconds since 1970. 0 is never.
+static DETAILED_UNTIL: AtomicU64 = AtomicU64::new(0);
+// Lines that didn't fit into the queue.
+pub static MISSED: AtomicU32 = AtomicU32::new(0);
+
+struct Logger<L>(L);
+
+// To be called first, on the main thread. `others` is where the system's own log goes, with everything up to `level`. What
+// is logged before `open` waits for it.
+pub fn start(others: impl Log + 'static, level: LevelFilter) {
+    let (sender, receiver) = sync_channel(QUEUE);
+    let chosen = var("RUST_LOG").ok().map(|text| FilterBuilder::new().parse(&text).build());
+    if SHARED.set(Shared { sender, receiver: Mutex::new(Some(receiver)), chosen, level }).is_err() {
+        return;
+    }
+    panics::watch();
+    if set_boxed_logger(Box::new(Logger(others))).is_ok() {
+        follow_level();
+    }
+}
+
+// Starts writing into a new file in this folder.
+pub fn open(folder: PathBuf, version: &'static str) {
+    let Some(receiver) = SHARED.get().and_then(|shared| lock(&shared.receiver).take()) else { return };
+    let started = Builder::new().name("log".into()).spawn(move || Writer::new(folder, version).run(&receiver));
+    if let Err(error) = started {
+        log::warn!("nothing is written into the log's file: {error}");
+    }
+}
+
+// IDs of videos and channels and more steps are written until then, but never for longer than a day.
+pub fn detail_until(until: Option<SystemTime>) {
+    let until = until.and_then(|until| until.duration_since(UNIX_EPOCH).ok()).map_or(0, |until| until.as_secs());
+    DETAILED_UNTIL.store(until.min(now() + DAY), Ordering::Relaxed);
+    follow_level();
+}
+
+pub fn is_detailed() -> bool {
+    let until = DETAILED_UNTIL.load(Ordering::Relaxed);
+    until != 0 && now() < until
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
+}
+
+// Once the day is over, records that nobody wants don't get as far as the logger any more.
+pub fn follow_level() {
+    let Some(shared) = SHARED.get() else { return };
+    let ours = match &shared.chosen {
+        _ if IS_CLOSED.load(Ordering::Relaxed) => LevelFilter::Off,
+        Some(chosen) => chosen.filter(),
+        None if is_detailed() => LevelFilter::Debug,
+        None => LevelFilter::Info,
+    };
+    set_max_level(ours.max(shared.level));
+}
+
+impl Shared {
+    fn takes(&self, metadata: &Metadata<'_>) -> bool {
+        if let Some(chosen) = &self.chosen {
+            return chosen.enabled(metadata);
+        }
+        let target = metadata.target();
+        let level = if target.starts_with("ferristube") {
+            if is_detailed() { LevelFilter::Debug } else { LevelFilter::Info }
+        } else if target.starts_with("gpui_renderer") || is_detailed() {
+            // It says which graphics card draws, and with what.
+            LevelFilter::Info
+        } else {
+            LevelFilter::Warn
+        };
+        metadata.level() <= level
+    }
+}
+
+impl<L: Log> Log for Logger<L> {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        self.0.enabled(metadata) || SHARED.get().is_some_and(|shared| shared.takes(metadata))
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        if self.0.enabled(record.metadata()) {
+            self.0.log(record);
+        }
+        let Some(shared) = SHARED.get() else { return };
+        if IS_CLOSED.load(Ordering::Relaxed) || !shared.takes(record.metadata()) {
+            return;
+        }
+        if let Err(TrySendError::Full(_)) = shared.sender.try_send(Message::Line(Line::new(record))) {
+            MISSED.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn flush(&self) {
+        self.0.flush();
+        flush(PATIENCE);
+    }
+}
+
+// Waits until everything so far is in the file, but not for longer than this. For when the program is about to end.
+pub fn flush(patience: Duration) -> bool {
+    ask(Message::Flush, patience)
+}
+
+// At an orderly end. Nothing is written afterwards, and no file is open.
+pub fn close() {
+    ask(Message::Close, PATIENCE);
+    IS_CLOSED.store(true, Ordering::Relaxed);
+    follow_level();
+}
+
+fn ask(message: fn(SyncSender<()>) -> Message, patience: Duration) -> bool {
+    let Some(shared) = SHARED.get() else { return false };
+    // Nobody would answer.
+    if IS_CLOSED.load(Ordering::Relaxed) || lock(&shared.receiver).is_some() {
+        return false;
+    }
+    let (answer, answered) = sync_channel(1);
+    let (end, mut message) = (Instant::now() + patience, message(answer));
+    while let Err(TrySendError::Full(back)) = shared.sender.try_send(message) {
+        if Instant::now() > end {
+            return false;
+        }
+        sleep(Duration::from_millis(1));
+        message = back;
+    }
+    answered.recv_timeout(end.saturating_duration_since(Instant::now())).is_ok()
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

@@ -6,8 +6,9 @@ use gpui::{
     AnyElement, Context, Div, Empty, FocusHandle, KeyDownEvent, Role, ScrollHandle, SharedString, Stateful, Task,
     Window, div, px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::cards::spinner;
 use crate::dialog::{Dialog, FrameKey, dialog_button, frame_key};
 use crate::form::focusable;
@@ -103,7 +104,10 @@ impl ReportDialog {
                 let step = match reasons {
                     Ok(form) => Step::Choosing { form, narrowed: None },
                     Err(error) => {
-                        log::warn!("{error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Warn),
+                            "the reasons for a report didn't load: {error:#}"
+                        );
                         Step::Failed
                     }
                 };
@@ -198,7 +202,7 @@ impl ReportDialog {
                         this.wants_focus = true;
                     }
                     Err(failure) => {
-                        log::warn!("{failure}");
+                        log::warn!("a report wasn't sent: {failure}");
                         let notice = match failure {
                             EditFailure::Refused(_) => "Your report wasn't sent. Try again.",
                             EditFailure::Unclear(_) => {

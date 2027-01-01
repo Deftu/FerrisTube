@@ -46,7 +46,7 @@ impl Job {
                 Err(error) if self.task == Task::Refill => return Err(Problem::from_site(&error).into()),
                 // The ones from before the pause are still there. Only what was missing then still is.
                 Err(error) if self.manifest.has_details => {
-                    self.manifest.id.note(Level::Warn, format_args!("{error:#}"));
+                    self.manifest.id.note(Level::Warn, format_args!("its details didn't load again: {error:#}"));
                     self.manifest.missing = was_missing;
                 }
                 Err(error) => self.miss(DETAILS, &error),
@@ -145,7 +145,7 @@ impl Job {
         let load = |(name, address): (String, String)| async move {
             let bytes = video.picture(&address).await?;
             let Some((bytes, extension)) = bytes.and_then(|bytes| extension(&bytes).map(|it| (bytes, it))) else {
-                log::debug!("{id}: no picture at {address}");
+                id.note(Level::Debug, format_args!("a picture is missing"));
                 return Ok(None);
             };
             let (folder, file) = (folder.clone(), format!("{name}.{extension}"));

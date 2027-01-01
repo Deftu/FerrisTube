@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use ferristube_account::Identity;
-use ferristube_backend::{Backend, Clicks, Word, word, word_or};
+use ferristube_backend::{Backend, Clicks, Word, unless_offline, word, word_or};
 use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistRights, PlaylistVideo, RowEdits, Step};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -17,6 +17,7 @@ use gpui::{
     ListState, ObjectFit, Rgba, Role, ScrollHandle, SharedString, Stateful, Subscription, Task, Window, div, img,
     linear_color_stop, linear_gradient, list, px, relative, rgb, unread,
 };
+use log::Level;
 
 use self::changes::Pending;
 use crate::chips::chips;
@@ -182,7 +183,7 @@ impl PlaylistPage {
                     }
                     Ok(found) => this.set(found, cx),
                     Err(error) => {
-                        log::warn!("a playlist didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "a playlist didn't load: {error:#}");
                         this.trouble = Some(match error.downcast_ref::<NoPlaylist>() {
                             Some(reason) => Trouble::Refused(reason.to_string().into()),
                             None => Trouble::Failed,

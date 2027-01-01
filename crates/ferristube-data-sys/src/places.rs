@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use directories::{BaseDirs, ProjectDirs, UserDirs};
 
-use crate::names::{CACHE, DOWNLOADS, SETTINGS, SIGN_IN, VOICE};
+use crate::names::{CACHE, DOWNLOADS, LOGS, SETTINGS, SIGN_IN, VOICE};
 use crate::vault::{SystemVault, Vault};
 
 // Beside the program, it keeps everything but the sign-in in a folder there.
@@ -153,6 +153,10 @@ impl Places {
 
     pub fn voice(&self) -> PathBuf {
         self.data.path().join(VOICE)
+    }
+
+    pub fn logs(&self) -> PathBuf {
+        self.data.path().join(LOGS)
     }
 
     // Unless the person has chosen another one.

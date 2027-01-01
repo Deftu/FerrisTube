@@ -9,9 +9,10 @@ use ferristube_innertube::{
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Pixels, SharedString, Subscription, Task, TextSpot, Window, div, px};
+use log::Level;
 
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_list::Spot;
 use crate::cards::notice;
 use crate::extensions::{Extensions, hides};
@@ -227,7 +228,7 @@ impl FeedPage {
                         feed.view.update(cx, |view, cx| view.set(Some(loaded.feed), cx));
                     }
                     Err(error) => {
-                        log::error!("{kind:?} didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "{kind:?} didn't load: {error:#}");
                         feed.view.update(cx, |view, cx| view.fail(cx));
                     }
                 }

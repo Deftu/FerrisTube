@@ -8,9 +8,11 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, ImageSource, MouseButton, ObjectFit, Pixels, Stateful, Task, div, img, px,
     rgb, rgba, transparent_black,
 };
+use log::Level;
 
 use super::layout::Layout;
 use super::view::{PlayerEvent, PlayerView, Stage};
+use crate::backend::unless_offline;
 use crate::icons::Icon;
 use crate::theme::{black, white};
 
@@ -41,7 +43,7 @@ impl PlayerView {
                     Ok(Some(upcoming)) => this.show_slate(upcoming, cx),
                     Ok(None) => this.stage = failed,
                     Err(error) => {
-                        log::warn!("the start of a stream didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the start of a stream didn't load: {error:#}");
                         this.stage = failed;
                     }
                 }
@@ -115,7 +117,9 @@ impl PlayerView {
                 self.retry(cx);
                 self.is_held_back = is_held_back;
             }
-            Err(error) => log::warn!("the start of a stream didn't load: {error:#}"),
+            Err(error) => {
+                log::log!(unless_offline(&error, Level::Warn), "the start of a stream didn't load: {error:#}")
+            }
         }
     }
 

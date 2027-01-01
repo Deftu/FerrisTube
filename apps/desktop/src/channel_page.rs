@@ -7,9 +7,10 @@ use gpui::prelude::*;
 use gpui::{
     App, Context, Entity, EventEmitter, Global, Pixels, SharedString, Subscription, Task, TextSpot, Window, div,
 };
+use log::Level;
 
 use crate::autoscroll::Scroller;
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::card_list::Spot;
 use crate::channel_about::{AboutEvent, AboutPanel};
 use crate::channel_header::{ChannelHeader, HeaderEvent, PINNED_TABS, channel_margin};
@@ -203,7 +204,7 @@ impl ChannelView {
                         this.open_wanted_about(cx);
                     }
                     Err(error) => {
-                        log::error!("the channel didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the channel didn't load: {error:#}");
                         channel.tabs[index].feed.update(cx, FeedView::fail);
                     }
                 }

@@ -2,6 +2,7 @@ pub const SETTINGS: &str = "settings.json";
 pub const CACHE: &str = "cache";
 pub const SIGN_IN: &str = "sign-in";
 pub const VOICE: &str = "voice";
+pub const LOGS: &str = "logs";
 pub const DOWNLOADS: &str = "downloads";
 
 // A file that was being written when the app was killed.
@@ -26,7 +27,7 @@ const OF_SETTINGS: [&str; 16] = [
     "secrets.key",
     "secrets.lock",
 ];
-const OF_REST: [&str; 5] = [SIGN_IN, "sign-in.old", "sign-in-for-others", "sign-in-for-others.old", VOICE];
+const OF_REST: [&str; 6] = [SIGN_IN, "sign-in.old", "sign-in-for-others", "sign-in-for-others.old", VOICE, LOGS];
 const OF_VIDEOS: [&str; 1] = [DOWNLOADS];
 // Copies with a number at the end.
 const COPIES: &str = "settings-before-restore";

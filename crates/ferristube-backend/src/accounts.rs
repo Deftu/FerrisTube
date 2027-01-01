@@ -195,7 +195,7 @@ impl Accounts {
                     match refreshed {
                         Ok(()) => this.renewed = Some(SystemTime::now()),
                         Err(error) => {
-                            log::warn!("{error:#}");
+                            log::warn!("the sign-in wasn't renewed: {error:#}");
                             if error.is::<Revoked>() {
                                 let text = "Google signed you out. Sign in again to use your account.";
                                 cx.emit(AccountEvent::Notice(text.into()));
@@ -294,6 +294,7 @@ impl Accounts {
     }
 
     fn start(&mut self, way: Way, cx: &mut Context<Self>) {
+        log::info!("a sign-in begins, in {}", if matches!(way, Way::Browser(_)) { "a browser" } else { "a window" });
         self.trouble = None;
         let profile = self.setup.profile.clone();
         let remote = Remote::default();
@@ -312,7 +313,10 @@ impl Accounts {
         let Some(Attempt { browser, .. }) = self.sign_in.take() else { return };
         let cookies = match answer {
             Ok(SignIn::Cookies(cookies)) => cookies,
-            Ok(SignIn::Cancelled) => return self.cancel(cx),
+            Ok(SignIn::Cancelled) => {
+                log::info!("the sign-in was cancelled");
+                return self.cancel(cx);
+            }
             Ok(SignIn::UseBrowser) => return self.sign_in_with(None, cx),
             Ok(SignIn::NoWindow) => {
                 self.sign_in_with(None, cx);
@@ -348,11 +352,15 @@ impl Accounts {
                 let is_accepted = matches!(accepted, Ok(true));
                 let notice = match accepted {
                     Ok(true) => {
+                        log::info!("signed in");
                         this.load = None;
                         this.change(was_signed_out, cx);
                         "You're signed in."
                     }
-                    Ok(false) => "YouTube didn't accept the sign-in. Try again.",
+                    Ok(false) => {
+                        log::warn!("YouTube didn't accept the sign-in");
+                        "YouTube didn't accept the sign-in. Try again."
+                    }
                     Err(error) => {
                         log::error!("the sign-in failed: {error:#}");
                         "The sign-in didn't work. Try again."
@@ -383,12 +391,14 @@ impl Accounts {
             let _ = this.update(cx, |this, cx| {
                 this.switch = None;
                 let Err(error) = result else {
+                    log::info!("another account is in use");
                     this.change(was_signed_out, cx);
                     this.load(cx);
                     return;
                 };
                 this.arrange(cx);
                 let notice = if error.is::<Revoked>() {
+                    log::info!("Google has signed this account out");
                     "Google signed this account out. Sign in again to use it."
                 } else {
                     log::error!("the account wasn't switched: {error:#}");
@@ -412,9 +422,10 @@ impl Accounts {
             let result = signed_out.await;
             let _ = this.update(cx, |this, cx| {
                 let notice = if let Err(error) = result {
-                    log::error!("{error:#}");
+                    log::error!("the sign-in wasn't deleted here: {error:#}");
                     format!("Your sign-in couldn't be deleted from this {device}.").into()
                 } else {
+                    log::info!("signed out");
                     SharedString::from("You're signed out.")
                 };
                 this.load = None;

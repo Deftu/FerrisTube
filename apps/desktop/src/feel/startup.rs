@@ -44,7 +44,7 @@ impl Startup {
                     registry.start_at_sign_in(&program, START_FLAG)
                 };
                 if let Err(error) = settle() {
-                    log::error!("{error:#}");
+                    log::error!("starting with the computer wasn't changed: {error:#}");
                 }
             })
             .detach();
@@ -61,6 +61,6 @@ impl Startup {
 pub fn forget_start(registry: Registry) {
     let forgotten = current_exe().map_err(Into::into).and_then(|program| registry.stop_starting(&program, START_FLAG));
     if let Err(error) = forgotten {
-        log::error!("{error:#}");
+        log::error!("the app still starts with the computer: {error:#}");
     }
 }

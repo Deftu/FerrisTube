@@ -109,7 +109,7 @@ impl SubscribeButton {
                 match result {
                     Ok(()) => change.apply(&mut this.known),
                     Err(failure) => {
-                        log::warn!("{failure}");
+                        log::warn!("a subscription wasn't changed: {failure}");
                         // A later change shows its own outcome.
                         if this.pending == 0 {
                             this.show(this.known, cx);

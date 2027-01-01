@@ -2483,6 +2483,7 @@ dependencies = [
  "ferristube-innertube",
  "ferristube-link",
  "ferristube-links-sys",
+ "ferristube-log",
  "ferristube-media-sys",
  "ferristube-notifications-sys",
  "ferristube-overlay",
@@ -2593,6 +2594,7 @@ dependencies = [
  "ferristube-innertube",
  "ferristube-link",
  "ferristube-links-sys",
+ "ferristube-log",
  "ferristube-player",
  "ferristube-tidy",
  "futures",
@@ -2713,6 +2715,7 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "ferristube-innertube",
+ "ferristube-log",
  "ferristube-player",
  "ffmpeg-next",
  "fs4",
@@ -2853,6 +2856,30 @@ dependencies = [
  "serde",
  "url",
  "widestring",
+ "windows 0.62.2",
+ "windows-registry 0.6.1",
+]
+
+[[package]]
+name = "ferristube-log"
+version = "0.1.1"
+dependencies = [
+ "backtrace",
+ "env_filter",
+ "ferristube-log-sys",
+ "jiff 1.1.1",
+ "log",
+ "regex",
+]
+
+[[package]]
+name = "ferristube-log-sys"
+version = "0.1.1"
+dependencies = [
+ "ferristube-android-sys",
+ "jiff 1.1.1",
+ "libc",
+ "sys-locale",
  "windows 0.62.2",
  "windows-registry 0.6.1",
 ]
@@ -3012,6 +3039,7 @@ dependencies = [
  "dispatch2",
  "ferristube-android-sys",
  "ferristube-ios-sys",
+ "ferristube-log",
  "ferristube-update",
  "futures",
  "gpui",

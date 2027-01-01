@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use ferristube_gpui_sys::{Picture, PictureSource, SYSTEM, Seen};
 use ferristube_innertube::{AudioFormat, Av1, BreakPlace, Player, ShortLink, Stream, VideoFormat, YouTube};
+use ferristube_log::Video;
 use ferristube_player::{LiveTiming, LiveTrack, LiveTracks, Location, Options, Playback, SphereFormat, Tracks, View};
 use parking_lot::Mutex;
 use tokio::time::Instant;
@@ -79,14 +80,30 @@ impl Loaded {
         av1: Av1,
         audio: &AudioWish,
     ) -> Result<Self> {
+        let started = Instant::now();
         let mut player = youtube.player(video_id).await?;
         keep_playable(&mut player).await;
         player.prefer_av1(av1);
         let rows = rows.of(&player);
-        match timing(&player) {
-            Some(timing) => Self::load_live(youtube, player, timing, rows, hdr, audio).await,
-            None => Self::load_streams(youtube, player, rows, hdr, audio).await,
+        let loaded = match timing(&player) {
+            Some(timing) => Self::load_live(youtube, player, timing, rows, hdr, audio).await?,
+            None => Self::load_streams(youtube, player, rows, hdr, audio).await?,
+        };
+        log::info!("{} is ready after {:.1?}: {}", Video(video_id), started.elapsed(), loaded.describe());
+        Ok(loaded)
+    }
+
+    // For the log.
+    fn describe(&self) -> String {
+        let (video, audio) = (&self.video, &self.audio);
+        let mut text = format!("{}x{}, {} fps, {:?}", video.width, video.height, video.frame_rate, video.codec);
+        let marks = [(video.is_hdr, "HDR"), (video.sphere.is_some(), "360 degrees"), (self.live.is_some(), "live")];
+        for (_, mark) in marks.into_iter().filter(|(is_so, _)| *is_so) {
+            text.push_str(", ");
+            text.push_str(mark);
         }
+        let codec = if audio.is_opus { "Opus" } else { "AAC" };
+        format!("{text}, sound {codec} with {} kbit/s", audio.bitrate / 1000)
     }
 
     async fn load_live(
@@ -116,10 +133,14 @@ impl Loaded {
         av1: Av1,
         audio: &AudioWish,
     ) -> Result<Self> {
+        let started = Instant::now();
         let mut player = youtube.short_player(link).await?;
         keep_playable(&mut player).await;
         player.prefer_av1(av1);
-        Self::load_streams(youtube, player, rows, hdr, audio).await
+        let loaded = Self::load_streams(youtube, player, rows, hdr, audio).await?;
+        let id = Video(&loaded.player.video_id);
+        log::info!("the Short {id} is ready after {:.1?}: {}", started.elapsed(), loaded.describe());
+        Ok(loaded)
     }
 
     // Nothing for a video that can't start right away, or not without an ad.

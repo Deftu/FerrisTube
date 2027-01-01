@@ -221,7 +221,7 @@ impl Queue {
         });
         cx.spawn(async move |this, cx| {
             let found = load.await.unwrap_or_else(|error| {
-                log::warn!("{error:#}");
+                log::warn!("a video in the queue has no title: {error:#}");
                 let title = format!("youtube.com/watch?v={video_id}");
                 let video = FoundVideo { video_id: video_id.clone(), title, ..FoundVideo::default() };
                 KnownVideo { video, audience: Audience::Unknown }

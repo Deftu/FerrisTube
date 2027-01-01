@@ -54,7 +54,7 @@ pub use segments::{Mark, Prompt, Segments};
 pub use subscription::{Subscribed, SubscriptionChange};
 pub use suggestions::{KnownSuggestions, Suggestion, TYPING_PAUSE};
 pub use translation::Translation;
-pub use trouble::explain;
+pub use trouble::{explain, unless_offline};
 pub use typed::Typed;
 pub use usual_speed::UsualSpeed;
 pub use waiting::{Step, Waiting};

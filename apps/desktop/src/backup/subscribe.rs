@@ -1,9 +1,11 @@
 use ferristube_innertube::{EditFailure, SubscribeAction};
 use gpui::Context;
+use log::Level;
 use reqwest::{Error as RequestError, StatusCode};
 
 use super::wanted::{Load, Note, Work};
 use super::{Backups, Channel, Step};
+use crate::backend::unless_offline;
 use crate::cleanup_page::{ListName, SUBSCRIPTION_PAUSE};
 use crate::library::Subscriptions;
 use crate::navigation::PageEvent;
@@ -95,7 +97,10 @@ impl Backups {
                         }
                     }
                     Err(error) => {
-                        log::error!("{error:#}");
+                        log::log!(
+                            unless_offline(&error, Level::Error),
+                            "the subscriptions didn't load after a restore: {error:#}"
+                        );
                         // What is there already can still be used.
                         wanted.load = if is_first { Load::Failed } else { Load::Done };
                     }

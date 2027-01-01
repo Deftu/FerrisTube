@@ -7,7 +7,13 @@ use std::ffi::{CString, c_int};
 
 const TAG: &std::ffi::CStr = c"gpui";
 
-struct Logcat;
+/// Writes into logcat what [`init_logger_unless_set`] would. For an app whose logger passes records on to it.
+pub struct Logcat;
+
+impl Logcat {
+    /// The most that it takes.
+    pub const LEVEL: log::LevelFilter = log::LevelFilter::Debug;
+}
 
 impl log::Log for Logcat {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
@@ -63,6 +69,6 @@ pub(crate) fn init_panic_hook() {
 pub(crate) fn init_logger_unless_set() {
     static LOGGER: Logcat = Logcat;
     if log::set_logger(&LOGGER).is_ok() {
-        log::set_max_level(log::LevelFilter::Debug);
+        log::set_max_level(Logcat::LEVEL);
     }
 }

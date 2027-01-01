@@ -47,7 +47,7 @@ pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<(
     let app = Application::with_platform(current_platform(false)).with_assets(assets);
     app.on_open_urls(|links| links.into_iter().for_each(files::open));
     app.run(move |cx| {
-        if let Err(error) = Folders::find().and_then(|folders| start(folders, cx)) {
+        if let Err(error) = Folders::find().and_then(|folders| start(folders.with_log(), cx)) {
             log::error!("starting: {error:#}");
         }
     });

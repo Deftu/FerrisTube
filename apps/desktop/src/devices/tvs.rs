@@ -11,8 +11,10 @@ use ferristube_innertube::Audience;
 use ferristube_link::{Command as LinkCommand, Device, DeviceId, Playback, VideoId};
 use ferristube_streamer::Cover;
 use gpui::{App, Context, SharedString, Task};
+use log::Level;
 
 use super::{DeviceEvent, Devices, Row};
+use crate::backend::unless_offline;
 use crate::settings::Settings;
 use crate::streamer::covers;
 
@@ -132,7 +134,7 @@ impl Devices {
                     events
                 }
                 Err(error) => {
-                    log::error!("the linked TVs didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "the linked TVs didn't load: {error:#}");
                     let _ = this.update(cx, |this, cx| {
                         this.tvs.is_damaged = true;
                         cx.notify();

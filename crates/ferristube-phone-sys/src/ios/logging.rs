@@ -2,7 +2,7 @@ use std::backtrace::Backtrace;
 use std::ffi::{CString, c_char, c_int};
 use std::panic::{set_hook, take_hook};
 
-use log::{Level, LevelFilter, Log, Metadata, Record, set_logger, set_max_level};
+use log::{Level, LevelFilter, Log, Metadata, Record};
 
 use super::log_privacy::without_addresses;
 
@@ -33,9 +33,7 @@ pub fn start() {
         write(ERROR, &without_addresses(&format!("panic: {info}\n{}", Backtrace::force_capture())));
         previous(info);
     }));
-    if set_logger(&SystemLog).is_ok() {
-        set_max_level(LevelFilter::Info);
-    }
+    ferristube_log::start(SystemLog, LevelFilter::Info);
 }
 
 impl Log for SystemLog {

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::accounts::{Accounts, Entry};
-use ferristube_backend::{Backend, Word, word};
+use ferristube_backend::{Backend, Word, unless_offline, word};
 use ferristube_innertube::{Card, FeedKind, Message, Section};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
@@ -10,6 +10,7 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Role, ScrollHandle, SharedString,
     Stateful, Subscription, Task, Window, div, img, linear_color_stop, linear_gradient, px, rgb,
 };
+use log::Level;
 
 use crate::downloads::DownloadList;
 use crate::letters::{Grows, are_large};
@@ -138,7 +139,7 @@ impl You {
                     Ok(feed) if feed.sections.is_empty() => this.lists = Lists::Empty(feed.message),
                     Ok(feed) => this.lists = Lists::Shown(feed.sections.into_iter().map(Shelf::read).collect()),
                     Err(error) => {
-                        log::warn!("the person's lists didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Warn), "the person's lists didn't load: {error:#}");
                         if !matches!(this.lists, Lists::Shown(_)) {
                             this.lists = Lists::Failed;
                         }

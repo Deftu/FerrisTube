@@ -8,8 +8,9 @@ use gpui::{
     Context, Div, Empty, EventEmitter, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, SharedString, Stateful,
     Task, Window, anchored, deferred, div, point, px,
 };
+use log::Level;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::buttons::{BUTTON_ICON, pill};
 use crate::cards::{failure, hides_counts, spinner};
@@ -92,7 +93,7 @@ impl AboutPanel {
                 match about {
                     Ok(about) => this.set(about),
                     Err(error) => {
-                        log::error!("the channel's details didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "the channel's details didn't load: {error:#}");
                         this.has_failed = true;
                     }
                 }

@@ -161,6 +161,7 @@ pub struct Folders {
     pub cache: PathBuf,
     pub sign_in: PathBuf,
     pub voice: PathBuf,
+    pub logs: PathBuf,
     // Unless the person has chosen another one.
     pub downloads: PathBuf,
 }
@@ -178,6 +179,7 @@ impl From<&Places> for Folders {
             cache: places.cache.path().to_owned(),
             sign_in: places.sign_in(),
             voice: places.voice(),
+            logs: places.logs(),
             downloads: places.downloads(),
         }
     }
@@ -232,7 +234,8 @@ impl Settings {
     pub fn load(folders: &Folders) -> Self {
         let Some(text) = read(&folders.settings) else { return Self::default() };
         let mut settings: Self = serde_json::from_str(&text).unwrap_or_else(|error| {
-            log::warn!("parts of the settings file are damaged: {error}");
+            // The error itself can quote what is saved.
+            log::warn!("parts of the settings file are damaged, from line {} on", error.line());
             let copy = folders.settings.with_file_name("settings-damaged.json");
             if let Err(error) = fs::copy(&folders.settings, copy) {
                 log::error!("the damaged settings weren't copied: {error}");

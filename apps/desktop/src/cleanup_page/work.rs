@@ -4,11 +4,13 @@ use std::time::Duration;
 
 use ferristube_innertube::EditFailure;
 use gpui::{App, Context, SharedString, Task};
+use log::Level;
 
 use super::cleaner::Cleaner;
 use super::kind::{Change, Kind};
 use super::list_name::{ListName, duration, grouped};
 use super::receipt::{Item, Owner, Receipt, State};
+use crate::backend::unless_offline;
 use crate::navigation::PageEvent;
 use crate::settings::Folders;
 
@@ -247,7 +249,7 @@ impl<K: Kind> Cleaner<K> {
                 // Written down before it's sent, so that a crash in between isn't forgotten.
                 receipt.mark(batch, State::Unsure);
                 if let Err(error) = save(&receipt).await {
-                    log::error!("{error:#}");
+                    log::error!("what is about to be removed wasn't written down: {error:#}");
                     receipt.mark(batch, direction.before());
                     end = End::NotSaved;
                     break;
@@ -291,7 +293,7 @@ impl<K: Kind> Cleaner<K> {
                 save(&receipt).await
             };
             if let Err(error) = saved {
-                log::warn!("{error:#}");
+                log::warn!("a list of removed items wasn't saved: {error:#}");
             }
             let mut report = Report { text: SharedString::default(), list: K::LIST, direction, end, receipt, places };
             report.text = report.describe().into();
@@ -351,7 +353,10 @@ impl<K: Kind> Cleaner<K> {
             let _ = this.update(cx, |this, cx| {
                 match receipts {
                     Ok(receipts) => this.receipts = receipts,
-                    Err(error) => log::error!("the lists of removed items didn't load: {error:#}"),
+                    Err(error) => log::log!(
+                        unless_offline(&error, Level::Error),
+                        "the lists of removed items didn't load: {error:#}"
+                    ),
                 }
                 if this.is_complete() {
                     this.settle(cx);

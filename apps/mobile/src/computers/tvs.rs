@@ -6,7 +6,7 @@ use ferristube_backend::devices::tv::{
     Answers, Keys, PLAY_ON_TV, Sent, UNLISTED, UNLISTED_TITLE, Verdict, ask_audience, explain, judge_one, refusal,
     start_cast, taken_from,
 };
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, unless_offline, word};
 use ferristube_cast::{
     Cast, Command as TvCommand, Connection, Event, Finder, Mdns, Problem, Search, Ssdp, Stage, Start, Tv, TvCode, TvId,
 };
@@ -15,6 +15,7 @@ use ferristube_link::{Command, Phase, Playback, Queue, VideoId};
 use ferristube_phone_sys::Hearing;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, Global, SharedString, Task, Window};
+use log::Level;
 
 use super::{ComputerEvent, Computers, Elsewhere, Setup, Target};
 use crate::settings::Settings;
@@ -129,7 +130,7 @@ impl Computers {
                     events
                 }
                 Err(error) => {
-                    log::error!("the linked TVs didn't load: {error:#}");
+                    log::log!(unless_offline(&error, Level::Error), "the linked TVs didn't load: {error:#}");
                     let _ = this.update(cx, |this, cx| {
                         this.tvs.is_damaged = true;
                         cx.notify();

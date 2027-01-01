@@ -50,6 +50,8 @@ impl Tools {
                 tools.branding.push(Running { extension: extension.clone(), options });
             }
         }
+        let on = all.iter().map(|extension| extension.info()).filter(|info| is_on(info, saved)).map(|info| info.name);
+        log::info!("built-in extensions that are on: {}", on.collect::<Vec<_>>().join(", "));
         tools
     }
 

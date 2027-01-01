@@ -945,6 +945,7 @@ impl Engine {
         let added = talk.added;
         match result {
             Ok(()) => {
+                log::info!("a device was paired");
                 self.forget_pairing();
                 if let Some(peer) = added.and_then(|id| self.peers.get(&id)) {
                     let paired = Event::Paired { id: DeviceId(peer.saved.id), name: peer.name.clone() };
@@ -958,6 +959,7 @@ impl Engine {
                 }
             }
             Err(problem) => {
+                log::info!("no device was paired: {problem:?}");
                 if added.is_some_and(|id| self.forget(id)) {
                     self.save().await;
                 }
@@ -1003,6 +1005,7 @@ impl Engine {
 
     async fn on_removed_by(&mut self, id: EndpointId) {
         let Some(name) = self.peers.get(&id).map(|peer| peer.name.clone()) else { return };
+        log::info!("a paired device doesn't know this one any more");
         self.forget(id);
         self.save().await;
         self.forget_places(id).await;
@@ -1112,6 +1115,7 @@ impl Engine {
         let active = Active { number, turn, since: Instant::now(), connection, outbox: outbox.clone() };
         peer.next_call = None;
         peer.status = Status::Connected;
+        log::info!("connected to a paired device");
         let now = unix_seconds();
         let is_new_day = now.saturating_sub(peer.saved.seen) >= DAY;
         if is_new_day {
@@ -1167,6 +1171,10 @@ impl Engine {
         self.lose_handover(id);
         self.sign_in(|it| it.on_lost(id));
         let Some(peer) = self.peers.get_mut(&id) else { return };
+        match reason {
+            Some(reason) => log::info!("a paired device has gone: {reason:?}"),
+            None => log::info!("a paired device has gone"),
+        }
         peer.on_away(Status::Away);
         // It was there until now.
         let is_new_day = unix_seconds().saturating_sub(peer.saved.seen) >= DAY;

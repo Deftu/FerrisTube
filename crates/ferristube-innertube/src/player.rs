@@ -92,9 +92,11 @@ impl Refused {
     }
 }
 
+// For a log. What YouTube says can name the video's owner, so it's only for the person.
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.reason)
+        let why = if self.is_bot_check { ", it wants to know whether this is a bot" } else { "" };
+        write!(f, "YouTube refuses the video ({}{why})", self.status)
     }
 }
 

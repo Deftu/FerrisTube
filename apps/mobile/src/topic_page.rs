@@ -1,11 +1,12 @@
 use std::mem::take;
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::{Explore, ExplorePage};
 use ferristube_tidy::Spot;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{Context, Entity, EventEmitter, ScrollHandle, SharedString, Subscription, Task, Window, div, px};
+use log::Level;
 
 use crate::chips::chips;
 use crate::destination::PageEvent;
@@ -66,7 +67,7 @@ impl TopicPage {
                 match found {
                     Ok(found) => this.set(found, cx),
                     Err(error) => {
-                        log::error!("a topic didn't load: {error:#}");
+                        log::log!(unless_offline(&error, Level::Error), "a topic didn't load: {error:#}");
                         this.feed.update(cx, FeedView::fail);
                     }
                 }

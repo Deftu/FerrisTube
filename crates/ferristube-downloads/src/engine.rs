@@ -290,6 +290,7 @@ impl Queue {
             |entry: &&mut Entry| entry.manifest.stage == Stage::Waiting && !refills.is_filling(entry.manifest.id);
         let Some(entry) = self.entries.iter_mut().find(is_next) else { return };
         let id = entry.manifest.id;
+        id.note(Level::Info, format_args!("it begins"));
         let progress = Arc::<Progress>::default();
         let saved = entry.manifest.saved();
         progress.saved.store(saved, Relaxed);
@@ -316,6 +317,11 @@ impl Queue {
     // `stopped` is what a download that didn't end by itself becomes.
     async fn settle(&mut self, done: Done, stopped: Stage) {
         let Done { mut manifest, found, result } = done;
+        match &result {
+            Ok(()) => manifest.id.note(Level::Info, format_args!("it's finished")),
+            Err(End::Stopped) => manifest.id.note(Level::Info, format_args!("it stopped")),
+            Err(End::Failed(problem)) => manifest.id.note(Level::Warn, format_args!("it failed: {problem}")),
+        }
         manifest.stage = match result {
             Ok(()) => Stage::Finished(Timestamp::now()),
             Err(End::Stopped) => stopped,

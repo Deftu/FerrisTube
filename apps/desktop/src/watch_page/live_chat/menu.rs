@@ -4,8 +4,10 @@ use ferristube_innertube::{ChatAction, ChatDeed, ChatItem, ChatMenuEntry, EditFa
 use ferristube_ui::chat::{menu_icon, words};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, ClipboardItem, Context, Div, Pixels, Point, SharedString, Stateful, Window, div, px};
+use log::Level;
 
 use super::{ChatPanel, ChatPanelEvent};
+use crate::backend::unless_offline;
 use crate::form::reachable;
 use crate::icons::Icon;
 use crate::page_menu::MenuEntry;
@@ -65,7 +67,7 @@ impl ChatPanel {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.menu_load = None;
                 let entries = entries.unwrap_or_else(|error| {
-                    log::warn!("{error:#}");
+                    log::log!(unless_offline(&error, Level::Warn), "the menu of a chat message didn't load: {error:#}");
                     Vec::new()
                 });
                 this.show_item_menu(&item, entries, position, window, cx);
@@ -134,7 +136,7 @@ impl ChatPanel {
                         "Done".into()
                     }
                     Err(failure) => {
-                        log::warn!("{failure}");
+                        log::warn!("something in the chat didn't change: {failure}");
                         match failure {
                             EditFailure::Refused(_) => "That didn't work. Try again.".into(),
                             EditFailure::Unclear(_) => {

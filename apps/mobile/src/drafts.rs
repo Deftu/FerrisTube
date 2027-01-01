@@ -27,8 +27,6 @@ const PATIENCE: Duration = Duration::from_secs(30);
 // YouTube needs a moment to list a new comment.
 const LOOK_AFTER: Duration = Duration::from_secs(3);
 const SECOND: Duration = Duration::from_secs(1);
-// In the English that comments come in.
-const JUST_NOW: [&str; 4] = ["now", "second", "1 minute", "2 minutes"];
 
 // Something the person writes: where it goes, and what the field begins with.
 #[derive(Clone)]
@@ -431,7 +429,7 @@ impl Writing {
             }
         };
         match timeout(PATIENCE, sent).await.unwrap_or_else(|late| Outcome::Lost(late.into())) {
-            Outcome::Lost(error) => match self.look_for(youtube, text).await {
+            Outcome::Lost(error) => match self.look_for(youtube, who, text).await {
                 Some(comment) => posted(Some(comment)),
                 None => Outcome::Lost(error),
             },
@@ -440,14 +438,11 @@ impl Writing {
     }
 
     // The person's own words, if they are among the newest ones and from just now.
-    async fn look_for(&self, youtube: &YouTube, text: &str) -> Option<Comment> {
+    async fn look_for(&self, youtube: &YouTube, who: &Identity, text: &str) -> Option<Comment> {
         let (source, token) = self.check.as_ref()?;
         sleep(LOOK_AFTER).await;
-        let page = timeout(PATIENCE, youtube.comments(*source, token)).await.ok()?.ok()?;
-        page.threads.into_iter().find(|comment| {
-            let is_new = comment.published.as_deref().is_some_and(|age| JUST_NOW.iter().any(|word| age.contains(word)));
-            is_new && comment.actions.edit.is_some() && comment.content.text.trim() == text
-        })
+        // It can take two answers.
+        timeout(PATIENCE * 2, youtube.posted_just_now(who, *source, token, text)).await.ok()?.ok()?
     }
 }
 

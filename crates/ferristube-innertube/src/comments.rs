@@ -5,6 +5,7 @@ use ferristube_account::Identity;
 use serde_json::{Value, json};
 
 use crate::api::YouTube;
+use crate::config::Config;
 use crate::edit::EditFailure;
 use crate::emoji::EmojiSet;
 use crate::flag::ReportForm;
@@ -156,12 +157,43 @@ type Entities<'a> = HashMap<&'a str, &'a Value>;
 impl YouTube {
     // `token` comes from `Watch::comments`, `PostPage::comments`, `Order::token`, `Comments::next` or `Replies::next`.
     pub async fn comments(&self, source: CommentSource, token: &str) -> Result<Comments> {
+        self.comments_as(&*self.config().await?, source, token).await
+    }
+
+    async fn comments_as(&self, config: &Config, source: CommentSource, token: &str) -> Result<Comments> {
         let endpoint = match source {
             CommentSource::Video => "next",
             CommentSource::Post => "browse",
         };
-        let response = self.web(endpoint, json!({"continuation": token})).await.context("loading comments")?;
+        let body = json!({"continuation": token});
+        let response = self.web_as(config, endpoint, body).await.context("loading comments")?;
         Ok(Comments::read(&response))
+    }
+
+    // The person's own comment with this text, if it's from just now and among those that `token` leads to.
+    pub async fn posted_just_now(
+        &self,
+        who: &Identity,
+        source: CommentSource,
+        token: &str,
+        written: &str,
+    ) -> Result<Option<Comment>> {
+        // Only words say how old a comment is, so this asks in English.
+        let page = self.comments_as(&self.config_of(who).await?, source, token).await?;
+        let Some(found) = page.threads.into_iter().find(|comment| {
+            comment.published.as_deref().is_some_and(is_just_now)
+                && comment.actions.edit.is_some()
+                && comment.content.text.trim() == written
+        }) else {
+            return Ok(None);
+        };
+        // It's there, whatever happens from here on.
+        let own = match self.config().await {
+            Ok(own) if !own.language.starts_with("en") => self.comments_as(&own, source, token).await.ok(),
+            _ => None,
+        };
+        let own = own.and_then(|page| page.threads.into_iter().find(|comment| comment.id == found.id));
+        Ok(Some(own.unwrap_or(found)))
     }
 
     // Done without a comment when YouTube accepts it but doesn't send it back.
@@ -442,6 +474,16 @@ fn orders(menu: &Value) -> Vec<Order> {
         })
     };
     array(&menu["subMenuItems"]).iter().filter_map(read).collect()
+}
+
+// Reads "now", "5 seconds ago" or "2 minutes ago".
+fn is_just_now(age: &str) -> bool {
+    let mut words = age.split(' ');
+    match (words.next(), words.next()) {
+        (Some("1" | "2"), Some("minute" | "minutes")) => true,
+        (_, Some(unit)) if unit.starts_with("second") => true,
+        _ => age.contains("now"),
+    }
 }
 
 // Large counts are shortened, like "1.2K". Other languages have words for that, which aren't read. Without

@@ -86,7 +86,7 @@ The vendored crates contain code that GPUI adapted from other projects:
 - Source: <https://github.com/google/material-design-icons>, taken from `master` in December 2026
 - Licence: [Apache-2.0](licenses/Apache-2.0.txt)
 - Copyright: Google
-- Where: `crates/ferristube-ui/assets/icons`, except `spinner.svg`, `logo.svg`, `ambient-light.svg`, `autoscroll.svg` and `summary.svg`, which were drawn for FerrisTube, and the two YouTube icons below
+- Where: `crates/ferristube-look/assets/icons`, except `spinner.svg`, `logo.svg`, `ambient-light.svg`, `autoscroll.svg` and `summary.svg`, which were drawn for FerrisTube, and the two YouTube icons below
 
 They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifications-light.svg` and `search-light.svg`. Most were only renamed. These were changed:
 
@@ -103,7 +103,7 @@ They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifica
 - Source: <https://github.com/google/fonts>, `ofl/roboto` and `ofl/robotocondensed`
 - Licence: [OFL-1.1](licenses/OFL-1.1-Roboto.txt)
 - Copyright 2011 The Roboto Project Authors (<https://github.com/googlefonts/roboto-classic>)
-- Where: `crates/ferristube-ui/assets/fonts`
+- Where: `crates/ferristube-look/assets/fonts`
 
 The files are single weights cut out of the variable fonts: Roboto 400, 500 and 700, and Roboto Condensed 600.
 
@@ -111,7 +111,7 @@ The files are single weights cut out of the variable fonts: Roboto 400, 500 and 
 
 You can switch FerrisTube's icon to one of these. YouTube's name and logo are trademarks of Google.
 
-| Icon | Files in `apps/desktop/assets`, `crates/ferristube-ui/assets` and `apps/mobile/android/res` | Where it comes from |
+| Icon | Files in `apps/desktop/assets`, `crates/ferristube-look/assets` and `apps/mobile/android/res` | Where it comes from |
 | --- | --- | --- |
 | YouTube | `icons/youtube.svg`, `icons/youtube-play.svg`, `youtube.ico`, `drawable/youtube.xml` | The YouTube icon from [Simple Icons](https://github.com/simple-icons/simple-icons), CC0-1.0, cut into two parts |
 | Classic TV | `classic-tv.svg`, `classic-tv.ico` | Redrawn for FerrisTube to look like the YouTube icon on the first iPhones, which Apple designed |

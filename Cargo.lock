@@ -2842,6 +2842,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferristube-look"
+version = "0.1.1"
+dependencies = [
+ "anyhow",
+ "gpui",
+ "log",
+ "serde",
+]
+
+[[package]]
 name = "ferristube-media-sys"
 version = "0.1.1"
 dependencies = [
@@ -2983,6 +2993,7 @@ dependencies = [
  "dispatch2",
  "ferristube-android-sys",
  "ferristube-ios-sys",
+ "ferristube-update",
  "futures",
  "gpui",
  "gpui_platform_android",
@@ -3124,6 +3135,7 @@ dependencies = [
  "ferristube-downloads",
  "ferristube-gpui-sys",
  "ferristube-innertube",
+ "ferristube-look",
  "futures",
  "gpui",
  "jiff 1.1.1",

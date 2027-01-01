@@ -115,7 +115,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 
 ## How the code is organized
 
-`apps/desktop` and `apps/mobile` draw the interface with GPUI and contain little else. `ferristube-ui` and `ferristube-backend` hold what both apps share. Every other crate has one job and doesn't know about the interface. Code that depends on a system or a graphics API goes into a crate that ends in `-sys`.
+`apps/desktop` and `apps/mobile` draw the interface with GPUI and contain little else. `ferristube-look`, `ferristube-ui` and `ferristube-backend` hold what both apps share. Every other crate has one job and doesn't know about the interface. Code that depends on a system or a graphics API goes into a crate that ends in `-sys`.
 
 `vendor` has copies of GPUI's crates with our changes. Each has a `PATCHES.md` that lists them, so add yours there if you change something.
 
@@ -123,7 +123,8 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | --- | --- |
 | `apps/desktop` | The app: window, pages and player controls |
 | `apps/mobile` | The app for phones |
-| `crates/ferristube-ui` | What both apps look like: colours, icons, fonts and motion |
+| `crates/ferristube-look` | Colours, icons, fonts, buttons and motion, for every window of ours |
+| `crates/ferristube-ui` | What both apps share of the interface beyond that |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
 | `crates/ferristube-player` | Downloading, decoding, audio and timing |
 | `crates/ferristube-innertube` | YouTube's internal API: pages, streams, ads and reports |

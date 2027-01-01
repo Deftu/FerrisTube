@@ -22,6 +22,7 @@ members = [
     "crates/ferristube-ios-sys",
     "crates/ferristube-link",
     "crates/ferristube-links-sys",
+    "crates/ferristube-look",
     "crates/ferristube-media-sys",
     "crates/ferristube-nearby-sys",
     "crates/ferristube-notifications-sys",
@@ -72,6 +73,7 @@ ferristube-innertube = { path = "crates/ferristube-innertube" }
 ferristube-ios-sys = { path = "crates/ferristube-ios-sys" }
 ferristube-link = { path = "crates/ferristube-link", default-features = false }
 ferristube-links-sys = { path = "crates/ferristube-links-sys" }
+ferristube-look = { path = "crates/ferristube-look" }
 ferristube-media-sys = { path = "crates/ferristube-media-sys" }
 ferristube-nearby-sys = { path = "crates/ferristube-nearby-sys" }
 ferristube-notifications-sys = { path = "crates/ferristube-notifications-sys" }

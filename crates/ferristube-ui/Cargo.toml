@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The look that the apps share: colours, icons, fonts, pictures and motion"
+description = "What the apps share of their interface"
 
 [lints]
 workspace = true
@@ -15,6 +15,7 @@ ferristube-backend.workspace = true
 ferristube-downloads.workspace = true
 ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
+ferristube-look.workspace = true
 futures.workspace = true
 gpui.workspace = true
 jiff.workspace = true

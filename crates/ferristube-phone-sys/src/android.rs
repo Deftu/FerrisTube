@@ -9,6 +9,14 @@ use gpui_platform_android::current_platform;
 use crate::home_icon::repair_home_icon;
 use crate::{Folders, Haptic, Turn};
 
+// The SHA-256 of the certificate that published packages are signed with, as `apksigner verify --print-certs` shows it. A
+// release with a new key needs the new one here, or its copies never look for updates. Android still finds this one in a
+// package whose new key was rotated in with the old one.
+const CERTIFICATE: [u8; 32] = [
+    0x34, 0x53, 0x24, 0x49, 0x5f, 0x13, 0x78, 0x4b, 0xdd, 0xb8, 0x7f, 0x31, 0x6a, 0x5c, 0x8e, 0x95, 0xdb, 0x59, 0xe9,
+    0xb9, 0x87, 0x14, 0x21, 0xfc, 0xc2, 0xfe, 0x5f, 0x1d, 0x1c, 0x7c, 0xea, 0xc8,
+];
+
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) -> ApplicationHandle {
     // Java passes on the link that the app was opened with right after this function.
     if let Err(error) = prepare() {
@@ -78,6 +86,14 @@ pub fn languages() -> Vec<String> {
 pub fn is_on_mobile_data() -> bool {
     call_static_bool("Phone", "isOnMobileData", &[]).unwrap_or_else(|error| {
         log::warn!("the phone's network: {error:#}");
+        false
+    })
+}
+
+// Test packages and those that people build themselves have another key, and Android wouldn't replace them with ours.
+pub fn is_published() -> bool {
+    call_static_bool("Updates", "isSignedWith", &[Bytes(&CERTIFICATE)]).unwrap_or_else(|error| {
+        log::warn!("who signed the app: {error:#}");
         false
     })
 }

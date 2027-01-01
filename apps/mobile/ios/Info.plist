@@ -20,6 +20,9 @@
     <string>@VERSION@</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <!-- Only published copies look for updates. -->
+    <key>FerrisTubePublished</key>
+    <string>@PUBLISHED@</string>
     <!-- The languages of YouTube, which iOS then offers for this app alone. -->
     <key>CFBundleLocalizations</key>
     <array>

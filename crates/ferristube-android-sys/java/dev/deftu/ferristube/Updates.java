@@ -85,6 +85,12 @@ final class Updates {
         return Build.VERSION.SDK_INT;
     }
 
+    /** Whether the installed app has this certificate, or had it before its key was rotated. */
+    static boolean isSignedWith(Context context, byte[] certificate) {
+        return context.getPackageManager()
+            .hasSigningCertificate(context.getPackageName(), certificate, PackageManager.CERT_INPUT_SHA256);
+    }
+
     static void listen(Context context) {
         isHeard = true;
     }

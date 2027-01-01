@@ -1,5 +1,5 @@
 use ferristube_ui::downloads::megabytes;
-use ferristube_update::{Offer, Package, ProblemKind, Stage, Way};
+use ferristube_update::{ByHand, Offer, Package, ProblemKind, Stage, TakenBack, Way, Why};
 use gpui::SharedString;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -17,9 +17,16 @@ pub enum Deed {
     OpenDownloadPage,
     Later,
     Restart,
+    Continue,
     NextStart,
     CancelRestart,
 }
+
+// For a Mac that wants people to do it themselves.
+const MOVE_FIRST: &str = "To update it here, move FerrisTube to Applications first.";
+const DOWNLOAD: &str = "This is the portable version, so you download the new one and replace it yourself.";
+const REFUSED: &str = "Your Mac didn't allow the update";
+const DRAG: &str = "You can drag the new version into Applications yourself.";
 
 impl Deed {
     fn label(self) -> &'static str {
@@ -32,6 +39,7 @@ impl Deed {
             Self::OpenDownloadPage => "Open the download page",
             Self::Later => "Later",
             Self::Restart => "Restart now",
+            Self::Continue => "Continue",
             Self::NextStart => "At the next start",
             Self::CancelRestart => "Cancel",
         }
@@ -60,9 +68,15 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
         Face::News => {
             let deeds: &[Deed] = match updates.offer().map(|offer| &offer.way) {
                 Some(Way::Install(_)) => &[Deed::Update, Deed::ShowNews, Deed::Later],
+                _ if updates.by_hand == Some(ByHand::Download) => &[Deed::OpenDownloadPage, Deed::Later],
                 _ => &[Deed::ShowNews, Deed::Later],
             };
-            (format!("FerrisTube {version} is out").into(), None, deeds)
+            let line = match updates.by_hand {
+                Some(ByHand::MoveFirst) => Some(MOVE_FIRST.into()),
+                Some(ByHand::Download) => Some(DOWNLOAD.into()),
+                _ => None,
+            };
+            (format!("FerrisTube {version} is out").into(), line, deeds)
         }
         Face::Loading => {
             (format!("Downloading FerrisTube {version}").into(), progress(&updates.state.stage), &[Deed::Stop])
@@ -71,19 +85,27 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
             let (title, line) = load_problem(problem);
             (title.into(), Some(line), &[Deed::TryAgain])
         }
+        Face::Ready if updates.is_dragged() => (
+            "Ready to install".into(),
+            Some("FerrisTube closes and a window opens. Drag the new FerrisTube into Applications there.".into()),
+            &[Deed::Continue],
+        ),
         Face::Ready => (
             "Ready to install".into(),
             Some("FerrisTube has to restart for it.".into()),
             &[Deed::Restart, Deed::NextStart],
         ),
         Face::Waiting => {
-            let line = "FerrisTube restarts after that.";
+            let line =
+                if updates.is_dragged() { "FerrisTube closes after that." } else { "FerrisTube restarts after that." };
             ("Your downloads finish first".into(), Some(line.into()), &[Deed::CancelRestart])
         }
+        Face::Restarting if updates.is_dragged() => ("FerrisTube is about to close".into(), None, &[]),
         Face::Restarting => ("FerrisTube is about to restart".into(), None, &[]),
+        Face::Failed if updates.was_refused() => (REFUSED.into(), Some(DRAG.into()), &[Deed::Continue]),
         Face::Failed => {
-            let line = format!("You still have {}.", updates.running);
-            ("The update couldn't be installed".into(), Some(line.into()), &[Deed::OpenDownloadPage])
+            let (title, line) = failure(updates.taken_back.as_ref(), &updates.running);
+            (title, Some(line), &[Deed::OpenDownloadPage])
         }
     };
     let package = package(updates.offer().map(AsRef::as_ref));
@@ -103,9 +125,12 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
 pub fn row_words(updates: &Updates) -> RowWords {
     let state = &updates.state;
     let (text, deed) = match &state.stage {
+        _ if updates.step == Step::Failed && updates.was_refused() => {
+            (format!("{REFUSED}. {DRAG}").into(), Some(Deed::Continue))
+        }
         _ if updates.step == Step::Failed => {
-            let text = format!("The update couldn't be installed. You still have {}.", updates.running);
-            (text.into(), Some(Deed::OpenDownloadPage))
+            let (title, line) = failure(updates.taken_back.as_ref(), &updates.running);
+            (format!("{title}. {line}").into(), Some(Deed::OpenDownloadPage))
         }
         Stage::Loading { offer, .. } => {
             let text = match progress(&state.stage) {
@@ -119,9 +144,19 @@ pub fn row_words(updates: &Updates) -> RowWords {
                 (format!("{} goes in the next time you start FerrisTube", offer.version).into(), Some(Deed::Restart))
             }
             Step::Waiting => {
-                ("Your downloads finish first. FerrisTube restarts after that.".into(), Some(Deed::CancelRestart))
+                let text = if updates.is_dragged() {
+                    "Your downloads finish first. FerrisTube closes after that."
+                } else {
+                    "Your downloads finish first. FerrisTube restarts after that."
+                };
+                (text.into(), Some(Deed::CancelRestart))
+            }
+            Step::Idle if updates.is_dragged() => {
+                let text = format!("{} is ready. You drag it into Applications yourself.", offer.version);
+                (text.into(), Some(Deed::Continue))
             }
             Step::Idle => (format!("{} is ready to install", offer.version).into(), Some(Deed::Restart)),
+            _ if updates.is_dragged() => ("FerrisTube is about to close".into(), None),
             _ => ("FerrisTube is about to restart".into(), None),
         },
         Stage::Available(offer) => match (&offer.way, state.load_problem) {
@@ -130,6 +165,12 @@ pub fn row_words(updates: &Updates) -> RowWords {
                 (format!("{title}. {line}").into(), Some(Deed::TryAgain))
             }
             (Way::Install(_), None) => (available(offer), Some(Deed::Update)),
+            (Way::Page, _) if updates.by_hand == Some(ByHand::MoveFirst) => {
+                (format!("{}. {MOVE_FIRST}", available(offer)).into(), Some(Deed::ShowNews))
+            }
+            (Way::Page, _) if updates.by_hand == Some(ByHand::Download) => {
+                (format!("{}. {DOWNLOAD}", available(offer)).into(), Some(Deed::OpenDownloadPage))
+            }
             (Way::Page, _) => (available(offer), Some(Deed::ShowNews)),
             (Way::SystemTooOld { .. }, _) => {
                 let text = format!("{} is out, but it needs a newer version of your system", offer.version);
@@ -186,12 +227,26 @@ fn check_problem(problem: ProblemKind) -> &'static str {
     }
 }
 
+fn failure(taken_back: Option<&TakenBack>, running: &str) -> (SharedString, SharedString) {
+    let why = taken_back.and_then(|taken_back| Some((&taken_back.version, taken_back.why?)));
+    let line = match why {
+        Some((version, Why::DidntStart)) => {
+            let line = format!("You have {running} again, with all your settings.");
+            return (format!("FerrisTube {version} didn't start").into(), line.into());
+        }
+        Some((_, Why::NoSetup)) => format!("The setup stopped before it changed anything. You still have {running}."),
+        Some((_, Why::NotReplaced)) => format!("FerrisTube couldn't replace its files. You still have {running}."),
+        Some((_, Why::Unknown)) | None => format!("You still have {running}."),
+    };
+    ("The update couldn't be installed".into(), line.into())
+}
+
 fn load_problem(problem: ProblemKind) -> (&'static str, SharedString) {
     let missed = "The update didn't download";
     match problem {
         ProblemKind::NoConnection => (missed, "Check your connection and your computer's clock.".into()),
         ProblemKind::Refused | ProblemKind::Unreadable => {
-            (missed, "GitHub has a problem right now. Try again later.".into())
+            (missed, "The server has a problem right now. Try again later.".into())
         }
         ProblemKind::NotGenuine => (missed, "The file was damaged, so FerrisTube deleted it.".into()),
         ProblemKind::NoRoom { missing: Some(missing) } => {

@@ -9,8 +9,10 @@ use crate::settings::Settings;
 use crate::trailer::MainPlayer;
 use crate::updates::{RowWords, Updates, button, row_words};
 
-const LOOKS: (&str, &str) =
-    ("Look for new versions", "FerrisTube asks GitHub when it starts, and every 6 hours while it's open.");
+const LOOKS: (&str, &str) = (
+    "Look for new versions",
+    "FerrisTube asks GitHub and ferristube.deftu.dev when it starts, and every 6 hours while it's open.",
+);
 
 impl SettingsPage {
     // Below the version. Nothing in a copy that never looks for updates.

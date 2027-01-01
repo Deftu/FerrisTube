@@ -4,6 +4,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
+use std::sync::Arc;
 use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,19 @@ const RETRY: Duration = Duration::from_millis(20);
 const ANSWER: Duration = Duration::from_secs(2);
 const RECEIVED: u8 = 1;
 
+// Being the one running program. Dropping it changes nothing.
+pub struct Claim(Arc<File>);
+
+impl Claim {
+    // Before the end of the program, for another start that mustn't wait for that.
+    pub fn let_go(self) {
+        // SAFETY: the file is open.
+        if unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) } != 0 {
+            log::warn!("letting another start of the program in: {}", io::Error::last_os_error());
+        }
+    }
+}
+
 // Makes this the one running program of the user with this data folder, or passes the link to the one there is.
 pub fn claim(data: &Path, link: &str) -> Result<Start> {
     // The data itself can be a file.
@@ -35,7 +49,9 @@ pub fn claim(data: &Path, link: &str) -> Result<Start> {
                 Err(error) if error.kind() != ErrorKind::NotFound => return Err(error).context("the old socket"),
                 _ => {}
             }
-            return listen(&socket, lock).context("listening for links").map(Start::First);
+            let lock = Arc::new(lock);
+            let links = listen(&socket, lock.clone()).context("listening for links")?;
+            return Ok(Start::First(links, Claim(lock)));
         }
         if pass_on(&socket, link).is_ok_and(|is_received| is_received) {
             return Ok(Start::PassedOn);
@@ -72,7 +88,7 @@ fn pass_on(socket: &Path, link: &str) -> io::Result<bool> {
     Ok(answer[0] == RECEIVED)
 }
 
-fn listen(socket: &Path, lock: File) -> io::Result<UnboundedReceiver<String>> {
+fn listen(socket: &Path, lock: Arc<File>) -> io::Result<UnboundedReceiver<String>> {
     let listener = UnixListener::bind(socket)?;
     set_permissions(socket, Permissions::from_mode(0o600))?;
     let (sender, receiver) = unbounded();

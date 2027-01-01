@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use reqwest::ClientBuilder;
 use semver::Version;
+use serde::{Deserialize, Serialize};
 
 use crate::kind::Kind;
 use crate::package::Package;
@@ -22,8 +23,32 @@ pub struct Edition {
     // In bytes, besides the package itself.
     pub room_to_install: u64,
     pub installer: Arc<dyn Installer>,
-    // The version that the last install was about, if it failed and this one is back.
-    pub taken_back: Option<Version>,
+    // What the person has to do themselves.
+    pub by_hand: Option<ByHand>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    // It crashed at its start, or couldn't be started at all.
+    DidntStart,
+    // The setup refused, gave no answer or was blocked. Nothing has changed.
+    NoSetup,
+    // Its files couldn't take the place of the old ones.
+    NotReplaced,
+    // A newer setup gave a reason that this version doesn't know.
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ByHand {
+    // Move the app to the applications. Until then, `kind` is nothing.
+    MoveFirst,
+    // Get the new version from its page. `kind` is nothing.
+    Download,
+    // The program ends and shows the new version, which they drag over this one. Nothing waits for the next start then.
+    // `was_refused`: the system has just stopped the program from doing it.
+    Drag { was_refused: bool },
 }
 
 // Puts a package in the place of the running app.

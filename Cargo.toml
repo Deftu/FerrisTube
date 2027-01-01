@@ -43,6 +43,7 @@ members = [
     "crates/ferristube-tray-sys",
     "crates/ferristube-ui",
     "crates/ferristube-update",
+    "crates/ferristube-update-sys",
     "crates/ferristube-video-sys",
     "crates/ferristube-voice-sys",
     "crates/ferristube-wasm",
@@ -95,6 +96,7 @@ ferristube-tidy = { path = "crates/ferristube-tidy" }
 ferristube-tray-sys = { path = "crates/ferristube-tray-sys" }
 ferristube-ui = { path = "crates/ferristube-ui" }
 ferristube-update = { path = "crates/ferristube-update" }
+ferristube-update-sys = { path = "crates/ferristube-update-sys" }
 ferristube-video-sys = { path = "crates/ferristube-video-sys" }
 ferristube-voice-sys = { path = "crates/ferristube-voice-sys" }
 ferristube-wasm = { path = "crates/ferristube-wasm" }
@@ -145,7 +147,6 @@ inherits = "release"
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
-panic = "abort"
 strip = true
 
 # Without it, the crate's build script leaves out the optimizations of the C++ code, which is then seven times slower.

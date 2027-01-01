@@ -36,6 +36,8 @@ pub use self::paths::{is_on_mobile_data, local_networks, networks};
 pub use self::photos::{save_picture, save_to_gallery, tidy_gallery};
 
 const LICENCES: &str = "licenses";
+// In `Info.plist`, from the packager.
+const PUBLISHED: &str = "FerrisTubePublished";
 
 // Only comes back when iOS ends the app.
 pub fn launch(assets: impl AssetSource, start: fn(Folders, &mut App) -> Result<()>) {
@@ -99,6 +101,12 @@ fn file_address(path: &Path) -> Result<Retained<NSURL>> {
 // Since iOS 16, only "iPhone" or "iPad", unless Apple allows an app the name that the person gave it.
 pub fn device_name() -> String {
     MainThreadMarker::new().map_or_else(|| "iPhone".into(), |main| UIDevice::currentDevice(main).name().to_string())
+}
+
+// The signature can't tell, as everybody signs the app again to install it.
+pub fn is_published() -> bool {
+    let mark = NSBundle::mainBundle().objectForInfoDictionaryKey(&NSString::from_str(PUBLISHED));
+    mark.and_then(|mark| mark.downcast::<NSString>().ok()).is_some_and(|mark| mark.to_string() == "yes")
 }
 
 fn licence_folder() -> Result<PathBuf> {

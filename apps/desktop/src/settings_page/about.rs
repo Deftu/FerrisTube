@@ -23,7 +23,7 @@ pub const MUSIC: &str = "music";
 pub const LOOKS: (&str, &str, &str) = (
     "looks-for-updates",
     "Look for new versions",
-    "FerrisTube asks GitHub when it starts, and every 6 hours after that.",
+    "FerrisTube asks GitHub and ferristube.deftu.dev when it starts, and every 6 hours after that.",
 );
 
 const SOURCE_URL: &str = "https://github.com/Deftu/FerrisTube";

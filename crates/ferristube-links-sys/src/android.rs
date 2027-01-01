@@ -82,6 +82,13 @@ impl Registry {
     }
 }
 
+// Nothing takes turns here.
+pub struct Claim;
+
+impl Claim {
+    pub fn let_go(self) {}
+}
+
 // Android only runs one of the app. What comes are links and the paths of files, which are copies of the app's own.
 pub fn claim(_: &Path, link: &str) -> Result<Start> {
     let (sender, receiver) = unbounded();
@@ -91,7 +98,7 @@ pub fn claim(_: &Path, link: &str) -> Result<Start> {
     listen(Topic::Link, move |event| {
         let _ = sender.unbounded_send(event.text);
     });
-    Ok(Start::First(receiver))
+    Ok(Start::First(receiver, Claim))
 }
 
 pub fn link_argument() -> Option<String> {

@@ -8,13 +8,14 @@ pub const DOWNLOADS: &str = "downloads";
 const UNFINISHED: [&str; 2] = [".partial", ".new"];
 
 // Whatever the app saves beside its settings has to be in one of these, or it's taken for somebody else's and stays.
-const OF_SETTINGS: [&str; 15] = [
+const OF_SETTINGS: [&str; 16] = [
     SETTINGS,
     "settings-damaged.json",
     "past-searches.json",
     "left-off.json",
     "notifications.json",
     "updates.json",
+    "failed-update.json",
     "return-dislike-id",
     "now-playing.txt",
     "cleanup",

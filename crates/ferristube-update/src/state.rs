@@ -7,6 +7,7 @@ use url::Url;
 use crate::destination::Loaded;
 use crate::package::Package;
 use crate::problem::ProblemKind;
+use crate::source::Home;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -37,12 +38,21 @@ pub enum Stage {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Offer {
     pub version: Version,
     // For people, with what's new.
     pub page: Url,
     pub way: Way,
+    // Where its files are. The first one had the list.
+    pub(crate) homes: Vec<Home>,
+}
+
+// Where it was found doesn't matter: the version and the package are signed.
+impl PartialEq for Offer {
+    fn eq(&self, other: &Self) -> bool {
+        self.version == other.version && self.way == other.way
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

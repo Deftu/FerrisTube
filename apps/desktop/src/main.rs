@@ -118,9 +118,11 @@ mod watch_page;
 mod why_dialog;
 mod your_data;
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::exit;
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, thread};
 
 use anyhow::Result;
@@ -128,14 +130,16 @@ use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_
 use ferristube_backend::{self as backend, KnownWords, accounts, saved_playback};
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
-use ferristube_gpui_sys::{Showing, titlebar};
+use ferristube_gpui_sys::{Showing, run_until_end, titlebar};
 use ferristube_innertube::YouTube;
-use ferristube_links_sys::{Registry, Start, claim};
+use ferristube_links_sys::{Claim, Registry, Start, claim};
 use ferristube_ui::{argb, fonts, icons, images, motion, text_input, theme};
+use ferristube_update::{Edition, KEYS, RELEASES, Source, TakenBack, Version};
+use ferristube_update_sys::{Begin, Copy, Finish, Sign, Update, Waiting, begin};
 use futures::channel::mpsc::unbounded;
 use futures::stream::{Stream, select};
 use gpui::prelude::*;
-use gpui::{App, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{App, Bounds, Window, WindowBounds, WindowOptions, px, size};
 use gpui_platform::application;
 use reqwest::redirect::Policy;
 use tokio::runtime::Builder;
@@ -160,6 +164,8 @@ use crate::your_data::{Forget, YourData, usual_setup as usual_data};
 
 // By which a desktop finds the app's name and icon: its desktop file has the same name.
 const APP_ID: &str = "dev.deftu.FerrisTube";
+// A new version that runs for this long is fine.
+const SETTLED: Duration = Duration::from_secs(10);
 
 fn main() -> Result<()> {
     if let Some(request) = sign_in_request(env::args_os()) {
@@ -174,16 +180,59 @@ fn main() -> Result<()> {
 
     // Another program waits for its link to open, so all of this comes before the slow parts.
     let folders = Folders::find()?;
-    let settings = Settings::load(&folders);
+    let mut settings = Settings::load(&folders);
     let Some(first) = first_link(Registry::SYSTEM, &settings.links) else { return Ok(()) };
-    let links = match claim(&folders.settings, &first) {
-        Ok(Start::First(links)) => links,
-        Ok(Start::PassedOn) => return Ok(()),
+    let beginning = begin();
+    let (links, claim) = match claim(&folders.settings, &first) {
+        Ok(Start::First(links, claim)) => (links, Some(claim)),
+        Ok(Start::PassedOn) => {
+            if let Begin::Updated(sign) = beginning {
+                sign.passed_on();
+            }
+            return Ok(());
+        }
         Err(error) => {
             log::warn!("this doesn't share links with other starts: {error:#}");
-            unbounded().1
+            (unbounded().1, None)
         }
     };
+    let saved = folders.settings.clone();
+    let finish = move |update: Update, arguments: Vec<OsString>| {
+        let is_hidden = arguments.first().is_some_and(|argument| argument == START_FLAG);
+        let let_go = Box::new(|| claim.into_iter().for_each(Claim::let_go));
+        update.finish(Finish { settings: &saved, arguments, is_hidden, let_go });
+    };
+    let running = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    let failed = folders.failed_update();
+    let (sign, taken_back) = match beginning {
+        Begin::Usual => {
+            let mut now_failed = None;
+            match Update::waiting(&folders.cache.join("updates"), &folders.settings, &running) {
+                Waiting::Ready(update) => {
+                    finish(update, env::args_os().skip(1).collect());
+                    return Ok(());
+                }
+                Waiting::SettingsBack => settings = Settings::load(&folders),
+                Waiting::Failed(taken_back) => {
+                    if let Err(error) = taken_back.keep(&failed) {
+                        log::error!("only this start tells of the failed update: {error}");
+                    }
+                    now_failed = Some(taken_back);
+                }
+                Waiting::Busy => return Ok(()),
+                Waiting::Nothing => {}
+            }
+            (None, now_failed.or_else(|| TakenBack::read(&failed, &running)))
+        }
+        Begin::Updated(sign) => (Some(sign), TakenBack::read(&failed, &running)),
+        Begin::WentBack(note) => {
+            let taken_back = note.take(&failed);
+            log::error!("FerrisTube {} couldn't be installed: {:?}", taken_back.version, taken_back.why);
+            // A note can be left over from before that version was installed after all.
+            (None, Some(taken_back).filter(|taken_back| taken_back.version.cmp_precedence(&running).is_gt()))
+        }
+    };
+    let last_sign = sign.clone();
 
     let runtime = Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
     let client = YouTube::client_builder().build()?;
@@ -216,7 +265,7 @@ fn main() -> Result<()> {
     });
     let links = select(links, opened);
     let data = usual_data()?;
-    app.run(move |cx| {
+    let start = move |cx: &mut App| {
         fonts::load(cx);
         cx.set_global(settings);
         let words = folders.cache.join("words.json");
@@ -233,14 +282,30 @@ fn main() -> Result<()> {
         Devices::start_tvs(vec![Arc::new(Mdns), Arc::new(Ssdp { only: None })], cx);
         VoiceModel::start(&client, cx);
         YourData::start(data, cx);
-        Updates::start(|| None, cx);
+        Updates::start(running.clone(), taken_back, || edition(running), cx);
         // Only what is beside the clock shows then.
         let is_hidden = first == START_FLAG && cx.global::<Settings>().keeps_running && CAN_RUN_IN_BACKGROUND;
-        open_window(Place::at(&first), package_path(&first), is_hidden, links, cx);
+        open_window(Place::at(&first), package_path(&first), is_hidden, links, sign, cx);
+    };
+    // Nothing may come after it: on a Mac, this never returns.
+    run_until_end(app, start, || {
+        shut_down(runtime);
+        if let Some(sign) = last_sign {
+            sign.give();
+        }
+        your_data::let_go();
+        if let Some((update, arguments)) = Update::take() {
+            finish(update, arguments);
+        }
     });
-    shut_down(runtime);
-    your_data::let_go();
     Ok(())
+}
+
+// Nothing for a copy that never looks for updates.
+fn edition(running: Version) -> Option<Edition> {
+    let copy = Copy::find()?;
+    let source = Source::new(RELEASES, KEYS).inspect_err(|error| log::info!("no updates: {error:#}")).ok()?;
+    Some(copy.edition(source, running, START_FLAG))
 }
 
 fn open_window(
@@ -248,6 +313,7 @@ fn open_window(
     package: Option<PathBuf>,
     is_hidden: bool,
     links: impl Stream<Item = String> + Unpin + 'static,
+    sign: Option<Sign>,
     cx: &mut App,
 ) {
     let is_shown_at_once = Feel::is_shown_at_once(is_hidden, cx);
@@ -262,7 +328,10 @@ fn open_window(
         show: is_shown_at_once,
         ..Default::default()
     };
-    cx.open_window(options, move |window, cx| {
+    let opened = cx.open_window(options, move |window, cx| {
+        if let Some(sign) = sign {
+            tell_that_it_runs(sign, is_hidden, window, cx);
+        }
         let main = window.window_handle().window_id();
         menu_bar::start(window.window_handle(), cx);
         cx.on_window_closed(move |cx, closed| {
@@ -286,9 +355,35 @@ fn open_window(
             Background::start(window, cx);
             root
         })
+    });
+    cx.spawn(async move |_| {
+        if let Err(error) = opened.await {
+            // It would run on unseen, and take the links of every later start.
+            log::error!("the window didn't open: {error:#}");
+            exit(1);
+        }
     })
     .detach();
     if !is_hidden {
         cx.activate(true);
     }
+}
+
+fn tell_that_it_runs(sign: Sign, is_hidden: bool, window: &Window, cx: &App) {
+    if is_hidden {
+        sign.drawn();
+    } else {
+        let sign = sign.clone();
+        window.on_next_frame(move |_, _| sign.drawn());
+    }
+    let executor = cx.background_executor().clone();
+    cx.background_spawn(async move {
+        loop {
+            executor.timer(SETTLED).await;
+            if sign.give() {
+                break;
+            }
+        }
+    })
+    .detach();
 }

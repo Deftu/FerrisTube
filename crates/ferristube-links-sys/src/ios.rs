@@ -108,6 +108,13 @@ fn open(address: &str) -> Result<()> {
     Ok(())
 }
 
+// Nothing takes turns here.
+pub struct Claim;
+
+impl Claim {
+    pub fn let_go(self) {}
+}
+
 // iOS only runs one of the app.
 pub fn claim(_: &Path, link: &str) -> Result<Start> {
     let (sender, receiver) = unbounded();
@@ -117,7 +124,7 @@ pub fn claim(_: &Path, link: &str) -> Result<Start> {
     listen(Topic::Link, move |link| {
         let _ = sender.unbounded_send(meant(link));
     });
-    Ok(Start::First(receiver))
+    Ok(Start::First(receiver, Claim))
 }
 
 // Other apps can only hand a page over inside of the app's own kind of link: "ferristube://open?link=", or the page's

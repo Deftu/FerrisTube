@@ -5,7 +5,9 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::process;
-use std::thread::{sleep, spawn};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{JoinHandle, sleep, spawn};
 use std::time::{Duration, Instant};
 use std::{io, result};
 
@@ -31,9 +33,39 @@ const LONGEST_LINK: usize = 64 << 10;
 // A program that is closing can take a few seconds to save everything.
 const PATIENCE: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(20);
+const LETTING_GO: Duration = Duration::from_secs(2);
 const RECEIVED: u8 = 1;
 const PIPES: &str = r"\\.\pipe\";
 const LARGEST_USER: usize = 128;
+
+// Being the one running program. Dropping it changes nothing.
+pub struct Claim {
+    pipe: String,
+    is_over: Arc<AtomicBool>,
+    listener: JoinHandle<()>,
+}
+
+impl Claim {
+    // Before the end of the program, for another start that mustn't wait for that.
+    pub fn let_go(self) {
+        self.is_over.store(true, Ordering::Relaxed);
+        let start = Instant::now();
+        while !self.listener.is_finished() && start.elapsed() < LETTING_GO {
+            // It only looks up when somebody comes.
+            drop(
+                OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .security_qos_flags(SECURITY_IDENTIFICATION.0)
+                    .open(&self.pipe),
+            );
+            sleep(RETRY);
+        }
+        if !self.listener.is_finished() {
+            log::warn!("another start of the program has to wait for the end of this one");
+        }
+    }
+}
 
 // Makes this the one running program of the user with this data folder, or passes the link to the one there is.
 pub fn claim(data: &Path, link: &str) -> Result<Start> {
@@ -45,7 +77,7 @@ pub fn claim(data: &Path, link: &str) -> Result<Start> {
         match pass_on(&pipe, &user, link)? {
             Answer::Received => return Ok(Start::PassedOn),
             Answer::NotRunning => match listen(&pipe, &user) {
-                Ok(links) => return Ok(Start::First(links)),
+                Ok((links, claim)) => return Ok(Start::First(links, claim)),
                 // Another start was faster.
                 Err(error) if error.kind() == ErrorKind::PermissionDenied => {}
                 Err(error) => return Err(error).context("listening for links"),
@@ -118,7 +150,7 @@ fn pass_on(pipe: &str, user: &str, link: &str) -> Result<Answer> {
 
 type Pipe = PipeStream<pipe_mode::Bytes, pipe_mode::Bytes>;
 
-fn listen(pipe: &str, user: &str) -> io::Result<UnboundedReceiver<String>> {
+fn listen(pipe: &str, user: &str) -> io::Result<(UnboundedReceiver<String>, Claim)> {
     let wide = |text: &str| U16CString::from_str(text).map_err(io::Error::other);
     let only_user = SecurityDescriptor::deserialize(&wide(&format!("D:P(A;;GA;;;{user})"))?)?;
     let listener = PipeListenerOptions::new()
@@ -126,8 +158,13 @@ fn listen(pipe: &str, user: &str) -> io::Result<UnboundedReceiver<String>> {
         .security_descriptor(Some(only_user))
         .create_duplex::<pipe_mode::Bytes>()?;
     let (sender, receiver) = unbounded();
-    spawn(move || {
+    let is_over = Arc::new(AtomicBool::new(false));
+    let is_ending = is_over.clone();
+    let listener = spawn(move || {
         for connection in listener.incoming() {
+            if is_ending.load(Ordering::Relaxed) {
+                return;
+            }
             match connection {
                 Ok(connection) => {
                     let sender = sender.clone();
@@ -141,7 +178,7 @@ fn listen(pipe: &str, user: &str) -> io::Result<UnboundedReceiver<String>> {
             }
         }
     });
-    Ok(receiver)
+    Ok((receiver, Claim { pipe: pipe.to_owned(), is_over, listener }))
 }
 
 fn receive(mut connection: Pipe, sender: &UnboundedSender<String>) {

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
 pub use android::{
-    announce, device_name, haptic, is_on_mobile_data, languages, launch, licence, licences, save_picture,
+    announce, device_name, haptic, is_on_mobile_data, is_published, languages, launch, licence, licences, save_picture,
     say_cannot_draw, shows_copies, turn,
 };
 pub use downloads::{
@@ -33,7 +33,8 @@ pub use gpui_platform_android::keep_gestures;
 pub use home_icon::{HomeIcon, change_home_icon, changes_icon, home_icon};
 #[cfg(target_os = "ios")]
 pub use ios::{
-    device_name, haptic, is_on_mobile_data, keep_gestures, languages, launch, licence, licences, save_picture, turn,
+    device_name, haptic, is_on_mobile_data, is_published, keep_gestures, languages, launch, licence, licences,
+    save_picture, turn,
 };
 pub use local_network::{Hearing, local_networks};
 pub use network::{Network, networks};
@@ -43,6 +44,8 @@ pub use updates::{
 
 // Whether an app may make machine code while it runs.
 pub const MAY_COMPILE: bool = !cfg!(target_os = "ios");
+// Whether apps such as AltStore put new versions in, as the app can't do it itself.
+pub const HAS_STORES: bool = cfg!(target_os = "ios");
 
 // What only this app can read.
 #[derive(Clone, Debug)]
@@ -105,6 +108,12 @@ pub fn languages() -> Vec<String> {
 // Whether each byte may cost the person something.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn is_on_mobile_data() -> bool {
+    false
+}
+
+// Nobody publishes the phone app for computers.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn is_published() -> bool {
     false
 }
 

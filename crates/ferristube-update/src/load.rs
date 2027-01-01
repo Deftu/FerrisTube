@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,44 +16,58 @@ use crate::package::Package;
 use crate::problem::{Problem, ProblemKind};
 use crate::web::{PATIENCE, open};
 
-const TRIES: u32 = 3;
+const TRIES: usize = 3;
 const PAUSE: Duration = Duration::from_secs(2);
 const WAITING_PARTS: usize = 16;
 
 pub struct Load {
     pub client: Client,
-    pub url: Url,
+    // The same file. Another one is only asked if the one before fails.
+    pub urls: VecDeque<Url>,
     pub package: Package,
     pub destination: Arc<dyn Destination>,
 }
 
 impl Load {
     // `tell` hears how many bytes are there, for each part that comes in.
-    pub async fn run(self, mut tell: impl FnMut(u64)) -> Result<Loaded, Problem> {
+    pub async fn run(mut self, mut tell: impl FnMut(u64)) -> Result<Loaded, Problem> {
         let (destination, package) = (self.destination.clone(), self.package.clone());
         if let Some(loaded) = blocking(move || Ok(destination.find(&package))).await? {
             return Ok(loaded);
         }
-        let mut tries = 0;
-        loop {
+        let addresses = self.urls.len();
+        let most = TRIES.max(addresses * 2);
+        let (mut tries, mut pause, mut first) = (0, PAUSE, None);
+        while let Some(url) = self.urls.pop_front() {
             tell(0);
             tries += 1;
-            match self.attempt(&mut tell).await {
-                Err(problem)
-                    if tries < TRIES && matches!(problem.kind, ProblemKind::NoConnection | ProblemKind::NotGenuine) =>
-                {
-                    log::warn!("downloading an update, try {tries}: {problem}");
-                    sleep(PAUSE * tries).await;
-                }
-                result => return result,
+            let problem = match self.attempt(url.clone(), &mut tell).await {
+                Ok(loaded) => return Ok(loaded),
+                Err(problem) => problem,
+            };
+            match problem.kind {
+                ProblemKind::NoConnection | ProblemKind::NotGenuine => self.urls.push_back(url),
+                // It gives the same answer again.
+                ProblemKind::Refused | ProblemKind::Unreadable => {}
+                ProblemKind::NoRoom { .. } | ProblemKind::Disk => return Err(problem),
+            }
+            log::warn!("downloading an update, try {tries}: {problem}");
+            first.get_or_insert(problem);
+            if tries == most {
+                break;
+            }
+            if tries >= addresses && !self.urls.is_empty() {
+                sleep(pause).await;
+                pause += PAUSE;
             }
         }
+        Err(first.unwrap_or_else(|| Problem::unreadable("no address to download it from")))
     }
 
-    async fn attempt(&self, tell: &mut impl FnMut(u64)) -> Result<Loaded, Problem> {
+    async fn attempt(&self, url: Url, tell: &mut impl FnMut(u64)) -> Result<Loaded, Problem> {
         let (destination, package) = (self.destination.clone(), self.package.clone());
         let incoming = blocking(move || destination.begin(&package)).await?;
-        let mut response = open(&self.client, self.url.clone()).await?;
+        let mut response = open(&self.client, url).await?;
         if let Some(size) = response.content_length()
             && size != self.package.size
         {

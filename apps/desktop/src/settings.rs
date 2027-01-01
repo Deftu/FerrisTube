@@ -183,6 +183,13 @@ impl From<&Places> for Folders {
     }
 }
 
+impl Folders {
+    // What `TakenBack` keeps.
+    pub fn failed_update(&self) -> PathBuf {
+        self.settings.with_file_name("failed-update.json")
+    }
+}
+
 impl Global for Folders {}
 
 // Nothing if there is no file yet.

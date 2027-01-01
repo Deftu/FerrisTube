@@ -9,6 +9,8 @@ mod android;
 #[cfg(not(windows))]
 #[cfg_attr(any(target_os = "linux", target_os = "android", target_os = "ios"), allow(dead_code, unused_imports))]
 mod elsewhere;
+#[cfg(not(target_os = "macos"))]
+mod end;
 mod filter;
 mod glow;
 #[cfg(target_os = "ios")]
@@ -44,6 +46,8 @@ use std::sync::Arc;
 
 use ferristube_video_sys::{Colors, Sphere, Texture, View};
 
+#[cfg(not(target_os = "macos"))]
+pub use end::run_until_end;
 pub use filter::Filter;
 pub use glow::Glow;
 pub use shape::{Shape, Side, Standing, Widths};

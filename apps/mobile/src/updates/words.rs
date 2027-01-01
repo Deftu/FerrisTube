@@ -205,7 +205,7 @@ fn load_problem(problem: ProblemKind) -> (&'static str, SharedString) {
     match problem {
         ProblemKind::NoConnection => (missed, "Check your connection and your phone's clock.".into()),
         ProblemKind::Refused | ProblemKind::Unreadable => {
-            (missed, "GitHub has a problem right now. Try again later.".into())
+            (missed, "The server has a problem right now. Try again later.".into())
         }
         ProblemKind::NotGenuine => (missed, "The file was damaged, so FerrisTube deleted it.".into()),
         ProblemKind::NoRoom { missing: Some(missing) } => {

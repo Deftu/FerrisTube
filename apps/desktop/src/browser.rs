@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use anyhow::{Result, ensure};
 use ferristube_innertube::video_id;
 use ferristube_links_sys::{Browser, Registry, SCHEME, link_argument};
+use ferristube_notifications_sys::Center;
 use gpui::prelude::*;
 use gpui::{App, Global, Task, TaskExt};
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,10 @@ pub fn first_link(registry: Registry, saved: &SavedLinks) -> Option<String> {
         if argument == FORGET_FLAG {
             forget_links(registry, saved);
             forget_start(registry);
+            let (center, _clicks) = Center::start();
+            center.clear();
+            center.unregister();
+            center.close();
             return None;
         }
         if argument == START_FLAG || Place::at(&argument).is_some() {

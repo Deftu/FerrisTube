@@ -82,9 +82,10 @@ use ferristube_account::Account;
 use ferristube_backend::{Backend, Images, KnownWords};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
-use ferristube_phone_sys::{Folders, phone_app, say_cannot_draw};
+use ferristube_phone_sys::{Folders, HAS_STORES, is_published, phone_app, say_cannot_draw, self_update};
 use ferristube_ui::fonts;
 use ferristube_ui::icons::Assets;
+use ferristube_update::{KEYS, RELEASES, Source, Version, client_builder};
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::prelude::*;
 use gpui::{App, Global, WindowOptions};
@@ -122,7 +123,7 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
     let youtube = Arc::new(YouTube::new(client.clone(), Account::load(), &folders.cache));
     let backend = Backend { runtime: runtime.handle().clone(), youtube };
     let links = match claim(&folders.files, "") {
-        Ok(Start::First(links)) => Some(links),
+        Ok(Start::First(links, _)) => Some(links),
         Ok(Start::PassedOn) => None,
         Err(error) => {
             log::warn!("no links from other apps: {error:#}");
@@ -130,8 +131,7 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
         }
     };
     prepare(backend, client, folders, cx);
-    // Nobody can sign a release yet, so this copy doesn't look for any.
-    look_for_updates(|| None, cx);
+    look_for_updates(edition, cx);
     let opened = cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)));
     cx.spawn(async move |_| {
         if let Err(error) = opened.await {
@@ -141,6 +141,16 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
     })
     .detach();
     Ok(())
+}
+
+// Nothing for a copy that nobody published, as it never looks for updates.
+fn edition() -> Option<Edition> {
+    if !is_published() {
+        return None;
+    }
+    let source = Source::new(RELEASES, KEYS).inspect_err(|error| log::warn!("no updates: {error:#}")).ok()?;
+    let running = Version::parse(env!("CARGO_PKG_VERSION")).ok()?;
+    Some(Edition { source, client: client_builder(), running, own: self_update(), has_stores: HAS_STORES })
 }
 
 // What the pages need before the first of them opens.

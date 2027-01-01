@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Error};
 use ferristube_update::{
-    Edition, Installer, Loaded, Offer, Order, PackageFolder, ProblemKind, Setup, Stage, State, Updater, Way,
-    system_clock,
+    ByHand, Edition, Installer, Loaded, Offer, Order, PackageFolder, ProblemKind, Setup, Stage, State, TakenBack,
+    Updater, Version, Way, system_clock,
 };
 use futures::channel::oneshot;
 use futures::future::select;
@@ -40,6 +40,9 @@ pub struct Updates {
     // Whether this copy looks for updates at all.
     is_offered: bool,
     installer: Option<Arc<dyn Installer>>,
+    by_hand: Option<ByHand>,
+    // What `Step::Failed` is about, if it happened before this start.
+    taken_back: Option<TakenBack>,
     running: SharedString,
     updater: Option<Updater>,
     state: State,
@@ -78,8 +81,14 @@ enum Face {
 }
 
 impl Updates {
-    // `find` may block. It says nothing for a copy that never looks for updates.
-    pub fn start(find: impl FnOnce() -> Option<Edition> + Send + 'static, cx: &mut App) {
+    // `find` may block. It says nothing for a copy that never looks for updates, which still tells about a failed one.
+    pub fn start(
+        running: Version,
+        taken_back: Option<TakenBack>,
+        find: impl FnOnce() -> Option<Edition> + Send + 'static,
+        cx: &mut App,
+    ) {
+        let is_known = taken_back.as_ref().is_some_and(|taken_back| taken_back.why.is_some());
         let updates = cx.new(|cx| {
             let subscriptions = [
                 cx.observe_global::<Settings>(Self::follow_settings),
@@ -90,10 +99,12 @@ impl Updates {
                 find: Some(Box::new(find)),
                 is_offered: false,
                 installer: None,
-                running: SharedString::default(),
+                by_hand: None,
+                step: if is_known { Step::Failed } else { Step::Idle },
+                taken_back,
+                running: running.to_string().into(),
                 updater: None,
                 state: State::default(),
-                step: Step::Idle,
                 is_on: cx.global::<Settings>().looks_for_updates,
                 start: None,
                 follow: None,
@@ -114,6 +125,7 @@ impl Updates {
         let (drawn, is_drawn) = oneshot::channel::<()>();
         window.on_next_frame(|window, _| window.on_next_frame(|_, _| drop(drawn)));
         let runtime = cx.global::<Backend>().runtime.clone();
+        let failed = self.taken_back.as_ref().map(|taken_back| taken_back.version.clone());
         let folders = cx.global::<Folders>();
         let (memory, folder) = (folders.settings.with_file_name("updates.json"), folders.cache.join("updates"));
         self.start = Some(cx.spawn(async move |this, cx| {
@@ -126,7 +138,7 @@ impl Updates {
             let Ok(is_on) = is_on else { return };
             // Making a client reads the system's certificates.
             let opened = cx.background_spawn(async move {
-                let Edition { source, client, running, kind, system, room_to_install, taken_back, .. } = edition;
+                let Edition { source, client, running, kind, system, room_to_install, .. } = edition;
                 let updater = Updater::open(Setup {
                     runtime,
                     client: client.build().context("making a client for updates")?,
@@ -139,8 +151,8 @@ impl Updates {
                     is_on,
                     clock: system_clock(),
                 });
-                if let Some(version) = taken_back {
-                    updater.went_back(version);
+                if let Some(failed) = failed {
+                    updater.went_back(failed);
                 }
                 Ok::<_, Error>(updater)
             });
@@ -163,7 +175,8 @@ impl Updates {
         self.is_offered = true;
         self.installer = Some(edition.installer.clone());
         self.running = edition.running.to_string().into();
-        if edition.taken_back.is_some() {
+        self.by_hand = edition.by_hand;
+        if self.was_refused() {
             self.step = Step::Failed;
         }
         cx.notify();
@@ -205,6 +218,15 @@ impl Updates {
                 updater.set_on(is_on);
             }
         }
+    }
+
+    fn was_refused(&self) -> bool {
+        self.by_hand == Some(ByHand::Drag { was_refused: true })
+    }
+
+    // Whether people drag the new version over this one.
+    fn is_dragged(&self) -> bool {
+        matches!(self.by_hand, Some(ByHand::Drag { .. }))
     }
 
     pub fn is_offered(&self) -> bool {
@@ -254,6 +276,7 @@ impl Updates {
     pub fn act(&mut self, deed: Deed, cx: &mut Context<Self>) {
         let Some(updater) = &self.updater else {
             if deed == Deed::OpenDownloadPage {
+                self.has_heard(cx);
                 open_in_browser(LATEST, cx);
             }
             return;
@@ -271,10 +294,16 @@ impl Updates {
                 }
             }
             Deed::OpenDownloadPage => {
+                self.has_heard(cx);
                 open_in_browser(self.offer().map_or(LATEST, |offer| offer.page.as_str()), cx);
             }
             Deed::Later => updater.dismiss(),
-            Deed::Restart => {
+            // It's still there from the try before.
+            Deed::Continue if self.step == Step::Failed => {
+                updater.load();
+                self.set_step(Step::Idle, cx);
+            }
+            Deed::Restart | Deed::Continue => {
                 self.set_step(Step::Waiting, cx);
                 self.start_restart(false, cx);
             }
@@ -286,8 +315,22 @@ impl Updates {
     fn set_step(&mut self, step: Step, cx: &mut Context<Self>) {
         if self.step != step {
             self.step = step;
+            self.forget_taken_back(cx);
             cx.notify();
         }
+    }
+
+    // The person knows of the failure, so the next start doesn't tell it again.
+    fn has_heard(&self, cx: &App) {
+        if self.taken_back.is_some() {
+            let path = cx.global::<Folders>().failed_update();
+            cx.background_spawn(async move { TakenBack::forget(&path) }).detach();
+        }
+    }
+
+    fn forget_taken_back(&mut self, cx: &App) {
+        self.has_heard(cx);
+        self.taken_back = None;
     }
 
     fn forget_failure(&mut self, cx: &mut Context<Self>) {

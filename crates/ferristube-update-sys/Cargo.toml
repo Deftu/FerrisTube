@@ -1,0 +1,29 @@
+[package]
+name = "ferristube-update-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Knows which package the program came from, and puts a new version in its place"
+
+[lints]
+workspace = true
+
+[dependencies]
+ferristube-update.workspace = true
+log.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+fs4 = "1"
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+serde.workspace = true
+serde_json.workspace = true
+windows-registry = "0.6"

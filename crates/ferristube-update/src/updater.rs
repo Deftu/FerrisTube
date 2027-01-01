@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::future::pending;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use tokio::select;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep};
 
-use crate::check::Check;
+use crate::check::{Check, Found};
 use crate::clock::Clock;
 use crate::destination::{Destination, Loaded};
 use crate::kind::Kind;
@@ -146,12 +147,12 @@ impl Updater {
 }
 
 enum Job {
-    Check { is_asked: bool, at: Timestamp, since: Instant, work: BoxFuture<'static, Result<Option<Offer>, Problem>> },
+    Check { is_asked: bool, at: Timestamp, since: Instant, work: BoxFuture<'static, Result<Found, Problem>> },
     Load { offer: Arc<Offer>, work: BoxFuture<'static, Result<Loaded, Problem>> },
 }
 
 enum Done {
-    Check(Result<Option<Offer>, Problem>),
+    Check(Result<Found, Problem>),
     Load(Result<Loaded, Problem>),
 }
 
@@ -283,13 +284,15 @@ impl Engine {
         }
         let Some(offer) = self.state.borrow().stage.offer().cloned() else { return };
         let Way::Install(package) = &offer.way else { return };
-        let url = match self.check.source.file(&offer.version, &package.file) {
-            Ok(url) => url,
+        let urls: Result<VecDeque<_>, _> =
+            offer.homes.iter().map(|home| home.file(&offer.version, &package.file)).collect();
+        let urls = match urls {
+            Ok(urls) => urls,
             Err(problem) => return log::warn!("downloading an update: {problem}"),
         };
         let load = Load {
             client: self.check.client.clone(),
-            url,
+            urls,
             package: package.clone(),
             destination: self.destination.clone(),
         };
@@ -334,18 +337,12 @@ impl Engine {
         }
     }
 
-    async fn finish_check(
-        &mut self,
-        is_asked: bool,
-        at: Timestamp,
-        since: Instant,
-        result: Result<Option<Offer>, Problem>,
-    ) {
+    async fn finish_check(&mut self, is_asked: bool, at: Timestamp, since: Instant, result: Result<Found, Problem>) {
         match result {
             Ok(found) => {
                 self.schedule.worked(at, since);
-                let is_same = self.state.borrow().stage.offer().map(|offer| &**offer) == found.as_ref();
-                if found.is_none() {
+                let stays = self.state.borrow().stage.offer().is_some_and(|offer| found.keeps(offer));
+                if found.newest.is_none() && !stays {
                     let destination = self.destination.clone();
                     let cleared = blocking(move || {
                         destination.clear();
@@ -360,12 +357,11 @@ impl Engine {
                     state.is_checking = false;
                     state.check_problem = None;
                     // What's loaded stays loaded.
-                    if !is_same {
+                    if !stays {
                         state.load_problem = None;
-                        state.stage = found.map_or(Stage::Nothing, |offer| Stage::Available(Arc::new(offer)));
+                        state.stage = found.newest.map_or(Stage::Nothing, |offer| Stage::Available(Arc::new(offer)));
                     }
                 });
-                self.weigh();
                 self.remember(|memory| {
                     memory.checked = Some(at);
                     memory.paused_until = None;
@@ -395,25 +391,26 @@ impl Engine {
         });
     }
 
-    // Whether what's available is news.
-    fn weigh(&self) {
-        self.change(|state| {
-            state.is_news = state.stage.offer().is_some_and(|offer| {
-                let version = Some(&offer.version);
-                !matches!(offer.way, Way::SystemTooOld { .. })
-                    && version != self.shown_before.as_ref()
-                    && version != self.dismissed.as_ref()
-                    && version != self.memory.taken_back.as_ref()
-            });
-        });
-    }
-
+    // Weighs it in the same step, so that nobody sees an offer before it's known whether it's news.
     fn change(&self, change: impl FnOnce(&mut State)) {
         self.state.send_if_modified(|state| {
             let before = state.clone();
             change(state);
+            state.is_news = state.stage.offer().is_some_and(|offer| self.is_news(offer));
             *state != before
         });
+    }
+
+    fn weigh(&self) {
+        self.change(|_| ());
+    }
+
+    fn is_news(&self, offer: &Offer) -> bool {
+        let version = Some(&offer.version);
+        !matches!(offer.way, Way::SystemTooOld { .. })
+            && version != self.shown_before.as_ref()
+            && version != self.dismissed.as_ref()
+            && version != self.memory.taken_back.as_ref()
     }
 
     async fn remember(&mut self, change: impl FnOnce(&mut Memory)) {

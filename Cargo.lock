@@ -2495,6 +2495,7 @@ dependencies = [
  "ferristube-tray-sys",
  "ferristube-ui",
  "ferristube-update",
+ "ferristube-update-sys",
  "ferristube-voice-sys",
  "ferristube-wasm",
  "futures",
@@ -2995,6 +2996,7 @@ dependencies = [
  "anyhow",
  "ferristube-build-sys",
  "flate2",
+ "minisign-verify",
  "resvg",
  "sha2 0.10.9",
  "tar",
@@ -3201,6 +3203,21 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "ferristube-update-sys"
+version = "0.1.1"
+dependencies = [
+ "ferristube-update",
+ "flate2",
+ "fs4",
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "tar",
+ "windows-registry 0.6.1",
 ]
 
 [[package]]

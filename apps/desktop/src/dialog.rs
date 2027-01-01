@@ -1,6 +1,6 @@
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Div, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle, SharedString, Stateful, Window,
+    AnyElement, App, Div, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollHandle, SharedString, Stateful, Window,
     anchored, deferred, div, point, px,
 };
 
@@ -40,6 +40,9 @@ impl Dialog {
     ) -> AnyElement {
         let view = window.viewport_size();
         let content = div()
+            .id("dialog")
+            .role(Role::Dialog)
+            .aria_label(self.title.clone())
             .occlude()
             .text_area("dialog")
             .selectable(true)
@@ -54,6 +57,9 @@ impl Dialog {
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
+                    .id("dialog-title")
+                    .role(Role::Heading)
+                    .aria_label(self.title.clone())
                     .flex_none()
                     .px_6()
                     .text_size(px(20.0))
@@ -93,7 +99,10 @@ impl Dialog {
 
 pub fn dialog_button(id: &'static str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
     let (hover, pressed) = (theme.chip, theme.chip_hover);
+    let label = label.into();
     focusable(id, theme)
+        .role(Role::Button)
+        .aria_label(label.clone())
         .h(px(36.0))
         .px_4()
         .flex()
@@ -102,7 +111,7 @@ pub fn dialog_button(id: &'static str, label: impl Into<SharedString>, theme: &T
         .font_weight(FontWeight::MEDIUM)
         .hover(move |style| style.bg(hover))
         .active(move |style| style.bg(pressed))
-        .child(label.into())
+        .child(label)
 }
 
 // There is nowhere else to go with Tab while a dialog is open.

@@ -1,6 +1,7 @@
 use gpui::prelude::*;
 use gpui::{
-    Div, ElementId, FontWeight, Hsla, Stateful, div, linear_color_stop, linear_gradient, px, rgba, transparent_black,
+    Div, ElementId, FontWeight, Hsla, Role, Stateful, div, linear_color_stop, linear_gradient, px, rgba,
+    transparent_black,
 };
 
 use crate::icons::Icon;
@@ -62,6 +63,7 @@ pub fn strong(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
 
 fn shape(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
     focusable(id, theme)
+        .role(Role::Button)
         .h(px(BUTTON))
         .flex_none()
         .px(px(PADDING - RING))

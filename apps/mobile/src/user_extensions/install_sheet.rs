@@ -22,6 +22,7 @@ use crate::letters::Grows;
 use crate::motion::{FALL, FALL_CURVE, RISE, RISE_CURVE, SHEET, Spring};
 use crate::over::{Over, Pulled};
 use crate::press::Touchable;
+use crate::readers::said;
 use crate::sheet::Guard;
 use crate::slide_up::{OUT, follow, is_up};
 use crate::touch::{Finger, Pull};
@@ -411,7 +412,7 @@ impl Render for InstallSheet {
 
 impl Ready {
     fn view(&self, theme: &Theme) -> AnyElement {
-        let quiet = |text: SharedString| div().text_color(theme.text_secondary).child(text);
+        let quiet = |text: SharedString| said(Role::Paragraph, text).text_color(theme.text_secondary);
         let head = div()
             .flex()
             .items_center()
@@ -420,7 +421,7 @@ impl Ready {
             .child(div().flex_1().min_w_0().child(title(self.title.clone())).child(quiet(self.author.clone())));
         let permissions = self.permissions.iter().map(|(line, is_new)| permission(line, *is_new, theme));
         let can = if self.permissions.is_empty() {
-            div().child(NOTHING)
+            div().child(said(Role::Paragraph, NOTHING.into()))
         } else {
             div().flex().flex_col().gap_2().child(strong("This extension:")).children(permissions)
         };
@@ -428,7 +429,7 @@ impl Ready {
         let warnings = self.warnings.iter().map(|line| warning(line, theme));
         lines()
             .child(head)
-            .child(self.description.clone())
+            .child(said(Role::Paragraph, self.description.clone()))
             .child(can)
             .children(lacks)
             .children(warnings)
@@ -442,15 +443,18 @@ fn lines() -> Div {
 }
 
 fn message(name: &'static str, text: SharedString, theme: &Theme) -> AnyElement {
-    lines().child(title(name.into())).child(div().text_color(theme.text_secondary).child(text)).into_any_element()
+    lines()
+        .child(title(name.into()))
+        .child(said(Role::Paragraph, text).text_color(theme.text_secondary))
+        .into_any_element()
 }
 
-fn title(text: SharedString) -> Div {
-    div().text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD).child(text)
+fn title(text: SharedString) -> Stateful<Div> {
+    said(Role::Heading, text).text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD)
 }
 
-fn strong(text: &'static str) -> Div {
-    div().font_weight(FontWeight::MEDIUM).child(text)
+fn strong(text: &'static str) -> Stateful<Div> {
+    said(Role::Paragraph, text.into()).font_weight(FontWeight::MEDIUM)
 }
 
 fn warning(line: &SharedString, theme: &Theme) -> Div {
@@ -461,7 +465,7 @@ fn warning(line: &SharedString, theme: &Theme) -> Div {
         .rounded(px(RADIUS))
         .bg(theme.chip)
         .child(Icon::Info.view(20.0, theme.text).flex_none())
-        .child(div().flex_1().min_w_0().child(line.clone()))
+        .child(said(Role::Paragraph, line.clone()).flex_1().min_w_0())
 }
 
 fn permission(line: &SharedString, is_new: bool, theme: &Theme) -> Div {
@@ -482,7 +486,12 @@ fn permission(line: &SharedString, is_new: bool, theme: &Theme) -> Div {
         .items_start()
         .gap_3()
         .child(Icon::Check.view(20.0, theme.text).flex_none())
-        .child(div().flex_1().min_w_0().child(line.clone()))
+        .child(
+            said(Role::Paragraph, line.clone())
+                .when(is_new, |words| words.aria_label(format!("{line}. New in this version")))
+                .flex_1()
+                .min_w_0(),
+        )
         .children(mark)
 }
 

@@ -3,7 +3,6 @@ use std::{
     any::Any,
     mem::{replace, take},
     num::NonZeroU64,
-    slice,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -12,6 +11,8 @@ use bytemuck::{Pod, Zeroable, bytes_of};
 use gpui::{PaintSurface, SphereLook, SphereView, VideoFilter, VideoFrame, VideoParams};
 use parking_lot::Mutex;
 use wgpu::{BlendComponent, BlendFactor, BlendOperation, BlendState, TextureFormat, TextureUsages, TextureView};
+
+use crate::wgpu_drawn::DrawnFormats;
 
 
 const MAX_ROWS: f32 = 144.0;
@@ -22,9 +23,6 @@ const BLUR_TEXELS: f32 = 6.0;
 const BLUR_END: f32 = 3.0;
 // After a pause, a fade starts over instead of being over at once.
 const LONGEST_STEP: f32 = 0.1;
-
-const LIGHT_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
-const BARS_FORMAT: TextureFormat = TextureFormat::Rgba32Float;
 
 /// How the light around a picture looks. Lengths are in heights of the picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,6 +137,7 @@ pub(crate) struct GlowTools<'a> {
     pub(crate) target_format: TextureFormat,
     pub(crate) blend: BlendState,
     pub(crate) depth_format: TextureFormat,
+    pub(crate) drawn_formats: DrawnFormats,
     // The window's size in pixels.
     pub(crate) viewport: [f32; 2],
     // How many times as bright as white the window gets. 1 in SDR.
@@ -178,7 +177,8 @@ struct Pass {
 
 pub(crate) struct GlowPipeline {
     target_format: TextureFormat,
-    find_bars: wgpu::RenderPipeline,
+    // Nothing where they can't be found.
+    find_bars: Option<wgpu::RenderPipeline>,
     spread: wgpu::RenderPipeline,
     blur: wgpu::RenderPipeline,
     mix: wgpu::RenderPipeline,
@@ -239,15 +239,16 @@ impl GlowPipeline {
             Pass { params, group }
         };
         let now = Instant::now();
+        let DrawnFormats { light: light_format, bars: bars_format, .. } = tools.drawn_formats;
         Self {
             target_format: tools.target_format,
-            find_bars: cover("glow_bars", "fs_glow_bars", BARS_FORMAT, None),
-            spread: cover("glow_spread", "fs_glow_spread", LIGHT_FORMAT, None),
-            blur: cover("glow_blur", "fs_glow_blur", LIGHT_FORMAT, None),
+            find_bars: bars_format.map(|format| cover("glow_bars", "fs_glow_bars", format, None)),
+            spread: cover("glow_spread", "fs_glow_spread", light_format, None),
+            blur: cover("glow_blur", "fs_glow_blur", light_format, None),
             mix: cover(
                 "glow_mix",
                 "fs_glow_blur",
-                LIGHT_FORMAT,
+                light_format,
                 Some(blend(BlendFactor::Constant, BlendFactor::OneMinusConstant)),
             ),
             light: light(tools, &pipeline_layout, &module),
@@ -310,9 +311,10 @@ impl GlowPipeline {
             self.has_picture = false;
             self.last = None;
         }
-        let targets = self.targets.get_or_insert_with(|| Targets::new(tools.device, size));
-        if look.covers_bars != self.bars.is_some() {
-            self.bars = look.covers_bars.then(|| Bars::new(tools.device));
+        let targets = self.targets.get_or_insert_with(|| Targets::new(tools.device, size, tools.drawn_formats.light));
+        let bars_format = tools.drawn_formats.bars.filter(|_| look.covers_bars);
+        if bars_format.is_some() != self.bars.is_some() {
+            self.bars = bars_format.map(|format| Bars::new(tools.device, format));
         }
 
         let now = Instant::now();
@@ -337,7 +339,7 @@ impl GlowPipeline {
             brightness: look.brightness,
             contrast: look.contrast,
             saturation: look.saturation,
-            has_bars: if look.covers_bars { 1.0 } else { 0.0 },
+            has_bars: if self.bars.is_some() { 1.0 } else { 0.0 },
             opacity: glow.opacity,
             pad: [0.0; 3],
         };
@@ -374,12 +376,12 @@ impl GlowPipeline {
             let [across, down] = params.blur_step;
             if is_new {
                 tools.queue.write_buffer(&self.video, 0, video.as_bytes());
-                if let Some(bars) = &mut self.bars {
+                if let (Some(bars), Some(find_bars)) = (&mut self.bars, &self.find_bars) {
                     // A filter can make black bars grey, and they have to be found anyway.
                     write(bars_pass, GlowParams { rows: frame.rgb_rows(), ..params });
                     let source = source([luma, chroma, bars.view()]);
                     bars.current = 1 - bars.current;
-                    cover(&self.find_bars, &bars.targets[bars.current], &source, bars_pass, 1.0);
+                    cover(find_bars, &bars.targets[bars.current], &source, bars_pass, 1.0);
                 }
                 write(spread_pass, params);
                 let whole = source([luma, chroma, self.bars.as_ref().map_or(no_bars, Bars::view)]);
@@ -499,9 +501,10 @@ pub(crate) fn video_group(
     })
 }
 
-/// Stands for the bars of a video whose bars nobody looks for.
+/// Stands for the bars of a video whose bars nobody looks for. Every video needs it, so it asks for nothing that a
+/// device could lack.
 pub(crate) fn no_bars(device: &wgpu::Device) -> TextureView {
-    target(device, "no_bars", [2, 1], BARS_FORMAT).view
+    texture(device, "no_bars", [2, 1], TextureFormat::Rgba8Unorm, TextureUsages::TEXTURE_BINDING)
 }
 
 pub(crate) fn uniform(device: &wgpu::Device, label: &str, size: usize) -> wgpu::Buffer {
@@ -519,7 +522,18 @@ fn blend(src_factor: BlendFactor, dst_factor: BlendFactor) -> BlendState {
 }
 
 // All zeros until something is drawn into it.
-pub(crate) fn target(device: &wgpu::Device, label: &str, [width, height]: [u32; 2], format: TextureFormat) -> Target {
+pub(crate) fn target(device: &wgpu::Device, label: &str, size: [u32; 2], format: TextureFormat) -> Target {
+    let usage = TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
+    Target { view: texture(device, label, size, format, usage) }
+}
+
+fn texture(
+    device: &wgpu::Device,
+    label: &str,
+    [width, height]: [u32; 2],
+    format: TextureFormat,
+    usage: TextureUsages,
+) -> TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -527,16 +541,16 @@ pub(crate) fn target(device: &wgpu::Device, label: &str, [width, height]: [u32; 
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT,
-        view_formats: slice::from_ref(&format),
+        usage,
+        view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    Target { view: texture.create_view(&wgpu::TextureViewDescriptor::default()) }
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
 impl Targets {
-    fn new(device: &wgpu::Device, size: [u32; 2]) -> Self {
-        let light = |label| target(device, label, size, LIGHT_FORMAT);
+    fn new(device: &wgpu::Device, size: [u32; 2], format: TextureFormat) -> Self {
+        let light = |label| target(device, label, size, format);
         Self {
             size,
             spread: light("glow_spread"),
@@ -547,8 +561,8 @@ impl Targets {
 }
 
 impl Bars {
-    fn new(device: &wgpu::Device) -> Self {
-        let bars = || target(device, "glow_bars", [2, 1], BARS_FORMAT);
+    fn new(device: &wgpu::Device, format: TextureFormat) -> Self {
+        let bars = || target(device, "glow_bars", [2, 1], format);
         Self { targets: [bars(), bars()], current: 0 }
     }
 

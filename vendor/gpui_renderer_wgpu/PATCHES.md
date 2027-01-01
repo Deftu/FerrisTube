@@ -34,6 +34,8 @@ video surfaces, for Linux and Android:
   with Vulkan and not with OpenGL.
 - `src/wgpu_renderer.rs`: `WgpuRenderer::take_lost_surface` says that a surface was lost, for a platform that can make a new
   one. Only Android asks so far.
+- `src/wgpu_drawn.rs`: `DrawnFormats` asks the graphics card once which formats the light, its black bars and the copy of a 360-degree
+  video can be drawn into. With OpenGL, many drivers can't draw into floats: Mesa's for computers, for example.
 - `src/wgpu_corners.rs`: `WgpuRenderer::set_corner_radius` rounds the corners of the whole window.
 - `src/wgpu_renderer.rs`: `render_frame_or_less`. wgpu shows an empty window if the driver refuses a frame. One with a video is
   drawn again instead, first with copied pictures, then with 8 bits and no light, and at last without the video. `Without` in

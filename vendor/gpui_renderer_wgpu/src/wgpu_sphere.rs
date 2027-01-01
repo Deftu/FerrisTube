@@ -10,8 +10,6 @@ use wgpu::{TextureFormat, TextureView, util::DeviceExt as _};
 
 use crate::wgpu_glow::{GlowTools, target, uniform, video_group};
 
-const COPY_FORMATS: [TextureFormat; 2] = [TextureFormat::R16Float, TextureFormat::Rg16Float];
-
 #[derive(Clone)]
 struct MeshBuffers {
     // Another mesh can't get the same address while this is held.
@@ -84,7 +82,7 @@ impl SpherePipeline {
             bind_group_layouts: &[Some(tools.globals_layout), Some(tools.videos_layout), Some(&layout)],
             immediate_size: 0,
         });
-        let small = COPY_FORMATS.map(|format| Some(wgpu::ColorTargetState::from(format)));
+        let small = tools.drawn_formats.copy.map(|format| Some(wgpu::ColorTargetState::from(format)));
         Self {
             target_format: tools.target_format,
             window: onto_window(tools, &pipeline_layout, &module),
@@ -190,7 +188,8 @@ impl SpherePipeline {
         self.next_params(tools);
         let size = sphere_copy_size(aspect);
         let mut copy = self.copy.take().filter(|copy| copy.size == size).unwrap_or_else(|| {
-            let [luma, chroma] = COPY_FORMATS.map(|format| target(tools.device, "sphere_copy", size, format).view);
+            let formats = tools.drawn_formats.copy;
+            let [luma, chroma] = formats.map(|format| target(tools.device, "sphere_copy", size, format).view);
             ViewCopy { size, luma, chroma, of: None }
         });
         let of = Some((frame.id, look.view));

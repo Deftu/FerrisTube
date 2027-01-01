@@ -2,6 +2,7 @@
 use crate::wgpu_backdrop::{self, BackdropPipelines};
 use crate::wgpu_blur::{self, Blur};
 use crate::wgpu_corners::WindowCorners;
+use crate::wgpu_drawn::DrawnFormats;
 use crate::wgpu_glow::GlowTools;
 #[cfg(not(target_family = "wasm"))]
 use crate::wgpu_hdr::{HDR_FORMAT, HdrOutput, Made, display_headroom};
@@ -307,6 +308,7 @@ struct WgpuRendererCore {
     depth_texture: Option<DepthTexture>,
     /// How many times as bright as white the target gets. 1 in SDR.
     headroom: f32,
+    drawn_formats: DrawnFormats,
     /// Read by the headless renderer to create its render target.
     #[cfg(all(
         not(target_family = "wasm"),
@@ -1403,6 +1405,8 @@ impl WgpuRendererCore {
             dual_source_blending,
             uses_texture_instance_data,
         );
+        let drawn_formats = DrawnFormats::of(&context.adapter, &device);
+        log::info!("Videos are drawn with {drawn_formats:?}");
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -1511,6 +1515,7 @@ impl WgpuRendererCore {
             adapter_info: context.adapter.get_info(),
             depth_texture: None,
             headroom: 1.0,
+            drawn_formats,
             #[cfg(all(
                 not(target_family = "wasm"),
                 any(test, feature = "bench-support", feature = "test-support")
@@ -1723,6 +1728,7 @@ impl WgpuRendererCore {
             target_format: resources.pipelines.target_format,
             blend: blend_state(resources.pipelines.premultiplied_alpha),
             depth_format: DEPTH_FORMAT,
+            drawn_formats: self.drawn_formats,
             viewport: globals.viewport_size,
             headroom: self.headroom,
         };

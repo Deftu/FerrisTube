@@ -9,6 +9,7 @@ mod wgpu_context;
 mod wgpu_corners;
 #[cfg(target_os = "linux")]
 mod wgpu_dma_buf;
+mod wgpu_drawn;
 mod wgpu_glow;
 #[cfg(not(target_family = "wasm"))]
 mod wgpu_hdr;

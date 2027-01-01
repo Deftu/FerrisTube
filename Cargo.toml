@@ -38,6 +38,7 @@ members = [
     "crates/ferristube-tidy",
     "crates/ferristube-tray-sys",
     "crates/ferristube-ui",
+    "crates/ferristube-update",
     "crates/ferristube-video-sys",
     "crates/ferristube-voice-sys",
     "crates/ferristube-wasm",
@@ -86,6 +87,7 @@ ferristube-streamer = { path = "crates/ferristube-streamer" }
 ferristube-tidy = { path = "crates/ferristube-tidy" }
 ferristube-tray-sys = { path = "crates/ferristube-tray-sys" }
 ferristube-ui = { path = "crates/ferristube-ui" }
+ferristube-update = { path = "crates/ferristube-update" }
 ferristube-video-sys = { path = "crates/ferristube-video-sys" }
 ferristube-voice-sys = { path = "crates/ferristube-voice-sys" }
 ferristube-wasm = { path = "crates/ferristube-wasm" }

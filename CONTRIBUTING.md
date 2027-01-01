@@ -137,6 +137,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
 | `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
+| `crates/ferristube-update` | Looks for new versions, checks their signature and downloads them |
 | `crates/ferristube-packager` | Builds the packages for all systems |
 | `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
 | `vendor` | Patched copies of eight GPUI crates |

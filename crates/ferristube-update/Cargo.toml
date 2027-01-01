@@ -1,0 +1,25 @@
+[package]
+name = "ferristube-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Looks for new versions, checks their signature and downloads them"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+fs4 = "1"
+futures.workspace = true
+jiff = { workspace = true, features = ["serde"] }
+log.workspace = true
+minisign-verify = "0.3.2"
+reqwest.workspace = true
+semver = { version = "1", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tokio.workspace = true
+url.workspace = true

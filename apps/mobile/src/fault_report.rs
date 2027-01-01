@@ -18,14 +18,15 @@ pub enum Saved {
     Failed,
 }
 
-// The phone asks where to put the report.
-pub fn save_report(cx: &App) -> Task<Saved> {
+// The phone asks where to put the report. Without `keeps_ids`, it leaves out what "Detailed logging" knows about videos.
+pub fn save_report(keeps_ids: bool, cx: &App) -> Task<Saved> {
     let folders = cx.global::<Phone>().folders.clone();
     let name = format!("FerrisTube report {}.txt", ZonedDateTime::now().date());
     let file = folders.cache.join(&name);
     cx.background_spawn(async move {
         let save = async || -> Result<bool> {
-            let text = report(&folders.logs(), env!("CARGO_PKG_VERSION"), &[]).context("reading the logs")?;
+            let text =
+                report(&folders.logs(), env!("CARGO_PKG_VERSION"), &[], keeps_ids).context("reading the logs")?;
             write(&file, text).context("writing the file")?;
             save_file(&file, &name).await.context("nobody answered")?
         };

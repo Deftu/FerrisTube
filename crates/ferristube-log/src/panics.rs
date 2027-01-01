@@ -2,6 +2,7 @@ use std::backtrace::Backtrace as StdBacktrace;
 use std::fmt::Write;
 use std::panic::{PanicHookInfo, set_hook, take_hook};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread::{ThreadId, current};
 use std::time::Duration;
 
@@ -10,13 +11,18 @@ use ferristube_log_sys::{CRASHED, place_of, write_now};
 use jiff::ZonedDateTime;
 
 use crate::clean::clean;
-use crate::logger::flush;
+use crate::files::DETAILED;
+use crate::logger::{flush, is_detailed};
 use crate::writer::indent;
 
 const PATIENCE: Duration = Duration::from_millis(500);
 const FRAMES: usize = 64;
+// Of threads that the app can go on without, past the limit of the log. Something can fail again and again.
+const AT_ONCE: u32 = 10;
 // What Rust says right before it ends the program.
 const LAST_WORDS: [&str; 2] = ["cannot unwind", "during cleanup"];
+
+static SURVIVED: AtomicU32 = AtomicU32::new(0);
 
 // To be called on the main thread. What was there before still hears of a panic too.
 pub fn watch() {
@@ -35,7 +41,14 @@ fn tell(info: &PanicHookInfo<'_>, main: ThreadId) {
     let name = thread.name().unwrap_or("without a name");
     let is_end = thread.id() == main || LAST_WORDS.iter().any(|words| message.contains(words));
     let what = format!("panic in the thread {name}, {source}: {message}");
+    if !is_end && SURVIVED.fetch_add(1, Ordering::Relaxed) >= AT_ONCE {
+        log::error!("{what}\n{}", frames());
+        return;
+    }
     let mut text = String::new();
+    if is_detailed() {
+        text.push_str(DETAILED);
+    }
     if is_end {
         text.push_str(CRASHED);
     } else {

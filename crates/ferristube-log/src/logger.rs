@@ -42,6 +42,8 @@ static SHARED: OnceLock<Shared> = OnceLock::new();
 static IS_CLOSED: AtomicBool = AtomicBool::new(false);
 // In seconds since 1970. 0 is never.
 static DETAILED_UNTIL: AtomicU64 = AtomicU64::new(0);
+// Some log that is still there has IDs of videos and channels.
+pub static HAS_DETAILS: AtomicBool = AtomicBool::new(false);
 // Lines that didn't fit into the queue.
 pub static MISSED: AtomicU32 = AtomicU32::new(0);
 
@@ -81,7 +83,15 @@ pub fn set_detailed(is_on: bool) -> Option<u64> {
 // What `set_detailed` has returned at an earlier start.
 pub fn detail_until(until: Option<u64>) {
     DETAILED_UNTIL.store(until.unwrap_or(0).min(now() + DAY), Ordering::Relaxed);
+    if is_detailed() {
+        HAS_DETAILS.store(true, Ordering::Relaxed);
+    }
     follow_level();
+}
+
+// Whether a report would have the IDs of videos and channels that somebody has opened.
+pub fn has_details() -> bool {
+    HAS_DETAILS.load(Ordering::Relaxed)
 }
 
 pub fn is_detailed() -> bool {

@@ -1,5 +1,5 @@
 use ferristube_backend::{Word, word};
-use ferristube_log::last_crash;
+use ferristube_log::{has_details, last_crash};
 use ferristube_phone_sys::Refusal;
 use ferristube_ui::downloads::megabytes;
 use ferristube_update::{ProblemKind, Stage, Way};
@@ -27,10 +27,15 @@ pub enum Deed {
     Install,
     CancelInstall,
     SaveReport,
+    // For a log that "Detailed logging" has written into.
+    SaveWithoutIds,
     // On GitHub.
     ReportFault,
     NoReport,
 }
+
+const WITH_IDS: &str = "A report can help us fix it. \"Detailed logging\" was on, so it also has the IDs of videos and \
+                        channels you opened. FerrisTube never sends it by itself.";
 
 impl Deed {
     fn label(self, cx: &App) -> SharedString {
@@ -46,6 +51,7 @@ impl Deed {
             Self::Install => "Install now",
             Self::CancelInstall => return word(Word::Cancel, cx),
             Self::SaveReport => "Save a report",
+            Self::SaveWithoutIds => "Save without IDs",
             Self::ReportFault => "Open GitHub",
             Self::NoReport => "No thanks",
         };
@@ -83,8 +89,15 @@ pub(super) fn card_words(face: Face, updates: &Updates, cx: &App) -> CardWords {
     let (title, line, deeds): (SharedString, Option<SharedString>, &[Deed]) = match face {
         Face::Crashed => (
             last_end().into(),
-            Some("A report can help us fix it. FerrisTube never sends one by itself.".into()),
-            &[Deed::SaveReport, Deed::NoReport],
+            Some(
+                if has_details() {
+                    WITH_IDS
+                } else {
+                    "A report can help us fix it. FerrisTube never sends one by itself."
+                }
+                .into(),
+            ),
+            reports(),
         ),
         Face::Reported => (
             "Report saved".into(),
@@ -93,9 +106,7 @@ pub(super) fn card_words(face: Face, updates: &Updates, cx: &App) -> CardWords {
             ),
             &[Deed::ReportFault],
         ),
-        Face::NotReported => {
-            ("The report wasn't saved".into(), Some("Try another folder.".into()), &[Deed::SaveReport, Deed::NoReport])
-        }
+        Face::NotReported => ("The report wasn't saved".into(), Some("Try another folder.".into()), reports()),
         Face::News => {
             let is_ours = updates.package().is_some();
             let deeds: &[Deed] =
@@ -268,6 +279,14 @@ fn refusal_words(refusal: Refusal, updates: &Updates) -> (&'static str, SharedSt
             let line = format!("{why}You still have {}.", updates.running);
             (failed, line.into(), &[Deed::TryAgain, Deed::OpenDownloadPage])
         }
+    }
+}
+
+fn reports() -> &'static [Deed] {
+    if has_details() {
+        &[Deed::SaveReport, Deed::SaveWithoutIds, Deed::NoReport]
+    } else {
+        &[Deed::SaveReport, Deed::NoReport]
     }
 }
 

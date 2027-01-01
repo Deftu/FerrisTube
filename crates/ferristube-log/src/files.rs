@@ -1,9 +1,9 @@
-use std::fs::{File, OpenOptions, create_dir_all, read_dir, remove_file};
+use std::fs::{File, read, read_dir, remove_file};
 use std::io::{Result, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use ferristube_log_sys::catch_crashes;
+use ferristube_log_sys::{catch_crashes, keep_private, open_private, private_folder};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 
 const NAME: &str = "ferristube-";
@@ -16,6 +16,8 @@ const ONE_START: u64 = FIRST_PART + 2 * NEXT_PART;
 const STARTS: usize = 5;
 const TOGETHER: u64 = STARTS as u64 * ONE_START;
 const TRY_AGAIN: Duration = Duration::from_secs(60);
+// In each file that has IDs of videos and channels, before the first one.
+pub const DETAILED: &str = "== detailed: \"Detailed logging\" is on\n";
 
 // All files of one start, in order.
 pub struct Start {
@@ -70,12 +72,21 @@ pub fn forget_old(starts: &mut Vec<Start>) {
         if fits {
             kept += 1;
             room -= start.bytes;
+            start.parts().for_each(keep_private);
         } else {
             // One that somebody has open goes the next time.
             start.parts().for_each(|part| drop(remove_file(part)));
         }
         fits
     });
+}
+
+pub fn has_details(part: &Path) -> bool {
+    read(part).is_ok_and(|bytes| is_marked(&String::from_utf8_lossy(&bytes)))
+}
+
+pub fn is_marked(text: &str) -> bool {
+    text.lines().any(|line| line == DETAILED.trim_end())
 }
 
 // What the running start writes into.
@@ -91,6 +102,8 @@ pub struct Files {
     // Lines that the disk didn't take.
     lost: u32,
     has_told: bool,
+    // This part says that it has IDs.
+    is_marked: bool,
 }
 
 impl Files {
@@ -99,7 +112,18 @@ impl Files {
         let is_free = |now: &ZonedDateTime| !folder.join(format!("{}{ENDING}", stem(now))).exists();
         let free = (0..STARTS as i64).filter_map(|second| now.checked_add(second.seconds()).ok()).find(is_free);
         let stem = stem(free.as_ref().unwrap_or(now));
-        Self { folder, stem, head, part: 1, written: 0, file: None, try_again: None, lost: 0, has_told: false }
+        Self {
+            folder,
+            stem,
+            head,
+            part: 1,
+            written: 0,
+            file: None,
+            try_again: None,
+            lost: 0,
+            has_told: false,
+            is_marked: false,
+        }
     }
 
     fn path(&self, part: u32) -> PathBuf {
@@ -108,11 +132,12 @@ impl Files {
     }
 
     // So many lines. Never fails: what the disk doesn't take is only counted.
-    pub fn write(&mut self, text: &str, lines: u32) {
+    pub fn write(&mut self, text: &str, lines: u32, has_details: bool) {
         let limit = if self.part == 1 { FIRST_PART } else { NEXT_PART };
         if self.written > 0 && self.written + text.len() as u64 > limit {
             self.file = None;
             self.written = 0;
+            self.is_marked = false;
             self.part += 1;
             if self.part > 3 {
                 let _ = remove_file(self.path(self.part - 2));
@@ -122,7 +147,7 @@ impl Files {
             self.lost += lines;
             return;
         }
-        match self.try_write(text) {
+        match self.try_write(text, has_details) {
             Ok(()) => (self.try_again, self.lost, self.has_told) = (None, 0, false),
             Err(error) => {
                 self.lost += lines;
@@ -136,7 +161,7 @@ impl Files {
         }
     }
 
-    fn try_write(&mut self, text: &str) -> Result<()> {
+    fn try_write(&mut self, text: &str, has_details: bool) -> Result<()> {
         let mut file = match self.file.take() {
             Some(file) => file,
             None => self.open()?,
@@ -147,6 +172,10 @@ impl Files {
             file.write_all(missing.as_bytes())?;
             self.written += missing.len() as u64;
         }
+        if has_details && !self.is_marked {
+            file.write_all(DETAILED.as_bytes())?;
+            self.is_marked = true;
+        }
         file.write_all(text.as_bytes())?;
         self.written += text.len() as u64;
         self.file = Some(file);
@@ -154,8 +183,8 @@ impl Files {
     }
 
     fn open(&mut self) -> Result<File> {
-        create_dir_all(&self.folder)?;
-        let mut file = OpenOptions::new().append(true).create(true).open(self.path(self.part))?;
+        private_folder(&self.folder)?;
+        let mut file = open_private(&self.path(self.part))?;
         if self.part == 1 && file.metadata()?.len() == 0 {
             file.write_all(self.head.as_bytes())?;
             self.written = self.head.len() as u64;

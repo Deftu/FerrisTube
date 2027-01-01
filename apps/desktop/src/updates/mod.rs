@@ -321,8 +321,8 @@ impl Updates {
         }
     }
 
-    fn save_report(&mut self, cx: &mut Context<Self>) {
-        let saved = save_report(cx);
+    fn save_report(&mut self, keeps_ids: bool, cx: &mut Context<Self>) {
+        let saved = save_report(keeps_ids, cx);
         self.fault_work = Some(cx.spawn(async move |this, cx| {
             let saved = saved.await;
             let _ = this.update(cx, |this, cx| match saved {
@@ -335,7 +335,8 @@ impl Updates {
 
     pub fn act(&mut self, deed: Deed, cx: &mut Context<Self>) {
         match deed {
-            Deed::SaveReport => return self.save_report(cx),
+            Deed::SaveReport => return self.save_report(true, cx),
+            Deed::SaveWithoutIds => return self.save_report(false, cx),
             Deed::ReportFault => {
                 open_in_browser(ISSUES, cx);
                 return self.set_fault(Fault::None, cx);
@@ -366,7 +367,7 @@ impl Updates {
                 self.has_heard(cx);
                 open_in_browser(self.offer().map_or(LATEST, |offer| offer.page.as_str()), cx);
             }
-            Deed::SaveReport | Deed::ReportFault | Deed::NoReport => {}
+            Deed::SaveReport | Deed::SaveWithoutIds | Deed::ReportFault | Deed::NoReport => {}
             Deed::Later => updater.dismiss(),
             // It's still there from the try before.
             Deed::Continue if self.step == Step::Failed => {

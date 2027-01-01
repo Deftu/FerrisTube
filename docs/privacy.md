@@ -5,7 +5,6 @@ FerrisTube doesn't collect any data. To work, it contacts these services:
 | Service | What it gets | When |
 | --- | --- | --- |
 | YouTube | What you watch, what you search for and which ads you see, as on the website. If search suggestions are on, also what you type in the search box. If you're signed in, this goes to your account. | Always |
-| GitHub | That someone uses FerrisTube. It doesn't learn your version, your account or what you watch. If you install an update, it sees which file you download. | Each time you start FerrisTube, and every 6 hours while it's running. You can turn it off under Settings, About. |
 | Return YouTube Dislike | Every video you open, and your likes and dislikes | While the extension is on. It's on from the start. |
 | SponsorBlock | The start of a hash that many videos share, so it can't tell which one you're watching | While the extension is on |
 | DeArrow | The same kind of hash for titles. Its thumbnail service learns which videos it makes pictures for. | While the extension is on |
@@ -50,11 +49,11 @@ FerrisTube renews the cookies every 10 minutes for the account you're using. Goo
 
 FerrisTube writes down what it does, so that we can find out why something went wrong. The files stay on your device. FerrisTube never sends them anywhere.
 
-- **What's in them:** the version, your system, processor, memory, graphics card and language, and what happened, such as "signed in", "the download of a video failed" or "the sound device is gone". Videos only have a short mark, which is a different one each time you start FerrisTube.
+- **What's in them:** the version, your system, processor, memory, graphics card and language, which extensions are on, and what happened, such as "signed in", "the download of a video failed" or "the sound device is gone". Videos only have a short mark, which is a different one each time you start FerrisTube.
 - **What isn't in them:** your account, cookies, passwords, codes, searches, titles, comments, and which videos and channels you open.
 - **For how long:** the last five times FerrisTube was open, 10 MB at most. "Delete all my data" deletes them as well.
 
-"Detailed logging" under Settings, About also writes down the IDs of the videos and channels you open. Only turn it on if you're looking for a fault. It turns itself off after a day.
+"Detailed logging" under Settings, About also writes down the IDs of the videos and channels you open. Only turn it on if you're looking for a fault. It turns itself off after a day. What it wrote stays in the logs until they're deleted, and a report you save has it too. "Save without IDs" leaves it out.
 
 | System | Folder |
 | --- | --- |
@@ -69,7 +68,7 @@ Phones don't show that folder. "Save a report" works there too: it puts all of t
 
 "Delete all my data" under Settings, General removes everything FerrisTube has saved on your computer: your settings, search history and sign-ins, paired devices, extensions with their data, and the cache. You see the sizes first. Downloaded videos only go if you tick them. FerrisTube then closes.
 
-- Screenshots, backups and videos you saved as files stay.
+- Screenshots, backups, reports and videos you saved as files stay.
 - Your session stays open on Google's side, as after signing out.
 - The installed and the portable version on one PC share their sign-in, so deleting it in one signs you out in the other.
 - If you changed the folder for downloads before version 0.2.0, videos in the older folder can stay. FerrisTube didn't remember it back then.

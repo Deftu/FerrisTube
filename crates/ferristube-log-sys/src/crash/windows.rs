@@ -1,3 +1,6 @@
+#[cfg(target_arch = "x86_64")]
+mod stack;
+
 use std::ffi::c_void;
 use std::fmt::Write;
 use std::fs::File;
@@ -22,6 +25,8 @@ use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, ResumeThread, SuspendThread,
 };
 
+#[cfg(target_arch = "x86_64")]
+use self::stack::{STACK, frames, read};
 use crate::CRASHED;
 use crate::line::{Line, seconds};
 
@@ -200,27 +205,30 @@ pub fn remember_main_thread() {
     }
 }
 
-// The thread may hold any lock while it stands still, so nothing in between takes memory.
+// The thread may hold any lock while it stands still, so it only does for two copies, and everything else comes later.
+#[cfg(target_arch = "x86_64")]
 pub fn main_thread_frames() -> Vec<usize> {
     let thread = HANDLE(MAIN_THREAD.load(Ordering::Acquire));
-    let mut frames = [0; FRAMES];
-    let mut count = 0;
+    let mut registers = Registers(CONTEXT { ContextFlags: CONTEXT_FULL_AMD64, ..Default::default() });
+    let mut stack = vec![0; STACK];
     // SAFETY: zeros are registers too. The handle is the one of the main thread, or null, which Windows refuses. It always
     // goes on again.
-    unsafe {
-        let mut registers = Registers(CONTEXT { ContextFlags: CONTEXT_FULL_AMD64, ..Default::default() });
+    let copied = unsafe {
         if thread.is_invalid() || SuspendThread(thread) == u32::MAX {
             return Vec::new();
         }
-        if GetThreadContext(thread, &mut registers.0).is_ok() {
-            walk(&registers.0, |address| {
-                frames[count] = address;
-                count += 1;
-            });
-        }
+        let copied =
+            GetThreadContext(thread, &mut registers.0).is_ok().then(|| read(registers.0.Rsp as usize, &mut stack));
         ResumeThread(thread);
-    }
-    frames[..count].to_vec()
+        copied
+    };
+    stack.truncate(copied.unwrap_or_default());
+    frames(&registers.0, &stack)
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+pub fn main_thread_frames() -> Vec<usize> {
+    Vec::new()
 }
 
 fn about(address: usize) -> Option<MEMORY_BASIC_INFORMATION> {

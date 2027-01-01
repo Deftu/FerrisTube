@@ -23,21 +23,34 @@ struct Net {
     mail: Regex,
     handle: Regex,
     hardware: Regex,
+    near: Regex,
     v6: Regex,
     v4: Regex,
     home: Option<Regex>,
     people: Regex,
+    long_path: Regex,
     path: Regex,
     own: Regex,
+    place: Regex,
+    named_id: Regex,
     long: Regex,
     id: Regex,
 }
 
 static NET: LazyLock<Net> = LazyLock::new(Net::new);
 
+// What starts a path, and a path on another computer, from the root or on a drive. It ends before the reason of an error.
+const PATH: &str = r#"(?i)(^|[\s"'`(=\[,{])(\\{2,}|/{2,})([\w.${}-]+[\\/]+[^"'`<>|:\r\n]*)|(^|[\s"'`(=\[,{:])/[^\s/"'`<>|:]+/[^"'`<>|:\r\n]*|(~|\b[a-z]:|/(?:storage|sdcard|mnt|media|volumes|users|home)\b)[\\/]+[^"'`<>|:\r\n]*"#;
+
 // Without what could tell who the person is, or what they watch and search for.
 pub fn clean(text: &str) -> Cow<'_, str> {
     NET.clean(text)
+}
+
+// For what "Detailed logging" has written.
+pub fn without_ids(text: &str) -> String {
+    let text = NET.named_id.replace_all(text, "$1 (ID left out)");
+    NET.id.replace_all(&text, Once(&mut without_id)).into_owned()
 }
 
 fn regex(pattern: &str) -> Regex {
@@ -50,10 +63,10 @@ impl Net {
             encoded_address: regex(r#"(?i)\bhttps?%3a[^\s"'<>]*"#),
             file: regex(r#"(?i)\bfile:[\\/]{2,}[^"'<>|\r\n]*"#),
             address: regex(
-                r#"(?i)\b([a-z][a-z0-9+.-]{1,30}:)\\?/\\?/(\[[^\]\s]*\]|[^\s/?#"'<>|\\`{}()\[\],;]*)(:\d+)?([^\s"'<>|`{}()]*)"#,
+                r#"(?i)\b([a-z][a-z0-9+.-]{1,30}:)\\?/\\?/(\[[^\]\s]*\]|[^\s/?#"'<>|\\`{}()\[\],;]*)(:\d+)?([^\s"'<>|`]*)"#,
             ),
-            bare_address: regex(r#"(?i)(^|[^\w/.-])((?:[a-z0-9-]+\.)+(?:com|be|net|org|app|dev|tv))/[^\s"'<>|`{}()]+"#),
-            query: regex(r#"\?[\w.~%-]+=[^\s"'<>()]*|(?:[\w.%-]+=[^\s&"'<>]*&)+[^\s"'<>()]*"#),
+            bare_address: regex(r#"(?i)(^|[^\w/.-])((?:[a-z0-9-]+\.)+(?:com|be|net|org|app|dev|tv))(/[^\s"'<>|`]+)"#),
+            query: regex(r#"\?[\w.~%-]+=[^\s"'<>]*|(?:[\w.%-]+=[^\s&"'<>]*&)+[^\s"'<>]*"#),
             header: regex(r#"(?i)\b((?:set-)?cookie|(?:proxy-)?authorization)(\\?"?\s*[:=]\s*)([^\r\n]*)"#),
             scheme: regex(r"(?i)\b(bearer|basic|sapisidhash|sapisid1phash|sapisid3phash)\s+[^\s,;]+"),
             secret: regex(
@@ -63,22 +76,30 @@ impl Net {
                 r"(?i)\b((?:pairing|pair|device|user|tv|link|security|one-time)[ _-]?code\b[^\w]{0,4})[A-Za-z0-9][\w -]{2,}",
             ),
             quoted: regex(
-                r#"(?i)\b(title|name|author|owner|artist|handle|username|display_?name|device_?name|friendly_?name|e?mail|query|search\w*|comment|playlist|channel)(\\?"?\s*[:=]\s*(?:Some\()?)\\?"(?:[^"\\]|\\.)*""#,
+                r#"(?i)\b(title|name|author|owner|artist|handle|username|display_?name|device_?name|friendly_?name|e?mail|query|search\w*|comment|playlist|channel|value)(\\?"?\s*[:=]\s*(?:Some\()?)\\?"(?:[^"\\]|\\.)*""#,
             ),
-            parsed: regex(r#"(?i)\b(invalid (?:type|value): string )"(?:[^"\\]|\\.)*""#),
+            parsed: regex(
+                r#"(?i)\b(invalid (?:type|value): string |(?:unknown|duplicate) (?:variant|field) )(?:"(?:[^"\\]|\\.)*"|`[^`]*`)"#,
+            ),
             mail: regex(r"(?i)[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+"),
             handle: regex(r#"(^|[\s"'(/=:,])@[\w.·-]{3,}"#),
             hardware: regex(r"(?i)\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b"),
+            // What a device calls itself at home.
+            near: regex(r"(?i)\b[\w-]+\.(?:local|lan)\b"),
             v6: regex(r"(?i)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:%\w+)?"),
             v4: regex(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"),
             home: home(),
             people: regex(r#"(?i)([\\/]+(?:users|home)[\\/]+)[^\\/"'<>|:\r\n]+"#),
-            path: regex(
-                r#"(?i)(~|\b[a-z]:|/(?:data|storage|sdcard|mnt|media|run/media|volumes|private|var|users|home)\b)[\\/]+[^"'<>|:\r\n]*"#,
-            ),
+            long_path: regex(r"(?i)\\{2,}[?.]\\+(?:([a-z]:)|unc\\)?"),
+            path: regex(PATH),
             own: regex(
-                r"(?i)deftu[\\/.]+ferristube|\.(?:config|cache)[\\/]+ferristube|share[\\/]+ferristube|programs[\\/]+ferristube|^[a-z]:[\\/]+(?:windows|program files)|^/var/(?:log|lib)/",
+                r"(?i)\b(?:deftu[\\/]+ferristube(?:[\\/]+(?:config|data|cache|logs)\b|[\\/]*$)|dev\.deftu\.ferristube\b|(?:config|cache|share|programs|program files)[\\/]+ferristube\b|ferristube\.app\b)",
             ),
+            // The same on every computer.
+            place: regex(
+                r"(?i)^(?:[a-z]:[\\/]+windows|/+(?:usr|lib|lib32|lib64|etc|proc|sys|dev|system|app|youtubei))[\\/]",
+            ),
+            named_id: regex(r"\b(video|channel|playlist) [A-Za-z0-9_-]{11,}"),
             long: regex(r"[A-Za-z0-9_+/=%~.-]{20,}"),
             id: regex(r"[A-Za-z0-9_-]+"),
         }
@@ -95,31 +116,46 @@ impl Net {
         change(&self.file, &mut |_| "a file".into());
         change(&self.header, &mut header);
         change(&self.address, &mut address);
-        change(&self.bare_address, &mut |found| format!("{}{}/...", &found[1], &found[2]));
-        change(&self.query, &mut |_| "?...".into());
+        change(&self.bare_address, &mut |found| format!("{}{}/...{}", &found[1], &found[2], split_end(&found[3]).1));
+        change(&self.query, &mut |found| format!("?...{}", split_end(&found[0]).1));
         change(&self.scheme, &mut |found| format!("{} ...", &found[1]));
         change(&self.secret, &mut secret);
         change(&self.code, &mut |found| format!("{}...", &found[1]));
         change(&self.quoted, &mut |found| format!("{}{}\"...\"", &found[1], &found[2]));
-        // What somebody typed, in the words of the crate that reads JSON.
+        // What was in a file or an answer, in the words of the crate that reads JSON.
         change(&self.parsed, &mut |found| format!("{}\"...\"", &found[1]));
         change(&self.mail, &mut |_| "a mail address".into());
         change(&self.handle, &mut |found| format!("{}@...", &found[1]));
         change(&self.hardware, &mut |_| "a device".into());
+        change(&self.near, &mut |_| "a device".into());
         change(&self.v6, &mut |found| if is_v6(&found[0]) { "a device".into() } else { found[0].into() });
         change(&self.v4, &mut |found| if is_v4(&found[0]) { "a device".into() } else { found[0].into() });
         if let Some(home) = &self.home {
             change(home, &mut |_| "~".into());
         }
+        change(&self.long_path, &mut |found| found.get(1).map_or_else(|| r"\\".into(), |drive| drive.as_str().into()));
         change(&self.people, &mut |found| format!("{}...", &found[1]));
-        change(&self.path, &mut |found| {
-            if self.own.is_match(&found[0]) { found[0].into() } else { format!("{}/...", &found[1]) }
-        });
+        change(&self.path, &mut |found| self.path(found));
         change(&self.long, &mut |found| if is_secret(&found[0]) { "a secret".into() } else { found[0].into() });
         if !is_detailed() {
-            change(&self.id, &mut |found| if is_id(&found[0]) { "an ID".into() } else { found[0].into() });
+            change(&self.id, &mut without_id);
         }
         text
+    }
+
+    fn path(&self, found: &Captures<'_>) -> String {
+        let before = found.get(1).or(found.get(4)).map_or("", |before| before.as_str());
+        let path = &found[0][before.len()..];
+        // Our own folders say a lot about a fault, and what they are in may be named after somebody.
+        if let Some(own) = self.own.find(path) {
+            let is_usual = path.starts_with('~') && !path[..own.start()].contains("...");
+            return if is_usual { found[0].into() } else { format!("{before}.../{}", &path[own.start()..]) };
+        }
+        if self.place.is_match(path) {
+            return found[0].into();
+        }
+        let start = found.get(2).or(found.get(5)).map_or("", |start| start.as_str());
+        format!("{before}{start}/...")
     }
 }
 
@@ -130,6 +166,29 @@ impl Replacer for Once<'_> {
     fn replace_append(&mut self, found: &Captures<'_>, to: &mut String) {
         to.push_str(&(self.0)(found));
     }
+}
+
+fn without_id(found: &Captures<'_>) -> String {
+    if is_id(&found[0]) { "an ID".into() } else { found[0].into() }
+}
+
+// What comes after an address: "(https://example.com/a): timed out" goes on, and so does a list of them.
+fn split_end(text: &str) -> (&str, &str) {
+    let mut whole = text;
+    while let Some(last) = whole.chars().next_back() {
+        let is_end = match last {
+            ':' | ',' | ';' => true,
+            ')' => whole.matches(')').count() > whole.matches('(').count(),
+            ']' => whole.matches(']').count() > whole.matches('[').count(),
+            '}' => whole.matches('}').count() > whole.matches('{').count(),
+            _ => false,
+        };
+        if !is_end {
+            break;
+        }
+        whole = &whole[..whole.len() - 1];
+    }
+    text.split_at(whole.len())
 }
 
 // However its parts are separated, as Windows takes both, and JSON has two of them.
@@ -164,9 +223,7 @@ fn address(found: &Captures<'_>) -> String {
     } else {
         host
     };
-    // "https://example.com/: timed out" goes on after the address.
-    let whole = found[4].trim_end_matches([':', ',', ';']);
-    let rest = &found[4][whole.len()..];
+    let (whole, rest) = split_end(&found[4]);
     let path = whole.split(['?', '#']).next().unwrap_or_default();
     let is_plain = |path: &str| path.bytes().all(|byte| byte.is_ascii_lowercase() || b"/_.0123456789".contains(&byte));
     let is_known = ["/youtubei/v1/", "/releases"].iter().any(|start| path.starts_with(start)) && is_plain(path);

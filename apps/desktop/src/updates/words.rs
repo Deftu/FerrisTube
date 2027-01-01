@@ -1,4 +1,4 @@
-use ferristube_log::last_crash;
+use ferristube_log::{has_details, last_crash};
 use ferristube_ui::downloads::megabytes;
 use ferristube_update::{ByHand, Offer, Package, ProblemKind, Stage, TakenBack, Way, Why};
 use gpui::SharedString;
@@ -22,6 +22,8 @@ pub enum Deed {
     NextStart,
     CancelRestart,
     SaveReport,
+    // For a log that "Detailed logging" has written into.
+    SaveWithoutIds,
     // On GitHub.
     ReportFault,
     NoReport,
@@ -32,6 +34,9 @@ const MOVE_FIRST: &str = "To update it here, move FerrisTube to Applications fir
 const DOWNLOAD: &str = "This is the portable version, so you download the new one and replace it yourself.";
 const REFUSED: &str = "Your Mac didn't allow the update";
 const DRAG: &str = "You can drag the new version into Applications yourself.";
+
+const WITH_IDS: &str = "A report can help us fix it. \"Detailed logging\" was on, so it also has the IDs of videos and \
+                        channels you opened. FerrisTube never sends it by itself.";
 
 impl Deed {
     fn label(self) -> &'static str {
@@ -48,6 +53,7 @@ impl Deed {
             Self::NextStart => "At the next start",
             Self::CancelRestart => "Cancel",
             Self::SaveReport => "Save a report",
+            Self::SaveWithoutIds => "Save without IDs",
             Self::ReportFault => "Open GitHub",
             Self::NoReport => "No thanks",
         }
@@ -75,8 +81,15 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
     let (title, line, deeds): (SharedString, Option<SharedString>, &[Deed]) = match face {
         Face::Crashed => (
             last_end().into(),
-            Some("A report can help us fix it. FerrisTube never sends one by itself.".into()),
-            &[Deed::SaveReport, Deed::NoReport],
+            Some(
+                if has_details() {
+                    WITH_IDS
+                } else {
+                    "A report can help us fix it. FerrisTube never sends one by itself."
+                }
+                .into(),
+            ),
+            reports(),
         ),
         Face::Reported => (
             "Report saved".into(),
@@ -85,9 +98,7 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
             ),
             &[Deed::ReportFault],
         ),
-        Face::NotReported => {
-            ("The report wasn't saved".into(), Some("Try another folder.".into()), &[Deed::SaveReport, Deed::NoReport])
-        }
+        Face::NotReported => ("The report wasn't saved".into(), Some("Try another folder.".into()), reports()),
         Face::News => {
             let deeds: &[Deed] = match updates.offer().map(|offer| &offer.way) {
                 Some(Way::Install(_)) => &[Deed::Update, Deed::ShowNews, Deed::Later],
@@ -279,6 +290,14 @@ fn load_problem(problem: ProblemKind) -> (&'static str, SharedString) {
             ("There isn't enough room", "Free up some space and try again.".into())
         }
         ProblemKind::Disk => ("The update couldn't be saved", "FerrisTube can't write to your drive.".into()),
+    }
+}
+
+fn reports() -> &'static [Deed] {
+    if has_details() {
+        &[Deed::SaveReport, Deed::SaveWithoutIds, Deed::NoReport]
+    } else {
+        &[Deed::SaveReport, Deed::NoReport]
     }
 }
 

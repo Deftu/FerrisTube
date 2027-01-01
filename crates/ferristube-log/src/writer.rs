@@ -1,3 +1,4 @@
+use std::mem::take;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
@@ -9,9 +10,9 @@ use jiff::{Timestamp, ZonedDateTime};
 use log::Level;
 
 use crate::clean::clean;
-use crate::files::{Files, forget_old, head, starts};
+use crate::files::{Files, Start, forget_old, has_details, head, starts};
 use crate::line::Line;
-use crate::logger::{MISSED, Message, follow_level, is_detailed};
+use crate::logger::{HAS_DETAILS, MISSED, Message, follow_level, is_detailed};
 use crate::past::{ENDED, look_back};
 use crate::repeats::{Repeated, Repeats};
 
@@ -26,6 +27,10 @@ pub struct Writer {
     text: String,
     lines: u32,
     was_detailed: bool,
+    // Of the lines that wait here.
+    has_details: bool,
+    // Until they were looked through.
+    before: Vec<Start>,
 }
 
 impl Writer {
@@ -48,6 +53,8 @@ impl Writer {
             text: String::new(),
             lines: 0,
             was_detailed: false,
+            has_details: false,
+            before,
         }
     }
 
@@ -82,6 +89,9 @@ impl Writer {
                 next = messages.try_recv().ok();
             }
             self.write();
+            if self.before.drain(..).any(|start| start.parts().any(has_details)) {
+                HAS_DETAILS.store(true, Ordering::Relaxed);
+            }
         }
     }
 
@@ -91,6 +101,7 @@ impl Writer {
             follow_level();
         }
         self.was_detailed = is_detailed;
+        self.has_details |= is_detailed || line.is_detailed;
         let missed = MISSED.swap(0, Ordering::Relaxed);
         if missed > 0 {
             self.push(
@@ -130,7 +141,7 @@ impl Writer {
 
     fn write(&mut self) {
         if !self.text.is_empty() {
-            self.files.write(&self.text, self.lines);
+            self.files.write(&self.text, self.lines, take(&mut self.has_details));
             self.text.clear();
             self.lines = 0;
         }
@@ -153,8 +164,13 @@ pub fn indent(to: &mut String, text: &str) {
         match letter {
             '\n' => to.push_str("\n    "),
             '\t' => to.push(' '),
-            letter if letter.is_control() => {}
+            letter if letter.is_control() || is_trick(letter) => {}
             letter => to.push(letter),
         }
     }
+}
+
+// Shown as a new line by some editors, or turns the order of what comes next around.
+fn is_trick(letter: char) -> bool {
+    matches!(letter, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
 }

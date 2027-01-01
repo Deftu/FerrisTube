@@ -213,7 +213,7 @@ pub fn file_name(title: &str, position: f64) -> String {
 
 // Never writes over a file that is there.
 pub fn save(png: &[u8], folder: &Path, name: &str) -> Result<PathBuf> {
-    create_dir_all(folder).with_context(|| format!("making {}", folder.display()))?;
+    create_dir_all(folder).context("making the folder")?;
     for copy in 1..=MAX_COPIES {
         let name = if copy == 1 { format!("{name}.png") } else { format!("{name} ({copy}).png") };
         let path = folder.join(name);

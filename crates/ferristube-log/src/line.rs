@@ -4,6 +4,8 @@ use std::time::SystemTime;
 
 use log::{Level, Record};
 
+use crate::logger::is_detailed;
+
 // Nobody reads more of one.
 const LONGEST: usize = 8 << 10;
 
@@ -13,6 +15,8 @@ pub struct Line {
     pub level: Level,
     pub target: Cow<'static, str>,
     pub text: String,
+    // "Detailed logging" was on, so it may have the ID of a video.
+    pub is_detailed: bool,
 }
 
 impl Line {
@@ -21,7 +25,9 @@ impl Line {
             Some(module) if module == record.target() => Cow::Borrowed(module),
             _ => Cow::Owned(record.target().to_owned()),
         };
-        Self { at: SystemTime::now(), level: record.level(), target, text: text(*record.args()) }
+        // Asked first, as it can end in between.
+        let is_detailed = is_detailed();
+        Self { at: SystemTime::now(), level: record.level(), target, text: text(*record.args()), is_detailed }
     }
 
     // `ferristube_player::video` is `player::video`.

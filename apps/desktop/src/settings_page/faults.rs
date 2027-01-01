@@ -1,4 +1,4 @@
-use ferristube_log::{is_detailed, set_detailed};
+use ferristube_log::{has_details, is_detailed, set_detailed};
 use gpui::prelude::*;
 use gpui::{Context, Div, Role, div};
 
@@ -18,6 +18,12 @@ pub const REPORT: (&str, &str, &str) = (
     "One text file with what FerrisTube did the last times, and facts about your computer. It leaves out your account, \
      passwords, searches and titles. Read it, then decide who gets it. FerrisTube never sends it.",
 );
+// The second way to save one, and what the first one says as long as there is something to leave out.
+const WITHOUT_IDS: &str = "save-report-without-ids";
+const WITH_IDS: &str = "One text file with what FerrisTube did the last times, and facts about your computer. \"Detailed \
+                        logging\" was on, so it also has the IDs of videos and channels you opened. It leaves out your \
+                        account, passwords, searches and titles. Read it, then decide who gets it. FerrisTube never \
+                        sends it.";
 pub const LOGS: (&str, &str, &str) =
     ("open-logs", "Log folder", "FerrisTube keeps the logs of the last five times it was open, 10 MB at most.");
 pub const DETAILED: (&str, &str, &str) = (
@@ -34,8 +40,16 @@ impl SettingsPage {
             .reachable(button(id, "Save", theme), id, true)
             .role(Role::Button)
             .aria_label(name)
-            .on_click(cx.listener(|_, _, _, cx| Self::save_report(cx)));
-        let report = self.marked(row("save-report-row", name, Some(note), theme).child(save), id, theme, cx);
+            .on_click(cx.listener(|_, _, _, cx| Self::save_report(true, cx)));
+        let without_ids = has_details().then(|| {
+            self.reachable(button(WITHOUT_IDS, "Save without IDs", theme), WITHOUT_IDS, true)
+                .role(Role::Button)
+                .aria_label("Save a report without the IDs of videos and channels")
+                .on_click(cx.listener(|_, _, _, cx| Self::save_report(false, cx)))
+        });
+        let note = if without_ids.is_some() { WITH_IDS } else { note };
+        let buttons = div().flex_none().flex().flex_col().items_end().gap_2().child(save).children(without_ids);
+        let report = self.marked(row("save-report-row", name, Some(note), theme).child(buttons), id, theme, cx);
         let (id, name, note) = LOGS;
         let open = self
             .reachable(button(id, "Open", theme), id, true)
@@ -58,8 +72,8 @@ impl SettingsPage {
             .child(card(theme).child(report).child(issue).child(logs).child(detailed))
     }
 
-    fn save_report(cx: &mut Context<Self>) {
-        let saved = save_report(cx);
+    fn save_report(keeps_ids: bool, cx: &mut Context<Self>) {
+        let saved = save_report(keeps_ids, cx);
         cx.spawn(async move |this, cx| {
             let notice = match saved.await {
                 Saved::Yes => "Report saved. Read it before you share it.",

@@ -28,7 +28,7 @@ pub fn read_file<T: DeserializeOwned + Default>(path: &Path) -> Result<T> {
     if !path.is_file() {
         return Ok(T::default());
     }
-    ensure!(fs::metadata(path)?.len() <= MAX_SIZE, "{} is too long", path.display());
+    ensure!(fs::metadata(path)?.len() <= MAX_SIZE, "the file is too long");
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 

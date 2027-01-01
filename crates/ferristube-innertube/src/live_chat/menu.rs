@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::api::YouTube;
 use crate::edit::EditFailure;
 use crate::flag::ReportForm;
-use crate::json::{array, find, text};
+use crate::json::{array, find};
 use crate::live_chat::event::ChatEvent;
 use crate::menu::{MenuItem, Question, menu_items};
 
@@ -85,8 +85,8 @@ impl YouTube {
     pub async fn act_in_chat(&self, who: &Identity, action: &ChatAction) -> Result<Vec<ChatEvent>, EditFailure> {
         let answer = self.edit(who, action.endpoint, json!({"params": action.params})).await?;
         if answer["success"] == false || answer["errorMessage"].is_object() {
-            let reason = find(&answer["errorMessage"], "errorText").and_then(text);
-            return Err(EditFailure::Refused(anyhow!(reason.unwrap_or_else(|| "YouTube didn't do it".to_owned()))));
+            // Its reason can name somebody from the chat, and a failure ends up in the log.
+            return Err(EditFailure::Refused(anyhow!("YouTube didn't do it")));
         }
         Ok(array(&answer["actions"]).iter().filter_map(ChatEvent::read).collect())
     }

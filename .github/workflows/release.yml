@@ -259,7 +259,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
+    outputs:
+      symbols-until: ${{ steps.symbols.outputs.until }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -303,6 +306,17 @@ jobs:
                 --title "FerrisTube ${GITHUB_REF_NAME#v}"
               ;;
           esac
+      - name: Ask until when the symbols are there
+        id: symbols
+        # It's only for the reminder at the end, so a release doesn't fail over it.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.name | startswith("symbols-")) | .expires_at] | min // empty')
+          day=$(date --utc --date "${until:?there are no symbols}" '+%-d %B %Y')
+          echo "until=$day" >> "$GITHUB_OUTPUT"
 
   # Waits until a maintainer has looked at everything and says yes. Only then GitHub gives out the key.
   sign:
@@ -329,3 +343,16 @@ jobs:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
           UPDATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
         run: python3 -I .github/sign-release.py sign-on-github "$GITHUB_REF_NAME" --repository .
+      # Without them, nobody can read where this version crashed.
+      - name: Remind of the symbols
+        env:
+          UNTIL: ${{ needs.release.outputs.symbols-until }}
+        run: |
+          {
+            echo
+            echo "**Save the symbols once it's published.** GitHub keeps them until ${UNTIL:-90 days after the build}:"
+            echo
+            echo '```sh'
+            echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY --name symbols-windows --name symbols-android --dir ~/ferristube-symbols/${GITHUB_REF_NAME#v}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

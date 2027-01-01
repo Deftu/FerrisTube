@@ -120,8 +120,13 @@ git push origin v0.2.0
 4. Try the packages. On Android, install the new one over the last release, because Android can't go back. Write the release notes in the draft.
 5. Review the release on your own computer, as described below. The review gives the approval, and GitHub then signs the list of packages.
 6. Publish the draft once it has a file called `update.json.minisig`.
+7. Save the symbols of this version in a folder outside the repository. Without them, nobody can tell from a log where it crashed. The run's summary ends with this command, with the number of the run in it, and says when GitHub deletes them (after 90 days):
 
-Don't publish earlier. Installed apps ignore a version without that file, and nothing can be added to a published release, so you'd need a higher version.
+```sh
+gh run download RUN --repo Deftu/FerrisTube --name symbols-windows --name symbols-android --dir ~/ferristube-symbols/0.2.0
+```
+
+Don't publish before `update.json.minisig` is there. Installed apps ignore a version without it, and nothing can be added to a published release, so you'd need a higher version.
 
 From 0.2.0 on, nobody can change the files of a published release, because "immutable releases" is on in the repository's settings. If one is bad, publish a higher version. Apps never go back to a lower one.
 

@@ -15,7 +15,7 @@ const MAX_SHEETS: usize = 150;
 
 pub fn read_details(page: Watch, facts: VideoFacts, player: &Player, missing: Vec<String>) -> Details {
     let day = facts.published.as_deref().and_then(|time| time.get(..10)?.parse::<Date>().ok());
-    let day = day.or_else(|| written_day(page.exact_date.as_deref()?));
+    let day = day.or(page.published);
     let time = |time: Option<String>| time.and_then(|time| time.parse::<Timestamp>().ok());
     let chapters = page.chapters.into_iter().map(|chapter| Chapter {
         title: chapter.title,
@@ -61,12 +61,6 @@ pub fn read_details(page: Watch, facts: VideoFacts, player: &Player, missing: Ve
         comments: page.comments,
         missing,
     }
-}
-
-// Reads "Mar 5, 2007" and "Premiered Mar 5, 2007".
-fn written_day(text: &str) -> Option<Date> {
-    let start = text.rmatch_indices(' ').nth(2).map_or(0, |(space, _)| space + 1);
-    Date::strptime("%b %d, %Y", text.get(start..)?).ok()
 }
 
 // Reads "2,862,645,959 views", whatever stands between the digits.

@@ -445,7 +445,7 @@ impl WatchPage {
             let channel = &watch.channel;
             button.set(channel.id.clone().into(), channel.name.clone().into(), channel.is_subscribed, bell, cx);
         });
-        if let Some(date) = &watch.exact_date {
+        if let Some(date) = watch.exact_date.as_ref().filter(|_| watch.published.is_some()) {
             ExactDates::learn(&video_id, date, cx);
         }
         self.details = Some(Details::new(&video_id, watch, self.cards.clone()));

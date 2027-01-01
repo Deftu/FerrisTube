@@ -1,5 +1,6 @@
 use std::mem::take;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use ferristube_backend::Clicks;
 use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as Found};
@@ -50,6 +51,8 @@ pub struct Details {
     pub like_words: Option<SharedString>,
     like_words_with_yours: Option<SharedString>,
     pub exact_line: SharedString,
+    // Written like 2026-03-05.
+    pub published: Option<Arc<str>>,
     likes: Option<SharedString>,
     likes_with_yours: Option<SharedString>,
     pub like_status: LikeStatus,
@@ -110,6 +113,7 @@ impl Details {
             facts: [found.views, found.date].map(|fact| fact.map(Into::into)),
             like_words,
             like_words_with_yours,
+            published: found.published.map(|day| day.to_string().into()),
             exact_line: exact.into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
             likes: found.likes.map(Into::into),
             likes_with_yours: found.likes_when_liked.map(Into::into),

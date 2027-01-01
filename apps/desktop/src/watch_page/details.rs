@@ -26,7 +26,7 @@ use crate::cards::{avatar, hides_counts};
 use crate::collaborators::{Collaborators, SubscriptionChanged, opens_collaborators};
 use crate::context_menu::ContextMenu;
 use crate::downloads::{DownloadList, ListOrder, VideoOrder};
-use crate::exact_dates::local_date;
+use crate::exact_dates::shown_day;
 use crate::extensions::{Extensions, hides};
 use crate::find::{Texts, drawn};
 use crate::fonts::Headline;
@@ -109,8 +109,8 @@ struct LocalFacts {
 }
 
 impl LocalFacts {
-    fn new(date: &str, [views, exact_views]: [&Option<String>; 2]) -> Option<Self> {
-        let date = local_date(date)?;
+    fn new(date: &str, is_day: bool, [views, exact_views]: [&Option<String>; 2]) -> Option<Self> {
+        let date = shown_day(date, is_day)?;
         let line = |views: &Option<String>| line([views.as_deref(), Some(&date)]);
         Some(Self { facts: line(views), exact_facts: line(exact_views), date })
     }
@@ -178,7 +178,7 @@ impl Details {
         if is_new {
             self.facts = line([self.views.as_deref(), Some(&self.date)]);
             self.exact_facts = line([self.views.as_deref(), Some(&self.exact_date)]);
-            self.local = LocalFacts::new(&self.exact_date, [&self.views, &self.views]);
+            self.local = LocalFacts::new(&self.exact_date, false, [&self.views, &self.views]);
         }
         is_new
     }
@@ -189,7 +189,8 @@ impl Details {
         let channel = watch.channel;
         let shop = watch.on_website.shop.take().map(Into::into);
         let exact_date = watch.exact_date.as_deref();
-        let local = exact_date.and_then(|date| LocalFacts::new(date, [&watch.views, &watch.exact_views]));
+        let is_day = watch.published.is_some();
+        let local = exact_date.and_then(|date| LocalFacts::new(date, is_day, [&watch.views, &watch.exact_views]));
         let likes = watch.likes.map_or("Like".into(), SharedString::from);
         let date = watch.date.as_deref().map(shorten_age).unwrap_or_default();
         let channel_id = SharedString::from(channel.id);

@@ -11,8 +11,6 @@ use super::{Player, Stage};
 use crate::settings::Settings;
 use crate::user_extensions::{Heard, UserExtensions};
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 // What only the video's page says, made once for each page, and only if there is an extension.
 pub struct Facts {
     // Neither private nor unlisted.
@@ -22,16 +20,6 @@ pub struct Facts {
     chapters: Arc<[Chapter]>,
     description: Arc<str>,
     published: Option<Arc<str>>,
-}
-
-// "Mar 5, 2026" or "Premiered Mar 5, 2026" as 2026-03-05. Nothing for anything else.
-fn plain_date(text: &str) -> Option<Arc<str>> {
-    let mut words = text.rsplit(' ');
-    let year: u16 = words.next()?.parse().ok()?;
-    let day: u8 = words.next()?.strip_suffix(',')?.parse().ok().filter(|day| (1..=31).contains(day))?;
-    let month = words.next()?;
-    let month = MONTHS.iter().position(|name| *name == month)? + 1;
-    Some(format!("{year:04}-{month:02}-{day:02}").into())
 }
 
 impl Player {
@@ -48,7 +36,7 @@ impl Player {
             channel: watch.channel().map(|(id, name)| (SharedString::from(id.to_owned()), name.clone())),
             chapters: watch.chapters().iter().map(chapter).collect(),
             description: watch.description().into(),
-            published: watch.exact_line().rsplit(" · ").next().and_then(plain_date),
+            published: watch.published(),
         });
         cx.notify();
     }

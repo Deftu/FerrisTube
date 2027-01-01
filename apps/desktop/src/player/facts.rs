@@ -8,7 +8,6 @@ use gpui::{Context, SharedString};
 
 use super::view::PlayerView;
 use crate::cards::CardView;
-use crate::exact_dates::plain_date;
 
 // What only the video's page knows.
 #[derive(Default)]
@@ -51,7 +50,7 @@ impl PlayerView {
             is_public: Some(watch.is_public),
             channel: Some((watch.channel.id.clone().into(), watch.channel.name.clone().into())),
             description: watch.description.text.clone(),
-            published: watch.exact_date.as_deref().and_then(plain_date),
+            published: watch.published.map(|day| day.to_string().into()),
         };
         self.show_watermark_subscription(&watch.channel.id, watch.channel.is_subscribed);
         self.follow_channel_speed(cx);

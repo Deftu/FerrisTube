@@ -23,6 +23,7 @@ use std::cell::Cell;
 use std::mem::take;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -530,9 +531,9 @@ impl Watch {
         self.details.as_ref().map_or("", |details| &details.description.text)
     }
 
-    // The views and the date.
-    pub fn exact_line(&self) -> &str {
-        self.details.as_ref().map_or("", |details| &details.exact_line)
+    // Written like 2026-03-05.
+    pub fn published(&self) -> Option<Arc<str>> {
+        self.details.as_ref()?.published.clone()
     }
 
     pub fn chapters(&self) -> &[Chapter] {

@@ -1,9 +1,11 @@
 use anyhow::{Context, Result, ensure};
+use jiff::civil::Date;
 use serde_json::{Value, json};
 
 use crate::api::YouTube;
 use crate::bell::ChannelBell;
 use crate::cards::{Card, collect, handle};
+use crate::dates::{is_direction_mark, written};
 use crate::description::{Description, DescriptionSection};
 use crate::end_screen::end_videos;
 use crate::feed::Chip;
@@ -29,6 +31,8 @@ pub struct Watch {
     pub date: Option<String>,
     // Reads like "Mar 5, 2007".
     pub exact_date: Option<String>,
+    // The same day. Missing where a language writes the month as a word.
+    pub published: Option<Date>,
     pub hashtags: RichText,
     pub description: RichText,
     pub likes: Option<String>,
@@ -189,6 +193,7 @@ impl Watch {
         let mut related = Related::default();
         related.add(&page["secondaryResults"]);
         let details = Description::read(panels);
+        let exact_date = text(&primary["dateText"]);
 
         Self {
             title: text(&primary["title"]).unwrap_or_default(),
@@ -198,7 +203,8 @@ impl Watch {
                 .or_else(|| exact_views.clone()),
             exact_views,
             date: text(&primary["relativeDateText"]).or_else(|| text(&primary["dateText"])),
-            exact_date: text(&primary["dateText"]),
+            published: exact_date.as_deref().and_then(|date| written(date, &shown_day(panels))),
+            exact_date,
             hashtags: RichText::read(&primary["superTitleLink"]),
             description: RichText::read(match &secondary["attributedDescription"] {
                 Value::Null => &secondary["description"],
@@ -232,6 +238,13 @@ impl Watch {
                 .and_then(|section| text(&find(section, "globalConfiguration")?["params"])),
         }
     }
+}
+
+// How the description writes the day, without the year. A video from today has its age there instead.
+fn shown_day(panels: &Value) -> String {
+    let header = find(panels, "videoDescriptionHeaderRenderer").unwrap_or(&Value::Null);
+    let last = array(&header["factoid"]).last().map(|fact| &fact["factoidRenderer"]["label"]);
+    last.and_then(text).unwrap_or_default()
 }
 
 fn has_privacy_badge(badges: &Value) -> bool {
@@ -317,11 +330,6 @@ impl Collaborator {
             is_subscribed: state.and_then(|state| state["subscribed"].as_bool()),
         })
     }
-}
-
-// YouTube puts them around names, for languages that are written from right to left.
-fn is_direction_mark(letter: char) -> bool {
-    matches!(letter, '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')
 }
 
 impl Related {

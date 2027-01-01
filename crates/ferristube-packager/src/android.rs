@@ -10,6 +10,7 @@ use anyhow::{Context, Result, ensure};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::description::write_description;
 use crate::drawing::{draw, read_drawing};
 use crate::{Folders, VERSION, run};
 
@@ -51,6 +52,7 @@ pub fn build(folders: &Folders) -> Result<PathBuf> {
     run(Command::new(tools.build_tool("zipalign")).args(["-P", PAGE, "-f", "4"]).arg(&plain).arg(&aligned))?;
     let package = folders.output.join(format!("FerrisTube-{VERSION}-android-arm64.apk"));
     sign(folders, &tools, &aligned, &package)?;
+    write_description(&package, "android-arm64", Some(API))?;
     Ok(package)
 }
 

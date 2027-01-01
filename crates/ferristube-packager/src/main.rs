@@ -1,9 +1,11 @@
 mod android;
 mod app;
 mod archive;
+mod description;
 mod drawing;
 mod installer;
 mod ios;
+mod keys;
 mod linux;
 mod macos;
 mod notices;
@@ -16,7 +18,11 @@ use std::thread;
 
 use anyhow::{Context, Result, anyhow, ensure};
 
+use self::description::write_description;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+// The same as `MinVersion` in `installer.iss`.
+const OLDEST_WINDOWS: &str = "10.0.17763";
 
 pub struct Folders {
     pub repository: PathBuf,
@@ -39,6 +45,7 @@ fn main() -> Result<()> {
         repository,
     };
 
+    keys::check(&folders.repository)?;
     if android::is_wanted() {
         println!("{}", android::build(&folders)?.display());
         return Ok(());
@@ -68,8 +75,10 @@ fn main() -> Result<()> {
         let portable = archive::build(&folders, &format!("{name}-portable"));
         (portable, installer.join().unwrap_or_else(|_| Err(anyhow!("the installer's thread panicked"))))
     });
-    println!("{}", portable?.display());
-    println!("{}", installer?.display());
+    for (kind, package) in [("windows-zip", portable?), ("windows-setup", installer?)] {
+        write_description(&package, kind, Some(OLDEST_WINDOWS))?;
+        println!("{}", package.display());
+    }
     Ok(())
 }
 

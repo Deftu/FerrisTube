@@ -10,6 +10,8 @@ use crate::Folders;
 
 // The app looks for this file to know that it's portable.
 const MARKER: &str = "portable.txt";
+// Tells the app that it came from here, and so may look for new versions.
+const PACKAGE: (&str, &str) = ("package", "zip");
 
 pub fn build(folders: &Folders, name: &str) -> Result<PathBuf> {
     let path = folders.output.join(format!("{name}.zip"));
@@ -17,6 +19,8 @@ pub fn build(folders: &Folders, name: &str) -> Result<PathBuf> {
     let mut zip = ZipWriter::new(BufWriter::new(file));
     add_folder(&mut zip, &folders.contents, "FerrisTube")?;
     add_file(&mut zip, &folders.assets.join(MARKER), &format!("FerrisTube/{MARKER}"))?;
+    zip.start_file(format!("FerrisTube/{}", PACKAGE.0), SimpleFileOptions::default())?;
+    zip.write_all(PACKAGE.1.as_bytes())?;
     zip.finish()?.flush()?;
     Ok(path)
 }

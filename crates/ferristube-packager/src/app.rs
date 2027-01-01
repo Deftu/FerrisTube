@@ -14,7 +14,7 @@ const PROGRAM: &str = "ferristube.exe";
 const RECOGNIZER: [(&str, &str); 3] =
     [("GGML_NATIVE", "OFF"), ("CMAKE_POLICY_DEFAULT_CMP0091", "NEW"), ("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreaded")];
 // Puts Microsoft's C++ runtime into the program, because not every PC has it installed.
-const STATIC_RUNTIME: &str = r#"target."cfg(windows)".rustflags=["-Ctarget-feature=+crt-static"]"#;
+pub const STATIC_RUNTIME: &str = r#"target."cfg(windows)".rustflags=["-Ctarget-feature=+crt-static"]"#;
 // Every FFmpeg library contains the options it was built with.
 const NOT_SHAREABLE: &[u8] = b"--enable-nonfree";
 

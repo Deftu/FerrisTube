@@ -12,10 +12,13 @@ use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 use tar::{Builder, EntryType, Header};
 
+use crate::description::write_description;
 use crate::{Folders, VERSION, run};
 
 const ID: &str = "dev.deftu.FerrisTube";
 const PROGRAM: &str = "ferristube";
+// Tells the app that it came from here, and so may look for new versions and replace itself.
+const MARKER: (&str, &str) = ("package", "tar");
 // Shows the sign-in window. Only this one needs WebKitGTK, so the app starts on computers without it too.
 const WINDOW: &str = "ferristube-sign-in";
 const WINDOW_PACKAGE: &str = "ferristube-sign-in-sys";
@@ -48,6 +51,7 @@ pub fn build(folders: &Folders) -> Result<()> {
         create_dir_all(contents.join(folder))?;
     }
     add_programs(folders, &contents, is_trial)?;
+    write(contents.join("bin").join(MARKER.0), MARKER.1)?;
     add_libraries(&contents, is_trial)?;
     let assets = folders.assets.join("linux");
     add_file(&assets.join(format!("{ID}.desktop")), &contents.join(format!("share/applications/{ID}.desktop")))?;
@@ -59,10 +63,18 @@ pub fn build(folders: &Folders) -> Result<()> {
     let name = format!("FerrisTube-{VERSION}-linux-{ARCH}");
     let archive = folders.output.join(format!("{name}.tar.gz"));
     pack(&contents, &archive)?;
+    let oldest_system = if is_trial { None } else { Some(c_library()?) };
+    write_description(&archive, "linux-tar", oldest_system.as_deref())?;
     println!("{}", archive.display());
-    println!("{}", add_manifest(folders, &archive)?.display());
+    let manifest = add_manifest(folders, &archive)?;
+    write_description(&manifest, "linux-flatpak", None)?;
+    println!("{}", manifest.display());
     match find_image_tool() {
-        Some(tool) if !is_trial => println!("{}", build_image(folders, &contents, &tool, &name)?.display()),
+        Some(tool) if !is_trial => {
+            let image = build_image(folders, &contents, &tool, &name)?;
+            write_description(&image, "linux-appimage", oldest_system.as_deref())?;
+            println!("{}", image.display());
+        }
         _ => println!("no AppImage: it needs appimagetool, in APPIMAGETOOL or the PATH"),
     }
     Ok(())
@@ -234,6 +246,14 @@ fn add_manifest(folders: &Folders, archive: &Path) -> Result<PathBuf> {
     let path = folders.output.join(format!("{ID}.yml"));
     write(&path, manifest.replace("{ARCHIVE}", &name).replace("{SHA256}", &sum))?;
     Ok(path)
+}
+
+// The version of this computer's C library, such as 2.39. The programs need this one or a newer one.
+fn c_library() -> Result<String> {
+    let output = Command::new("getconf").arg("GNU_LIBC_VERSION").output().context("starting getconf")?;
+    let answer = String::from_utf8(output.stdout)?;
+    let version = answer.trim().strip_prefix("glibc ").context("this computer has another C library than glibc")?;
+    Ok(version.to_owned())
 }
 
 fn find_image_tool() -> Option<PathBuf> {

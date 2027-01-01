@@ -11,6 +11,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 
+use crate::description::write_description;
 use crate::{Folders, VERSION, run};
 
 const PROGRAM: &str = "ferristube";
@@ -68,11 +69,16 @@ pub fn build(folders: &Folders) -> Result<PathBuf> {
     icon::write(&folders.repository.join("apps/desktop/assets/logo.svg"), &bundle.resources.join("FerrisTube.icns"))?;
     build_program(folders, &bundle.program)?;
     let copied = libraries::add(&bundle.program, &bundle.libraries)?;
-    bundle.describe(&assets, &libraries::oldest_system(&copied, OLDEST_SYSTEM)?)?;
+    let oldest_system = libraries::oldest_system(&copied, OLDEST_SYSTEM)?;
+    bundle.describe(&assets, &oldest_system)?;
     licenses::add(folders, &bundle.resources, &copied)?;
+    // Tells the app that it came from here, and so may look for new versions.
+    write(bundle.resources.join("package"), "dmg")?;
     // Everything that changes a file breaks its signature, so this comes last.
     signature::add(&bundle.root, &copied, &assets.join("entitlements.plist"))?;
-    pack(folders, &bundle.root)
+    let image = pack(folders, &bundle.root)?;
+    write_description(&image, if ARCH == "aarch64" { "mac-arm64" } else { "mac-x64" }, Some(&oldest_system))?;
+    Ok(image)
 }
 
 fn build_program(folders: &Folders, to: &Path) -> Result<()> {

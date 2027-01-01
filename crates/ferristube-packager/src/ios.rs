@@ -1,4 +1,4 @@
-use std::env::{args, var_os};
+use std::env::{args, var, var_os};
 use std::fs::{File, copy as copy_file, create_dir_all, read_dir, read_to_string, remove_dir_all, write};
 use std::io::copy;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,9 @@ use resvg::usvg::Tree;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::description::write_description;
 use crate::drawing::{draw_all, read_drawing, read_drawing_in};
+use crate::keys::is_release;
 use crate::{Folders, VERSION, run};
 
 // What Cargo calls the program, and what it's called in the app.
@@ -30,6 +32,7 @@ const SIZES: [(&str, u32); 5] = [
 // The same as what a launcher shows on Android.
 const MARGIN: f32 = 1.0 / 9.0;
 const YOUTUBE_MARGIN: f32 = 0.15;
+const REPOSITORY: &str = "Deftu/FerrisTube";
 const RUNNABLE: u32 = 0o755;
 const READABLE: u32 = 0o644;
 
@@ -105,6 +108,7 @@ pub fn build(folders: &Folders) -> Result<PathBuf> {
     }
     let package = folders.output.join(format!("FerrisTube-{VERSION}-ios-unsigned.ipa"));
     pack(&work, &package)?;
+    write_description(&package, "ios-arm64", Some(OLDEST_SYSTEM))?;
     Ok(package)
 }
 
@@ -149,11 +153,17 @@ fn describe(folders: &Folders, kind: &Kind, app: &Path) -> Result<()> {
         .replace("@VERSION@", VERSION)
         .replace("@SYSTEM@", OLDEST_SYSTEM)
         .replace("@PLATFORM@", kind.platform)
-        .replace("@SDK@", kind.sdk);
+        .replace("@SDK@", kind.sdk)
+        .replace("@PUBLISHED@", if is_published(kind) { "yes" } else { "no" });
     let path = app.join("Info.plist");
     write(&path, info)?;
     write(app.join("PkgInfo"), "APPL????")?;
     run(Command::new("plutil").arg("-lint").arg(path))
+}
+
+// A release of somebody else's copy of the repository has its own packages, which aren't the ones that the app looks for.
+fn is_published(kind: &Kind) -> bool {
+    kind.sdk == PHONE.sdk && is_release() && var("GITHUB_REPOSITORY").is_ok_and(|name| name == REPOSITORY)
 }
 
 struct AppIcon {

@@ -4,4 +4,7 @@ use gpui::{App, Application};
 pub fn run_until_end(app: Application, start: impl FnOnce(&mut App) + 'static, end: impl FnOnce() + 'static) {
     app.run(start);
     end();
+    // The program ends either way, only later.
+    #[cfg(windows)]
+    let _ = crate::hurry_last_threads();
 }

@@ -46,15 +46,16 @@ impl Away {
 
     // Once nothing goes on any more.
     fn tell(&mut self) {
-        let (told, what) = match (self.failed.take(), self.finished.take()) {
-            (Some(failed), _) => (failed, "didn't download"),
-            (None, Some(finished)) => (finished, "downloaded"),
+        let (told, has_failed) = match (self.failed.take(), self.finished.take()) {
+            (Some(failed), _) => (failed, true),
+            (None, Some(finished)) => (finished, false),
             (None, None) => return,
         };
         self.has_told = true;
         match told {
-            (title, 1) => tell_downloaded(&title, if what == "downloaded" { "Downloaded" } else { "Didn't download" }),
-            (_, count) => tell_downloaded(&format!("{count} videos {what}"), ""),
+            (title, 1) => tell_downloaded(&title, if has_failed { "Didn't download" } else { "Downloaded" }),
+            (_, count) if has_failed => tell_downloaded(&format!("{count} videos didn't download"), ""),
+            (_, count) => tell_downloaded(&format!("{count} videos downloaded"), ""),
         }
     }
 }

@@ -23,7 +23,8 @@ pub fn delete_question(title: &str) -> Question {
     }
 }
 
-// "12 videos • 3 views" with fewer videos. In another language it stays as it is.
+// "12 videos • 3 views" with fewer videos. In another language the number of videos, which comes first, is left out once
+// it's wrong.
 pub fn without_videos(details: &str, removed: usize) -> String {
     let part = |part: &str| {
         let count = part.strip_suffix(" videos").or_else(|| part.strip_suffix(" video"))?;
@@ -34,6 +35,14 @@ pub fn without_videos(details: &str, removed: usize) -> String {
             count => format!("{} videos", grouped(count)),
         })
     };
+    let is_english = details.split(" • ").any(|part| part.ends_with(" videos") || part.ends_with(" video"));
+    if !is_english && removed > 0 {
+        let mut parts: Vec<_> = details.split(" • ").collect();
+        if let Some(videos) = parts.iter().position(|part| part.contains(char::is_numeric)) {
+            parts.remove(videos);
+        }
+        return parts.join(" • ");
+    }
     let parts = details.split(" • ").map(|text| part(text).unwrap_or_else(|| text.to_owned()));
     parts.collect::<Vec<_>>().join(" • ")
 }

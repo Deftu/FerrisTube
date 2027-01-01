@@ -294,8 +294,8 @@ impl Home {
 
     // Whether something new came out in the subscriptions.
     pub fn set_news(&mut self, has_news: bool, cx: &mut Context<Self>) {
-        let names = [("Home", false), ("Subs", has_news)];
-        let names = names.into_iter().filter(|(name, _)| *name == "Home" || !SUBSCRIPTIONS_IN_BAR);
+        let subscriptions = (!SUBSCRIPTIONS_IN_BAR).then_some(("Subs", has_news));
+        let names = [("Home", false)].into_iter().chain(subscriptions);
         let topics = TOPICS[..TOPICS_SHOWN].iter().map(|(name, _)| (*name, false)).chain([("More", false)]);
         let all = names.chain(topics.filter(|_| !self.sieve.hides_chips()));
         self.tabs = all.map(|(name, has_news)| FeedTab { name: name.into(), has_news }).collect();

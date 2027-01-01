@@ -106,8 +106,11 @@ impl Header {
     }
 
     pub fn count_removed(&mut self, removed: usize) {
-        self.details = self.all_details.as_deref().map(|details| without_videos(details, removed).into());
-        self.details_without_views = self.details.as_deref().map(without_views);
+        let all = self.all_details.as_deref();
+        let details = all.map(|details| without_videos(details, removed).into());
+        // The views have to go first, as they are found by what is in front of them.
+        self.details_without_views = all.map(|details| without_videos(&without_views(details), removed).into());
+        self.details = details;
     }
 }
 

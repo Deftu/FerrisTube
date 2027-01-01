@@ -19,13 +19,15 @@ pub struct CardDetails {
 
 impl CardDetails {
     // The first `views_length` bytes of `details` are the views.
-    pub fn new(details: &str, views_length: usize) -> Self {
+    pub fn new(details: &str, views_length: usize, has_bare_views: bool) -> Self {
         let (count, rest) = details.split_at_checked(views_length).unwrap_or(("", details));
-        let short = count.strip_suffix(" views").or_else(|| count.strip_suffix(" view")).unwrap_or(count);
-        let is_views = short.starts_with(|c: char| c.is_ascii_digit()) && !short.contains(' ');
+        // In another language the word stays, and then says what the icon would.
+        let number = count.strip_suffix(" views").or_else(|| count.strip_suffix(" view"));
+        let number = number.filter(|number| number.starts_with(|c: char| c.is_ascii_digit()) && !number.contains(' '));
+        let is_views = has_bare_views || number.is_some();
         let rest: Vec<_> = rest.split(DOT).filter(|part| !part.is_empty()).map(shorten_age).collect();
         Self {
-            count: (!count.is_empty()).then(|| if is_views { short.to_owned() } else { count.to_owned() }.into()),
+            count: (!count.is_empty()).then(|| number.unwrap_or(count).to_owned().into()),
             is_views,
             rest: (!rest.is_empty()).then(|| rest.join("  ").into()),
         }

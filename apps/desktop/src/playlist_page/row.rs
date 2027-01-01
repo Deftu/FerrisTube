@@ -42,7 +42,9 @@ pub struct Row {
 
 impl Row {
     pub fn new(video: PlaylistVideo, playlist: SharedString) -> Self {
-        let details = CardDetails::new(video.video.details.as_deref().unwrap_or_default(), video.video.views_length);
+        let found = &video.video;
+        let details = found.details.as_deref().unwrap_or_default();
+        let details = CardDetails::new(details, found.views_length, found.has_bare_views);
         let card = VideoCard::from(video.video).on_page();
         let subject = card.subject(Some(playlist));
         Self { video: card, subject, details, edits: video.edits, shift: Transition::at(0.0) }

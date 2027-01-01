@@ -226,7 +226,7 @@ impl VideoCard {
             line: video
                 .details
                 .as_deref()
-                .map(|details| CardDetails::new(details, video.views_length))
+                .map(|details| CardDetails::new(details, video.views_length, video.has_bare_views))
                 .unwrap_or_default(),
             details: video.details.map(Into::into),
             snippet: video.snippet.map(Into::into),

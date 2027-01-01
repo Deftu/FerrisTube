@@ -46,6 +46,8 @@ pub struct FoundVideo {
     pub details: Option<String>,
     // How much of `details`, from its start, is the number of views.
     pub views_length: usize,
+    // They are only a number then, and YouTube shows an icon in front of it.
+    pub has_bare_views: bool,
     pub snippet: Option<String>,
     pub length: Option<String>,
     // `length` says "LIVE" then.
@@ -231,6 +233,7 @@ fn read_video(video: &Value) -> Option<FoundVideo> {
         is_verified: is_verified(&video["ownerBadges"]),
         details: join(&details),
         views_length,
+        has_bare_views: false,
         snippet: snippet.or(Some(&video["descriptionSnippet"])).and_then(text),
         length: text(&video["lengthText"]).or_else(|| text(&status?["text"])),
         is_live: status.is_some_and(|status| status["style"] == "LIVE"),
@@ -319,6 +322,7 @@ fn read_video_lockup(lockup: &Value) -> Option<FoundVideo> {
             Some(views) if starts_with_views => views.len(),
             _ => views_length(&details, is_live),
         },
+        has_bare_views: starts_with_views,
         snippet: snippets.first().and_then(|row| text(&row["metadataParts"][0]["text"])),
         length: badge.and_then(|badge| text(&badge["text"])),
         is_live,

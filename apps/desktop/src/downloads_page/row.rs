@@ -290,7 +290,7 @@ impl DownloadsPage {
             State::Failed(problem) => again(problem),
             _ => (Icon::Pause, "Pause"),
         };
-        let goes_on = name == "Pause";
+        let goes_on = !matches!(text.item.state, State::Paused(_) | State::Failed(_));
         let main = round_button(name, icon, name, theme).on_click(
             cx.listener(move |this, _, _, cx| if goes_on { this.pause(id, cx) } else { this.resume(id, cx) }),
         );

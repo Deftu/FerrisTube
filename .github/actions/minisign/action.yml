@@ -1,0 +1,18 @@
+name: Install minisign
+description: Puts minisign into the PATH, on Linux
+
+runs:
+  using: composite
+  steps:
+    - name: Install minisign
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        NAME: minisign-2.0.1-linux.tar.gz
+        SUM: a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
+      run: |
+        curl --fail --silent --show-error --location --retry 3 --remote-name \
+          "https://github.com/jedisct1/minisign/releases/download/2.0.1/$NAME"
+        echo "$SUM  $NAME" | sha256sum --check
+        tar --extract --gzip --file "$NAME" minisign-linux/x86_64/minisign
+        echo "$PWD/minisign-linux/x86_64" >> "$GITHUB_PATH"

@@ -107,7 +107,8 @@ runs:
 
     - name: Look for a finished FFmpeg (Android)
       id: ffmpeg
-      if: inputs.target == 'android'
+      # A release never takes anything from a cache. Everything that ran on `main` could have changed one.
+      if: inputs.target == 'android' && github.ref_type != 'tag'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ffmpeg-android
@@ -151,7 +152,7 @@ runs:
 
     - name: Look for a finished FFmpeg (iPhone)
       id: ffmpeg-iphone
-      if: inputs.target == 'iphone'
+      if: inputs.target == 'iphone' && github.ref_type != 'tag'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ffmpeg-iphone
@@ -188,6 +189,7 @@ runs:
         key: ${{ steps.ffmpeg-iphone.outputs.cache-primary-key }}
 
     - name: Cache dependencies
+      if: github.ref_type != 'tag'
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         save-if: ${{ github.ref == 'refs/heads/main' }}

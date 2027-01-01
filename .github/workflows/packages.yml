@@ -82,6 +82,7 @@ jobs:
             target/dist/*.AppImage
             target/dist/*.yml
             target/dist/*.dmg
+            target/dist/*.json
           if-no-files-found: error
           # They're compressed already.
           compression-level: 0
@@ -113,7 +114,9 @@ jobs:
         with:
           # A release takes everything that begins with FerrisTube, which this mustn't.
           name: Android-test-key
-          path: target/dist/*-test-key.apk
+          path: |
+            target/dist/*-test-key.apk
+            target/dist/*.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -141,7 +144,9 @@ jobs:
         with:
           # Whoever installs it has to sign it. AltStore, SideStore and Sideloadly do that.
           name: iPhone-not-signed
-          path: target/dist/*-ios-unsigned.ipa
+          path: |
+            target/dist/*.ipa
+            target/dist/*.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

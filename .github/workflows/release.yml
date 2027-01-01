@@ -12,26 +12,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  version:
-    name: Check the version
+  # What it finds is on the page of the run, for whoever lets it sign later.
+  check:
+    name: Check the tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    outputs:
+      certificate: ${{ steps.check.outputs.certificate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare the tag with Cargo.toml
+          fetch-depth: 0
+      - name: Check who signed it, and what has changed
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(cargo metadata --format-version 1 --no-deps \
-            | jq --raw-output '.packages[] | select(.name == "ferristube") | .version')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version."
-            exit 1
-          fi
+          # The checkout leaves the tag without its signature.
+          git fetch --force --tags origin
+          python3 -I .github/sign-release.py check "$GITHUB_REF_NAME" --repository .
 
-  # Else a wrong password would only show once everything is built.
+  # Else a wrong password or another key would only show once everything is built.
   key:
     name: Check the key
+    needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -41,19 +46,28 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # The one that the app has to have, or it never looks for updates.
+          CERTIFICATE: ${{ needs.check.outputs.certificate }}
         run: |
           if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
             echo '::error::The environment android-signing needs ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD.'
             exit 1
           fi
+          set -o pipefail
           umask 077
           trap 'rm -f "$RUNNER_TEMP/keystore"' EXIT
           printf %s "$KEYSTORE" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/keystore"
-          keytool -list -keystore "$RUNNER_TEMP/keystore" -storepass:env PASSWORD
+          keytool -list -keystore "$RUNNER_TEMP/keystore" -storepass:env PASSWORD | tee "$RUNNER_TEMP/list"
+          found=$(grep --only-matching --extended-regexp '([0-9A-F]{2}:){31}[0-9A-F]{2}' "$RUNNER_TEMP/list" \
+            | tr --delete : | tr '[:upper:]' '[:lower:]')
+          if [ -z "$CERTIFICATE" ] || [ "$found" != "$CERTIFICATE" ]; then
+            echo "::error::The key has the certificate $found, but the app expects $CERTIFICATE. CONTRIBUTING.md says what to do."
+            exit 1
+          fi
 
   packages:
     name: Packages
-    needs: [version, key]
+    needs: key
     uses: ./.github/workflows/packages.yml
 
   android:
@@ -90,16 +104,158 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: FerrisTube-Android
-          path: apk/*.apk
+          path: |
+            apk/*.apk
+            apk/*.json
           if-no-files-found: error
           # For a second try.
           overwrite: true
           compression-level: 0
           retention-days: 14
 
+  list:
+    name: List the packages
+    needs: [packages, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {}
+    # Nothing from the repository runs here, or in the two jobs after it.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          pattern: FerrisTube-*
+      # Whoever installs it has to sign it, so it stays as it is.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: iPhone-not-signed
+          path: artifacts/iPhone-not-signed
+      - name: Write update.json
+        run: |
+          mkdir packages kinds
+          for file in artifacts/*/*; do
+            name=${file##*/}
+            case $name in *.json) folder=kinds ;; *) folder=packages ;; esac
+            if [ -e "$folder/$name" ]; then
+              echo "::error::Two jobs have made $name."
+              exit 1
+            fi
+            mv "$file" "$folder/"
+          done
+          ls -l packages
+          jq --slurp add kinds/*.json > kinds.json
+          for kind in windows-setup windows-zip mac-arm64 linux-appimage linux-tar linux-flatpak android-arm64 ios-arm64; do
+            name=$(jq --raw-output --arg kind "$kind" '.[$kind].file // empty' kinds.json)
+            if [ -z "$name" ] || [ ! -s "packages/$name" ]; then
+              echo "::error::The package for $kind is missing."
+              exit 1
+            fi
+          done
+          if ! diff <(jq --raw-output '.[].file' kinds.json | sort) <(ls packages | sort); then
+            echo '::error::Some files have no description, or some descriptions have no file.'
+            exit 1
+          fi
+          (cd packages && sha256sum -- *) > sums
+          (cd packages && stat --format '%s  %n' -- *) > sizes
+          # The app trusts this list once it's signed, which happens on the computer of whoever publishes the release.
+          jq --null-input --arg version "${GITHUB_REF_NAME#v}" --arg published "$(date --utc +%Y-%m-%d)" \
+            --slurpfile kinds kinds.json --rawfile sums sums --rawfile sizes sizes '
+              def by_name: split("\n") | map(select(. != "") | split("  ") | {key: .[1], value: .[0]}) | from_entries;
+              ($sums | by_name) as $sums | ($sizes | by_name) as $sizes
+              | {$version, $published, packages: ($kinds[0] | map_values(
+                  {file, size: ($sizes[.file] | tonumber), sha256: $sums[.file]} + (. | del(.file))))}
+            ' > update.json
+          cat update.json
+      - name: Write altstore.json
+        shell: python
+        run: |
+          import json, os, plistlib, re, zipfile
+
+          with open('update.json') as file:
+              release = json.load(file)
+          package = release['packages']['ios-arm64']
+          with zipfile.ZipFile(f"packages/{package['file']}") as archive:
+              paths = [path for path in archive.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Info\.plist', path)]
+              assert len(paths) == 1, f'the IPA has {len(paths)} apps'
+              info = plistlib.loads(archive.read(paths[0]))
+          assert info['CFBundleShortVersionString'] == release['version'], 'the IPA has another version'
+
+          site = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+          tag = os.environ['GITHUB_REF_NAME']
+          name = info['CFBundleDisplayName']
+          source = {
+              'name': name,
+              'subtitle': 'A YouTube app for your computer and your phone',
+              'website': site,
+              'tintColor': '#F4511E',
+              'apps': [{
+                  'name': name,
+                  'bundleIdentifier': info['CFBundleIdentifier'],
+                  'developerName': os.environ['GITHUB_REPOSITORY_OWNER'],
+                  'subtitle': 'Watch YouTube in an app of its own',
+                  'localizedDescription': 'Videos, Shorts, live streams, playlists and downloads. '
+                      'FerrisTube is not affiliated with YouTube or Google.',
+                  'iconURL': f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{tag}/docs/icon.png",
+                  'tintColor': '#F4511E',
+                  'category': 'photo-video',
+                  'versions': [{
+                      'version': info['CFBundleShortVersionString'],
+                      'buildVersion': info['CFBundleVersion'],
+                      'date': release['published'],
+                      'localizedDescription': f'What is new: {site}/releases/tag/{tag}',
+                      'downloadURL': f"{site}/releases/download/{tag}/{package['file']}",
+                      'size': package['size'],
+                      'minOSVersion': info['MinimumOSVersion'],
+                  }],
+                  # AltStore refuses an app that asks for more than this says. Nobody has signed ours, so it has no
+                  # entitlements yet.
+                  'appPermissions': {
+                      'entitlements': [],
+                      'privacy': {key: text for key, text in info.items() if key.endswith('UsageDescription')},
+                  },
+              }],
+              'news': [],
+          }
+          with open('altstore.json', 'w') as file:
+              json.dump(source, file, indent=2)
+          print(json.dumps(source, indent=2))
+      - name: Add checksums
+        run: |
+          cp update.json altstore.json packages/
+          (cd packages && sha256sum -- *) > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Release-list
+          path: |
+            update.json
+            altstore.json
+            SHA256SUMS
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  # Proves that the files come from this workflow and this commit. Whoever signs update.json checks that first.
+  attest:
+    name: Attest the packages
+    needs: list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Release-list
+          path: list
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: list/SHA256SUMS
+
   release:
     name: Draft the release
-    needs: [packages, android]
+    needs: attest
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -110,43 +266,66 @@ jobs:
           path: packages
           pattern: FerrisTube-*
           merge-multiple: true
-      # Whoever installs it has to sign it, so it stays as it is.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: iPhone-not-signed
           path: packages
-      - name: Check that no package is missing
-        working-directory: packages
-        run: |
-          ls -l
-          name=FerrisTube-${GITHUB_REF_NAME#v}
-          for package in "$name"-{x64-setup.exe,x64-portable.zip,linux-x86_64.AppImage,linux-x86_64.tar.gz} \
-            "$name"-{apple-silicon.dmg,android-arm64.apk,ios-unsigned.ipa} dev.deftu.FerrisTube.yml; do
-            if [ ! -s "$package" ]; then
-              echo "::error::$package is missing."
-              exit 1
-            fi
-          done
-      - name: Add checksums
-        working-directory: packages
-        run: |
-          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
-          mv "$RUNNER_TEMP/SHA256SUMS" .
-      # A person looks at it and publishes it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Release-list
+          path: packages
       - name: Create the draft
+        working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          sha256sum --check --strict SHA256SUMS
+          mapfile -t files < <(cut --characters 67- SHA256SUMS)
+          files+=(SHA256SUMS)
           # GitHub allows two drafts for one tag, so a second try fills the first one again.
           case $(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2> /dev/null) in
-            true) gh release upload "$GITHUB_REF_NAME" packages/* --clobber ;;
+            true)
+              # A signature from the first try, and files that have another name now.
+              gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > there
+              grep --invert-match --line-regexp --fixed-strings --file <(printf '%s\n' "${files[@]}") there > old || true
+              while read -r name; do
+                gh release delete-asset "$GITHUB_REF_NAME" "$name" --yes
+              done < old
+              gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+              ;;
             false)
               echo "::error::$GITHUB_REF_NAME is published already."
               exit 1
               ;;
             *)
-              gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --notes '' \
+              gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --notes '' \
                 --title "FerrisTube ${GITHUB_REF_NAME#v}"
               ;;
           esac
+
+  # Waits until a maintainer has looked at everything and says yes. Only then GitHub gives out the key.
+  sign:
+    name: Sign the list
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Only with this right GitHub shows a draft, and takes a file for it.
+      contents: write
+      attestations: read
+    environment: update-signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git fetch --force --tags origin
+      - uses: ./.github/actions/minisign
+      # Checks the draft again, as it could have changed while it waited. A maintainer publishes it.
+      - name: Sign the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          UPDATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+        run: python3 -I .github/sign-release.py sign-on-github "$GITHUB_REF_NAME" --repository .

@@ -1,6 +1,7 @@
 package dev.deftu.ferristube;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.Intent;
@@ -28,6 +29,19 @@ final class Phone {
     static boolean isOnBattery(Context context) {
         Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0;
+    }
+
+    /** The app has no window of its own then, so Android has to show it. */
+    static void sayCannotDraw(Context context) {
+        MainActivity.onScreen(activity -> {
+            activity.giveUpDrawing();
+            new AlertDialog.Builder(activity)
+                .setTitle("FerrisTube doesn't run on this phone")
+                .setMessage("It needs Vulkan or OpenGL ES 3 to draw, and this phone has neither.")
+                .setPositiveButton("Close", null)
+                .setOnDismissListener(dialog -> activity.finish())
+                .show();
+        });
     }
 
     /** Also true for a hotspot that the person marked as metered. */

@@ -15,8 +15,8 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
 pub use android::{
-    announce, device_name, haptic, is_on_mobile_data, languages, launch, licence, licences, save_picture, shows_copies,
-    turn,
+    announce, device_name, haptic, is_on_mobile_data, languages, launch, licence, licences, save_picture,
+    say_cannot_draw, shows_copies, turn,
 };
 pub use downloads::{
     DownloadNotice, DownloadPress, ask_for_notifications, download_presses, forget_downloaded, show_downloads,
@@ -75,6 +75,10 @@ pub enum Haptic {
 // A computer has nothing to feel.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn haptic(_: Haptic) {}
+
+// Nothing of the app can say it if it gets no window to draw into.
+#[cfg(not(target_os = "android"))]
+pub fn say_cannot_draw() {}
 
 // Whether the system itself says that something was copied.
 #[cfg(not(target_os = "android"))]

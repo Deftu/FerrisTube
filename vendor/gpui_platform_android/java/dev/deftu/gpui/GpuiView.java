@@ -77,6 +77,7 @@ public final class GpuiView extends SurfaceView
     private boolean hasSurface;
     /** Android waits for this before it shows the surface. Null once it has run. */
     private Runnable onDrawn;
+    private boolean canDraw = true;
     private boolean isFrameRequested;
     /** When a frame that may wait is due, by {@link SystemClock#uptimeMillis}. 0 for none. */
     private long frameDue;
@@ -179,11 +180,17 @@ public final class GpuiView extends SurfaceView
     @Override
     public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable onDrawn) {
         sayDrawn();
-        if (Native.drawNow(id)) {
+        if (!canDraw || Native.drawNow(id)) {
             onDrawn.run();
         } else {
             this.onDrawn = onDrawn;
         }
+    }
+
+    /** Android shows no window of the app, not even one of its own, as long as it waits for the first frame. */
+    void giveUpDrawing() {
+        canDraw = false;
+        sayDrawn();
     }
 
     private void sayDrawn() {

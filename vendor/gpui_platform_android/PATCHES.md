@@ -14,7 +14,8 @@ GPUI has no crate for Android yet. This one began as the draft
 ## Added
 
 - The system's start screen stays until the first frame is there (`GpuiView.surfaceRedrawNeededAsync`), so nothing black shows
-  between them.
+  between them. An app that gets no window to draw into calls `GpuiActivity.giveUpDrawing`. Until then, Android wouldn't
+  show a dialog either.
 - Frames only when GPUI asks for one, up to the display's fastest rate while something moves (`GpuiView.setFast`). One for the
   next picture of a video waits until that is due (`GpuiView.requestFrameAfter`).
 - The keyboard with composition: `GpuiInputConnection.java`, `text_session.rs`, `text_edits.rs`, `input_settings.rs`. The text

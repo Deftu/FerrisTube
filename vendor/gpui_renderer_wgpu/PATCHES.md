@@ -41,6 +41,8 @@ video surfaces, for Linux and Android:
   first video, the new device starts one step further. The log says so once for each step.
 - `src/wgpu_context.rs`: logs the first errors of a device, because the last one is often only a consequence.
 - `src/wgpu_context.rs`: asks for `TEXTURE_FORMAT_16BIT_NORM` where the graphics card has it.
+- `src/wgpu_context.rs`: on Android, `WgpuContext::instance` has either Vulkan or OpenGL, never both, as only one of them can
+  have the window.
 - `src/android_fonts.rs`: Android's fonts and which one to take for each script, because `cosmic-text` knows neither.
   `src/cosmic_text_system.rs` uses it on Android, and `Cargo.toml` has `sys-locale` and `unicode-script` for it.
 - `src/wgpu_hardware_buffer.rs` and its folder, only for Android: takes the buffers that MediaCodec writes into. wgpu has

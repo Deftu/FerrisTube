@@ -112,6 +112,11 @@ public class GpuiActivity extends Activity {
         window.setNavigationBarContrastEnforced(false);
     }
 
+    /** For an app that gets no window to draw into, and wants Android to say so. On the main thread. */
+    public void giveUpDrawing() {
+        view.giveUpDrawing();
+    }
+
     void setBackEnabled(boolean isEnabled) {
         back.setEnabled(isEnabled);
     }

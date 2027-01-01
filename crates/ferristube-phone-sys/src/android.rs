@@ -46,6 +46,12 @@ pub fn haptic(haptic: Haptic) {
     }
 }
 
+pub fn say_cannot_draw() {
+    if let Err(error) = call_static("Phone", "sayCannotDraw", &[]) {
+        log::warn!("nobody was told that the app can't draw: {error:#}");
+    }
+}
+
 // From Android 13 on, the system shows what was copied, and tells screen readers.
 pub fn shows_copies() -> bool {
     call_static_bool("Phone", "showsCopies", &[]).unwrap_or_else(|error| {

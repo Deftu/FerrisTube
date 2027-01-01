@@ -82,12 +82,12 @@ use ferristube_account::Account;
 use ferristube_backend::{Backend, Images, KnownWords};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
-use ferristube_phone_sys::{Folders, phone_app};
+use ferristube_phone_sys::{Folders, phone_app, say_cannot_draw};
 use ferristube_ui::fonts;
 use ferristube_ui::icons::Assets;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::prelude::*;
-use gpui::{App, Global, TaskExt, WindowOptions};
+use gpui::{App, Global, WindowOptions};
 use reqwest::Client;
 use tokio::runtime::Runtime;
 
@@ -132,8 +132,14 @@ fn start(folders: Folders, cx: &mut App) -> Result<()> {
     prepare(backend, client, folders, cx);
     // Nobody can sign a release yet, so this copy doesn't look for any.
     look_for_updates(|| None, cx);
-    cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)))
-        .detach_and_log_err(cx);
+    let opened = cx.open_window(WindowOptions::default(), |window, cx| cx.new(|cx| Shell::new(links, window, cx)));
+    cx.spawn(async move |_| {
+        if let Err(error) = opened.await {
+            log::error!("opening the window: {error:#}");
+            say_cannot_draw();
+        }
+    })
+    .detach();
     Ok(())
 }
 

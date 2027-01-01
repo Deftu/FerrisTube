@@ -135,6 +135,20 @@ pub struct CompositorGpuHint {
     pub device_id: u32,
 }
 
+// Every window there has the same one, which holds nothing.
+#[cfg(target_os = "android")]
+#[derive(Debug)]
+struct AndroidDisplay;
+
+#[cfg(target_os = "android")]
+impl raw_window_handle::HasDisplayHandle for AndroidDisplay {
+    fn display_handle(
+        &self,
+    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+        Ok(raw_window_handle::DisplayHandle::android())
+    }
+}
+
 impl WgpuContext {
     #[cfg(not(target_family = "wasm"))]
     pub fn new(
@@ -505,8 +519,29 @@ impl WgpuContext {
 
     #[cfg(not(target_family = "wasm"))]
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
+        // Android's Vulkan takes the window for itself as soon as it has a surface for it, even if no graphics card can use
+        // it. OpenGL would never get the window then.
+        #[cfg(target_os = "android")]
+        {
+            drop(display);
+            let vulkan = Self::instance_with(wgpu::Backends::VULKAN, Some(Box::new(AndroidDisplay)));
+            if !gpui::block_on(vulkan.enumerate_adapters(wgpu::Backends::VULKAN)).is_empty() {
+                return vulkan;
+            }
+            log::info!("No graphics card for Vulkan here, so OpenGL has to do");
+            Self::instance_with(wgpu::Backends::GL, Some(Box::new(AndroidDisplay)))
+        }
+        #[cfg(not(target_os = "android"))]
+        Self::instance_with(wgpu::Backends::VULKAN | wgpu::Backends::GL, display)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn instance_with(
+        backends: wgpu::Backends,
+        display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>,
+    ) -> wgpu::Instance {
         wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            backends,
             flags: wgpu::InstanceFlags::default(),
             backend_options: wgpu::BackendOptions::default(),
             memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),

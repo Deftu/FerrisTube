@@ -2,6 +2,7 @@ use std::{
     cell::RefCell,
     env,
     path::{Path, PathBuf},
+    process::exit,
     rc::Rc,
     sync::Arc,
 };
@@ -351,8 +352,8 @@ impl LinuxPlatform {
     ///
     /// # Panics
     ///
-    /// Panics if the allowed modes don't allow the initial mode, or if its display server can't
-    /// be reached, since the app can't start. A windowed initial mode whose environment names no
+    /// Panics if the allowed modes don't allow the initial mode. Ends the program if its display
+    /// server can't be reached or lacks something, since the app can't start. A windowed initial mode whose environment names no
     /// allowed display server starts headless when that's allowed.
     fn connect_initially(&self) {
         let request = self
@@ -377,7 +378,10 @@ impl LinuxPlatform {
             Some((backend, environment)) => {
                 let connection = self
                     .connect(backend, environment, startup)
-                    .unwrap_or_else(|error| panic!("{error:#}"));
+                    .unwrap_or_else(|error| {
+                        log::error!("there can be no window here: {error:#}");
+                        exit(1)
+                    });
                 self.replace_connection(connection);
             }
             None => assert!(

@@ -17,6 +17,8 @@ needs from a window and GPUI has no function for.
 - `src/linux/window_control.rs`: `set_window_hidden`, `is_window_hidden`, `close_window`, `button_layout` and `title_click`,
   for the program.
 - `src/linux/xdg_desktop_portal.rs`: reads what clicks on a title bar do. A new order of the buttons lays the window out again.
+- `src/linux/platform.rs`: if the desktop can't show windows, because a part of Wayland is missing for example, the program says
+  so and ends instead of panicking.
 - `src/gpui_platform_linux.rs`, `src/linux.rs`, `src/linux/wayland.rs`: declare and export the new modules.
 
 The test entries in `Cargo.toml` are as upstream left them.

@@ -117,7 +117,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 
 `apps/desktop` and `apps/mobile` draw the interface with GPUI and contain little else. `ferristube-look`, `ferristube-ui` and `ferristube-backend` hold what both apps share. Every other crate has one job and doesn't know about the interface. Code that depends on a system or a graphics API goes into a crate that ends in `-sys`.
 
-`vendor` has copies of GPUI's crates with our changes. Each has a `PATCHES.md` that lists them, so add yours there if you change something.
+`vendor` has copies of GPUI's crates and of `wgpu-hal` with our changes. Each has a `PATCHES.md` that lists them, so add yours there if you change something.
 
 | Folder | Contents |
 | --- | --- |
@@ -143,7 +143,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | `crates/ferristube-update` | Looks for new versions, checks their signature and downloads them |
 | `crates/ferristube-packager` | Builds the packages for all systems |
 | `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
-| `vendor` | Patched copies of eight GPUI crates |
+| `vendor` | Patched copies of eight GPUI crates and of `wgpu-hal` |
 | `licenses` | Licence texts for third-party code |
 
 ## Rules for code

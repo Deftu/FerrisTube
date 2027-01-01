@@ -54,6 +54,15 @@ The vendored crates contain code that GPUI adapted from other projects:
 | [Windows classic samples](https://github.com/microsoft/Windows-classic-samples). Copyright (c) Microsoft Corporation. | `vendor/gpui_platform_windows/src/destination_list.rs` | MIT, with the same words as for [Windows Terminal](licenses/MIT-windows-terminal.txt) |
 | Android's `SplineOverScroller`. Copyright The Android Open Source Project. | `vendor/gpui/src/gestures.rs` | [Apache-2.0](licenses/Apache-2.0.txt) |
 
+## wgpu
+
+- Source: <https://github.com/gfx-rs/wgpu>, the crate `wgpu-hal`, version 31.0.1
+- Licence: MIT or Apache-2.0
+- Copyright (c) 2026 The gfx-rs developers
+- Where: `vendor/wgpu-hal`. [`PATCHES.md`](vendor/wgpu-hal/PATCHES.md) has the change.
+
+Both licence texts are beside it.
+
 ## Ambient light for YouTube
 
 - Source: <https://github.com/WesselKroos/youtube-ambilight>, commit `1f77c15730d4b38212e70bb7ac42e2417082eb67`

@@ -1,0 +1,19 @@
+[package]
+name = "ferristube-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The window that installs, updates and removes FerrisTube"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ferristube-look.workspace = true
+ferristube-setup-sys.workspace = true
+futures.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+image = { version = "0.25", default-features = false }

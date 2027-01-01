@@ -123,6 +123,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | --- | --- |
 | `apps/desktop` | The app: window, pages and player controls |
 | `apps/mobile` | The app for phones |
+| `apps/setup` | The window that installs, updates and removes FerrisTube on Windows |
 | `crates/ferristube-look` | Colours, icons, fonts, buttons and motion, for every window of ours |
 | `crates/ferristube-ui` | What both apps share of the interface beyond that |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |

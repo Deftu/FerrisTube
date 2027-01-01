@@ -13,6 +13,7 @@ FerrisTube is laid out like YouTube, so most of it should be familiar. This page
 - [Tools in the player](#tools-in-the-player)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Updates](#updates)
+- [If something goes wrong](#if-something-goes-wrong)
 
 ## Signing in
 
@@ -191,3 +192,16 @@ Some actions have no key until you give them one, including looping, picture in 
 FerrisTube tells you when there's a new version, but never while you're watching something. Press "Update" to install it, or "Later" to close the card. You can find the update again under Settings, About.
 
 The [installation guide](install.md#updates) explains what happens on each system and how to turn this off.
+
+## If something goes wrong
+
+Save a report and attach it to a bug report. That's often enough for us to find the fault.
+
+1. Do what went wrong once more, if you can.
+2. Open Settings, About and choose "Save a report". On a phone, it's in the settings under "About". If FerrisTube crashed, it also offers this the next time you open it.
+3. Open the file and read through it. It has [no account, searches or titles](privacy.md#logs) in it, but you decide what you share.
+4. [Report the bug](https://github.com/Deftu/FerrisTube/issues/new/choose), say what you did and what happened, and drop the file into the text field.
+
+If we ask for more details, turn on "Detailed logging" below it, do it again and save a new report. That one also says which videos and channels you opened.
+
+If FerrisTube doesn't open at all, take the newest file from the [log folder](privacy.md#logs).

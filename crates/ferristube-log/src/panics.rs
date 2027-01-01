@@ -30,11 +30,11 @@ pub fn watch() {
 fn tell(info: &PanicHookInfo<'_>, main: ThreadId) {
     let thread = current();
     let message = info.payload_as_str().unwrap_or("no message");
-    let place =
+    let source =
         info.location().map(|place| format!("{}:{}", short(place.file().as_ref()), place.line())).unwrap_or_default();
     let name = thread.name().unwrap_or("without a name");
     let is_end = thread.id() == main || LAST_WORDS.iter().any(|words| message.contains(words));
-    let what = format!("panic in the thread {name}, {place}: {message}");
+    let what = format!("panic in the thread {name}, {source}: {message}");
     let mut text = String::new();
     if is_end {
         text.push_str(CRASHED);
@@ -57,11 +57,7 @@ fn tell(info: &PanicHookInfo<'_>, main: ThreadId) {
 fn frames() -> String {
     let (mut text, mut number) = (String::new(), 0);
     trace(|frame| {
-        let address = frame.ip() as usize;
-        let _ = match place_of(address) {
-            Some((module, offset)) => write!(text, "    {number}: {module}+{offset:#x}"),
-            None => write!(text, "    {number}: {address:#x}"),
-        };
+        let _ = write!(text, "    {number}: {}", place(frame.ip() as usize));
         resolve_frame(frame, |symbol| {
             if let Some(name) = symbol.name() {
                 let _ = write!(text, "  {name:#}");
@@ -75,6 +71,10 @@ fn frames() -> String {
         number < FRAMES
     });
     text
+}
+
+pub fn place(address: usize) -> String {
+    place_of(address).map_or_else(|| format!("{address:#x}"), |(module, offset)| format!("{module}+{offset:#x}"))
 }
 
 // From the folder of the crate on. What is before it only tells about the computer that built this.

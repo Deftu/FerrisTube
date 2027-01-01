@@ -1,3 +1,4 @@
+mod faults;
 mod home_icon;
 mod language;
 mod licences;
@@ -265,6 +266,7 @@ impl SettingsPage {
             .child(version)
             .children(Self::render_updates(theme, cx))
             .child(source)
+            .children(Self::render_faults(theme, cx))
             .child(support)
             .child(licences)
     }

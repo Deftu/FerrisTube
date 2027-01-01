@@ -12,6 +12,7 @@ use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
 use ferristube_backend::{Backend, LeftOff, PastSearches, Word, owner_key, word};
 use ferristube_innertube::{FeedKind, ShortLink};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
+use ferristube_log::{pause_watch, went_to};
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
@@ -222,6 +223,7 @@ impl Shell {
                 AccountEvent::Changed { .. } => this.follow_account(cx),
             }),
             cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                pause_watch(!visibility.is_visible());
                 DownloadList::of(cx).update(cx, |list, cx| list.set_away(!visibility.is_visible(), cx));
                 // In this order, one that plays on without the screen stays connected.
                 this.share_playback(cx);
@@ -528,6 +530,7 @@ impl Shell {
     // Wherever a link leads. The video makes room for a page, as it's over all of them.
     fn go(&mut self, to: Destination, window: &mut Window, cx: &mut Context<Self>) {
         self.clip_load = None;
+        went_to(to.kind());
         let to = match to.video() {
             Ok((video, start)) => return self.play(video, start, cx),
             Err(Destination::Outside(address)) => return self.open_outside(&address, cx),
@@ -685,6 +688,7 @@ impl Shell {
 
     fn turn_to(&mut self, tab: Tab) {
         if tab != self.tab {
+            went_to(Destination::Tab(tab).kind());
             self.turn = Some(Turn::new(Kind::Tab, self.shown(), Lean::default()));
             self.lean = Spring::at(0.0);
             self.tab = tab;

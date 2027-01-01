@@ -23,7 +23,7 @@ pub use downloads::{
     tell_downloaded,
 };
 pub use facing::{Facing, Facings, knows_facing};
-pub use files::pick_file;
+pub use files::{pick_file, save_file};
 pub use gallery::{PLACE_OF_SOUNDS, PLACE_OF_VIDEOS, save_to_gallery, tidy_gallery};
 #[cfg(target_os = "android")]
 #[doc(hidden)]

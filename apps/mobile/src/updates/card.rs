@@ -56,7 +56,10 @@ impl EventEmitter<CardResized> for UpdateCard {}
 impl UpdateCard {
     pub fn new(shell: WeakEntity<Shell>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let updates = Updates::of(cx);
-        updates.update(cx, |updates, cx| updates.open_once_drawn(window, cx));
+        updates.update(cx, |updates, cx| {
+            updates.look_back(cx);
+            updates.open_once_drawn(window, cx);
+        });
         let subscriptions = [
             cx.observe_in(&updates, window, |this, _, window, cx| this.follow(window, cx)),
             cx.observe_window_visibility(window, |this, _, window, cx| this.follow(window, cx)),
@@ -196,7 +199,7 @@ impl UpdateCard {
         if !self.is_shown() {
             return;
         }
-        if deed == Deed::Later {
+        if matches!(deed, Deed::Later | Deed::NoReport) {
             self.close(cx);
         } else {
             self.updates.update(cx, |updates, cx| updates.act(deed, cx));
@@ -206,8 +209,12 @@ impl UpdateCard {
     fn close(&mut self, cx: &mut Context<Self>) {
         let face = self.updates.read(cx).face(cx);
         self.closed = face;
-        if face == Some(Face::News) {
-            self.updates.update(cx, |updates, cx| updates.act(Deed::Later, cx));
+        match face {
+            Some(Face::News) => self.updates.update(cx, |updates, cx| updates.act(Deed::Later, cx)),
+            Some(Face::Crashed | Face::Reported | Face::NotReported) => {
+                self.updates.update(cx, |updates, cx| updates.act(Deed::NoReport, cx));
+            }
+            _ => {}
         }
         self.hide(cx);
     }
@@ -225,7 +232,7 @@ impl UpdateCard {
             Deed::Update | Deed::Install => {
                 button.bg(theme.inverse).text_color(theme.inverse_text).lights_up_in(theme.inverse_text)
             }
-            Deed::Later => button,
+            Deed::Later | Deed::NoReport => button,
             _ => button.bg(theme.chip),
         };
         button.on_click(cx.listener(move |this, _, _, cx| this.press(deed, cx)))

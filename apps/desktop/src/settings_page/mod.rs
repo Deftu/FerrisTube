@@ -6,6 +6,7 @@ mod column;
 mod devices;
 mod downloads;
 mod extension_page;
+mod faults;
 mod feel;
 mod field;
 mod general;

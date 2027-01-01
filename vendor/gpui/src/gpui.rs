@@ -69,6 +69,7 @@ mod util;
 mod video;
 mod view;
 mod window;
+mod work_listener;
 
 #[cfg(feature = "profiler")]
 mod debug_overlay;
@@ -169,6 +170,7 @@ pub use text_system::*;
 pub use util::{FutureExt, Timeout};
 pub use view::*;
 pub use window::*;
+pub use work_listener::set_work_listener;
 
 #[cfg(not(target_family = "wasm"))]
 pub use pollster::block_on;

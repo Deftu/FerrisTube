@@ -1,0 +1,27 @@
+name: Report a bug
+description: Something doesn't work, or FerrisTube crashed.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What you did, step by step, what happened, and what you expected. If it's about one video, add a link to it.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: In FerrisTube, open Settings, About and choose "Save a report". Read through the file, then drop it here.
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      description: Only if you have no report. The version is in Settings, About.
+      placeholder: 0.2.0 on Windows 11
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Does it also happen on youtube.com, or with your extensions turned off? A screenshot helps. Check that it doesn't show your account.

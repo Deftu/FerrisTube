@@ -29,7 +29,7 @@ pub use self::downloads::{
     ask_for_notifications, download_presses, forget_downloaded, show_downloads, tell_downloaded,
 };
 pub use self::facing::{feel, knows_facing};
-pub use self::files::pick_file;
+pub use self::files::{pick_file, save_file};
 pub use self::haptics::haptic;
 pub use self::home_icon::{change_home_icon, changes_icon, home_icon};
 pub use self::paths::{is_on_mobile_data, local_networks, networks};

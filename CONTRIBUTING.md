@@ -16,14 +16,7 @@ To add something of your own to the video page, you can write an extension witho
 
 Report each bug in its own issue. A screenshot helps, but check that it doesn't show your name or account.
 
-A log helps too. On Windows, quit FerrisTube first, including its icon next to the clock. Then start it from PowerShell, and close it once the bug has happened:
-
-```powershell
-$env:RUST_LOG = "info"
-Start-Process -Wait -RedirectStandardError log.txt "$env:LOCALAPPDATA\Programs\FerrisTube\ferristube.exe"
-```
-
-Read `log.txt` before you share it. It can contain titles or links of videos you watched. Never share cookies.
+Attach a report: open Settings, About and choose "Save a report". If FerrisTube doesn't open, take the newest file from the [log folder](docs/privacy.md#logs). Read it before you share it.
 
 If you find a security problem, don't open a public issue. [Report it privately](https://github.com/Deftu/FerrisTube/security/advisories/new), where only the maintainers can read it. [SECURITY.md](SECURITY.md) says what to write.
 
@@ -225,6 +218,7 @@ If both keys are gone, no installed app can update any more. Publish a version w
 | `apps/desktop` | The app: window, pages and player controls |
 | `apps/mobile` | The app for phones |
 | `apps/setup` | A window for an installer of our own on Windows. No package uses it yet. |
+| `crates/ferristube-log`, `-log-sys` | The log files, crashes and the report that people can save |
 | `crates/ferristube-look` | Colours, icons, fonts, buttons and motion, for every window of ours |
 | `crates/ferristube-ui` | What both apps share of the interface beyond that |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
@@ -263,6 +257,30 @@ If both keys are gone, no installed app can update any more. Publish a version w
 - Words in the app are short and plain.
 
 We don't keep unit tests in the repository, so please don't add any. In the pull request, say how you tried your change and on which system. If it changes how something looks, add screenshots from before and after.
+
+### Writing to the log
+
+People attach these logs to public bug reports, so write each line with that in mind.
+
+- Say what was tried and what happened: `log::warn!("the quality didn't change: {error:#}")`.
+- `error`: something a person asked for failed. `warn`: FerrisTube goes on in another way. `info`: a step that matters for finding a fault, a few for each video at most. `debug`: everything else. Having no connection is `info`, see `unless_offline`.
+- Never write cookies, keys, codes, addresses with more than the host, names, searches, titles or comments, at any level. That includes the text of errors.
+- Write IDs as `ferristube_log::Video(id)` or `Channel(id)`. They only show the ID with "Detailed logging".
+- Nothing for each frame or packet, and nothing at all in the audio callback. Logging itself never waits for the disk.
+
+`ferristube-log` also cleans each line before it writes it, but that's only there for what we've missed.
+
+### Reading a crash in a log
+
+A log has crashes and freezes as places in a file, such as `ferristube.exe+0x2345670`. The first line of the log has the version. Its run of the "Release" workflow has an artifact with the symbols, `symbols-windows` or `symbols-android`. GitHub deletes them after 90 days. Maintainers save those of each release ([step 7](#publish-a-release)), so ask one of them for an older version.
+
+On Windows, put `ferristube.pdb` next to the `ferristube.exe` of the same package. LLVM's `llvm-symbolizer` then shows the function and the line:
+
+```sh
+llvm-symbolizer --obj=ferristube.exe --relative-address 0x2345670
+```
+
+For Android, use the library from the artifact instead. It only has the names of functions. On Linux, the program in the package has them as well.
 
 ## Commits and pull requests
 

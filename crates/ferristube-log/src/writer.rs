@@ -66,6 +66,10 @@ impl Writer {
             while let Some(message) = next {
                 match message {
                     Message::Line(line) => self.take(&line),
+                    Message::Mark(text) => {
+                        self.text.push_str(&text);
+                        self.lines += 1;
+                    }
                     Message::Flush(answer) => {
                         self.write();
                         let _ = answer.try_send(());

@@ -40,6 +40,7 @@ mod emoji_picker;
 mod exact_dates;
 mod explore_page;
 mod extensions;
+mod fault_report;
 mod feed_heading;
 mod feed_page;
 mod feed_row;
@@ -127,7 +128,7 @@ use std::{env, thread};
 
 use anyhow::Result;
 use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_request};
-use ferristube_backend::{self as backend, KnownWords, accounts, saved_playback};
+use ferristube_backend::{self as backend, KnownWords, accounts, saved_playback, watch_for_freezes};
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
 use ferristube_gpui_sys::{Showing, graphics, run_until_end, titlebar};
@@ -191,6 +192,7 @@ fn run() -> Result<()> {
     // Another program waits for its link to open, so all of this comes before the slow parts.
     let folders = Folders::find()?;
     let mut settings = Settings::load(&folders);
+    ferristube_log::detail_until(settings.detailed_log_until);
     let Some(first) = first_link(Registry::SYSTEM, &settings.links) else { return Ok(()) };
     let beginning = begin();
     let (links, claim) = match claim(&folders.settings, &first) {
@@ -281,6 +283,7 @@ fn run() -> Result<()> {
     let links = select(links, opened);
     let data = usual_data()?;
     let start = move |cx: &mut App| {
+        watch_for_freezes(cx);
         fonts::load(cx);
         cx.set_global(settings);
         let words = folders.cache.join("words.json");

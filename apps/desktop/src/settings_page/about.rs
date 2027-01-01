@@ -101,6 +101,7 @@ impl SettingsPage {
                     .child(link_row(SUPPORT, "Support FerrisTube", None, "Ko-fi", SUPPORT_URL))
                     .child(link_row(MUSIC, "YouTube Music", Some(MUSIC_NOTE), "Aeri", MUSIC_URL)),
             )
+            .child(self.render_faults(theme, cx))
             .child(
                 div()
                     .pt_4()

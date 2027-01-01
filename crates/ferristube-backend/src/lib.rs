@@ -31,6 +31,7 @@ mod trouble;
 mod typed;
 mod usual_speed;
 mod waiting;
+mod watchdog;
 mod words;
 
 pub use ad_break::{AdBreak, RunningAd};
@@ -60,4 +61,5 @@ pub use trouble::{explain, unless_offline};
 pub use typed::Typed;
 pub use usual_speed::UsualSpeed;
 pub use waiting::{Step, Waiting};
+pub use watchdog::watch_for_freezes;
 pub use words::{KnownWords, Word, theirs, word, word_or};

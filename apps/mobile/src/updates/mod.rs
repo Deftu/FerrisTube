@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Error};
 use ferristube_backend::Backend;
 use ferristube_links_sys::Registry;
+use ferristube_log::last_crash;
 use ferristube_phone_sys::{
     InstallStep, Refusal, SelfUpdate, ask_to_install_updates, install_update, may_install_updates,
 };
@@ -30,6 +31,7 @@ pub use self::words::{RowWords, row_words};
 use crate::Phone;
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
+use crate::fault_report::{ISSUES, Saved, save_report};
 use crate::notice::Notice;
 use crate::settings::Settings;
 use crate::sheet::{Entry, Menu, Sheet};
@@ -39,6 +41,8 @@ const UNVERIFIED: &str = "https://github.com/Deftu/FerrisTube/blob/main/docs/ins
                           #if-android-says-the-developer-isnt-verified";
 // A window that nobody sees draws nothing.
 const LONGEST_START: Duration = Duration::from_secs(5);
+// Long enough for the log, and the card waits for a calm moment anyway.
+const LOOK_BACK: Duration = Duration::from_secs(1);
 
 // What this copy of the app is. Nobody looks for updates for a copy that has none.
 pub struct Edition {
@@ -72,6 +76,8 @@ pub struct Updates {
     is_on: bool,
     // The person has said yes to the cost of it.
     may_pay: bool,
+    fault: Fault,
+    fault_work: Option<Task<()>>,
     start: Option<Task<()>>,
     follow: Option<Task<()>>,
     // While Android's page for the permission is open.
@@ -97,9 +103,24 @@ enum Step {
     Again,
 }
 
+// What the card says about the last start, before anything about an update.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fault {
+    #[default]
+    None,
+    // It crashed.
+    Crashed,
+    // And the person has saved a report, or couldn't.
+    Reported,
+    NotSaved,
+}
+
 // What the card is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Face {
+    Crashed,
+    Reported,
+    NotReported,
     News,
     Loading,
     LoadFailed(ProblemKind),
@@ -121,6 +142,8 @@ impl Updates {
             step: Step::Idle,
             is_on: cx.global::<Settings>().looks_for_updates,
             may_pay: false,
+            fault: Fault::None,
+            fault_work: None,
             start: None,
             follow: None,
             permission: None,
@@ -282,6 +305,12 @@ impl Updates {
     }
 
     fn face(&self, cx: &App) -> Option<Face> {
+        match self.fault {
+            Fault::None => {}
+            Fault::Crashed => return Some(Face::Crashed),
+            Fault::Reported => return Some(Face::Reported),
+            Fault::NotSaved => return Some(Face::NotReported),
+        }
         match &self.state.stage {
             Stage::Nothing => None,
             Stage::Available(_) => match self.state.load_problem {
@@ -299,7 +328,47 @@ impl Updates {
         }
     }
 
+    // The log has looked at the last start by the time the window is calm.
+    pub fn look_back(&mut self, cx: &mut Context<Self>) {
+        self.fault_work = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOOK_BACK).await;
+            let _ = this.update(cx, |this, cx| {
+                if last_crash().is_some() {
+                    this.set_fault(Fault::Crashed, cx);
+                }
+            });
+        }));
+    }
+
+    fn set_fault(&mut self, fault: Fault, cx: &mut Context<Self>) {
+        if self.fault != fault {
+            self.fault = fault;
+            cx.notify();
+        }
+    }
+
+    fn save_report(&mut self, cx: &mut Context<Self>) {
+        let saved = save_report(cx);
+        self.fault_work = Some(cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            let _ = this.update(cx, |this, cx| match saved {
+                Saved::Yes => this.set_fault(Fault::Reported, cx),
+                Saved::No => {}
+                Saved::Failed => this.set_fault(Fault::NotSaved, cx),
+            });
+        }));
+    }
+
     pub fn act(&mut self, deed: Deed, cx: &mut Context<Self>) {
+        match deed {
+            Deed::SaveReport => return self.save_report(cx),
+            Deed::ReportFault => {
+                open(ISSUES, cx);
+                return self.set_fault(Fault::None, cx);
+            }
+            Deed::NoReport => return self.set_fault(Fault::None, cx),
+            _ => {}
+        }
         let Some(updater) = &self.updater else { return };
         match deed {
             Deed::Check => updater.check_now(),
@@ -320,6 +389,7 @@ impl Updates {
                 }
             }
             Deed::CancelInstall => self.set_step(Step::Idle, cx),
+            Deed::SaveReport | Deed::ReportFault | Deed::NoReport => {}
         }
     }
 

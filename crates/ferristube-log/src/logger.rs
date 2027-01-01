@@ -20,6 +20,8 @@ const DAY: u64 = 24 * 60 * 60;
 
 pub enum Message {
     Line(Line),
+    // Something of the log itself, which begins at the start of a line.
+    Mark(String),
     // Answers once everything before it is in the file.
     Flush(SyncSender<()>),
     // The same, and it's the last one.
@@ -68,10 +70,17 @@ pub fn open(folder: PathBuf, version: &'static str) {
     }
 }
 
-// IDs of videos and channels and more steps are written until then, but never for longer than a day.
-pub fn detail_until(until: Option<SystemTime>) {
-    let until = until.and_then(|until| until.duration_since(UNIX_EPOCH).ok()).map_or(0, |until| until.as_secs());
-    DETAILED_UNTIL.store(until.min(now() + DAY), Ordering::Relaxed);
+// IDs of videos and channels and more steps are written for a day, or from now on not any more. Returns what to save for
+// the next start.
+pub fn set_detailed(is_on: bool) -> Option<u64> {
+    let until = is_on.then(|| now() + DAY);
+    detail_until(until);
+    until
+}
+
+// What `set_detailed` has returned at an earlier start.
+pub fn detail_until(until: Option<u64>) {
+    DETAILED_UNTIL.store(until.unwrap_or(0).min(now() + DAY), Ordering::Relaxed);
     follow_level();
 }
 
@@ -148,6 +157,12 @@ pub fn close() {
     ask(Message::Close, PATIENCE);
     IS_CLOSED.store(true, Ordering::Relaxed);
     follow_level();
+}
+
+pub fn mark(text: String) {
+    if let Some(shared) = SHARED.get().filter(|_| !IS_CLOSED.load(Ordering::Relaxed)) {
+        let _ = shared.sender.try_send(Message::Mark(text));
+    }
 }
 
 fn ask(message: fn(SyncSender<()>) -> Message, patience: Duration) -> bool {

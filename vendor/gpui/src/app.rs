@@ -1574,6 +1574,9 @@ impl App {
     }
 
     pub(crate) fn start_update(&mut self) {
+        if self.pending_updates == 0 {
+            crate::work_listener::tell(true);
+        }
         self.pending_updates += 1;
     }
 
@@ -1581,6 +1584,7 @@ impl App {
     pub(crate) fn finish_update(&mut self) {
         if self.pending_updates == 1 {
             self.flush_effects();
+            crate::work_listener::tell(false);
         }
         self.pending_updates -= 1;
     }

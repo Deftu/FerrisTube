@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Error};
+use ferristube_log::last_crash;
 use ferristube_update::{
     ByHand, Edition, Installer, Loaded, Offer, Order, PackageFolder, ProblemKind, Setup, Stage, State, TakenBack,
     Updater, Version, Way, system_clock,
@@ -21,11 +22,14 @@ pub use self::words::{RowWords, row_words};
 use crate::backend::Backend;
 use crate::browser::open_in_browser;
 use crate::downloads::{DownloadList, Total};
+use crate::fault_report::{ISSUES, Saved, save_report};
 use crate::settings::{Folders, Settings};
 
 const LATEST: &str = "https://github.com/Deftu/FerrisTube/releases/latest";
 // A window that starts hidden draws nothing.
 const LONGEST_START: Duration = Duration::from_secs(5);
+// Long enough for the log, and the card waits for a calm moment anyway.
+const LOOK_BACK: Duration = Duration::from_secs(1);
 
 type Find = Box<dyn FnOnce() -> Option<Edition> + Send>;
 
@@ -48,6 +52,8 @@ pub struct Updates {
     state: State,
     step: Step,
     is_on: bool,
+    fault: Fault,
+    fault_work: Option<Task<()>>,
     start: Option<Task<()>>,
     follow: Option<Task<()>>,
     check: Option<Task<()>>,
@@ -68,9 +74,24 @@ enum Step {
     Failed,
 }
 
+// What the card says about the last start, before anything about an update.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fault {
+    #[default]
+    None,
+    // It crashed.
+    Crashed,
+    // And the person has saved a report, or couldn't.
+    Reported,
+    NotSaved,
+}
+
 // What the card is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Face {
+    Crashed,
+    Reported,
+    NotReported,
     News,
     Loading,
     LoadFailed(ProblemKind),
@@ -106,6 +127,8 @@ impl Updates {
                 updater: None,
                 state: State::default(),
                 is_on: cx.global::<Settings>().looks_for_updates,
+                fault: Fault::None,
+                fault_work: None,
                 start: None,
                 follow: None,
                 check: None,
@@ -254,6 +277,12 @@ impl Updates {
     }
 
     fn face(&self) -> Option<Face> {
+        match self.fault {
+            Fault::None => {}
+            Fault::Crashed => return Some(Face::Crashed),
+            Fault::Reported => return Some(Face::Reported),
+            Fault::NotSaved => return Some(Face::NotReported),
+        }
         if self.step == Step::Failed {
             return Some(Face::Failed);
         }
@@ -273,7 +302,47 @@ impl Updates {
         }
     }
 
+    // The log has looked at the last start by the time the window is calm.
+    pub fn look_back(&mut self, cx: &mut Context<Self>) {
+        self.fault_work = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOOK_BACK).await;
+            let _ = this.update(cx, |this, cx| {
+                if last_crash().is_some() {
+                    this.set_fault(Fault::Crashed, cx);
+                }
+            });
+        }));
+    }
+
+    fn set_fault(&mut self, fault: Fault, cx: &mut Context<Self>) {
+        if self.fault != fault {
+            self.fault = fault;
+            cx.notify();
+        }
+    }
+
+    fn save_report(&mut self, cx: &mut Context<Self>) {
+        let saved = save_report(cx);
+        self.fault_work = Some(cx.spawn(async move |this, cx| {
+            let saved = saved.await;
+            let _ = this.update(cx, |this, cx| match saved {
+                Saved::Yes => this.set_fault(Fault::Reported, cx),
+                Saved::No => {}
+                Saved::Failed => this.set_fault(Fault::NotSaved, cx),
+            });
+        }));
+    }
+
     pub fn act(&mut self, deed: Deed, cx: &mut Context<Self>) {
+        match deed {
+            Deed::SaveReport => return self.save_report(cx),
+            Deed::ReportFault => {
+                open_in_browser(ISSUES, cx);
+                return self.set_fault(Fault::None, cx);
+            }
+            Deed::NoReport => return self.set_fault(Fault::None, cx),
+            _ => {}
+        }
         let Some(updater) = &self.updater else {
             if deed == Deed::OpenDownloadPage {
                 self.has_heard(cx);
@@ -297,6 +366,7 @@ impl Updates {
                 self.has_heard(cx);
                 open_in_browser(self.offer().map_or(LATEST, |offer| offer.page.as_str()), cx);
             }
+            Deed::SaveReport | Deed::ReportFault | Deed::NoReport => {}
             Deed::Later => updater.dismiss(),
             // It's still there from the try before.
             Deed::Continue if self.step == Step::Failed => {

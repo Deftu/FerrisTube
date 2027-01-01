@@ -41,7 +41,10 @@ pub struct UpdateCard {
 impl UpdateCard {
     pub fn new(root: WeakEntity<Root>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let updates = Updates::of(cx);
-        updates.update(cx, |updates, cx| updates.open_once_drawn(window, cx));
+        updates.update(cx, |updates, cx| {
+            updates.look_back(cx);
+            updates.open_once_drawn(window, cx);
+        });
         let subscriptions = [
             cx.observe_in(&updates, window, |this, _, window, cx| this.follow(window, cx)),
             cx.observe_window_activation(window, Self::follow),
@@ -161,6 +164,9 @@ impl UpdateCard {
         let face = self.updates.read(cx).face();
         match face {
             Some(Face::News) => self.updates.update(cx, |updates, cx| updates.act(Deed::Later, cx)),
+            Some(Face::Crashed | Face::Reported | Face::NotReported) => {
+                self.updates.update(cx, |updates, cx| updates.act(Deed::NoReport, cx));
+            }
             Some(Face::Failed) => self.updates.update(cx, Updates::forget_failure),
             _ => {}
         }
@@ -187,7 +193,7 @@ impl UpdateCard {
         let id = ("update-button", index);
         let button = match deed {
             Deed::Update | Deed::Restart => strong(id, theme),
-            Deed::Later => plain(id, theme),
+            Deed::Later | Deed::NoReport => plain(id, theme),
             _ => pill(id, theme),
         };
         button

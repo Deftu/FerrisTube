@@ -1,3 +1,4 @@
+use ferristube_log::last_crash;
 use ferristube_ui::downloads::megabytes;
 use ferristube_update::{ByHand, Offer, Package, ProblemKind, Stage, TakenBack, Way, Why};
 use gpui::SharedString;
@@ -20,6 +21,10 @@ pub enum Deed {
     Continue,
     NextStart,
     CancelRestart,
+    SaveReport,
+    // On GitHub.
+    ReportFault,
+    NoReport,
 }
 
 // For a Mac that wants people to do it themselves.
@@ -42,6 +47,9 @@ impl Deed {
             Self::Continue => "Continue",
             Self::NextStart => "At the next start",
             Self::CancelRestart => "Cancel",
+            Self::SaveReport => "Save a report",
+            Self::ReportFault => "Open GitHub",
+            Self::NoReport => "No thanks",
         }
     }
 }
@@ -65,6 +73,21 @@ pub struct RowWords {
 pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
     let version = updates.offer().map(|offer| offer.version.to_string()).unwrap_or_default();
     let (title, line, deeds): (SharedString, Option<SharedString>, &[Deed]) = match face {
+        Face::Crashed => (
+            last_end().into(),
+            Some("A report can help us fix it. FerrisTube never sends one by itself.".into()),
+            &[Deed::SaveReport, Deed::NoReport],
+        ),
+        Face::Reported => (
+            "Report saved".into(),
+            Some(
+                "Read through it first. If you're fine with what's in it, attach it to a bug report on GitHub.".into(),
+            ),
+            &[Deed::ReportFault],
+        ),
+        Face::NotReported => {
+            ("The report wasn't saved".into(), Some("Try another folder.".into()), &[Deed::SaveReport, Deed::NoReport])
+        }
         Face::News => {
             let deeds: &[Deed] = match updates.offer().map(|offer| &offer.way) {
                 Some(Way::Install(_)) => &[Deed::Update, Deed::ShowNews, Deed::Later],
@@ -118,7 +141,7 @@ pub(super) fn card_words(face: Face, updates: &Updates) -> CardWords {
         line,
         percent: updates.percent(),
         buttons: deeds.iter().map(|&deed| (deed, label(deed))).collect(),
-        can_close: !matches!(face, Face::News | Face::Restarting),
+        can_close: !matches!(face, Face::News | Face::Restarting | Face::Crashed | Face::NotReported),
     }
 }
 
@@ -256,5 +279,13 @@ fn load_problem(problem: ProblemKind) -> (&'static str, SharedString) {
             ("There isn't enough room", "Free up some space and try again.".into())
         }
         ProblemKind::Disk => ("The update couldn't be saved", "FerrisTube can't write to your drive.".into()),
+    }
+}
+
+fn last_end() -> &'static str {
+    if last_crash().is_some_and(|crash| crash.is_freeze) {
+        "FerrisTube stopped responding"
+    } else {
+        "FerrisTube closed unexpectedly"
     }
 }

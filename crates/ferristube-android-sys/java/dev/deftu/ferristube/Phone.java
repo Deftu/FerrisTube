@@ -78,7 +78,7 @@ final class Phone {
         return name == null || name.trim().isEmpty() ? Build.MODEL : name;
     }
 
-    /** How the app ended the last time: when, whether it crashed, and in the next line why. Nothing before Android 11. */
+    /** How the app ended the last time: when, whether by a crash or a freeze, and in the next line why. Nothing before Android 11. */
     static String lastEnd(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return null;
@@ -91,7 +91,8 @@ final class Phone {
         ApplicationExitInfo end = ends.get(0);
         String why = crash(end.getReason());
         String words = why == null ? "Android's reason " + end.getReason() : why;
-        return end.getTimestamp() + " " + (why != null) + "\n"
+        boolean isFreeze = end.getReason() == ApplicationExitInfo.REASON_ANR;
+        return end.getTimestamp() + " " + (why == null ? "usual" : isFreeze ? "freeze" : "crash") + "\n"
             + words + ", status " + end.getStatus() + ", " + end.getDescription();
     }
 

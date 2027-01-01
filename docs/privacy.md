@@ -46,6 +46,25 @@ FerrisTube renews the cookies every 10 minutes for the account you're using. Goo
 
 "Sign out" deletes the current account's cookies from your device, and "Sign out of all accounts" deletes all of them. The session itself stays open on Google's side. You can end it in the list of devices in your Google account.
 
+## Logs
+
+FerrisTube writes down what it does, so that we can find out why something went wrong. The files stay on your device. FerrisTube never sends them anywhere.
+
+- **What's in them:** the version, your system, processor, memory, graphics card and language, and what happened, such as "signed in", "the download of a video failed" or "the sound device is gone". Videos only have a short mark, which is a different one each time you start FerrisTube.
+- **What isn't in them:** your account, cookies, passwords, codes, searches, titles, comments, and which videos and channels you open.
+- **For how long:** the last five times FerrisTube was open, 10 MB at most. "Delete all my data" deletes them as well.
+
+"Detailed logging" under Settings, About also writes down the IDs of the videos and channels you open. Only turn it on if you're looking for a fault. It turns itself off after a day.
+
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Deftu\Ferristube\data\logs` |
+| Mac | `~/Library/Application Support/dev.Deftu.Ferristube/logs` |
+| Linux | `~/.local/share/ferristube/logs`, or `~/.var/app/dev.deftu.FerrisTube/data/ferristube/logs` for the Flatpak version |
+| Portable version | `data\logs`, next to the program |
+
+Phones don't show that folder. "Save a report" works there too: it puts all of this into one text file, which you can read before you give it to anyone. If you share a report, other people can see what's in it.
+
 ## Deleting your data
 
 "Delete all my data" under Settings, General removes everything FerrisTube has saved on your computer: your settings, search history and sign-ins, paired devices, extensions with their data, and the cache. You see the sizes first. Downloaded videos only go if you tick them. FerrisTube then closes.

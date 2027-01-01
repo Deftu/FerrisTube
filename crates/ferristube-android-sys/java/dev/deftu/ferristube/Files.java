@@ -9,11 +9,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
-/** The phone's own file picker. */
+/** The phone's own pages for picking a file and for saving one. */
 final class Files {
     private static final int REQUEST = 70;
+    private static final int SAVE = 71;
     // What the number of the event says.
     private static final int NOTHING = 0;
     private static final int COPY = 1;
@@ -21,6 +25,8 @@ final class Files {
 
     /** False again if Android has ended the app behind the picker. Nobody waits for the file any more then. */
     private static boolean isPicking;
+    /** What is about to be saved. Also gone with the app. */
+    private static String toSave;
 
     private Files() {}
 
@@ -46,7 +52,56 @@ final class Files {
         });
     }
 
+    static void save(Context context, String path, String name) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            MainActivity activity = MainActivity.current();
+            if (activity == null) {
+                Events.happened(Events.SAVED, "", NOTHING);
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE, name)
+                .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+            toSave = path;
+            try {
+                activity.startActivityForResult(intent, SAVE);
+            } catch (ActivityNotFoundException e) {
+                toSave = null;
+                Log.w("ferristube", "There is no page to save files with", e);
+                Events.happened(Events.SAVED, "this phone has no app to save files with", TROUBLE);
+            }
+        });
+    }
+
+    private static void onPlace(Context context, int result, Intent intent) {
+        String path = toSave;
+        toSave = null;
+        Uri place = result == Activity.RESULT_OK && intent != null ? intent.getData() : null;
+        if (place == null || path == null) {
+            Events.happened(Events.SAVED, "", NOTHING);
+            return;
+        }
+        new Thread(() -> {
+            try (InputStream from = new FileInputStream(path);
+                    OutputStream to = context.getContentResolver().openOutputStream(place, "wt")) {
+                byte[] part = new byte[1 << 16];
+                for (int count = from.read(part); count >= 0; count = from.read(part)) {
+                    to.write(part, 0, count);
+                }
+                to.flush();
+                Events.happened(Events.SAVED, "", COPY);
+            } catch (IOException | RuntimeException e) {
+                Log.w("ferristube", "The file wasn't saved", e);
+                Events.happened(Events.SAVED, "the file can't be written there", TROUBLE);
+            }
+        }, "file").start();
+    }
+
     static void onResult(Context context, int request, int result, Intent intent) {
+        if (request == SAVE) {
+            onPlace(context, result, intent);
+            return;
+        }
         if (request != REQUEST) {
             return;
         }

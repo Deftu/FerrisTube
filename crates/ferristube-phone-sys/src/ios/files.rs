@@ -23,6 +23,11 @@ const LARGEST: u64 = 64 << 20;
 
 type Picked = Result<Option<PathBuf>>;
 
+enum Answer {
+    Picked(Sender<Picked>),
+    Saved(Sender<Result<bool>>),
+}
+
 thread_local! {
     // On the main thread. The picker only holds it weakly.
     static OPEN: RefCell<Option<Retained<Choice>>> = const { RefCell::new(None) };
@@ -32,7 +37,7 @@ define_class!(
     // SAFETY: `NSObject` has no rules for its subclasses, and this one has no `Drop`.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = RefCell<Option<Sender<Picked>>>]
+    #[ivars = RefCell<Option<Answer>>]
     struct Choice;
 
     // SAFETY: it has no conditions.
@@ -43,29 +48,35 @@ define_class!(
         #[unsafe(method(documentPicker:didPickDocumentsAtURLs:))]
         fn did_pick(&self, _: &UIDocumentPickerViewController, files: &NSArray<NSURL>) {
             let file = files.firstObject().and_then(|file| file.path()).map(|path| PathBuf::from(path.to_string()));
-            let Some(answer) = self.ivars().take() else { return };
-            spawn(move || {
-                let _ = answer.send(file.map(|file| take_in(&file)).transpose());
-            });
+            match self.ivars().take() {
+                Some(Answer::Picked(answer)) => drop(spawn(move || {
+                    let _ = answer.send(file.map(|file| take_in(&file)).transpose());
+                })),
+                Some(Answer::Saved(answer)) => drop(answer.send(Ok(file.is_some()))),
+                None => {}
+            }
         }
 
         #[unsafe(method(documentPickerWasCancelled:))]
         fn was_cancelled(&self, _: &UIDocumentPickerViewController) {
-            self.answer(Ok(None));
+            self.give_up(None);
         }
     }
 );
 
 impl Choice {
-    fn new(answer: Sender<Picked>, main: MainThreadMarker) -> Retained<Self> {
+    fn new(answer: Answer, main: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(RefCell::new(Some(answer)));
         // SAFETY: `init` is the initializer of `NSObject`.
         unsafe { msg_send![super(this), init] }
     }
 
-    fn answer(&self, picked: Picked) {
-        if let Some(answer) = self.ivars().take() {
-            let _ = answer.send(picked);
+    // Nothing was wrong if there is no reason.
+    fn give_up(&self, why: Option<&'static str>) {
+        match self.ivars().take() {
+            Some(Answer::Picked(answer)) => drop(answer.send(why.map_or(Ok(None), |why| Err(anyhow!(why))))),
+            Some(Answer::Saved(answer)) => drop(answer.send(why.map_or(Ok(false), |why| Err(anyhow!(why))))),
+            None => {}
         }
     }
 }
@@ -73,22 +84,43 @@ impl Choice {
 pub fn pick_file() -> Receiver<Picked> {
     let (answer, answered) = channel();
     on_main(move |main| {
-        let choice = Choice::new(answer, main);
+        let choice = Choice::new(Answer::Picked(answer), main);
         let kinds = NSArray::from_retained_slice(&[UTType::exportedTypeWithIdentifier(&NSString::from_str(KIND))]);
         let picker = UIDocumentPickerViewController::initForOpeningContentTypes_asCopy(
             UIDocumentPickerViewController::alloc(main),
             &kinds,
             true,
         );
-        picker.setDelegate(Some(ProtocolObject::from_ref(&*choice)));
-        if !present(&picker, main) {
-            choice.answer(Err(anyhow!("The file picker didn't open.")));
-        }
-        if let Some(last) = OPEN.replace(Some(choice)) {
-            last.answer(Ok(None));
-        }
+        show(&picker, choice, main);
     });
     answered
+}
+
+// Lets the person put a copy of this file where they want.
+pub fn save_file(file: &Path, _: &str) -> Receiver<Result<bool>> {
+    let (answer, answered) = channel();
+    let file = file.to_string_lossy().into_owned();
+    on_main(move |main| {
+        let choice = Choice::new(Answer::Saved(answer), main);
+        let files = NSArray::from_retained_slice(&[NSURL::fileURLWithPath(&NSString::from_str(&file))]);
+        let picker = UIDocumentPickerViewController::initForExportingURLs_asCopy(
+            UIDocumentPickerViewController::alloc(main),
+            &files,
+            true,
+        );
+        show(&picker, choice, main);
+    });
+    answered
+}
+
+fn show(picker: &UIDocumentPickerViewController, choice: Retained<Choice>, main: MainThreadMarker) {
+    picker.setDelegate(Some(ProtocolObject::from_ref(&*choice)));
+    if !present(picker, main) {
+        choice.give_up(Some("The file picker didn't open."));
+    }
+    if let Some(last) = OPEN.replace(Some(choice)) {
+        last.give_up(None);
+    }
 }
 
 // A link, or a file that another app hands over. Whoever listens gets the path of a copy, or a path that leads nowhere

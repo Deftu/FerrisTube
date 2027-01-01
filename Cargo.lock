@@ -2941,6 +2941,7 @@ dependencies = [
  "ferristube-innertube",
  "ferristube-link",
  "ferristube-links-sys",
+ "ferristube-log",
  "ferristube-media-sys",
  "ferristube-nearby-sys",
  "ferristube-phone-sys",

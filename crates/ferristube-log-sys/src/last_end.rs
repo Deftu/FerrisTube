@@ -5,6 +5,8 @@ use jiff::Timestamp;
 pub struct LastEnd {
     pub at: Timestamp,
     pub is_crash: bool,
+    // It hung, and the system or the person ended it. Counts as a crash too.
+    pub is_freeze: bool,
     pub why: String,
 }
 
@@ -15,9 +17,9 @@ pub fn last_end() -> Option<LastEnd> {
 
     let text = call_static_text("Phone", "lastEnd", &[]).ok()??;
     let (first, why) = text.split_once('\n')?;
-    let (at, is_crash) = first.split_once(' ')?;
+    let (at, kind) = first.split_once(' ')?;
     let at = Timestamp::from_millisecond(at.parse().ok()?).ok()?;
-    Some(LastEnd { at, is_crash: is_crash == "true", why: why.to_owned() })
+    Some(LastEnd { at, is_crash: kind != "usual", is_freeze: kind == "freeze", why: why.to_owned() })
 }
 
 #[cfg(not(target_os = "android"))]

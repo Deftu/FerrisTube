@@ -15,6 +15,7 @@ use super::channel_speeds::CHANNEL_SPEEDS;
 use super::devices::DEVICES;
 use super::downloads::DOWNLOADS;
 use super::extension_page::{ADDRESS, MAIN_SWITCH, SHOW_EVERYTHING, STREAMER_NOW};
+use super::faults::{DETAILED, ISSUE, LOGS, REPORT};
 use super::feel::searchable;
 use super::field::Field;
 use super::general::{
@@ -309,6 +310,11 @@ fn all_settings(pages: &[Page], extensions: &Extensions, has_updates: bool) -> V
                     "",
                 ));
                 settings.push(Setting::new(index, MUSIC, "YouTube Music", "aeri ytm-rs songs", ""));
+                let group = "bug crash error problem help logs";
+                for (id, name, description) in [REPORT, LOGS, DETAILED] {
+                    settings.push(Setting::new(index, id, name, description, group));
+                }
+                settings.push(Setting::new(index, ISSUE, "Report a bug", "github issue", group));
             }
         }
     }

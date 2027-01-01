@@ -51,6 +51,8 @@ pub struct Settings {
     // Whether the person has said yes to unlisted videos on a TV.
     pub unlisted_on_tv: bool,
     pub looks_for_updates: bool,
+    // In seconds since 1970. Until then, the log has more in it.
+    pub detailed_log_until: Option<u64>,
     // The version that the person was about to load when they went to the phone's settings to allow it.
     pub awaited_update: Option<String>,
     // The newest text that has to be on the disk. Nothing if the file can't be read, so that it isn't lost.
@@ -170,6 +172,7 @@ impl Default for Settings {
             seen: None,
             unlisted_on_tv: false,
             looks_for_updates: true,
+            detailed_log_until: None,
             awaited_update: None,
             wanted: None,
         }

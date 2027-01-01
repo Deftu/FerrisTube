@@ -11,6 +11,7 @@ mod destination;
 mod downloads;
 mod drafts;
 mod fading_line;
+mod fault_report;
 mod feed_tabs;
 mod feed_view;
 mod field;
@@ -79,7 +80,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use ferristube_account::Account;
-use ferristube_backend::{Backend, Images, KnownWords};
+use ferristube_backend::{Backend, Images, KnownWords, watch_for_freezes};
 use ferristube_gpui_sys::graphics;
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
@@ -161,6 +162,7 @@ fn edition() -> Option<Edition> {
 pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App) {
     let images = Images { runtime: backend.runtime.clone(), client: client.clone() };
     cx.set_http_client(Arc::new(images));
+    watch_for_freezes(cx);
     fonts::load(cx);
     field::bind_keys(cx);
     computers::bind_keys(cx);
@@ -172,6 +174,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     cx.set_global(Phone { folders });
     cx.set_global(backend);
     cx.set_global(Settings::load(cx));
+    ferristube_log::detail_until(cx.global::<Settings>().detailed_log_until);
     Language::follow(cx);
     KnownWords::start(words, cx);
     Tools::start(&client, cx);

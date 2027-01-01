@@ -39,6 +39,9 @@ pub enum Topic {
     // How the installation of a new version goes. The number is Android's status, or one of `Updates.java`, the text
     // Android's own explanation.
     Updates = 10,
+    // Whether a file was saved where the person wanted. The number is 0 for no, 1 for yes, and 2 for words that say what is
+    // wrong.
+    Saved = 11,
 }
 
 #[derive(Clone, Debug)]

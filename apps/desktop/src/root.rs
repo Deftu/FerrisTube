@@ -10,6 +10,7 @@ use ferristube_gpui_sys::{
     watch_display,
 };
 use ferristube_innertube::{FeedKind, page_link};
+use ferristube_log::went_to;
 use ferristube_media_sys::Press;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -1131,6 +1132,7 @@ impl Root {
             });
         }
         self.guide.update(cx, |guide, cx| guide.set_place(place.clone(), cx));
+        went_to(place.kind());
         self.place = place;
         if !has_same_frame {
             self.change.fade();

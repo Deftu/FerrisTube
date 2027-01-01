@@ -1,4 +1,5 @@
 use ferristube_backend::{Word, word};
+use ferristube_log::last_crash;
 use ferristube_phone_sys::Refusal;
 use ferristube_ui::downloads::megabytes;
 use ferristube_update::{ProblemKind, Stage, Way};
@@ -25,6 +26,10 @@ pub enum Deed {
     Later,
     Install,
     CancelInstall,
+    SaveReport,
+    // On GitHub.
+    ReportFault,
+    NoReport,
 }
 
 impl Deed {
@@ -40,6 +45,9 @@ impl Deed {
             Self::Later => "Later",
             Self::Install => "Install now",
             Self::CancelInstall => return word(Word::Cancel, cx),
+            Self::SaveReport => "Save a report",
+            Self::ReportFault => "Open GitHub",
+            Self::NoReport => "No thanks",
         };
         ours.into()
     }
@@ -73,6 +81,21 @@ pub(super) fn permission() -> SharedString {
 pub(super) fn card_words(face: Face, updates: &Updates, cx: &App) -> CardWords {
     let version = updates.offer().map(|offer| offer.version.to_string()).unwrap_or_default();
     let (title, line, deeds): (SharedString, Option<SharedString>, &[Deed]) = match face {
+        Face::Crashed => (
+            last_end().into(),
+            Some("A report can help us fix it. FerrisTube never sends one by itself.".into()),
+            &[Deed::SaveReport, Deed::NoReport],
+        ),
+        Face::Reported => (
+            "Report saved".into(),
+            Some(
+                "Read through it first. If you're fine with what's in it, attach it to a bug report on GitHub.".into(),
+            ),
+            &[Deed::ReportFault],
+        ),
+        Face::NotReported => {
+            ("The report wasn't saved".into(), Some("Try another folder.".into()), &[Deed::SaveReport, Deed::NoReport])
+        }
         Face::News => {
             let is_ours = updates.package().is_some();
             let deeds: &[Deed] =
@@ -110,7 +133,7 @@ pub(super) fn card_words(face: Face, updates: &Updates, cx: &App) -> CardWords {
         line,
         percent: updates.percent(),
         buttons: deeds.iter().map(|&deed| (deed, label(deed))).collect(),
-        can_close: !deeds.contains(&Deed::Later) && face != Face::Installing,
+        can_close: !deeds.contains(&Deed::Later) && !deeds.contains(&Deed::NoReport) && face != Face::Installing,
     }
 }
 
@@ -245,5 +268,13 @@ fn refusal_words(refusal: Refusal, updates: &Updates) -> (&'static str, SharedSt
             let line = format!("{why}You still have {}.", updates.running);
             (failed, line.into(), &[Deed::TryAgain, Deed::OpenDownloadPage])
         }
+    }
+}
+
+fn last_end() -> &'static str {
+    if last_crash().is_some_and(|crash| crash.is_freeze) {
+        "FerrisTube stopped responding"
+    } else {
+        "FerrisTube closed unexpectedly"
     }
 }

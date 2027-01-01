@@ -35,6 +35,25 @@ pub enum Place {
 impl Place {
     pub const HOME: Self = Self::Feed(FeedKind::Home);
 
+    // For the log, which doesn't say more about it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Feed(_) => "feed",
+            Self::Video { .. } => "video",
+            Self::Clip(_) => "clip",
+            Self::Short(_) => "Shorts",
+            Self::Search(_) => "search",
+            Self::Channel { .. } | Self::ChannelSearch { .. } => "channel",
+            Self::Post(_) => "post",
+            Self::Playlist(_) => "playlist",
+            Self::Explore(_) => "explore",
+            Self::Cleanup(_) => "cleanup",
+            Self::Settings => "settings",
+            Self::Downloads => "downloads",
+            Self::Saved(_) => "downloaded video",
+        }
+    }
+
     pub fn video(video_id: impl Into<String>) -> Self {
         Self::Video { video_id: video_id.into(), start: 0.0, playlist: None, comment: None }
     }

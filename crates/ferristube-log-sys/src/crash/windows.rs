@@ -8,16 +8,19 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 use windows::Win32::Foundation::{
-    EXCEPTION_ACCESS_VIOLATION, EXCEPTION_ILLEGAL_INSTRUCTION, EXCEPTION_IN_PAGE_ERROR, EXCEPTION_INT_DIVIDE_BY_ZERO,
-    EXCEPTION_STACK_OVERFLOW, HANDLE, NTSTATUS,
+    DUPLICATE_SAME_ACCESS, DuplicateHandle, EXCEPTION_ACCESS_VIOLATION, EXCEPTION_ILLEGAL_INSTRUCTION,
+    EXCEPTION_IN_PAGE_ERROR, EXCEPTION_INT_DIVIDE_BY_ZERO, EXCEPTION_STACK_OVERFLOW, HANDLE, NTSTATUS,
 };
 use windows::Win32::Storage::FileSystem::WriteFile;
 use windows::Win32::System::Diagnostics::Debug::{
-    CONTEXT, EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER, RtlCaptureContext, SetUnhandledExceptionFilter,
+    CONTEXT, CONTEXT_FULL_AMD64, EXCEPTION_POINTERS, GetThreadContext, LPTOP_LEVEL_EXCEPTION_FILTER, RtlCaptureContext,
+    SetUnhandledExceptionFilter,
 };
 use windows::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
 use windows::Win32::System::ProcessStatus::K32GetMappedFileNameW;
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentThread, GetCurrentThreadId, ResumeThread, SuspendThread,
+};
 
 use crate::CRASHED;
 use crate::line::{Line, seconds};
@@ -91,10 +94,10 @@ extern "C" fn aborted(_: i32) {
     let mut line = Line::new();
     let _ = write!(line, "{CRASHED}native code gave up (abort), ");
     end(line);
-    let mut context = CONTEXT::default();
+    let mut registers = Registers(CONTEXT::default());
     // SAFETY: it writes the registers of this thread into it.
-    unsafe { RtlCaptureContext(&mut context) };
-    tell_frames(&context);
+    unsafe { RtlCaptureContext(&mut registers.0) };
+    tell_frames(&registers.0);
 }
 
 fn tell(code: NTSTATUS, address: usize, details: Option<&[usize; 15]>) {
@@ -129,21 +132,35 @@ fn end(mut line: Line) {
     write(line.bytes());
 }
 
-#[cfg(target_arch = "x86_64")]
+// Windows wants its registers at an address that divides by 16.
+#[repr(C, align(16))]
+struct Registers(CONTEXT);
+
 fn tell_frames(context: &CONTEXT) {
+    let mut number = 0;
+    walk(context, |address| {
+        let mut line = Line::new();
+        let _ = write!(line, "    {number}: ");
+        place(&mut line, address);
+        let _ = line.write_str("\n");
+        write(line.bytes());
+        number += 1;
+    });
+}
+
+// Without memory and without the loader's lock.
+#[cfg(target_arch = "x86_64")]
+fn walk(context: &CONTEXT, mut tell: impl FnMut(usize)) {
     use windows::Win32::System::Diagnostics::Debug::{RtlLookupFunctionEntry, RtlVirtualUnwind, UNW_FLAG_NHANDLER};
 
-    let mut context = *context;
+    let mut registers = Registers(*context);
+    let context = &mut registers.0;
     for number in 0..FRAMES {
         let address = context.Rip;
         if address == 0 {
             return;
         }
-        let mut line = Line::new();
-        let _ = write!(line, "    {number}: ");
-        place(&mut line, address as usize);
-        let _ = line.write_str("\n");
-        write(line.bytes());
+        tell(address as usize);
         let mut base = 0;
         // SAFETY: it only looks the address up.
         let entry = unsafe { RtlLookupFunctionEntry(address, &mut base, None) };
@@ -161,13 +178,50 @@ fn tell_frames(context: &CONTEXT) {
         let (mut data, mut frame) = (null_mut(), 0);
         // SAFETY: the entry belongs to this address, and everything else is written by the call.
         unsafe {
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, address, entry, &mut context, &mut data, &mut frame, None);
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, address, entry, context, &mut data, &mut frame, None);
         }
     }
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn tell_frames(_: &CONTEXT) {}
+fn walk(_: &CONTEXT, _: impl FnMut(usize)) {}
+
+static MAIN_THREAD: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+
+pub fn remember_main_thread() {
+    let mut thread = HANDLE::default();
+    // SAFETY: both stand for this process and this thread, and the new handle is never closed.
+    let copied = unsafe {
+        let process = GetCurrentProcess();
+        DuplicateHandle(process, GetCurrentThread(), process, &mut thread, 0, false, DUPLICATE_SAME_ACCESS)
+    };
+    if copied.is_ok() {
+        MAIN_THREAD.store(thread.0, Ordering::Release);
+    }
+}
+
+// The thread may hold any lock while it stands still, so nothing in between takes memory.
+pub fn main_thread_frames() -> Vec<usize> {
+    let thread = HANDLE(MAIN_THREAD.load(Ordering::Acquire));
+    let mut frames = [0; FRAMES];
+    let mut count = 0;
+    // SAFETY: zeros are registers too. The handle is the one of the main thread, or null, which Windows refuses. It always
+    // goes on again.
+    unsafe {
+        let mut registers = Registers(CONTEXT { ContextFlags: CONTEXT_FULL_AMD64, ..Default::default() });
+        if thread.is_invalid() || SuspendThread(thread) == u32::MAX {
+            return Vec::new();
+        }
+        if GetThreadContext(thread, &mut registers.0).is_ok() {
+            walk(&registers.0, |address| {
+                frames[count] = address;
+                count += 1;
+            });
+        }
+        ResumeThread(thread);
+    }
+    frames[..count].to_vec()
+}
 
 fn about(address: usize) -> Option<MEMORY_BASIC_INFORMATION> {
     let mut about = MEMORY_BASIC_INFORMATION::default();

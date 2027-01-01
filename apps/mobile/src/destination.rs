@@ -84,6 +84,27 @@ pub fn emits<T: EventEmitter<PageEvent>, W: 'static>(
 }
 
 impl Destination {
+    // For the log, which doesn't say more about it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Video { .. } => "video",
+            Self::Short(_) => "Short",
+            Self::Sound(_) => "sound",
+            Self::Channel { .. } => "channel",
+            Self::Playlist(_) => "playlist",
+            Self::Post(_) => "post",
+            Self::Search(_) => "search",
+            Self::Explore(_) => "explore",
+            Self::Tab(Tab::Home) => "home",
+            Self::Tab(Tab::Shorts) => "Shorts",
+            Self::Tab(Tab::Subscriptions) => "subscriptions",
+            Self::Tab(Tab::You) => "You",
+            Self::Outside(_) => "outside",
+            Self::Clip(_) => "clip",
+            Self::List(_) => "list",
+        }
+    }
+
     pub fn channel(id: impl Into<String>) -> Self {
         let id = id.into();
         match ExplorePage::of_channel(&id) {

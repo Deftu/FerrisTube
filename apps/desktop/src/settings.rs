@@ -83,6 +83,8 @@ pub struct Settings {
     pub clean_links: bool,
     pub exact_dates: bool,
     pub looks_for_updates: bool,
+    // In seconds since 1970. Until then, the log has more in it.
+    pub detailed_log_until: Option<u64>,
     pub shortcuts: SavedShortcuts,
     pub desktop_notifications: bool,
     // Beside the clock, after the window is closed.
@@ -138,6 +140,7 @@ impl Default for Settings {
             clean_links: false,
             exact_dates: false,
             looks_for_updates: true,
+            detailed_log_until: None,
             shortcuts: SavedShortcuts::default(),
             desktop_notifications: false,
             keeps_running: false,

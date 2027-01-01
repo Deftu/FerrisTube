@@ -33,3 +33,17 @@ pub fn write_now(bytes: &[u8]) -> bool {
 pub fn place_of(address: usize) -> Option<(String, usize)> {
     system::place_of(address)
 }
+
+// For `main_thread_frames`, on that thread.
+pub fn remember_main_thread() {
+    #[cfg(windows)]
+    system::remember_main_thread();
+}
+
+// What the main thread is in the middle of, as addresses of code. Nothing where a thread can't look at another one.
+pub fn main_thread_frames() -> Vec<usize> {
+    #[cfg(windows)]
+    return system::main_thread_frames();
+    #[cfg(not(windows))]
+    Vec::new()
+}

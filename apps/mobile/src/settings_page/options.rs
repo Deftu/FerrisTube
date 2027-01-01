@@ -9,7 +9,7 @@ use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, 
 use super::SettingsPage;
 use super::rows::{OFF, SIDE, heading, row, switch_row, value};
 use super::words::{Words, note, steps};
-use crate::letters::around;
+use crate::letters::{are_large, around};
 use crate::sheet::{Entry, Menu};
 use crate::soon::wide_button;
 use crate::tools::Tools;
@@ -150,6 +150,8 @@ impl SettingsPage {
                 .flex()
                 .items_center()
                 .gap_2()
+                // What the field asks for needs the whole width then.
+                .when(are_large(), |row| row.flex_wrap().justify_end())
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "enter" {
                         cx.stop_propagation();
@@ -158,7 +160,7 @@ impl SettingsPage {
                 }))
                 .child(
                     div()
-                        .flex_1()
+                        .map(|field| if are_large() { field.w_full() } else { field.flex_1() })
                         .h(px(around(40.0, 16.0)))
                         .px_4()
                         .rounded_full()

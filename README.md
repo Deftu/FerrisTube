@@ -36,7 +36,7 @@ Download the file for your device from the [newest release](https://github.com/D
 
 The first time you open it, Windows or macOS will warn you that it doesn't know the developer. An iPhone needs a few extra steps, because the app isn't in the App Store. The [installation guide](docs/install.md) covers all of this, along with the portable version for Windows.
 
-FerrisTube doesn't update itself yet. To update, install the new version over the old one. You keep your settings, downloads and sign-in.
+FerrisTube tells you when there's a new version and [installs it](docs/install.md#updates) if you want. On a Mac, on an iPhone, in a Flatpak and with the portable version for Windows, you do the last step yourself.
 
 ## Status
 
@@ -46,7 +46,7 @@ It can't play films and series with copy protection, and its menus are only in E
 
 ## Privacy
 
-FerrisTube collects no data. It talks to YouTube, and to the services behind some extensions while those are on. Return YouTube Dislike is on from the start, so its service learns which videos you open until you turn it off. The [privacy page](docs/privacy.md) lists every service and what it gets.
+FerrisTube collects no data. It talks to YouTube, to the services behind some extensions while those are on, and to GitHub to look for new versions. Return YouTube Dislike is on from the start, so its service learns which videos you open until you turn it off. The [privacy page](docs/privacy.md) lists every service and what it gets.
 
 ## Contributing
 

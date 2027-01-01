@@ -70,7 +70,9 @@ For Linux and macOS, [`.github/actions/prepare`](.github/actions/prepare/action.
 cargo run -p ferristube-packager
 ```
 
-This creates the installer and the portable zip. You need [Inno Setup](https://jrsoftware.org/isinfo.php) 6 or 7, which you can get with `winget install JRSoftware.InnoSetup`. If it's in an unusual folder, set `INNO_SETUP_DIR`. The FFmpeg folder has to include FFmpeg's `LICENSE` and `README.txt`.
+This creates the installer and the portable zip. You need [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or newer, which you can get with `winget install JRSoftware.InnoSetup`. If it's in an unusual folder, set `INNO_SETUP_DIR`. The FFmpeg folder has to include FFmpeg's `LICENSE` and `README.txt`.
+
+Be careful with the finished installer: it replaces the FerrisTube that is installed on your computer.
 
 ### Android
 
@@ -88,7 +90,7 @@ You need Rust's `aarch64-linux-android` target and these variables:
 | `FFMPEG_DIR` | The output of `crates/ferristube-build-sys/android/ffmpeg.sh`. The script explains how to run it. |
 | `FERRISTUBE_KEYSTORE`, `FERRISTUBE_KEYSTORE_PASSWORD` | The key to sign with. If you leave them out, the packager uses a test key. |
 
-Android only installs an update that has the same key as the app it replaces.
+Android only installs an update that has the same key as the app it replaces. The app only looks for updates if it has the certificate in `crates/ferristube-phone-sys/src/android.rs`, so test packages and your own builds never do.
 
 ### iPhone
 
@@ -104,14 +106,108 @@ The "Packages" workflow builds packages for every system. You can start it by ha
 
 ## Publish a release
 
-This is for maintainers.
+This is for maintainers. Each of them can do all of it without the others.
 
 1. Set the version in `Cargo.toml`.
-2. Push a tag with the same number, such as `v0.1.0`.
-3. GitHub builds all packages and puts them into a draft release. If a job fails, choose "Re-run failed jobs".
-4. Try the packages and publish the draft.
+2. Make a signed tag with the same number, and push it:
 
-The release workflow signs the APK with the real key. It needs two secrets in the environment `android-signing`: `ANDROID_KEYSTORE`, which is the key file as Base64, and `ANDROID_KEYSTORE_PASSWORD`. If they're missing, the workflow stops before it builds anything.
+```sh
+git tag -s v0.2.0 -m "FerrisTube 0.2.0"
+git push origin v0.2.0
+```
+
+3. GitHub checks the tag, builds all packages and puts them into a draft release. If a job fails, choose "Re-run failed jobs". Then the run waits for a maintainer's approval.
+4. Try the packages. On Android, install the new one over the last release, because Android can't go back. Write the release notes in the draft.
+5. Review the release on your own computer, as described below. The review gives the approval, and GitHub then signs the list of packages.
+6. Publish the draft once it has a file called `update.json.minisig`.
+
+Don't publish earlier. Installed apps ignore a version without that file, and nothing can be added to a published release, so you'd need a higher version.
+
+From 0.2.0 on, nobody can change the files of a published release, because "immutable releases" is on in the repository's settings. If one is bad, publish a higher version. Apps never go back to a lower one.
+
+### Review a release
+
+The signature makes installed apps take an update, so this is the step that counts. **Never approve a run on GitHub's website.** Whoever can push a tag can also change the workflow in it. Such a run can look like any other, and it gets the key once you approve it. So approve only with this command:
+
+```sh
+python -I sign-release.py review 0.2.0 --repository path/to/FerrisTube
+```
+
+`sign-release.py` is your own copy of [`.github/sign-release.py`](.github/sign-release.py). Keep it in a folder outside the repository, together with a copy of [`.github/maintainers`](.github/maintainers), and open the terminal there. Never run the one in the repository.
+
+The review checks that:
+
+- a maintainer signed the tag and every commit since the last version you reviewed. It lists all others. Pull requests merged on GitHub's website are among those.
+- nothing in `.github` has changed. It lists what has, so you can read it first.
+- the app has both public keys for updates
+- GitHub built the files from that commit, and nobody changed the draft
+
+It asks you about everything it lists, and stops if something is wrong. If other runs wait for an approval, it names them too. At the end, it asks for the version and approves the one run that it has checked.
+
+It remembers what you've approved in `checked-versions.txt`, next to your copy. If your copy differs from the one in the release, it shows you the difference. You need Python 3.12 or later, git, GPG and [GitHub's command-line tool](https://cli.github.com).
+
+### The keys
+
+| Key | Where it is | What it's for |
+| --- | --- | --- |
+| `a` for updates | The environment `update-signing`, as `UPDATE_KEY` and `UPDATE_KEY_PASSWORD` | Signs `update.json` of every release, once a maintainer approves |
+| `b` for updates | In the owner's password manager | The spare |
+| Android | The environment `android-signing`, as `ANDROID_KEYSTORE` (the key file as Base64) and `ANDROID_KEYSTORE_PASSWORD` | Signs the APK |
+
+The public keys for updates are in `crates/ferristube-update/keys`, and the app accepts either.
+
+If the key for Android ever changes, put the SHA-256 of its certificate into `CERTIFICATE` in `crates/ferristube-phone-sys/src/android.rs` before the next release. `apksigner verify --print-certs` shows it. The release workflow compares them, and stops if they differ.
+
+`update.json` lists the packages with their sizes and checksums. The packager writes a small `.json` file for each package it makes, and the release workflow puts them together. To rename a package, change its name in `ferristube-packager`, and then in the README and `docs/install.md`. `altstore.json` is the source for AltStore and SideStore, and comes from the `Info.plist` in the `.ipa`.
+
+### Add a maintainer
+
+Only the owner of the repository can do this.
+
+1. The new maintainer adds their GPG key to their GitHub account.
+2. Before the first invitation, turn on "Required reviewers" for `android-signing` under Settings, Environments, and add yourself. Until then, everybody who can push a tag could take Android's key.
+3. Invite them under Settings, Collaborators. Everybody you invite there can change all the code, push tags and publish releases. For anyone who shouldn't, pull requests from a fork are enough.
+4. Add the new maintainer to the reviewers of `update-signing` and `android-signing`. There's room for six.
+5. Add their name on GitHub and the fingerprint of their key to `.github/maintainers`, in a commit that you sign.
+6. All maintainers update their own copy of that file.
+
+With reviewers for both environments, a release waits for an approval more than once. Run the review each time.
+
+A maintainer can then release without the owner. They can't change environments, rules or who has access. To remove somebody, take back steps 3 to 6.
+
+### If a key for updates is lost
+
+1. Make a new pair, and keep the secret half where `b` was:
+
+```sh
+minisign -G -E -p c.pub -s c.key
+```
+
+2. Put `b` into `update-signing`, in place of `a`.
+3. In `crates/ferristube-update/keys`, `a.pub` gets the public key of `b`, and `b.pub` gets the new one.
+4. Publish a higher version as usual. Installed apps know `b`, so they take it.
+
+If `b` is lost instead, make a new pair and replace only `b.pub`.
+
+### If a key for updates is stolen
+
+Be quick, and keep this order:
+
+1. Secure the GitHub account: change the password, sign out all other devices, and check the collaborators, reviewers, tokens and SSH keys. To reach people, a thief needs the key and the repository.
+2. Delete `UPDATE_KEY` from `update-signing`. Don't put `b` there yet.
+3. Make a new pair and change both public keys, as above. Raise the version and push a signed tag.
+4. When the run waits for its approval, reject it on GitHub. Sign by hand instead, on a computer that you trust:
+
+```sh
+python -I sign-release.py sign 0.2.1 --repository path/to/FerrisTube --key b.key
+```
+
+5. Publish it and tell people to update. Installed apps trust the stolen key until they do.
+6. Put `b` into `update-signing` once you're sure that the account is yours alone.
+
+If the thief has published a version of their own, say so publicly. Everybody who has it needs to install FerrisTube again by hand.
+
+If both keys are gone, no installed app can update any more. Publish a version with two new keys and ask everybody to install it by hand.
 
 ## How the code is organized
 
@@ -123,7 +219,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | --- | --- |
 | `apps/desktop` | The app: window, pages and player controls |
 | `apps/mobile` | The app for phones |
-| `apps/setup` | The window that installs, updates and removes FerrisTube on Windows |
+| `apps/setup` | A window for an installer of our own on Windows. No package uses it yet. |
 | `crates/ferristube-look` | Colours, icons, fonts, buttons and motion, for every window of ours |
 | `crates/ferristube-ui` | What both apps share of the interface beyond that |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
@@ -141,6 +237,7 @@ The release workflow signs the APK with the real key. It needs two secrets in th
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
 | `crates/ferristube-data-sys` | Knows everything the app saves on a computer, and deletes it. If you save a new file, add its name to `names.rs`. |
 | `crates/ferristube-update` | Looks for new versions, checks their signature and downloads them |
+| `crates/ferristube-update-sys` | Puts a new version in the place of the running one. On Linux, the old one comes back if it crashes. |
 | `crates/ferristube-packager` | Builds the packages for all systems |
 | `crates/ferristube-*-sys` | Code that depends on the operating system or graphics API |
 | `vendor` | Patched copies of eight GPUI crates and of `wgpu-hal` |

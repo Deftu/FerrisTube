@@ -12,6 +12,7 @@ FerrisTube is laid out like YouTube, so most of it should be familiar. This page
 - [Voice search](#voice-search)
 - [Tools in the player](#tools-in-the-player)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [Updates](#updates)
 
 ## Signing in
 
@@ -184,3 +185,9 @@ Press `?` in FerrisTube to see all shortcuts. You can change them under Settings
 | `Esc` | Leave full screen, or close the miniplayer or a dialog |
 
 Some actions have no key until you give them one, including looping, picture in picture, screenshots, voice search and Streamer mode.
+
+## Updates
+
+FerrisTube tells you when there's a new version, but never while you're watching something. Press "Update" to install it, or "Later" to close the card. You can find the update again under Settings, About.
+
+The [installation guide](install.md#updates) explains what happens on each system and how to turn this off.

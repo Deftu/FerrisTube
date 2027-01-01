@@ -5,6 +5,7 @@ FerrisTube doesn't collect any data. To work, it contacts these services:
 | Service | What it gets | When |
 | --- | --- | --- |
 | YouTube | What you watch, what you search for and which ads you see, as on the website. If search suggestions are on, also what you type in the search box. If you're signed in, this goes to your account. | Always |
+| GitHub | That someone uses FerrisTube. It doesn't learn your version, your account or what you watch. If you install an update, it sees which file you download. | Each time you start FerrisTube, and every 6 hours while it's running. You can turn it off under Settings, About. |
 | Return YouTube Dislike | Every video you open, and your likes and dislikes | While the extension is on. It's on from the start. |
 | SponsorBlock | The start of a hash that many videos share, so it can't tell which one you're watching | While the extension is on |
 | DeArrow | The same kind of hash for titles. Its thumbnail service learns which videos it makes pictures for. | While the extension is on |
@@ -12,6 +13,8 @@ FerrisTube doesn't collect any data. To work, it contacts these services:
 | Google Fact Check | The title of the video, or what you search for | When you open Context, and only if you added a Google key |
 | Discord | The video you're watching, or only that you're watching something | While Discord status is on. The Discord app on your computer passes it on. |
 | Hugging Face | That you download the file for voice search | Once |
+| GitHub | That someone uses FerrisTube. It doesn't learn your version, your account or what you watch. If you install an update, it sees which file you download. | Each time you start FerrisTube, and every 6 hours while it's running. You can turn it off under Settings, About. |
+| `ferristube.deftu.dev` | The same as GitHub. FerrisTube's developer runs this address through Cloudflare, so that updates still reach you if they ever have to leave GitHub. | At the same times as GitHub, and turned off with the same setting |
 | YouTube, for a TV | Which videos you play on the TV, what you press, and the name "FerrisTube". It doesn't get your account. | While FerrisTube is connected to the TV |
 | Sites of an extension you installed | Whatever the extension sends. That can include the video you're watching, and parts of its picture if you allowed that. The install window names the sites. | While that extension is on |
 

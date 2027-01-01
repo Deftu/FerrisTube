@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word, word_or};
 use ferristube_gpui_sys::{SYSTEM, can_stay_on_top};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::{Captioned, LookOption};
@@ -74,6 +75,7 @@ impl PlayerView {
             .right(px(layout.side))
             .bottom(px(layout.bar + PROGRESS))
             .w(px(280.0))
+            .when(matches!(self.menu, Some(Menu::Main)), |menu| menu.w_auto().min_w(px(280.0)).max_w(px(340.0)))
             .occlude()
             .on_click(|_, _, cx| cx.stop_propagation())
             .rounded(px(12.0))
@@ -124,14 +126,20 @@ impl PlayerView {
         }
         if !self.audio_tracks().is_empty() {
             items.push(
-                setting("audio-track", Icon::AudioTrack, "Audio track", self.audio_track_label(), true)
+                setting("audio-track", Icon::AudioTrack, word(Word::AudioTrack, cx), self.audio_track_label(), true)
                     .on_click(cx.listener(go_to(Menu::AudioTrack))),
             );
         }
         if self.has_captions() {
             items.push(
-                setting("captions", Icon::Captions, "Subtitles/CC", self.captions_label(), true)
-                    .on_click(cx.listener(go_to(Menu::Captions))),
+                setting(
+                    "captions",
+                    Icon::Captions,
+                    word_or(Word::Captions, "Subtitles/CC", cx),
+                    self.captions_label(cx),
+                    true,
+                )
+                .on_click(cx.listener(go_to(Menu::Captions))),
             );
         }
         items.push(
@@ -140,7 +148,7 @@ impl PlayerView {
         );
         if self.has_progress_bar() {
             items.push(
-                setting("speed", Icon::Speed, "Playback speed", speed_label(self.speed), true)
+                setting("speed", Icon::Speed, word(Word::Speed, cx), speed_label(self.speed), true)
                     .on_click(cx.listener(go_to(Menu::Speed))),
             );
         }
@@ -223,16 +231,22 @@ pub(super) fn setting_row(id: impl Into<ElementId>) -> Stateful<Div> {
         .focus_visible(|style| style.border_color(white(1.0)))
 }
 
-fn setting(id: &'static str, icon: Icon, name: &'static str, value: SharedString, opens: bool) -> Stateful<Div> {
+fn setting(
+    id: &'static str,
+    icon: Icon,
+    name: impl Into<SharedString>,
+    value: SharedString,
+    opens: bool,
+) -> Stateful<Div> {
     setting_row(id)
         .child(icon.view(24.0, white(1.0)))
-        .child(div().flex_1().whitespace_nowrap().child(name))
+        .child(div().flex_auto().whitespace_nowrap().child(name.into()))
         .child(div().min_w_0().truncate().text_size(px(12.0)).text_color(white(0.8)).child(value))
         .when(opens, |row| row.child(Icon::Forward.view(20.0, white(0.8))))
 }
 
-pub(super) fn heading(name: &'static str) -> Stateful<Div> {
-    setting_row("back").child(Icon::Back.view(24.0, white(1.0))).child(div().flex_1().child(name))
+pub(super) fn heading(name: impl Into<SharedString>) -> Stateful<Div> {
+    setting_row("back").child(Icon::Back.view(24.0, white(1.0))).child(div().flex_1().child(name.into()))
 }
 
 pub(super) fn choice(id: impl Into<ElementId>, name: SharedString, is_chosen: bool) -> Stateful<Div> {

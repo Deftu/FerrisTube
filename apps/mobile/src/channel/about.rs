@@ -1,5 +1,6 @@
 use std::mem::take;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::ChannelAbout;
 use ferristube_ui::ChannelDetails;
 use ferristube_ui::icons::Icon;
@@ -130,9 +131,14 @@ impl ChannelPage {
                 .child(div().min_w_0().truncate().child(text.clone()))
         });
         content
-            .children(details.biography.clone().map(|biography| div().child(heading("Biography")).child(biography)))
-            .when(!details.links.is_empty(), |content| content.child(heading("Links")).children(links))
-            .child(heading("More info"))
+            .children(
+                details
+                    .biography
+                    .clone()
+                    .map(|biography| div().child(heading(word(Word::Biography, cx))).child(biography)),
+            )
+            .when(!details.links.is_empty(), |content| content.child(heading(word(Word::Links, cx))).children(links))
+            .child(heading(word(Word::MoreInfo, cx)))
             .children(facts)
             .children(details.report.clone().map(|form| {
                 div()
@@ -184,6 +190,6 @@ impl ChannelPage {
     }
 }
 
-fn heading(text: &'static str) -> Div {
-    div().pt_6().pb_2().text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD).child(text)
+fn heading(text: impl Into<SharedString>) -> Div {
+    div().pt_6().pb_2().text_size(px(18.0)).line_height(px(24.0)).font_weight(FontWeight::BOLD).child(text.into())
 }

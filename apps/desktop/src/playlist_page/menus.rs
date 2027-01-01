@@ -90,7 +90,7 @@ impl PlaylistPage {
         let shuffle = header
             .shuffle
             .is_some()
-            .then(|| MenuEntry::new(Icon::Shuffle, "Shuffle", acts(cx, |this, _, cx| this.shuffle(cx))));
+            .then(|| MenuEntry::new(Icon::Shuffle, word(Word::Shuffle, cx), acts(cx, |this, _, cx| this.shuffle(cx))));
         let entries = in_groups([
             shuffle.into_iter().chain(add).collect(),
             links,
@@ -133,7 +133,7 @@ impl PlaylistPage {
 
     pub(super) fn set_saved(&mut self, is_saved: bool, cx: &mut Context<Self>) {
         if self.who.is_none() {
-            return cx.emit(PageEvent::Notice("Sign in to save this playlist.".into()));
+            return cx.emit(PageEvent::Notice(word(Word::SignInToSavePlaylist, cx)));
         }
         let (done, success) = if is_saved {
             ("saved", "Saved to Library")
@@ -211,7 +211,7 @@ impl PlaylistPage {
         let act = |action: Action| acts(cx, move |_: &mut Self, _, cx| cx.emit(PageEvent::Act(action.clone())));
         let play = vec![
             MenuEntry::new(Icon::PlayNext, "Play next", act(Action::Queue(queued.clone(), Spot::Next))),
-            MenuEntry::new(Icon::AddToQueue, "Add to queue", act(Action::Queue(queued, Spot::End))),
+            MenuEntry::new(Icon::AddToQueue, word(Word::AddToQueue, cx), act(Action::Queue(queued, Spot::End))),
         ];
         let mut save = vec![MenuEntry::new(Icon::Save, word(Word::SaveToPlaylist, cx), {
             let id = id.clone();

@@ -1,4 +1,5 @@
 use anyhow::Result;
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Card, SearchResults};
 use gpui::prelude::*;
 use gpui::{
@@ -203,7 +204,7 @@ impl AddVideos {
         let video = &found.video;
         let (title, picture) = video.look(cx);
         let channel = video.channel.as_ref().map(|channel| channel_label(channel, video.channel_id.as_ref(), cx));
-        let label = if found.is_added { "Added" } else { "Add" };
+        let label: SharedString = if found.is_added { word(Word::Added, cx) } else { "Add".into() };
         let button = pill(("add-video", index), theme)
             .track_focus(&found.button)
             .aria_label(format!("{label}: {title}"))

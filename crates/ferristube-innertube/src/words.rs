@@ -5,6 +5,8 @@ use serde_json::Value;
 use tokio::sync::watch::Receiver;
 
 mod comments;
+mod lists;
+mod short;
 mod video_page;
 
 use crate::api::YouTube;
@@ -95,6 +97,38 @@ pub enum Word {
     SearchEmoji,
     NoEmoji,
     Translating,
+    // The next ones are about playlists, channels, searches and cards.
+    PlayAll,
+    SavePlaylist,
+    DropPlaylist,
+    Shuffle,
+    // Opens what a playlist or a channel says about itself, without the dots around it.
+    MoreInList,
+    SignInToSavePlaylist,
+    Playlists,
+    Biography,
+    Links,
+    MoreInfo,
+    ShareChannel,
+    TrailerMore,
+    Filters,
+    SearchFilters,
+    AddToQueue,
+    AddedToQueue,
+    // The list, and the button that puts a video into it.
+    WatchLater,
+    Added,
+    FullPlaylist,
+    FullPodcast,
+    // The next ones come with a Short. The player shows some of them too.
+    AboutShort,
+    Remix,
+    Captions,
+    CaptionsOff,
+    Speed,
+    AudioTrack,
+    FullScreen,
+    Feedback,
 }
 
 // How YouTube writes them in the language of the requests, as far as its answers have said. None in English.
@@ -153,9 +187,20 @@ impl Words {
             .chain(guide(response))
             .chain(video_page::words(response))
             .chain(comments::words(response))
+            .chain(lists::words(response))
+            .chain(short::words(response))
         {
             let text = text.trim();
             if !text.is_empty() && self.texts.get(&word).is_none_or(|known| known != text) {
+                self.texts.insert(word, text.to_owned());
+                is_new = true;
+            }
+        }
+        let lacks = |word| !self.texts.contains_key(&word);
+        let spare = lists::spare_words(response, lacks).into_iter().chain(short::spare_words(response));
+        for (word, text) in spare.collect::<Vec<_>>() {
+            let text = text.trim();
+            if !text.is_empty() && !self.texts.contains_key(&word) {
                 self.texts.insert(word, text.to_owned());
                 is_new = true;
             }

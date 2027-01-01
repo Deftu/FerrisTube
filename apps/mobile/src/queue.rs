@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::mem::{replace, take};
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
 use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
+use ferristube_backend::{Backend, Word, word};
 use ferristube_link::{Queue as SharedQueue, VideoId};
 use gpui::{Context, SharedString};
 use tokio::sync::Semaphore;
@@ -69,13 +69,13 @@ impl Queue {
         is_next: bool,
         playing: Option<Rc<Video>>,
         cx: &mut Context<Self>,
-    ) -> &'static str {
+    ) -> SharedString {
         if playing.as_ref().is_some_and(|playing| playing.id == video.id) {
-            return "Already playing";
+            return "Already playing".into();
         }
         let known = self.list.index_of(&video.id);
         if known.is_none() && self.list.entries.len() >= MAX_QUEUED {
-            return "The queue is full";
+            return "The queue is full".into();
         }
         if self.list.entries.is_empty()
             && let Some(playing) = playing
@@ -90,7 +90,7 @@ impl Queue {
         self.list.entries.insert(index, entry);
         self.before = None;
         cx.notify();
-        if is_next { "Playing next" } else { "Added to queue" }
+        if is_next { "Playing next".into() } else { word(Word::AddedToQueue, cx) }
     }
 
     fn entry(video: Rc<Video>, cx: &Context<Self>) -> Entry {

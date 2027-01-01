@@ -277,7 +277,10 @@ impl Guide {
             let place = Place::Feed(FeedKind::History);
             Entry::new(Icon::History, Icon::History, word(Word::History, cx), place)
         };
-        let playlists = || Entry::new(Icon::Playlist, Icon::Playlist, "Playlists", Place::Feed(FeedKind::Playlists));
+        let playlists = || {
+            let place = Place::Feed(FeedKind::Playlists);
+            Entry::new(Icon::Playlist, Icon::Playlist, word(Word::Playlists, cx), place)
+        };
         let downloads = || Entry::new(Icon::Download, Icon::Download, "Downloads", Place::Downloads);
 
         let has_you = !self.hidden.has(Part::GuideYou);
@@ -304,7 +307,7 @@ impl Guide {
                 Row::Entry(history()),
                 Row::Entry(playlists()),
                 Row::Entry(Entry::new(Icon::YourVideos, Icon::YourVideos, "Your videos", your_videos)),
-                Row::Entry(Entry::new(Icon::WatchLater, Icon::WatchLater, "Watch later", watch_later)),
+                Row::Entry(Entry::new(Icon::WatchLater, Icon::WatchLater, word(Word::WatchLater, cx), watch_later)),
                 Row::Entry(Entry::new(Icon::Like, Icon::Liked, "Liked videos", liked)),
             ]);
         }

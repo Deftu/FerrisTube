@@ -53,7 +53,7 @@ impl Listing {
     fn title(&self, cx: &App) -> SharedString {
         match self {
             Self::History => word(Word::History, cx),
-            Self::Playlists => "Playlists".into(),
+            Self::Playlists => word(Word::Playlists, cx),
             Self::Playlist { title, .. } => title.clone(),
         }
     }

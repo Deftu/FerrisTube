@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{EditFailure, LikeStatus, SubscribeAction, Target};
 use ferristube_tidy::Part;
 use gpui::Context;
@@ -82,7 +83,7 @@ impl ShortView {
 
     pub(super) fn toggle_subscription(&mut self, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else {
-            self.tell("Sign in to subscribe to this channel.", cx);
+            self.tell(word(Word::SignInToSubscribe, cx), cx);
             return;
         };
         let Some(about) = &mut self.about else { return };

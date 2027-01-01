@@ -288,7 +288,8 @@ impl Player {
             .children(self.render_cards_button(cx))
             .when(self.has_captions(), |row| {
                 let is_on = self.captions.is_on;
-                let captions = button("captions", Icon::Captions, "Captions", CAPTIONS_ICON).aria_selected(is_on);
+                let captions =
+                    button("captions", Icon::Captions, word(Word::Captions, cx), CAPTIONS_ICON).aria_selected(is_on);
                 row.child(captions.when(!is_on, |button| button.opacity(OFF)).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.toggle_captions(cx);

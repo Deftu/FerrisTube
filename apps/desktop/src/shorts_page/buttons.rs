@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::LikeStatus;
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Context, Div, Hsla, ObjectFit, SharedString, Stateful, div, img, px};
@@ -66,30 +67,31 @@ impl ShortView {
             .gap(px(self.frame.button_gap));
         let like = self.about.as_ref().map(|about| {
             let (heart, count, tip) = match about.like_status {
-                LikeStatus::Liked => (Icon::Heart, &about.likes_when_liked, "Unlike"),
-                _ => (Icon::HeartOutline, &about.likes, "I like this"),
+                LikeStatus::Liked => (Icon::Heart, &about.likes_when_liked, Word::Unlike),
+                _ => (Icon::HeartOutline, &about.likes, Word::Like),
             };
             let heart = about.pop.view(heart.view(ICON, colors.text), "like-pop");
-            let label = if has_no_counts { "Like".into() } else { count.clone() };
-            self.button("like", heart, Some(label), tip, colors)
+            let label = count.clone().filter(|_| !has_no_counts).unwrap_or_else(|| word(Word::Like, cx));
+            self.button("like", heart, Some(label), word(tip, cx), colors)
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx)))
         });
         let comments = self.about.as_ref().filter(|_| Self::has_comments_button(cx)).map(|about| {
-            let label = if has_no_counts { "Comments".into() } else { about.comment_count.clone() };
-            self.button("comments", icon(Icon::Comment), Some(label), "Comments", colors)
+            let label =
+                about.comment_count.clone().filter(|_| !has_no_counts).unwrap_or_else(|| word(Word::Comments, cx));
+            self.button("comments", icon(Icon::Comment), Some(label), word(Word::Comments, cx), colors)
                 .on_click(opens(Panel::Comments))
         });
         let save = self
-            .button("save", icon(Icon::Save), Some("Save".into()), "Save to playlist", colors)
+            .button("save", icon(Icon::Save), Some(word(Word::Save, cx)), word(Word::SaveToPlaylist, cx), colors)
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| this.save(event.position(), cx)));
         let share = self
-            .button("share", icon(Icon::Share), Some("Share".into()), "Share", colors)
+            .button("share", icon(Icon::Share), Some(word(Word::Share, cx)), word(Word::Share, cx), colors)
             .on_click(cx.listener(|this, _, _, cx| this.share(cx)));
         let remix = self
-            .button("remix", icon(Icon::Remix), Some("Remix".into()), "Remix in your browser", colors)
+            .button("remix", icon(Icon::Remix), Some(word(Word::Remix, cx)), "Remix in your browser".into(), colors)
             .on_click(cx.listener(|this, _, _, cx| this.remix(cx)));
         let more = self
-            .button("more-actions", icon(Icon::MoreHorizontal), None, "More actions", colors)
+            .button("more-actions", icon(Icon::MoreHorizontal), None, word(Word::MoreActions, cx), colors)
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| this.open_menu(event.position(), cx)));
         let sound = self.about.as_ref().and_then(|about| {
             let sound = about.texts.sound.as_ref()?;
@@ -125,7 +127,7 @@ impl ShortView {
         id: &'static str,
         icon: AnyElement,
         label: Option<SharedString>,
-        tip: &'static str,
+        tip: SharedString,
         colors: &Colors,
     ) -> Stateful<Div> {
         let (hover, pressed) = (colors.hover, colors.pressed);

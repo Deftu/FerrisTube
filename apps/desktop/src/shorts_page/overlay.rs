@@ -141,9 +141,9 @@ impl ShortView {
         let menu_id = about.channel_id.clone();
         let theme = cx.global::<Theme>();
         let subscribe = if about.is_subscribed {
-            tinted("subscribe", white(0.2), white(0.3), theme).text_color(white(1.0)).child("Subscribed")
+            tinted("subscribe", white(0.2), white(0.3), theme).text_color(white(1.0)).child(word(Word::Subscribed, cx))
         } else {
-            strong("subscribe", theme).child("Subscribe")
+            strong("subscribe", theme).child(word(Word::Subscribe, cx))
         };
         let subscribe = subscribe.on_click(cx.listener(|this, _, _, cx| this.toggle_subscription(cx)));
         let channel_row = div()

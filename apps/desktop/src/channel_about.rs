@@ -1,5 +1,6 @@
 use std::mem::take;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::ChannelAbout;
 use ferristube_ui::{ChannelAddress, ChannelDetails};
 use gpui::prelude::*;
@@ -182,15 +183,15 @@ impl AboutPanel {
         let facts = details.facts.iter().filter(|(icon, _)| is_shown(*icon));
         content
             .children(details.biography.as_ref().map(|biography| {
-                div().child(heading("Biography")).child(Self::render_text("biography", biography, cx))
+                div().child(heading(word(Word::Biography, cx))).child(Self::render_text("biography", biography, cx))
             }))
             .when(!details.links.is_empty(), |content| {
                 let links = details.links.iter().enumerate();
                 content
-                    .child(heading("Links").pb_0())
+                    .child(heading(word(Word::Links, cx)).pb_0())
                     .children(links.map(|(index, link)| Self::render_link(index, link, theme, cx)))
             })
-            .child(heading("More info"))
+            .child(heading(word(Word::MoreInfo, cx)))
             .children(facts.map(|(icon, text)| {
                 div()
                     .flex()
@@ -209,7 +210,7 @@ impl AboutPanel {
                     .child(
                         pill("share", theme)
                             .child(Icon::Share.view(BUTTON_ICON, theme.text))
-                            .child("Share channel")
+                            .child(word(Word::ShareChannel, cx))
                             .on_click(cx.listener(|this, _, _, cx| this.share(cx))),
                     )
                     .when(!is_own, |buttons| {
@@ -279,7 +280,11 @@ impl Render for AboutPanel {
             .px(px(MARGIN))
             .pb(px(MARGIN))
             .children(self.description.as_ref().map(|description| {
-                div().child(heading("Description").pt_0()).child(Self::render_text("description", description, cx))
+                div().child(heading(word(Word::Description, cx)).pt_0()).child(Self::render_text(
+                    "description",
+                    description,
+                    cx,
+                ))
             }))
             .child(self.render_details(theme, cx));
         let panel = div()
@@ -323,6 +328,6 @@ impl Render for AboutPanel {
     }
 }
 
-fn heading(text: &'static str) -> Div {
-    div().pt_5().pb_2().text_size(px(20.0)).line_height(px(28.0)).headline().child(text)
+fn heading(text: impl Into<SharedString>) -> Div {
+    div().pt_5().pb_2().text_size(px(20.0)).line_height(px(28.0)).headline().child(text.into())
 }

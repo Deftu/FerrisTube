@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::SYSTEM;
 use ferristube_innertube::{AudioTrack, DismissalKind};
 use gpui::prelude::*;
@@ -71,27 +72,34 @@ impl ShortView {
 
     fn main_rows(&self, window: &Window, cx: &Context<Self>) -> Vec<Stateful<Div>> {
         let theme = cx.global::<Theme>();
-        let about = row("about", Icon::Info, "Description".into(), theme).on_click(cx.listener(|this, _, _, cx| {
-            this.close_menu(cx);
-            cx.emit(ShortEvent::Toggle(Panel::Description));
-        }));
+        let about =
+            row("about", Icon::Info, word(Word::AboutShort, cx), theme).on_click(cx.listener(|this, _, _, cx| {
+                this.close_menu(cx);
+                cx.emit(ShortEvent::Toggle(Panel::Description));
+            }));
         // The next Short peeks in with its buttons, but has neither yet.
         let captions = (self.shows_captions() && self.has_captions()).then(|| {
-            let now = self.captions.choice().map_or_else(|| "Off".to_owned(), |choice| choice.name());
-            self.door("captions", Icon::Captions, format!("Captions: {now}").into(), List::Captions, cx)
+            let now = self.captions.choice().map_or_else(|| word(Word::CaptionsOff, cx), |choice| choice.name().into());
+            self.door(
+                "captions",
+                Icon::Captions,
+                format!("{}: {now}", word(Word::Captions, cx)).into(),
+                List::Captions,
+                cx,
+            )
         });
         let audio = (self.shows_captions() && !self.audio_tracks().is_empty()).then(|| {
-            let name = format!("Audio track: {}", self.audio_track_name());
+            let name = format!("{}: {}", word(Word::AudioTrack, cx), self.audio_track_name());
             self.door("audio-track", Icon::AudioTrack, name.into(), List::AudioTracks, cx)
         });
-        let speed = format!("Playback speed: {}", speed_label(self.speed(cx)));
+        let speed = format!("{}: {}", word(Word::Speed, cx), speed_label(self.speed(cx)));
         let speed = self.door("speeds", Icon::Speed, speed.into(), List::Speeds, cx);
-        let full_screen = row("full-screen", Icon::Fullscreen, "Full screen".into(), theme).on_click(cx.listener(
-            |this, _, window, cx| {
+        let full_screen = row("full-screen", Icon::Fullscreen, word(Word::FullScreen, cx), theme).on_click(
+            cx.listener(|this, _, window, cx| {
                 this.close_menu(cx);
                 Zoom::toggle(window, cx);
-            },
-        ));
+            }),
+        );
         let mode = (SYSTEM.reshapes_windows && !window.is_fullscreen()).then(|| {
             let name = if self.frame.is_edge_to_edge { EXIT_MODE } else { MODE };
             row("mode", Icon::ShortsMode, name.into(), theme).on_click(cx.listener(|this, _, window, cx| {
@@ -148,7 +156,7 @@ impl ShortView {
                 },
             ))
         };
-        let back = self.door("back", Icon::Back, "Playback speed".into(), List::Main, cx);
+        let back = self.door("back", Icon::Back, word(Word::Speed, cx), List::Main, cx);
         [back].into_iter().chain(SPEEDS.into_iter().enumerate().map(row)).collect()
     }
 
@@ -163,7 +171,7 @@ impl ShortView {
     }
 
     fn captions_rows(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        let mut rows = vec![self.door("back", Icon::Back, "Captions".into(), List::Main, cx)];
+        let mut rows = vec![self.door("back", Icon::Back, word(Word::Captions, cx), List::Main, cx)];
         let Some((player, audio)) = self.captioned() else { return rows };
         rows.extend(self.caption_rows("caption-track", self.captions.rows(&player.captions, audio), cx));
         if !self.captions.translations(&player.captions).is_empty() {
@@ -222,7 +230,7 @@ impl ShortView {
                 },
             ))
         };
-        let back = self.door("back", Icon::Back, "Audio track".into(), List::Main, cx);
+        let back = self.door("back", Icon::Back, word(Word::AudioTrack, cx), List::Main, cx);
         [back].into_iter().chain(self.audio_tracks().iter().enumerate().map(row)).collect()
     }
 
@@ -243,7 +251,7 @@ impl ShortView {
             .id("short-menu")
             .occlude()
             .min_w(px(220.0))
-            .max_w(px(320.0))
+            .max_w(px(360.0))
             .max_h(window.viewport_size().height - px(2.0 * MARGIN))
             .overflow_y_scroll()
             .track_scroll(&menu.scroll)

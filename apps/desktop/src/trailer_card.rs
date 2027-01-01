@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, Context, Div, Entity, EventEmitter, FontWeight, MouseButton, MouseDownEvent, div, is_right_to_left, px,
@@ -71,7 +72,7 @@ pub fn trailer_card<T: EventEmitter<PageEvent>>(
                     .line_height(px(18.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.text_secondary)
-                    .child("READ MORE")
+                    .child(word(Word::TrailerMore, cx))
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Go(again.place())))),
             ),
         )

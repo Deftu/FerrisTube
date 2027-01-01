@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::FeedKind;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -144,15 +145,15 @@ impl Render for FeedHeading {
             _ => false,
         };
         let width = if is_grid { page } else { list_width(window, cx).min(page) };
-        let heading = match self.kind {
+        let heading: SharedString = match self.kind {
             FeedKind::Subscriptions => {
                 let line = self.render_subscriptions(theme, cx);
                 return div().w_full().pt_4().child(line.w(px(width)).mx_auto());
             }
             FeedKind::Home | FeedKind::You => return div(),
-            FeedKind::History => "Watch history",
-            FeedKind::Playlists => "Playlists",
-            FeedKind::YourVideos => "Your videos",
+            FeedKind::History => "Watch history".into(),
+            FeedKind::Playlists => word(Word::Playlists, cx),
+            FeedKind::YourVideos => "Your videos".into(),
         };
         let action = match self.kind {
             FeedKind::Playlists => Some(

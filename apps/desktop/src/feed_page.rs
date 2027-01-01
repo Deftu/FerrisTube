@@ -174,7 +174,7 @@ impl FeedPage {
             FeedKind::Home => None,
             FeedKind::Subscriptions => Some(word(Word::Subscriptions, cx)),
             FeedKind::History => Some("Watch history".into()),
-            FeedKind::Playlists => Some("Playlists".into()),
+            FeedKind::Playlists => Some(word(Word::Playlists, cx)),
             FeedKind::YourVideos => Some("Your videos".into()),
             FeedKind::You => Some(word(Word::You, cx)),
         }

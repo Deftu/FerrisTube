@@ -933,7 +933,7 @@ impl FeedView {
             Row::Order => {
                 let button = plain("sort-feed", theme)
                     .child(Icon::Sort.view(BUTTON_ICON, theme.text))
-                    .child("Sort by")
+                    .child(word(Word::SortBy, cx))
                     .on_click(cx.listener(|this, event, window, cx| this.open_order_menu(event, window, cx)));
                 div().flex().justify_end().pb(px(BELOW_ORDER)).child(button).child(self.order_menu.clone())
             }

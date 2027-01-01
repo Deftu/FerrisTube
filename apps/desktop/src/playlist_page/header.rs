@@ -191,7 +191,7 @@ impl PlaylistPage {
                     .invisible()
                     .group_hover(PICTURE, |style| style.visible())
                     .child(Icon::Play.view(24.0, rgb(0xffffff)))
-                    .child("Play all"),
+                    .child(word(Word::PlayAll, cx)),
             );
         let title = div()
             .text_size(px(if is_tall { 28.0 } else { 24.0 }))
@@ -243,7 +243,7 @@ impl PlaylistPage {
         let ring = theme.link;
         let play = button("play-all", theme)
             .child(Icon::Play.view(24.0, theme.inverse_text))
-            .child("Play all")
+            .child(word(Word::PlayAll, cx))
             .bg(theme.inverse)
             .text_color(theme.inverse_text)
             .hover(|style| style.opacity(0.9))
@@ -258,8 +258,8 @@ impl PlaylistPage {
             .on_click(cx.listener(|this, _, _, cx| this.download(cx)));
         let save = header.rights.is_saved.map(|is_saved| {
             let (icon, label) =
-                if is_saved { (Icon::Saved, "Remove from Library") } else { (Icon::Save, "Save playlist") };
-            round_button("save-playlist", icon, label.into())
+                if is_saved { (Icon::Saved, Word::DropPlaylist) } else { (Icon::Save, Word::SavePlaylist) };
+            round_button("save-playlist", icon, word(label, cx))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_saved(!is_saved, cx)))
         });
         let share = round_button("share-playlist", Icon::Share, word(Word::Share, cx))

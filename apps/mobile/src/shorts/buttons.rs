@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
@@ -50,10 +51,11 @@ impl Short {
         let about = self.about.as_ref();
         let status = about.map_or(LikeStatus::None, |about| about.like_status);
         let (is_liked, is_disliked) = (status == LikeStatus::Liked, status == LikeStatus::Disliked);
-        let likes = about.map(|about| if is_liked { &about.likes_when_liked } else { &about.likes });
+        let likes = about.and_then(|about| if is_liked { about.likes_when_liked.clone() } else { about.likes.clone() });
+        let likes = likes.unwrap_or_else(|| word(Word::Like, cx));
         let thumb = if is_liked { Icon::Heart } else { Icon::HeartOutline }.view(ICON, white(1.0));
         let thumb = about.map_or_else(|| icon(Icon::HeartOutline), |about| about.pop.view(thumb, "like-pop"));
-        let like = button("like", thumb, "Like", Some(likes.cloned().unwrap_or("Like".into())), is_low)
+        let like = button("like", thumb, word(Word::Like, cx), Some(likes), is_low)
             .aria_selected(is_liked)
             .on_click(presses(cx, |this, cx| this.rate(LikeStatus::Liked, cx)));
         // YouTube has it behind the dots. Whoever wants the number sees it here.
@@ -69,15 +71,15 @@ impl Short {
                 .child(if is_disliked { Icon::Disliked } else { Icon::Dislike }.view(LABEL, white(1.0)))
                 .child(count.short.clone())
         });
-        let count = about.map_or("Comments".into(), |about| about.comment_count.clone());
-        let comments = button("comments", icon(Icon::Comment), "Comments", Some(count), is_low)
+        let count = about.and_then(|about| about.comment_count.clone()).unwrap_or_else(|| word(Word::Comments, cx));
+        let comments = button("comments", icon(Icon::Comment), word(Word::Comments, cx), Some(count), is_low)
             .on_click(presses(cx, |_, cx| cx.emit(ShortEvent::Open(Panel::Comments))));
-        let save = button("save", icon(Icon::Save), "Save", Some("Save".into()), is_low)
+        let save = button("save", icon(Icon::Save), word(Word::Save, cx), Some(word(Word::Save, cx)), is_low)
             .on_click(presses(cx, |this, cx| cx.emit(ShortEvent::Page(PageEvent::Save(this.id.clone())))));
-        let share = button("share", icon(Icon::Share), "Share", Some("Share".into()), is_low)
+        let share = button("share", icon(Icon::Share), word(Word::Share, cx), Some(word(Word::Share, cx)), is_low)
             .on_click(presses(cx, Self::share));
-        let more =
-            button("more", icon(Icon::MoreHorizontal), "More", None, true).on_click(presses(cx, Self::open_menu));
+        let more = button("more", icon(Icon::MoreHorizontal), word_or(Word::MoreActions, "More", cx), None, true)
+            .on_click(presses(cx, Self::open_menu));
         let room = about.is_none().then(|| div().mt_2().size(px(SOUND)));
         column
             .child(like)
@@ -132,7 +134,7 @@ pub fn presses(
 fn button(
     id: &'static str,
     icon: AnyElement,
-    name: &'static str,
+    name: SharedString,
     label: Option<SharedString>,
     is_low: bool,
 ) -> Stateful<Div> {

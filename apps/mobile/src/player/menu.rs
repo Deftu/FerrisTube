@@ -22,7 +22,7 @@ impl Player {
         })
     }
 
-    pub(super) fn show_menu(title: &'static str, entries: Vec<Entry>, cx: &mut Context<Self>) {
+    pub(super) fn show_menu(title: impl Into<SharedString>, entries: Vec<Entry>, cx: &mut Context<Self>) {
         cx.emit(PlayerEvent::Menu(Menu { title: Some(title.into()), entries, ..Menu::default() }));
     }
 
@@ -41,19 +41,22 @@ impl Player {
             entries.push(quality.set_to(self.quality_label()));
         }
         if !self.is_live() {
-            let speeds = Entry::new(Icon::Speed, "Playback speed", Self::act(cx, Self::open_speeds));
+            let speeds = Entry::new(Icon::Speed, word(Word::Speed, cx), Self::act(cx, Self::open_speeds));
             entries.push(speeds.set_to(speed_label(self.speed)));
         }
         if self.has_captions() {
-            let captions = Entry::new(Icon::Captions, "Captions", Self::act(cx, Self::open_captions));
-            let name = self.captions.choice().map_or_else(|| "Off".into(), |choice| choice.name());
+            let captions = Entry::new(Icon::Captions, word(Word::Captions, cx), Self::act(cx, Self::open_captions));
+            let name =
+                self.captions.choice().map_or_else(|| word(Word::CaptionsOff, cx), |choice| choice.name().into());
             entries.push(captions.set_to(name));
         }
         if !self.audio_tracks().is_empty() {
             let current = self.audio_tracks().iter().find(|track| Some(&*track.id) == self.audio_track());
             let name = current.map(|track| track.name.clone()).unwrap_or_default();
-            entries
-                .push(Entry::new(Icon::AudioTrack, "Audio track", Self::act(cx, Self::open_audio_tracks)).set_to(name));
+            entries.push(
+                Entry::new(Icon::AudioTrack, word(Word::AudioTrack, cx), Self::act(cx, Self::open_audio_tracks))
+                    .set_to(name),
+            );
         }
         if !self.is_live() {
             entries.push(self.repeat_entry(cx));
@@ -103,7 +106,7 @@ impl Player {
         });
         let mut entries = Vec::from(entries);
         entries.extend(self.channel_speed_entry(cx));
-        Self::show_menu("Playback speed", entries, cx);
+        Self::show_menu(word(Word::Speed, cx), entries, cx);
     }
 
     pub(super) fn play_at(&mut self, speed: f64, cx: &mut Context<Self>) {
@@ -130,7 +133,7 @@ impl Player {
             entries.push(Entry::new(Icon::Translate, "Auto-translate", Self::act(cx, Self::open_translations)));
         }
         entries.push(Entry::new(Icon::Title, "Style", Self::act(cx, Self::open_caption_looks)));
-        Self::show_menu("Captions", entries, cx);
+        Self::show_menu(word(Word::Captions, cx), entries, cx);
     }
 
     fn open_translations(&mut self, cx: &mut Context<Self>) {
@@ -150,7 +153,7 @@ impl Player {
         let is_on = cx.global::<Settings>().playback.prefers_original_audio;
         let always = Entry::new(Icon::AudioTrack, "Always original", Self::act(cx, Self::toggle_original_audio));
         entries.push(always.set_to(if is_on { "On" } else { "Off" }));
-        Self::show_menu("Audio track", entries, cx);
+        Self::show_menu(word(Word::AudioTrack, cx), entries, cx);
     }
 
     fn open_sleep(&mut self, cx: &mut Context<Self>) {

@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     Context, Div, ElementId, FontWeight, KeyDownEvent, SharedString, Stateful, div, px, relative, rgb,
@@ -20,7 +21,7 @@ const THUMB: f32 = 16.0;
 
 impl PlayerView {
     pub(super) fn speed_menu(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        let mut items = vec![heading("Playback speed").on_click(cx.listener(go_to(Menu::Main)))];
+        let mut items = vec![heading(word(Word::Speed, cx)).on_click(cx.listener(go_to(Menu::Main)))];
         items.push(self.render_speed_panel(cx));
         items.extend(self.render_channel_speed(cx));
         items

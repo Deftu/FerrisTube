@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ferristube_backend::location;
+use ferristube_backend::{Word, location, word};
 use ferristube_innertube::{AudioTrack, DismissalKind, LikeStatus};
 use ferristube_ui::captions::{CaptionRow, Captioned};
 use ferristube_ui::icons::Icon;
@@ -24,8 +24,8 @@ impl Short {
         })
     }
 
-    fn show_menu(title: Option<&'static str>, entries: Vec<Entry>, cx: &mut Context<Self>) {
-        let menu = Menu { title: title.map(Into::into), entries, ..Menu::default() };
+    fn show_menu(title: Option<SharedString>, entries: Vec<Entry>, cx: &mut Context<Self>) {
+        let menu = Menu { title, entries, ..Menu::default() };
         cx.emit(ShortEvent::Page(PageEvent::Menu(menu)));
     }
 
@@ -33,16 +33,24 @@ impl Short {
         let mut entries = Vec::with_capacity(9);
         if self.about.is_some() {
             let open = Self::act(cx, |_, cx| cx.emit(ShortEvent::Open(Panel::Description)));
-            entries.push(Entry::new(Icon::Info, "Description", open));
+            entries.push(Entry::new(Icon::Info, word(Word::AboutShort, cx), open));
         }
         if let Some(about) = &self.about {
             let is_on = about.like_status == LikeStatus::Disliked;
-            let (icon, name) = if is_on { (Icon::Disliked, "Remove dislike") } else { (Icon::Dislike, "Dislike") };
-            entries.push(Entry::new(icon, name, Self::act(cx, |this, cx| this.rate(LikeStatus::Disliked, cx))));
+            let (icon, name) =
+                if is_on { (Icon::Disliked, Word::RemoveDislike) } else { (Icon::Dislike, Word::Dislike) };
+            entries.push(Entry::new(
+                icon,
+                word(name, cx),
+                Self::act(cx, |this, cx| this.rate(LikeStatus::Disliked, cx)),
+            ));
         }
         if self.shows_captions() && self.has_captions() {
-            let name = self.captions.choice().map_or_else(|| "Off".into(), |choice| choice.name());
-            entries.push(Entry::new(Icon::Captions, "Captions", Self::act(cx, Self::open_captions)).set_to(name));
+            let name =
+                self.captions.choice().map_or_else(|| word(Word::CaptionsOff, cx), |choice| choice.name().into());
+            entries.push(
+                Entry::new(Icon::Captions, word(Word::Captions, cx), Self::act(cx, Self::open_captions)).set_to(name),
+            );
         }
         if self.clip.is_some() {
             let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));
@@ -51,16 +59,17 @@ impl Short {
         if !self.audio_tracks().is_empty() {
             let current = self.audio_tracks().iter().find(|track| Some(&*track.id) == self.audio_track());
             let name = current.map(|track| track.name.clone()).unwrap_or_default();
-            let tracks = Entry::new(Icon::AudioTrack, "Audio track", Self::act(cx, Self::open_audio_tracks));
+            let tracks =
+                Entry::new(Icon::AudioTrack, word(Word::AudioTrack, cx), Self::act(cx, Self::open_audio_tracks));
             entries.push(tracks.set_to(name));
         }
-        let speeds = Entry::new(Icon::Speed, "Playback speed", Self::act(cx, Self::open_speeds));
+        let speeds = Entry::new(Icon::Speed, word(Word::Speed, cx), Self::act(cx, Self::open_speeds));
         entries.push(speeds.set_to(speed_label(self.manner.get().speed)));
         entries.extend(device_entries(&self.as_video(), cx));
         entries.extend(self.download_entry(cx));
         entries.extend(self.dismissal_entries(cx));
         if self.about.as_ref().is_some_and(|about| about.report.is_some()) {
-            entries.push(Entry::new(Icon::ReportHistory, "Report", Self::act(cx, Self::report)));
+            entries.push(Entry::new(Icon::ReportHistory, word(Word::Report, cx), Self::act(cx, Self::report)));
         }
         Self::show_menu(None, entries, cx);
     }
@@ -104,7 +113,7 @@ impl Short {
             let is_chosen = *current == label;
             Entry::choice(name, is_chosen, Self::act(cx, move |this, cx| this.set_quality(label.clone(), cx)))
         });
-        Self::show_menu(Some("Quality"), entries.collect(), cx);
+        Self::show_menu(Some("Quality".into()), entries.collect(), cx);
     }
 
     fn open_speeds(&mut self, cx: &mut Context<Self>) {
@@ -121,7 +130,7 @@ impl Short {
             };
             Entry::choice(speed_label(speed), current == speed, Self::act(cx, pick))
         });
-        Self::show_menu(Some("Playback speed"), entries.into(), cx);
+        Self::show_menu(Some(word(Word::Speed, cx)), entries.into(), cx);
     }
 
     fn caption_entries(rows: Vec<CaptionRow>, cx: &Context<Self>) -> Vec<Entry> {
@@ -138,13 +147,13 @@ impl Short {
         if !self.captions.translations(tracks).is_empty() {
             entries.push(Entry::new(Icon::Translate, "Auto-translate", Self::act(cx, Self::open_translations)));
         }
-        Self::show_menu(Some("Captions"), entries, cx);
+        Self::show_menu(Some(word(Word::Captions, cx)), entries, cx);
     }
 
     fn open_translations(&mut self, cx: &mut Context<Self>) {
         let Some(clip) = &self.clip else { return };
         let entries = Self::caption_entries(self.captions.translations(&clip.player.captions), cx);
-        Self::show_menu(Some("Auto-translate"), entries, cx);
+        Self::show_menu(Some("Auto-translate".into()), entries, cx);
     }
 
     // Empty if there is nothing to choose from.
@@ -166,7 +175,7 @@ impl Short {
             let pick = Self::act(cx, move |this, cx| this.pick_audio_track(id.clone(), cx));
             Entry::choice(track.name.clone(), Some(&*track.id) == current, pick)
         });
-        Self::show_menu(Some("Audio track"), entries.collect(), cx);
+        Self::show_menu(Some(word(Word::AudioTrack, cx)), entries.collect(), cx);
     }
 
     fn pick_audio_track(&mut self, track: Arc<str>, cx: &mut Context<Self>) {

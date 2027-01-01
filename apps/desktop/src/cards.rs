@@ -1053,7 +1053,7 @@ impl PlaylistCard {
     }
 
     fn text<T: EventEmitter<PageEvent>>(&self, text: Div, theme: &Theme, cx: &Context<T>) -> Div {
-        let label = if self.is_podcast { "View full podcast" } else { "View full playlist" };
+        let label = word(if self.is_podcast { Word::FullPodcast } else { Word::FullPlaylist }, cx);
         let page = (!is_mix(&self.id)).then(|| div().flex().child(div().font_weight(FontWeight::MEDIUM).child(label)));
         text.children(self.channel.as_ref().map(|name| channel_name(name, self.channel_id.as_ref(), false, theme, cx)))
             .children(self.details.clone().map(|details| div().truncate().child(details)))

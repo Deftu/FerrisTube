@@ -815,7 +815,7 @@ impl Root {
     pub fn add_to_queue(&mut self, video: Queued, spot: Spot, cx: &mut Context<Self>) {
         let playing = self.has_video().then(|| self.page.read(cx).playing(cx));
         let notice = self.queue.update(cx, |queue, cx| queue.add(video, spot, playing, cx));
-        self.show_notice(notice.into(), cx);
+        self.show_notice(notice, cx);
         if !self.has_video() {
             self.start_queue(cx);
             return;

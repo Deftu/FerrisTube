@@ -25,6 +25,7 @@ use crate::user_extensions::{CardPlace, ExtensionDeed, UserExtensions};
 const SITE: &str = "https://www.youtube.com";
 const ENTRY_HEIGHT: f32 = 40.0;
 const MARGIN: f32 = 8.0;
+const TO_CHANNEL: Label = Label::Text(SharedString::new_static("Go to channel"));
 
 #[derive(Clone)]
 pub struct ContextMenu {
@@ -132,7 +133,7 @@ impl ContextMenu {
         let download = VideoOrder::new(&video);
         Self::about_video(position, &place, &id, channel_id)
             .with(Group::Play, Icon::PlayNext, "Play next", Action::Queue(video.clone(), Spot::Next))
-            .with(Group::Play, Icon::AddToQueue, "Add to queue", Action::Queue(video, Spot::End))
+            .with_word(Group::Play, Icon::AddToQueue, Word::AddToQueue, Action::Queue(video, Spot::End))
             .with(Group::Play, Icon::Play, "Play", Action::Go(place))
             .with_download(download)
     }
@@ -156,7 +157,7 @@ impl ContextMenu {
             .with(Group::Save, Icon::WatchLater, "Save to Watch later", save)
             .with_word(Group::Save, Icon::Save, Word::SaveToPlaylist, pick)
             .with_word(Group::Link, Icon::Share, Word::Share, Action::Share(shared))
-            .with_place(channel_id.map(|id| (Icon::Account, "Go to channel", Place::channel(id))))
+            .with_place(channel_id.map(|id| (Icon::Account, TO_CHANNEL, Place::channel(id))))
             .with_browser(url)
     }
 
@@ -174,21 +175,21 @@ impl ContextMenu {
     }
 
     pub fn channel(position: Point<Pixels>, id: &str) -> Self {
-        let channel = (Icon::Account, "Go to channel", Place::channel(id));
+        let channel = (Icon::Account, TO_CHANNEL, Place::channel(id));
         Self::new(position).with_link(format!("{SITE}/channel/{id}"), Some(channel))
     }
 
     pub fn playlist(position: Point<Pixels>, id: &str) -> Self {
         Self::new(position)
-            .with(Group::Play, Icon::Playlist, "View full playlist", Action::Go(Place::Playlist(id.to_owned())))
+            .with_word(Group::Play, Icon::Playlist, Word::FullPlaylist, Action::Go(Place::Playlist(id.to_owned())))
             .with_word(Group::Link, Icon::Share, Word::Share, Action::Share(Shared::playlist(id)))
             .with_browser(format!("{SITE}/playlist?list={id}"))
     }
 
     pub fn link(position: Point<Pixels>, url: String) -> Self {
         let place = match Place::at(&url) {
-            Some(place @ Place::Channel { .. }) => Some((Icon::Account, "Go to channel", place)),
-            Some(place @ Place::Playlist(_)) => Some((Icon::Playlist, "View full playlist", place)),
+            Some(place @ Place::Channel { .. }) => Some((Icon::Account, TO_CHANNEL, place)),
+            Some(place @ Place::Playlist(_)) => Some((Icon::Playlist, Label::Word(Word::FullPlaylist), place)),
             _ => None,
         };
         Self::new(position).with_link(url, place)
@@ -273,14 +274,14 @@ impl ContextMenu {
         self.with(Group::Website, icon, label, Action::OpenInBrowser(url))
     }
 
-    fn with_link(self, url: String, place: Option<(Icon, &'static str, Place)>) -> Self {
+    fn with_link(self, url: String, place: Option<(Icon, Label, Place)>) -> Self {
         let copy = Action::Copy { text: url.clone(), notice: "Link copied" };
         self.with(Group::Link, Icon::Copy, "Copy link", copy).with_place(place).with_browser(url)
     }
 
-    fn with_place(self, place: Option<(Icon, &'static str, Place)>) -> Self {
+    fn with_place(self, place: Option<(Icon, Label, Place)>) -> Self {
         match place {
-            Some((icon, label, place)) => self.with(Group::Link, icon, label, Action::Go(place)),
+            Some((icon, label, place)) => self.with_label(Group::Link, icon, label, Action::Go(place)),
             None => self,
         }
     }

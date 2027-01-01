@@ -502,7 +502,7 @@ impl FeedView {
             };
             Entry::choice(order.name.clone(), order.is_selected, Rc::new(act))
         });
-        let menu = Menu { title: Some("Sort by".into()), entries: entries.collect(), ..Menu::default() };
+        let menu = Menu { title: Some(word(Word::SortBy, cx)), entries: entries.collect(), ..Menu::default() };
         cx.emit(PageEvent::Menu(menu));
     }
 
@@ -551,7 +551,7 @@ impl FeedView {
         let button = div()
             .id("sort")
             .role(Role::Button)
-            .aria_label("Sort by")
+            .aria_label(word(Word::SortBy, cx))
             .tall(36.0)
             .px(px(SIDE))
             .flex()

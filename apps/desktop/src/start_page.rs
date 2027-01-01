@@ -37,9 +37,9 @@ impl StartPage {
             Self::Home => word(Word::Home, cx),
             Self::Shorts => word(Word::Shorts, cx),
             Self::Subscriptions => word(Word::Subscriptions, cx),
-            Self::WatchLater => "Watch later".into(),
+            Self::WatchLater => word(Word::WatchLater, cx),
             Self::History => word(Word::History, cx),
-            Self::Playlists => "Playlists".into(),
+            Self::Playlists => word(Word::Playlists, cx),
             Self::Downloads => "Downloads".into(),
         }
     }

@@ -103,7 +103,7 @@ impl PlaylistPage {
             Entry::choice(order.name.clone(), is_on, Self::acts(cx, move |this, _, cx| this.sort(index, cx)))
         });
         let entries = entries.collect();
-        cx.emit(PageEvent::Menu(Menu { title: Some("Sort by".into()), entries, ..Menu::default() }));
+        cx.emit(PageEvent::Menu(Menu { title: Some(word(Word::SortBy, cx)), entries, ..Menu::default() }));
     }
 
     // What can be done to the playlist is about the row itself, which may have another place by the time it's chosen.

@@ -420,7 +420,14 @@ impl ChannelHeader {
                 }),
             )
             .child(div().min_w_0().truncate().child(without_handles(&channel.summary, cx)))
-            .child(div().flex_none().pl_1().font_weight(FontWeight::MEDIUM).text_color(theme.text).child("...more"))
+            .child(
+                div()
+                    .flex_none()
+                    .pl_1()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.text)
+                    .child(format!("...{}", word(Word::MoreInList, cx))),
+            )
     }
 }
 

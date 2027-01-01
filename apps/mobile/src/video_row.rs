@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word_or};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
@@ -102,7 +103,7 @@ pub fn video_row(
                     div()
                         .id("more")
                         .role(Role::Button)
-                        .aria_label("More")
+                        .aria_label(word_or(Word::MoreActions, "More", cx))
                         .flex_none()
                         .size(px(MORE))
                         .mt(px((TITLE_LINE - MORE) / 2.0))

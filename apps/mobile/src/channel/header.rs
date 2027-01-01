@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChannelPage as Found, TabKind, is_same_tab};
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
@@ -287,7 +288,7 @@ impl ChannelHeader {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(HeaderEvent::About)))
             .when(width.is_some(), |about| about.max_w(px(READ)))
             .child(div().w_full().line_clamp(2).text_ellipsis().child(channel.summary.clone()))
-            .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("more"));
+            .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child(word(Word::MoreInList, cx)));
         let link = channel.link.as_ref().map(|(label, page)| {
             let more = channel.more_links.clone().map(|more| {
                 div()

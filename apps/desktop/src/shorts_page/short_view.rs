@@ -570,7 +570,7 @@ impl ShortView {
         true
     }
 
-    pub(super) fn tell(&self, text: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn tell(&self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         cx.emit(ShortEvent::Page(PageEvent::Notice(text.into())));
     }
 }

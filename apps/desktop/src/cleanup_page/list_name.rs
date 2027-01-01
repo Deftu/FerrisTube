@@ -19,7 +19,7 @@ impl ListName {
 
     pub fn name(self, cx: &App) -> SharedString {
         match self {
-            Self::WatchLater => self.title().into(),
+            Self::WatchLater => word(Word::WatchLater, cx),
             Self::Subscriptions => word(Word::Subscriptions, cx),
         }
     }

@@ -2,6 +2,7 @@ use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Audience, FoundVideo, KnownVideo};
 use ferristube_link::Queue as SharedQueue;
 use gpui::{Context, EventEmitter, ImageSource, SharedString};
@@ -165,13 +166,13 @@ impl Queue {
     }
 
     // `playing` becomes the first entry of a new queue. Returns what to tell the person.
-    pub fn add(&mut self, video: Queued, spot: Spot, playing: Option<Queued>, cx: &mut Context<Self>) -> &'static str {
+    pub fn add(&mut self, video: Queued, spot: Spot, playing: Option<Queued>, cx: &mut Context<Self>) -> SharedString {
         if playing.as_ref().is_some_and(|playing| playing.video_id == video.video_id) {
-            return "This video is already playing";
+            return "This video is already playing".into();
         }
         let known = self.list.index_of(&video.video_id);
         if known.is_none() && self.list.entries.len() >= MAX_QUEUED {
-            return "The queue is full. Remove a video first.";
+            return "The queue is full. Remove a video first.".into();
         }
         if self.is_empty()
             && let Some(playing) = playing
@@ -187,7 +188,7 @@ impl Queue {
         self.list.entries.insert(index, entry);
         self.before = None;
         self.change(cx);
-        if spot == Spot::Next { "Playing next" } else { "Added to queue" }
+        if spot == Spot::Next { "Playing next".into() } else { word(Word::AddedToQueue, cx) }
     }
 
     fn entry(&self, video: Queued, cx: &mut Context<Self>) -> Entry {

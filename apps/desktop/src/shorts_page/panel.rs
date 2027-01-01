@@ -2,7 +2,9 @@ use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
 use ferristube_ui::short::Texts;
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, Point, ScrollHandle, Window, div, point, px};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, Point, ScrollHandle, SharedString, Window, div, point, px,
+};
 use std::rc::Rc;
 
 use super::layout::PanelStyle;
@@ -183,11 +185,11 @@ impl ShortsPage {
                 self.sound.clone().into_any_element()
             }
         };
-        let title = match self.panel.kind {
+        let title: SharedString = match self.panel.kind {
             // They have a title of their own, with their number.
-            Panel::Comments => "",
-            Panel::Description => "Description",
-            Panel::Sound => "Sound",
+            Panel::Comments => SharedString::default(),
+            Panel::Description => word(Word::AboutShort, cx),
+            Panel::Sound => "Sound".into(),
         };
         let hover = theme.chip_hover;
         let header = div()

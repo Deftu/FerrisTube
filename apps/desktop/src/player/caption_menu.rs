@@ -1,7 +1,8 @@
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::AudioTrack;
 use ferristube_ui::captions::{CaptionLook, CaptionRow, Captioned, LookOption};
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, px};
+use gpui::{App, Context, Div, FontWeight, SharedString, Stateful, div, px};
 
 use super::menu::{Menu, choice, go_to, heading, setting_row};
 use super::view::PlayerView;
@@ -10,8 +11,8 @@ use crate::theme::white;
 
 impl PlayerView {
     // What the main menu says about them.
-    pub(super) fn captions_label(&self) -> SharedString {
-        self.captions.choice().map_or_else(|| "Off".into(), |choice| choice.name().into())
+    pub(super) fn captions_label(&self, cx: &App) -> SharedString {
+        self.captions.choice().map_or_else(|| word(Word::CaptionsOff, cx), |choice| choice.name().into())
     }
 
     pub(super) fn audio_track_label(&self) -> SharedString {
@@ -22,7 +23,11 @@ impl PlayerView {
 
     pub(super) fn captions_menu(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
         let options = link("caption-options", "Options").on_click(cx.listener(go_to(Menu::CaptionOptions)));
-        let mut items = vec![heading("Subtitles/CC").child(options).on_click(cx.listener(go_to(Menu::Main)))];
+        let mut items = vec![
+            heading(word_or(Word::Captions, "Subtitles/CC", cx))
+                .child(options)
+                .on_click(cx.listener(go_to(Menu::Main))),
+        ];
         let Some(content) = &self.content else { return items };
         let tracks = &content.player.captions;
         items.extend(Self::caption_rows("captions", self.captions.rows(tracks, self.audio_track()), cx));
@@ -115,7 +120,7 @@ impl PlayerView {
     }
 
     pub(super) fn audio_track_menu(&self, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        let mut items = vec![heading("Audio track").on_click(cx.listener(go_to(Menu::Main)))];
+        let mut items = vec![heading(word(Word::AudioTrack, cx)).on_click(cx.listener(go_to(Menu::Main)))];
         let current = self.audio_track();
         let tracks = || self.audio_tracks().iter().enumerate();
         let row = |(index, track): (usize, &AudioTrack)| {

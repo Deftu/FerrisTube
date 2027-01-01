@@ -286,7 +286,7 @@ impl AccountMenu {
             ))
             .child(line(theme))
             .child(Self::external("help", Icon::Help, "Help", HELP, theme, cx))
-            .child(Self::external("feedback", Icon::Feedback, "Send feedback", FEEDBACK, theme, cx))
+            .child(Self::external("feedback", Icon::Feedback, word(Word::Feedback, cx), FEEDBACK, theme, cx))
             .pb_2()
     }
 

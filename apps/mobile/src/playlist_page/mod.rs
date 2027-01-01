@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use ferristube_account::Identity;
-use ferristube_backend::{Backend, Clicks, Word, word};
+use ferristube_backend::{Backend, Clicks, Word, word, word_or};
 use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistRights, PlaylistVideo, RowEdits, Step};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -372,24 +372,27 @@ impl PlaylistPage {
                 }))
                 .child(text)
         });
-        let play = big_button("play-all", Icon::Play, "Play all", theme.inverse, theme.inverse_text)
+        let play = big_button("play-all", Icon::Play, word(Word::PlayAll, cx), theme.inverse, theme.inverse_text)
             .on_click(cx.listener(|this, _, _, cx| this.play_all(cx)));
         let shuffle = header.shuffle.as_ref().map(|_| {
-            big_button("shuffle", Icon::Shuffle, "Shuffle", theme.chip, theme.text)
+            big_button("shuffle", Icon::Shuffle, word(Word::Shuffle, cx), theme.chip, theme.text)
                 .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx)))
         });
-        let round = |id, icon: Icon, label| {
+        let round = |id, icon: Icon, label: SharedString| {
             let button = icon_button(id, icon, label, 22.0, theme).size(px(BUTTON));
             button.bg(theme.chip)
         };
         let edit = header.rights.can_edit && self.who.is_some();
         let edit = edit.then(|| {
             let edit = cx.listener(|this, _: &ClickEvent, window, cx| this.edit(window, cx));
-            round("edit-playlist", Icon::Edit, "Edit playlist").on_click(edit)
+            round("edit-playlist", Icon::Edit, "Edit playlist".into()).on_click(edit)
         });
         let save = header.rights.is_saved.map(|is_saved| {
-            let (icon, label) =
-                if is_saved { (Icon::Saved, "Remove from library") } else { (Icon::Save, "Save to library") };
+            let (icon, label) = if is_saved {
+                (Icon::Saved, word_or(Word::DropPlaylist, "Remove from library", cx))
+            } else {
+                (Icon::Save, word_or(Word::SavePlaylist, "Save to library", cx))
+            };
             round("save-playlist", icon, label).on_click(cx.listener(|this, _, _, cx| this.turn_saved(cx)))
         });
         // Who can see it only stands there on one's own.
@@ -534,7 +537,7 @@ impl PlaylistPage {
         let is_scrolled = self.list.logical_scroll_top().item_ix > 0;
         let title = self.header.as_ref().filter(|_| is_scrolled).map(|header| header.title.clone());
         let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(emits(PageEvent::Leave, cx));
-        let more = icon_button("page-menu", Icon::More, "More", 24.0, theme);
+        let more = icon_button("page-menu", Icon::More, word_or(Word::MoreActions, "More", cx), 24.0, theme);
         let more = more.on_click(cx.listener(|this, _, _, cx| this.open_menu(cx)));
         let words = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::MEDIUM);
         div()
@@ -580,11 +583,18 @@ impl PlaylistPage {
     }
 }
 
-fn big_button(id: &'static str, icon: Icon, label: &'static str, background: Rgba, text: Rgba) -> Stateful<Div> {
+fn big_button(
+    id: &'static str,
+    icon: Icon,
+    label: impl Into<SharedString>,
+    background: Rgba,
+    text: Rgba,
+) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .flex_1()
         .when(are_large(), |button| button.min_w(px(LEAST_BUTTON)))
         .tall(BUTTON)

@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, Div, Focusable, KeyDownEvent, MouseButton, Stateful, Window, div, px};
 
@@ -18,7 +19,7 @@ impl DownloadsPage {
             .child(div().text_size(px(28.0)).line_height(px(38.0)).headline().child("Downloads"))
             .child(div().h(px(20.0)).text_color(theme.text_secondary).child(self.summary.clone()));
         let sort = pill("sort-downloads", theme)
-            .tooltip(tooltip("Sort by"))
+            .tooltip(tooltip(word(Word::SortBy, cx)))
             .child(Icon::Sort.view(BUTTON_ICON, theme.text))
             .child(self.sort.name())
             .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {

@@ -8,6 +8,7 @@ use crate::artist::Artist;
 use crate::cards::{Card, collect};
 use crate::feed::SectionLink;
 use crate::json::{array, find, find_all, number, text};
+use crate::words::is_english;
 
 #[derive(Clone, Debug, Default)]
 pub struct SearchResults {
@@ -26,6 +27,8 @@ pub struct SearchSection {
     pub cards: Vec<Card>,
     // How many are shown before "Show more".
     pub collapsed_count: Option<usize>,
+    // Reads like "+8 more". Nothing in English, where the apps have their own.
+    pub rest_label: Option<String>,
     // "View all posts"
     pub more: Option<SectionLink>,
 }
@@ -76,6 +79,9 @@ impl YouTube {
             find_all(&page["sectionListRenderer"]["subMenu"], "searchFilterGroupRenderer", &mut groups);
         }
         results.filters = groups.into_iter().filter_map(FilterGroup::read).collect();
+        if is_english(&self.config().await?.language) {
+            results.sections.iter_mut().for_each(|section| section.rest_label = None);
+        }
         Ok(results)
     }
 
@@ -132,6 +138,7 @@ impl SearchResults {
                 is_grid: grid.is_object() || reels.is_object(),
                 cards,
                 collapsed_count: number(collapsed_count).map(|count| count as usize),
+                rest_label: text(&shelf["content"]["verticalListRenderer"]["collapsedStateButtonText"]),
                 more: find(item, "buttonCardViewModel").and_then(SectionLink::read_card),
             }),
         }

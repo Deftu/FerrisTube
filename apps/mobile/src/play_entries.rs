@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_link::{Video as SharedVideo, VideoId};
 use ferristube_ui::icons::Icon;
-use gpui::{App, Entity, Global, WeakEntity, Window};
+use gpui::{App, Entity, Global, SharedString, WeakEntity, Window};
 
 use crate::computers::{Computers, Target};
 use crate::notice::Notice;
@@ -47,11 +48,12 @@ pub fn play_entries(video: &Rc<Video>, cx: &App) -> Vec<Entry> {
     if video.is_download && controlled(cx).is_some_and(|(_, target)| matches!(target, Target::Tv(_))) {
         return Vec::new();
     }
-    let entry = |icon, name: &'static str, is_next: bool| {
+    let entry = |icon, name: SharedString, is_next: bool| {
         let video = video.clone();
         Entry::new(icon, name, Rc::new(move |_: &mut Window, cx: &mut App| add(&video, id, is_next, cx)))
     };
-    let mut entries = vec![entry(Icon::Next, "Play next", true), entry(Icon::AddToQueue, "Add to queue", false)];
+    let mut entries =
+        vec![entry(Icon::Next, "Play next".into(), true), entry(Icon::AddToQueue, word(Word::AddToQueue, cx), false)];
     entries.extend(device_entries(video, cx));
     entries
 }

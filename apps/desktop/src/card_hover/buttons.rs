@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Context, Div, FontWeight, SharedString, Stateful, TextRun, Window, div, px};
 
@@ -30,13 +31,13 @@ impl Default for Labels {
 impl CardHover {
     pub(super) fn render_buttons(&self, card: &Rc<CardState>, window: &Window, cx: &Context<Self>) -> Div {
         let (is_saved, is_queued) = (card.is_saved.get(), card.is_queued.get());
-        let label = |is_done: bool, label: &'static str| if is_done { "Added" } else { label };
+        let label = |is_done: bool, label: Word| word(if is_done { Word::Added } else { label }, cx);
         let save = picture_button("watch-later", if is_saved { Icon::Check } else { Icon::WatchLater })
-            .children(sliding(label(is_saved, "Watch later"), self.labels.save, window, cx))
+            .children(sliding(label(is_saved, Word::WatchLater), self.labels.save, window, cx))
             .on_hover(cx.listener(|this, is_over: &bool, _, cx| slide(&mut this.labels.save, *is_over, cx)))
             .on_click(self.does(card, CardDeed::Save(!is_saved), cx));
         let queue = picture_button("add-to-queue", if is_queued { Icon::Check } else { Icon::AddToQueue })
-            .children(sliding(label(is_queued, "Add to queue"), self.labels.queue, window, cx))
+            .children(sliding(label(is_queued, Word::AddToQueue), self.labels.queue, window, cx))
             .on_hover(cx.listener(|this, is_over: &bool, _, cx| slide(&mut this.labels.queue, *is_over, cx)))
             .map(|button| {
                 if is_queued {
@@ -86,7 +87,7 @@ fn slide(label: &mut Transition, is_out: bool, cx: &mut Context<CardHover>) {
     cx.notify();
 }
 
-fn sliding(label: &'static str, out: Transition, window: &Window, cx: &Context<CardHover>) -> Option<Div> {
+fn sliding(label: SharedString, out: Transition, window: &Window, cx: &Context<CardHover>) -> Option<Div> {
     let is_running = out.is_running() && !cx.reduce_motion();
     if is_running {
         window.request_animation_frame();
@@ -99,7 +100,7 @@ fn sliding(label: &'static str, out: Transition, window: &Window, cx: &Context<C
     style.font_family = cx.global::<Theme>().font.clone();
     style.font_weight = FontWeight::MEDIUM;
     let run = TextRun { len: label.len(), ..style.to_run(label.len()) };
-    let line = window.text_system().shape_line(SharedString::from(label), px(TEXT), &[run], None);
+    let line = window.text_system().shape_line(label.clone(), px(TEXT), &[run], None);
     let width = line.width().ceil() + px(PADDING);
     Some(
         div().w(width * share).h_full().flex().items_center().justify_end().overflow_hidden().child(

@@ -15,12 +15,13 @@ pub struct About {
     pub avatar: Option<ImageSource>,
     pub is_subscribed: bool,
     pub subscriptions: Clicks<bool>,
-    pub likes: SharedString,
-    pub likes_when_liked: SharedString,
+    // Nothing for these three where YouTube only has a word.
+    pub likes: Option<SharedString>,
+    pub likes_when_liked: Option<SharedString>,
     pub like_status: LikeStatus,
     pub ratings: Clicks<LikeStatus>,
     pub pop: Pop,
-    pub comment_count: SharedString,
+    pub comment_count: Option<SharedString>,
     pub sound_picture: Option<ImageSource>,
     pub labels: Vec<Label>,
     pub dismissals: Vec<Dismissal>,
@@ -58,7 +59,7 @@ pub struct Label {
 
 impl From<Short> for About {
     fn from(short: Short) -> Self {
-        let likes = short.likes.map_or("Like".into(), SharedString::from);
+        let likes = short.likes.map(SharedString::from);
         let channel_name = SharedString::from(short.channel.name);
         let handle = short.handle.map_or_else(|| channel_name.clone(), Into::into);
         let sound_picture = short.sound.as_ref().and_then(|sound| sound.picture.clone()).map(Into::into);
@@ -78,12 +79,12 @@ impl From<Short> for About {
             avatar: short.channel.avatar.map(Into::into),
             is_subscribed: short.channel.is_subscribed,
             subscriptions: Clicks::new(short.channel.is_subscribed),
-            likes_when_liked: short.likes_when_liked.map_or_else(|| likes.clone(), Into::into),
+            likes_when_liked: short.likes_when_liked.map(Into::into).or_else(|| likes.clone()),
             likes,
             like_status: short.like_status,
             ratings: Clicks::new(short.like_status),
             pop: Pop::default(),
-            comment_count: short.comment_count.map_or("Comments".into(), SharedString::from),
+            comment_count: short.comment_count.map(Into::into),
             sound_picture,
             labels: short.labels.into_iter().map(label).collect(),
             dismissals: short.dismissals,

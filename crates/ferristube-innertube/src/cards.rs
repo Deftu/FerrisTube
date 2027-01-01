@@ -522,7 +522,7 @@ pub fn handle(value: &Value) -> Option<String> {
 }
 
 // Such as "View full playlist".
-fn links_to_playlist(part: &Value) -> bool {
+pub(crate) fn links_to_playlist(part: &Value) -> bool {
     find(part, "browseId").and_then(Value::as_str).is_some_and(|id| id.starts_with("VL"))
 }
 

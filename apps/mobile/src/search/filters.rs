@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::FilterGroup;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
@@ -26,7 +27,7 @@ impl SearchPage {
         }
         place
             .child(
-                icon_button("filters", Icon::Filters, "Search filters", 24.0, theme)
+                icon_button("filters", Icon::Filters, word(Word::SearchFilters, cx), 24.0, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.offer_filters(cx))),
             )
             .when(is_narrowed, |place| {
@@ -52,7 +53,7 @@ impl SearchPage {
         if results.is_narrowed() {
             entries.push(Entry::new(Icon::Close, "Clear filters", self.narrowing(None, cx)));
         }
-        cx.emit(PageEvent::Menu(Menu { title: Some("Filters".into()), entries, ..Menu::default() }));
+        cx.emit(PageEvent::Menu(Menu { title: Some(word(Word::Filters, cx)), entries, ..Menu::default() }));
     }
 
     fn offer_group(&self, index: usize, cx: &mut Context<Self>) {

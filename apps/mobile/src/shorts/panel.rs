@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::short::Texts;
@@ -146,10 +147,10 @@ impl ShortsPage {
                 (SharedString::default(), message(None, "Loading...".into(), None, cx.global()).into_any_element())
             }
             (Panel::Description, Some(texts)) => {
-                ("Description".into(), self.render_description(texts, cx).into_any_element())
+                (word(Word::AboutShort, cx), self.render_description(texts, cx).into_any_element())
             }
             (Panel::Comments, Some(_)) => {
-                let title = if is_replies { "Replies" } else { "Comments" }.into();
+                let title = if is_replies { "Replies".into() } else { word(Word::Comments, cx) };
                 (title, filled(&self.comments).into_any_element())
             }
         };

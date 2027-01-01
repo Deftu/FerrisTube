@@ -114,6 +114,8 @@ struct Results {
     is_expanded: bool,
     // "+3 more"
     more: SharedString,
+    // How many YouTube counted, and how it says that.
+    rest: Option<(usize, String)>,
 }
 
 // What a row shows, with the place of its part.
@@ -488,7 +490,7 @@ impl SearchPage {
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .child(div().text_size(px(20.0)).headline().child("Search filters"))
+                    .child(div().text_size(px(20.0)).headline().child(word(Word::SearchFilters, cx)))
                     .child(
                         reachable(div().id("close-filters"), theme.text)
                             .flex()
@@ -744,6 +746,7 @@ impl Search {
 impl Results {
     fn new(section: SearchSection, sieve: &Sieve) -> Self {
         let is_shelf = section.title.is_some() && !section.cards.iter().all(|card| matches!(card, Card::Short(_)));
+        let rest = section.cards.len().saturating_sub(section.collapsed_count.unwrap_or(usize::MAX));
         let mut cards = CardList::default();
         cards.extend(section.cards.into_iter().map(CardView::public), Some(sieve), is_shelf);
         let mut results = Self {
@@ -756,7 +759,9 @@ impl Results {
             collapsed_count: section.collapsed_count.unwrap_or(usize::MAX),
             is_expanded: false,
             more: SharedString::default(),
+            rest: None,
         };
+        results.rest = section.rest_label.map(|label| (rest, label));
         results.describe();
         results
     }
@@ -765,7 +770,11 @@ impl Results {
         self.is_shorts = self.cards.iter().all(CardView::is_short);
         let rest = self.cards.len() - self.collapsed_len();
         if rest > 0 {
-            self.more = format!("+{rest} more").into();
+            // Hidden cards don't count, which YouTube doesn't know.
+            self.more = match &self.rest {
+                Some((count, label)) => label.replacen(&count.to_string(), &rest.to_string(), 1).into(),
+                None => format!("+{rest} more").into(),
+            };
         }
     }
 
@@ -804,7 +813,7 @@ fn render_filters_button(search: &Search, theme: &Theme, cx: &Context<SearchPage
     }
     bar.child(
         plain("open-filters", theme)
-            .child("Filters")
+            .child(word(Word::Filters, cx))
             .child(Icon::Filters.view(24.0, theme.text))
             .on_click(cx.listener(|this, _, _, cx| this.open_filters(cx))),
     )

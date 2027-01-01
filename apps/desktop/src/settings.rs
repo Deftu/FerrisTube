@@ -7,8 +7,8 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use directories::ProjectDirs;
 use ferristube_backend::downloads::SavedDownloads;
+use ferristube_data_sys::Places;
 use ferristube_innertube::AudioTaste;
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
@@ -153,10 +153,8 @@ impl Default for Settings {
     }
 }
 
-// Beside the program, it keeps everything but the sign-in in this folder.
 const READ_TRIES: usize = 5;
 const READ_AGAIN: Duration = Duration::from_millis(100);
-const PORTABLE: &str = "portable.txt";
 
 pub struct Folders {
     pub settings: PathBuf,
@@ -169,25 +167,19 @@ pub struct Folders {
 
 impl Folders {
     pub fn find() -> Result<Self> {
-        let program = current_exe()?;
-        if program.with_file_name(PORTABLE).is_file() {
-            let data = program.with_file_name("data");
-            return Ok(Self {
-                settings: data.join("settings.json"),
-                cache: data.join("cache"),
-                sign_in: data.join("sign-in"),
-                voice: data.join("voice"),
-                downloads: data.join("downloads"),
-            });
+        Ok(Self::from(&Places::of(&current_exe()?)?))
+    }
+}
+
+impl From<&Places> for Folders {
+    fn from(places: &Places) -> Self {
+        Self {
+            settings: places.settings(),
+            cache: places.cache.path().to_owned(),
+            sign_in: places.sign_in(),
+            voice: places.voice(),
+            downloads: places.downloads(),
         }
-        let project = ProjectDirs::from("dev", "Deftu", "Ferristube").context("no home folder found")?;
-        Ok(Self {
-            settings: project.config_dir().join("settings.json"),
-            cache: project.cache_dir().to_owned(),
-            sign_in: project.data_local_dir().join("sign-in"),
-            voice: project.data_local_dir().join("voice"),
-            downloads: project.data_local_dir().join("downloads"),
-        })
     }
 }
 

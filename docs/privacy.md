@@ -43,6 +43,19 @@ FerrisTube renews the cookies every 10 minutes for the account you're using. Goo
 
 "Sign out" deletes the current account's cookies from your device, and "Sign out of all accounts" deletes all of them. The session itself stays open on Google's side. You can end it in the list of devices in your Google account.
 
+## Deleting your data
+
+"Delete all my data" under Settings, General removes everything FerrisTube has saved on your computer: your settings, search history and sign-ins, paired devices, extensions with their data, and the cache. You see the sizes first. Downloaded videos only go if you tick them. FerrisTube then closes.
+
+- Screenshots, backups and videos you saved as files stay.
+- Your session stays open on Google's side, as after signing out.
+- The installed and the portable version on one PC share their sign-in, so deleting it in one signs you out in the other.
+- If you changed the folder for downloads before version 0.2.0, videos in the older folder can stay. FerrisTube didn't remember it back then.
+
+You can do the same without opening FerrisTube. Start it with `--forget-data settings`, and add `videos` to delete those too.
+
+On Android, removing the app deletes everything except the videos and pictures you saved to your gallery. "Clear storage" in Android's settings does the same without removing it. On an iPhone, choose "Sign out of all accounts" before you remove the app, because iOS keeps the Keychain.
+
 ## Paired devices
 
 Paired devices talk to each other directly over an encrypted connection. They exchange their names, the video and its position, your queue and the buttons you press. They never share the account you're signed in with. The one exception is when you use a computer to [sign in on your phone](guide.md#signing-in-on-a-phone-with-your-computer), which creates a separate session for the phone.

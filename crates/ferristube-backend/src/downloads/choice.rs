@@ -1,3 +1,4 @@
+use std::mem::replace;
 use std::path::PathBuf;
 
 use ferristube_downloads::{AudioChoice, CaptionChoice, Choice, Quality};
@@ -7,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub const NOTICE: &str = "YouTube doesn't authorize downloads made with FerrisTube. You're responsible for what you \
                           download and how you use it.";
 
+const MOST_FORMER_FOLDERS: usize = 100;
 const ROWS: [u32; 7] = [u32::MAX, 2160, 1440, 1080, 720, 480, 360];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -14,6 +16,8 @@ const ROWS: [u32; 7] = [u32::MAX, 2160, 1440, 1080, 720, 480, 360];
 pub struct SavedDownloads {
     // Nothing for the usual one.
     pub folder: Option<PathBuf>,
+    // Those chosen before, where the videos from back then still are.
+    pub former_folders: Vec<PathBuf>,
     // Nothing asks every time.
     pub quality: Option<Quality>,
     pub takes_original_audio: bool,
@@ -28,6 +32,7 @@ impl Default for SavedDownloads {
     fn default() -> Self {
         Self {
             folder: None,
+            former_folders: Vec::new(),
             quality: None,
             takes_original_audio: false,
             has_captions: true,
@@ -39,6 +44,19 @@ impl Default for SavedDownloads {
 }
 
 impl SavedDownloads {
+    // What was downloaded before stays where it is. Without a folder, it's the usual one.
+    pub fn change_folder(&mut self, folder: Option<PathBuf>) {
+        let Some(former) = replace(&mut self.folder, folder).filter(|former| Some(former) != self.folder.as_ref())
+        else {
+            return;
+        };
+        self.former_folders.retain(|known| *known != former);
+        if self.former_folders.len() == MOST_FORMER_FOLDERS {
+            self.former_folders.remove(0);
+        }
+        self.former_folders.push(former);
+    }
+
     pub fn choice(&self) -> Option<Choice> {
         self.quality.clone().map(|quality| self.choice_of(quality))
     }

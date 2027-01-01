@@ -34,7 +34,7 @@ pub fn first_link(registry: Registry, saved: &SavedLinks) -> Option<String> {
     let Some(link) = link_argument() else {
         let argument = args().nth(1).unwrap_or_default();
         if argument == FORGET_FLAG {
-            forget(registry, saved);
+            forget_links(registry, saved);
             forget_start(registry);
             return None;
         }
@@ -84,7 +84,8 @@ fn web_link(text: &str) -> Option<Url> {
     Url::parse(text).ok().filter(|link| matches!(link.scheme(), "http" | "https"))
 }
 
-fn forget(registry: Registry, saved: &SavedLinks) {
+// For the end of the program on this computer, or of everything it has saved.
+pub fn forget_links(registry: Registry, saved: &SavedLinks) {
     let forget = || {
         // Another copy of the program can have taken its place.
         if !registry.is_registered(&current_exe()?) {

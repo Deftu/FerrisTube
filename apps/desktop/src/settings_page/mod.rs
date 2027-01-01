@@ -24,6 +24,7 @@ mod text;
 mod toggles;
 mod user_extensions;
 mod voice;
+mod your_data;
 
 use ferristube_extension::{Info, Kind};
 use gpui::prelude::*;
@@ -36,6 +37,7 @@ use self::devices::name_field;
 use self::field::Field;
 use self::list::List;
 use self::pages::Page;
+pub use self::rows::folder_label;
 use self::search::Search;
 use self::secret::Secret;
 use self::target::Target;
@@ -63,6 +65,7 @@ use crate::theme::Theme;
 use crate::tooltip::tooltip;
 use crate::updates::Updates;
 use crate::user_extensions::UserExtensions;
+use crate::your_data::YourData;
 
 const CONTENT: f32 = 840.0;
 const MARGIN: f32 = 24.0;
@@ -268,6 +271,7 @@ impl SettingsPage {
             || Backups::of(cx).read(cx).is_open()
             || self.confirm.read(cx).is_open()
             || UserExtensions::get(cx).is_asking
+            || YourData::of(cx).read(cx).is_open()
         {
             return;
         }
@@ -396,6 +400,7 @@ impl Render for SettingsPage {
             })
             .when(self.has_page(), |page| page.child(self.render_page(theme, window, cx)))
             .child(Backups::of(cx))
+            .child(YourData::of(cx))
             .child(self.confirm.clone())
     }
 }

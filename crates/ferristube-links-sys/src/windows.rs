@@ -9,7 +9,7 @@ use std::fs::canonicalize;
 use std::path::Path;
 
 pub use command::link_argument;
-pub use only_one::claim;
+pub use only_one::{claim, others_run};
 pub use registry::Registry;
 
 fn is_same(path: &Path, other: &Path) -> bool {

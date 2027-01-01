@@ -8,7 +8,7 @@ use std::thread::spawn;
 use anyhow::{Context, Result, bail};
 use url::Url;
 
-pub use self::only_one::claim;
+pub use self::only_one::{claim, others_run};
 use crate::Browser;
 #[cfg(target_os = "macos")]
 use crate::Programs;

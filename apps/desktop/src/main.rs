@@ -116,8 +116,10 @@ mod video_tile;
 mod voice_search;
 mod watch_page;
 mod why_dialog;
+mod your_data;
 
 use std::path::PathBuf;
+use std::process::exit;
 use std::sync::Arc;
 use std::{env, thread};
 
@@ -154,6 +156,7 @@ use crate::settings::{Folders, Settings};
 use crate::theme::Theme;
 use crate::updates::Updates;
 use crate::voice_search::VoiceModel;
+use crate::your_data::{Forget, YourData, usual_setup as usual_data};
 
 // By which a desktop finds the app's name and icon: its desktop file has the same name.
 const APP_ID: &str = "dev.deftu.FerrisTube";
@@ -164,6 +167,10 @@ fn main() -> Result<()> {
         return Ok(());
     }
     env_logger::Builder::new().parse_filters(&env::var("RUST_LOG").unwrap_or_else(|_| "warn".into())).init();
+
+    if let Some(request) = your_data::request(env::args_os()) {
+        exit(Forget::of_this_program()?.run(request));
+    }
 
     // Another program waits for its link to open, so all of this comes before the slow parts.
     let folders = Folders::find()?;
@@ -208,6 +215,7 @@ fn main() -> Result<()> {
         }
     });
     let links = select(links, opened);
+    let data = usual_data()?;
     app.run(move |cx| {
         fonts::load(cx);
         cx.set_global(settings);
@@ -224,12 +232,14 @@ fn main() -> Result<()> {
         Devices::start(usual_setup(), cx);
         Devices::start_tvs(vec![Arc::new(Mdns), Arc::new(Ssdp { only: None })], cx);
         VoiceModel::start(&client, cx);
+        YourData::start(data, cx);
         Updates::start(|| None, cx);
         // Only what is beside the clock shows then.
         let is_hidden = first == START_FLAG && cx.global::<Settings>().keeps_running && CAN_RUN_IN_BACKGROUND;
         open_window(Place::at(&first), package_path(&first), is_hidden, links, cx);
     });
     shut_down(runtime);
+    your_data::let_go();
     Ok(())
 }
 

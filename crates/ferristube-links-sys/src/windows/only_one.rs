@@ -1,4 +1,4 @@
-use std::fs::OpenOptions;
+use std::fs::{OpenOptions, read_dir};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
@@ -32,18 +32,13 @@ const LONGEST_LINK: usize = 64 << 10;
 const PATIENCE: Duration = Duration::from_secs(10);
 const RETRY: Duration = Duration::from_millis(20);
 const RECEIVED: u8 = 1;
+const PIPES: &str = r"\\.\pipe\";
 const LARGEST_USER: usize = 128;
 
 // Makes this the one running program of the user with this data folder, or passes the link to the one there is.
 pub fn claim(data: &Path, link: &str) -> Result<Start> {
-    let me = process::id();
-    let user = user_of(me)?;
-    let mut session = 0;
-    // SAFETY: the number outlives the call.
-    unsafe { ProcessIdToSessionId(me, &mut session)? };
-    let mut hasher = DefaultHasher::new();
-    (&user, data.to_string_lossy().to_lowercase()).hash(&mut hasher);
-    let pipe = format!(r"\\.\pipe\ferristube-{session}-{:016x}", hasher.finish());
+    let user = user_of(process::id())?;
+    let pipe = format!("{PIPES}{}{}", names_start()?, name_end(&user, data));
 
     let start = Instant::now();
     while start.elapsed() < PATIENCE {
@@ -60,6 +55,29 @@ pub fn claim(data: &Path, link: &str) -> Result<Start> {
         sleep(RETRY);
     }
     bail!("the running program doesn't answer")
+}
+
+// Whether the user also runs a copy with other data, such as a portable one.
+pub fn others_run(data: &Path) -> Result<bool> {
+    let (start, own) = (names_start()?, name_end(&user_of(process::id())?, data));
+    let pipes = read_dir(PIPES).context("looking for other copies of the program")?;
+    Ok(pipes
+        .flatten()
+        .any(|pipe| pipe.file_name().to_str().and_then(|name| name.strip_prefix(&start)).is_some_and(|end| end != own)))
+}
+
+// Of the pipes of all copies that the user runs.
+fn names_start() -> Result<String> {
+    let mut session = 0;
+    // SAFETY: the number outlives the call.
+    unsafe { ProcessIdToSessionId(process::id(), &mut session)? };
+    Ok(format!("ferristube-{session}-"))
+}
+
+fn name_end(user: &str, data: &Path) -> String {
+    let mut hasher = DefaultHasher::new();
+    (user, data.to_string_lossy().to_lowercase()).hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 enum Answer {

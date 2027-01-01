@@ -13,6 +13,7 @@ members = [
     "crates/ferristube-cast",
     "crates/ferristube-challenge",
     "crates/ferristube-context",
+    "crates/ferristube-data-sys",
     "crates/ferristube-dearrow",
     "crates/ferristube-discord",
     "crates/ferristube-downloads",
@@ -65,6 +66,7 @@ ferristube-build-sys = { path = "crates/ferristube-build-sys" }
 ferristube-cast = { path = "crates/ferristube-cast" }
 ferristube-challenge = { path = "crates/ferristube-challenge" }
 ferristube-context = { path = "crates/ferristube-context" }
+ferristube-data-sys = { path = "crates/ferristube-data-sys" }
 ferristube-dearrow = { path = "crates/ferristube-dearrow" }
 ferristube-discord = { path = "crates/ferristube-discord" }
 ferristube-downloads = { path = "crates/ferristube-downloads" }

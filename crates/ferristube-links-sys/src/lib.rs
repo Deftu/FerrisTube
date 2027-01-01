@@ -28,12 +28,12 @@ pub use ios::{Registry, claim, link_argument};
 pub use linux::{Registry, link_argument};
 pub use program::{Engine, Program, Programs};
 pub use share::{CAN_SHARE, share};
-#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
-pub use unix::claim;
 #[cfg(target_os = "macos")]
 pub use unix::{Registry, link_argument};
+#[cfg(not(any(windows, target_os = "android", target_os = "ios")))]
+pub use unix::{claim, others_run};
 #[cfg(windows)]
-pub use windows::{Registry, claim, link_argument};
+pub use windows::{Registry, claim, link_argument, others_run};
 
 pub const SCHEME: &str = "ferristube";
 // Everything after it on the command line is the link.

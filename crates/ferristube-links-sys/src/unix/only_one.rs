@@ -45,6 +45,11 @@ pub fn claim(data: &Path, link: &str) -> Result<Start> {
     bail!("the running program doesn't answer")
 }
 
+// Whether the user also runs a copy with other data. There are no portable ones here, so all copies have the same.
+pub fn others_run(_: &Path) -> Result<bool> {
+    Ok(false)
+}
+
 // The system lets go of the lock when the program ends, however that happens.
 fn lock_file(path: &Path) -> Result<Option<File>> {
     let file = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(path)?;

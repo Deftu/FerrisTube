@@ -21,6 +21,7 @@ ferristube-ambient.workspace = true
 ferristube-backend.workspace = true
 ferristube-cast.workspace = true
 ferristube-context.workspace = true
+ferristube-data-sys.workspace = true
 ferristube-dearrow.workspace = true
 ferristube-discord.workspace = true
 ferristube-downloads.workspace = true

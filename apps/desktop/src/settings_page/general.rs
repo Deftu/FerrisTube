@@ -141,6 +141,7 @@ impl SettingsPage {
             .when(Registry::IS_SUPPORTED, |page| page.child(self.render_links(theme, window, cx)))
             .when(SYSTEM.changes_icons, |page| page.child(self.render_app_icons(theme, cx)))
             .child(self.render_backup(theme, cx))
+            .child(self.render_your_data(theme, cx))
     }
 
     fn render_start_page(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Div {

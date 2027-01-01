@@ -122,7 +122,7 @@ impl DownloadList {
 
     // What was downloaded before stays in the old folder. Without a folder, it's the usual one.
     pub fn change_folder(&mut self, folder: Option<PathBuf>, cx: &mut Context<Self>) {
-        cx.global_mut::<Settings>().downloads.folder = folder;
+        cx.global_mut::<Settings>().downloads.change_folder(folder);
         cx.global::<Settings>().save(cx);
         let folder = Self::chosen_folder(cx);
         if folder == self.folder {

@@ -30,6 +30,7 @@ use super::shortcuts::SHORTCUTS;
 use super::toggles::{GENERAL, PLAYBACK, ToggleGroup};
 use super::user_extensions::INSTALL;
 use super::voice::VOICE_LANGUAGE;
+use super::your_data::DELETE_DATA;
 use crate::background::IS_SUPPORTED as CAN_RUN_IN_BACKGROUND;
 use crate::desktop_notifications::IS_SUPPORTED as HAS_NOTIFICATIONS;
 use crate::extensions::Extensions;
@@ -196,6 +197,8 @@ fn all_settings(pages: &[Page], extensions: &Extensions, has_updates: bool) -> V
                     settings.push(Setting { has_control: false, ..Setting::new(index, id, name, description, "") });
                 }
                 settings.extend(BACKUP.iter().map(|(id, name, words)| Setting::new(index, id, name, words, "backup")));
+                let (id, name, words) = DELETE_DATA;
+                settings.push(Setting::new(index, id, name, words, "your data"));
             }
             Page::Playback => {
                 add_toggles(index, &PLAYBACK, &mut settings);

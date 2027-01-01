@@ -1,0 +1,30 @@
+# What `cargo deny` takes for a problem. `.github/check-libraries.py` runs it.
+
+[graph]
+# Only what these five build counts.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "aarch64-linux-android",
+    "aarch64-apple-ios",
+]
+
+[advisories]
+yanked = "warn"
+# Libraries that nobody looks after any more, if we use them ourselves. Most others come with a library that we can't change.
+unmaintained = "workspace"
+unsound = "all"
+# Known holes that don't reach FerrisTube, each with the reason. Look at them again when the library gets used for more.
+ignore = [
+    { id = "RUSTSEC-2026-0367", reason = "Only in `extract`. We read each file of an extension into memory and never write it to the disk." },
+    { id = "RUSTSEC-2026-0368", reason = "Only in `extract`, which we don't use." },
+    { id = "RUSTSEC-2026-0369", reason = "Only in `extract`, which we don't use." },
+    { id = "RUSTSEC-2026-0429", reason = "Only in `extract`, which we don't use." },
+    { id = "RUSTSEC-2026-0546", reason = "Only in `extract`, which we don't use." },
+    { id = "RUSTSEC-2026-0545", reason = "Only with the feature `aes-crypto`, which is off. We refuse encrypted files." },
+    { id = "RUSTSEC-2026-0547", reason = "Only with the feature `legacy-zip`, which is off. We only take stored and deflated files." },
+    { id = "RUSTSEC-2026-0548", reason = "Only in `ZipStreamReader`, which we don't use." },
+    { id = "RUSTSEC-2026-0459", reason = "Needs a database that somebody else has prepared. We only open those that a browser has just written into a new profile of ours." },
+    { id = "RUSTSEC-2024-0429", reason = "Only in `VariantStrIter`. Neither our sign-in window on Linux nor the libraries that it uses call it, and GTK 3 has no newer glib." },
+]

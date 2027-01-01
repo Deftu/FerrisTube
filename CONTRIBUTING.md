@@ -25,7 +25,7 @@ Start-Process -Wait -RedirectStandardError log.txt "$env:LOCALAPPDATA\Programs\F
 
 Read `log.txt` before you share it. It can contain titles or links of videos you watched. Never share cookies.
 
-If you find a security problem, don't open a public issue. [Report it privately](https://github.com/Deftu/FerrisTube/security/advisories/new), where only the maintainers can read it.
+If you find a security problem, don't open a public issue. [Report it privately](https://github.com/Deftu/FerrisTube/security/advisories/new), where only the maintainers can read it. [SECURITY.md](SECURITY.md) says what to write.
 
 ## Before you write code
 
@@ -108,7 +108,7 @@ The "Packages" workflow builds packages for every system. You can start it by ha
 
 This is for maintainers. Each of them can do all of it without the others.
 
-1. Set the version in `Cargo.toml`.
+1. Look at the last run of ["Libraries"](#known-holes-in-libraries), then set the version in `Cargo.toml`.
 2. Make a signed tag with the same number, and push it:
 
 ```sh
@@ -273,6 +273,27 @@ These checks have to pass on GitHub:
 | Format | `cargo fmt --all --check` |
 | Lint | `cargo clippy --workspace --locked -- --deny warnings` on Windows, Linux and macOS, and the same for the phone app and all it uses on Android |
 | Extensions | Builds the example extensions, and checks that the documentation is up to date with the code |
+
+## Known holes in libraries
+
+Once a day and after every push to `main`, the "Libraries" workflow compares every `Cargo.lock` with [RustSec's list](https://rustsec.org/advisories/) of known security holes. Our changed copies in `vendor` count too. To run the same check yourself:
+
+```sh
+cargo install --locked cargo-deny@0.22.3
+python .github/check-libraries.py
+```
+
+If it only says that it couldn't load the list, run it again. If it finds a hole:
+
+1. Read the advisory that it names. `cargo tree --target all --invert NAME` shows what uses the library.
+2. Update the library with `cargo update --package NAME`.
+3. If it's one of the copies in `vendor`, bring the fix into the copy. The check only compares version numbers, so raise the version of the copy too, or add an entry as in step 4.
+4. If there is no fixed version and the hole doesn't reach FerrisTube, add it to `ignore` in `deny.toml` and say why it doesn't.
+5. If it does reach FerrisTube, stop using that part of the library until there's a fix.
+
+A release doesn't wait for this check, because the version that people already have can have the same hole. If a hole reaches them, publish a new version with the fix.
+
+The list only has Rust libraries. For FFmpeg and the other libraries in C, read the news of each project.
 
 ## Change the documentation
 

@@ -1,0 +1,39 @@
+name: Libraries
+
+on:
+  push:
+    branches: [main]
+  # New holes get known without a change of ours. GitHub writes to whoever has changed this line last if it fails.
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libraries-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # A release doesn't wait for this, as a new hole can be in the version that is out just as well.
+  holes:
+    name: Known security holes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        env:
+          # The same as for the app.
+          RUST: 1.101.0
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-deny@0.22.3
+      - run: python3 .github/check-libraries.py

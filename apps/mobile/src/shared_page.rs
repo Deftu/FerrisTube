@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_links_sys::{CAN_SHARE, share};
 use ferristube_ui::icons::Icon;
 use gpui::{App, ClipboardItem, Context, EventEmitter, SharedString, Window};
@@ -23,7 +24,7 @@ pub fn page_entries<T: EventEmitter<PageEvent>>(title: &SharedString, address: S
                 let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say("Couldn't share".into())));
             }
         };
-        entries.push(Entry::new(Icon::Share, "Share", Rc::new(act)));
+        entries.push(Entry::new(Icon::Share, word(Word::Share, cx), Rc::new(act)));
     }
     let (page, copied) = (cx.weak_entity(), address.clone());
     let copy = move |_: &mut Window, cx: &mut App| {

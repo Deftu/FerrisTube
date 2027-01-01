@@ -292,6 +292,7 @@ impl PlayerView {
         &self,
         status: &Status,
         layout: &Layout,
+        window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let (duration, span) = (self.duration().max(0.001), self.span());
@@ -385,7 +386,7 @@ impl PlayerView {
                     let _ = this.update(cx, |this, cx| this.on_slide(slide, width, window, cx));
                 }))
             })
-            .children(has_graph.then(|| self.render_peak_label(duration, width, cx)).flatten())
+            .children(has_graph.then(|| self.render_peak_label(duration, width, window, cx)).flatten())
             .children(self.render_section_handles(duration, width, cx))
     }
 }

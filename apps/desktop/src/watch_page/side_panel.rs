@@ -304,7 +304,7 @@ impl SidePanel {
 
     fn render_repeat(&self, index: usize, start: f64, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
         let is_repeated = self.repeated == Some(start);
-        let label = if is_repeated { "Repeat chapter is on" } else { "Repeat chapter is off" };
+        let label = word(if is_repeated { Word::RepeatIsOn } else { Word::RepeatIsOff }, cx);
         let (hover, colour) = (theme.chip_hover, if is_repeated { theme.link } else { theme.text });
         focusable(("repeat-chapter", index), theme)
             .size(px(40.0))
@@ -313,7 +313,7 @@ impl SidePanel {
             .justify_center()
             .rounded_full()
             .hover(move |style| style.bg(hover))
-            .tooltip(tooltip(label))
+            .tooltip(tooltip(label.clone()))
             .aria_label(label)
             .child(Icon::Loop.view(24.0, colour))
             .on_click(cx.listener(move |_, _, _, cx| {
@@ -526,8 +526,8 @@ impl Render for SidePanel {
         let is_transcript = matches!(&self.content, Content::Transcript { state: Transcript::Ready { .. }, .. });
         let (title, message) = match &self.content {
             Content::Closed => return div(),
-            Content::Chapters(_) => ("Chapters".into(), None),
-            Content::Transcript { state, .. } => ("Transcript".into(), self.render_message(state, theme, cx)),
+            Content::Chapters(_) => (word(Word::Chapters, cx), None),
+            Content::Transcript { state, .. } => (word(Word::Transcript, cx), self.render_message(state, theme, cx)),
             Content::Cards(cards) => (cards.title().cloned().unwrap_or_default(), None),
         };
         let cards = match &self.content {

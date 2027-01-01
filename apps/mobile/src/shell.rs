@@ -1028,11 +1028,11 @@ impl Shell {
 
     fn offer_with(&mut self, video: &Rc<Video>, others: Vec<Entry>, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        let entry = |icon, name: &'static str, act: fn(&Video, &mut App) -> Result<()>, trouble: &'static str| {
+        let entry = |icon, name: SharedString, act: fn(&Video, &mut App) -> Result<()>, trouble: &'static str| {
             let (video, this) = (video.clone(), this.clone());
             let act = move |_: &mut Window, cx: &mut App| {
                 if let Err(error) = act(&video, cx) {
-                    log::warn!("{name}: {error:#}");
+                    log::warn!("{trouble} {error:#}");
                     let _ = this.update(cx, |this, cx| this.say(trouble, cx));
                 }
             };
@@ -1040,11 +1040,11 @@ impl Shell {
         };
         let mut entries = play_entries(video, cx);
         if CAN_SHARE {
-            entries.push(entry(Icon::Share, "Share", share_video, "The video couldn't be shared."));
+            entries.push(entry(Icon::Share, word(Word::Share, cx), share_video, "The video couldn't be shared."));
         }
         let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
         let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
-        entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+        entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
         entries.extend(download_entry(video, cx));
         if let Some(id) = video.channel_id.clone() {
             let this = cx.weak_entity();
@@ -1053,8 +1053,13 @@ impl Shell {
             };
             entries.push(Entry::new(Icon::Account, "Go to channel", Rc::new(go)));
         }
-        entries.push(entry(Icon::Copy, "Copy link", copy_link, "The link couldn't be copied."));
-        entries.push(entry(Icon::External, "Open in browser", open_outside, "There's no browser to open it in."));
+        entries.push(entry(Icon::Copy, "Copy link".into(), copy_link, "The link couldn't be copied."));
+        entries.push(entry(
+            Icon::External,
+            "Open in browser".into(),
+            open_outside,
+            "There's no browser to open it in.",
+        ));
         entries.extend(others);
         self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
     }

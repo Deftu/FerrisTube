@@ -411,7 +411,7 @@ impl Render for ShareDialog {
         let dialog = Dialog {
             look,
             width: WIDTH,
-            title: "Share".into(),
+            title: word(Word::Share, cx),
             body: div()
                 .child(self.render_link(theme, cx))
                 .child(self.render_ways(theme, cx))

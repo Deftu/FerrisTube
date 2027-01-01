@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{InfoPanel, Making, RichText, Target};
 use gpui::prelude::*;
 use gpui::{App, Div, FontWeight, HighlightStyle, SharedString, StyledText, Window, div, px};
@@ -46,7 +47,10 @@ impl InfoPanels {
 
     pub fn render(&self, shade: Shade, on_open: &OnOpen, cx: &App) -> impl Iterator<Item = Div> {
         let theme = cx.global::<Theme>();
-        self.panels.iter().enumerate().map(move |(index, panel)| shade.flat(panel.view(index, on_open.clone(), theme)))
+        self.panels
+            .iter()
+            .enumerate()
+            .map(move |(index, panel)| shade.flat(panel.view(index, on_open.clone(), theme, cx)))
     }
 
     // Goes into the open description.
@@ -68,7 +72,7 @@ impl InfoPanels {
 }
 
 impl Panel {
-    fn view(&self, index: usize, on_open: OnOpen, theme: &Theme) -> Div {
+    fn view(&self, index: usize, on_open: OnOpen, theme: &Theme, cx: &App) -> Div {
         let bold = HighlightStyle { font_weight: Some(FontWeight::MEDIUM), ..HighlightStyle::default() };
         let text = StyledText::new(self.text.clone());
         let text = if self.source_length > 0 { text.with_highlights([(0..self.source_length, bold)]) } else { text };
@@ -102,7 +106,7 @@ impl Panel {
                 .line_height(px(18.0))
                 .text_color(theme.text_secondary)
                 .hover(|style| style.underline())
-                .child("Why am I seeing this?")
+                .child(word(Word::WhyThis, cx))
                 .on_click(opens(url))
         });
         let has_note = !self.note.text.is_empty();

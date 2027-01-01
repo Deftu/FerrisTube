@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{DetailsChange, PlaylistAction, Question};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, Window};
@@ -73,7 +74,7 @@ impl PlaylistPage {
         // Only there where YouTube offers it to this person.
         if let Some(form) = rights.and_then(|rights| rights.report.as_ref()?.form.clone()) {
             let act = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
-            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(act)));
+            entries.push(Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(act)));
         }
         if rights.is_some_and(|rights| rights.delete.is_some()) && self.who.is_some() {
             let delete = Self::acts(cx, |this, _, cx| {

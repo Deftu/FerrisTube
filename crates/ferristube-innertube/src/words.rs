@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::watch::Receiver;
 
+mod video_page;
+
 use crate::api::YouTube;
 use crate::json::{array, find, find_all, text};
 
@@ -33,6 +35,49 @@ pub enum Word {
     NothingHeard,
     Cancel,
     Close,
+    // Opens a description. Without the dots around it.
+    More,
+    // Closes it. Some languages have another word for it than for a list.
+    Less,
+    Subscribe,
+    Subscribed,
+    Unsubscribe,
+    Like,
+    Unlike,
+    Dislike,
+    Share,
+    Save,
+    SaveToPlaylist,
+    MoreActions,
+    Report,
+    Comments,
+    Description,
+    Chapters,
+    ViewAll,
+    Transcript,
+    TranscriptHint,
+    ShowTranscript,
+    Likes,
+    RepeatIsOn,
+    RepeatIsOff,
+    AutoplayIsOn,
+    AutoplayIsOff,
+    UpNext,
+    MostReplayed,
+    // Below a note about a topic.
+    WhyThis,
+    SignInToSubscribe,
+    SignInToSave,
+    Collaborators,
+    LoopPlaylist,
+    LoopVideo,
+    LoopOff,
+    ShufflePlaylist,
+    ShuffleIsOn,
+    ShuffleIsOff,
+    Next,
+    SaveToLibrary,
+    RemoveFromLibrary,
 }
 
 // How YouTube writes them in the language of the requests, as far as its answers have said. None in English.
@@ -86,7 +131,7 @@ impl Words {
         if is_english(language) {
             return is_new;
         }
-        for (word, text) in top_bar(response).into_iter().chain(guide(response)) {
+        for (word, text) in top_bar(response).into_iter().chain(guide(response)).chain(video_page::words(response)) {
             let text = text.trim();
             if !text.is_empty() && self.texts.get(&word).is_none_or(|known| known != text) {
                 self.texts.insert(word, text.to_owned());

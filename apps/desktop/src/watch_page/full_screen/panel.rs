@@ -113,8 +113,8 @@ impl WatchPage {
             Panel::Extensions => {
                 ("Extensions".into(), div().pt_4().child(self.extension_cards.clone()).into_any_element())
             }
-            Panel::Description => ("Description".into(), self.render_about(&theme, window, cx)),
-            Panel::Comments => ("Comments".into(), self.comments.clone().into_any_element()),
+            Panel::Description => (word(Word::Description, cx), self.render_about(&theme, window, cx)),
+            Panel::Comments => (word(Word::Comments, cx), self.comments.clone().into_any_element()),
         };
         let scroll = &self.full_screen.panel_scroll;
         let header = div()

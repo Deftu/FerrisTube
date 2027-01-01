@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
@@ -28,7 +29,7 @@ impl Watch {
         let Some(details) = &self.details else { return page };
         let theme = cx.global::<Theme>();
         let on_open = Self::opens_links(cx);
-        let fact = |text: &Option<SharedString>, name: &'static str| {
+        let fact = |text: &Option<SharedString>, name: SharedString| {
             text.clone().map(|text| {
                 div()
                     .flex_1()
@@ -69,18 +70,18 @@ impl Watch {
                     div()
                         .flex()
                         .gap_2()
-                        .children(fact(&details.likes(), "Likes"))
-                        .children(fact(&dislikes, "Dislikes")),
+                        .children(fact(&details.likes(), word(Word::Likes, cx)))
+                        .children(fact(&dislikes, "Dislikes".into())),
                 )
                 // Above the text, whose end can be far away.
                 .when(has_chapters || has_transcript, |page| {
                     let chapters = has_chapters.then(|| {
                         let open = cx.listener(|this, _: &ClickEvent, _, cx| this.show_panel(PanelKind::Chapters, cx));
-                        way("open-chapters", Icon::ListView, "Chapters", theme).on_click(open)
+                        way("open-chapters", Icon::ListView, word(Word::Chapters, cx), theme).on_click(open)
                     });
                     let transcript = has_transcript.then(|| {
                         let open = cx.listener(|this, _: &ClickEvent, _, cx| this.show_transcript(cx));
-                        way("open-transcript", Icon::Captions, "Transcript", theme).on_click(open)
+                        way("open-transcript", Icon::Captions, word(Word::Transcript, cx), theme).on_click(open)
                     });
                     page.child(
                         div()
@@ -109,11 +110,12 @@ impl Watch {
 }
 
 // To another panel.
-fn way(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> Stateful<Div> {
+fn way(id: &'static str, icon: Icon, name: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let name = name.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(name)
+        .aria_label(name.clone())
         .flex_1()
         .min_w_0()
         .tall(44.0)

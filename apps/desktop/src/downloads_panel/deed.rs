@@ -67,6 +67,7 @@ impl Deed {
     pub fn label(self, cx: &App) -> SharedString {
         match self {
             Self::StopSaving => word(Word::Cancel, cx),
+            Self::More => word(Word::MoreActions, cx),
             _ => self.name().into(),
         }
     }

@@ -2,7 +2,7 @@ use std::mem::take;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ferristube_backend::Clicks;
+use ferristube_backend::{Clicks, Word, word};
 use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as Found};
 use ferristube_tidy::Part;
 use ferristube_ui::Replays;
@@ -14,7 +14,7 @@ use super::{PanelKind, Watch};
 use crate::fading_line::fading_line;
 use crate::letters::{Grows, are_large, are_usual};
 use crate::press::Touchable;
-use crate::subscribe_button::{Shape, subscribe_shape};
+use crate::subscribe_button::{Shape, subscribe_shape, subscribe_word};
 use crate::tools::{Tools, hides};
 use crate::video_row::avatar;
 
@@ -167,7 +167,7 @@ impl Watch {
         let about = div()
             .id("about")
             .role(Role::Button)
-            .aria_label("Description")
+            .aria_label(word(Word::Description, cx))
             .tall(ROW - TOUCH / 2.0)
             .when(!are_usual(), |about| about.pb(px(BELOW_LINE)))
             .px(px(SIDE))
@@ -262,7 +262,7 @@ impl Watch {
                     .child(loud(details.handle.clone()))
                     .children(facts.map(|fact| div().flex_none().child(fact))),
             )
-            .child(loud("more".into()))
+            .child(loud(word(Word::More, cx)))
     }
 
     // For a video that several made together, the button leads to all of them.
@@ -272,9 +272,9 @@ impl Watch {
         }
         let creators = &self.details.as_ref()?.creators;
         let is_on = !creators.is_empty() && creators.iter().all(|creator| creator.is_subscribed);
-        let button = subscribe_shape(is_on, Shape::Small, theme);
+        let button = subscribe_shape(is_on, Shape::Small, theme, cx);
         let button = button.on_click(cx.listener(|this, _, _, cx| this.offer_creators(cx)));
-        (!creators.is_empty()).then(|| button.child(if is_on { "Subscribed" } else { "Subscribe" }).into_any_element())
+        (!creators.is_empty()).then(|| button.child(subscribe_word(is_on, cx)).into_any_element())
     }
 
     // The first comment, which leads to the others.
@@ -286,12 +286,12 @@ impl Watch {
             .gap(px(BETWEEN_FACTS))
             .text_size(px(14.0))
             .line_height(px(20.0))
-            .child(div().font_weight(FontWeight::MEDIUM).child("Comments"))
+            .child(div().font_weight(FontWeight::MEDIUM).child(word(Word::Comments, cx)))
             .children(self.comment_count.clone().map(|count| div().text_color(theme.text_secondary).child(count)));
         let card = teaser_card(theme)
             .id("comments")
             .role(Role::Button)
-            .aria_label("Comments")
+            .aria_label(word(Word::Comments, cx))
             .ripples(theme)
             .on_click(cx.listener(|this, _, _, cx| this.show_panel(PanelKind::Comments, cx)));
         let text = div().flex_1().min_w_0().text_size(px(12.0)).line_height(px(TEASER_LINES));

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ferristube_account::Identity;
+use ferristube_backend::{Word, word};
 use ferristube_extension::Added;
 use ferristube_gpui_sys::{
     FloatingPlace, are_animations_on, bring_to_front, float_window, hide_window, is_window_hidden, titlebar,
@@ -704,7 +705,7 @@ impl Root {
                 self.show_notice(notice.into(), cx);
             }
             Action::SaveToPlaylist(..) if self.identity().is_none() => {
-                self.show_notice("Sign in to save videos to a playlist.".into(), cx);
+                self.show_notice(word(Word::SignInToSave, cx), cx);
             }
             Action::SaveToPlaylist(video_id, position) => {
                 self.save_position = position;

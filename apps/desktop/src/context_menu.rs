@@ -51,10 +51,25 @@ enum Group {
 }
 
 #[derive(Clone)]
+enum Label {
+    Text(SharedString),
+    Word(Word),
+}
+
+impl Label {
+    fn text(&self, cx: &App) -> SharedString {
+        match self {
+            Self::Text(text) => text.clone(),
+            Self::Word(known) => word(*known, cx),
+        }
+    }
+}
+
+#[derive(Clone)]
 struct Entry {
     group: Group,
     icon: Icon,
-    label: SharedString,
+    label: Label,
     action: Action,
 }
 
@@ -96,8 +111,16 @@ impl ContextMenu {
         }
     }
 
-    fn with(mut self, group: Group, icon: Icon, label: impl Into<SharedString>, action: Action) -> Self {
-        let label = label.into();
+    fn with(self, group: Group, icon: Icon, label: impl Into<SharedString>, action: Action) -> Self {
+        self.with_label(group, icon, Label::Text(label.into()), action)
+    }
+
+    // Its text is looked up when the menu shows.
+    fn with_word(self, group: Group, icon: Icon, word: Word, action: Action) -> Self {
+        self.with_label(group, icon, Label::Word(word), action)
+    }
+
+    fn with_label(mut self, group: Group, icon: Icon, label: Label, action: Action) -> Self {
         let place = self.entries.partition_point(|entry| entry.group <= group);
         self.entries.insert(place, Entry { group, icon, label, action });
         self
@@ -131,8 +154,8 @@ impl ContextMenu {
         let video = VideoId::new(video_id).map(|id| Video { id, is_short });
         Self { video, ..Self::new(position) }
             .with(Group::Save, Icon::WatchLater, "Save to Watch later", save)
-            .with(Group::Save, Icon::Save, "Save to playlist", pick)
-            .with(Group::Link, Icon::Share, "Share", Action::Share(shared))
+            .with_word(Group::Save, Icon::Save, Word::SaveToPlaylist, pick)
+            .with_word(Group::Link, Icon::Share, Word::Share, Action::Share(shared))
             .with_place(channel_id.map(|id| (Icon::Account, "Go to channel", Place::channel(id))))
             .with_browser(url)
     }
@@ -158,7 +181,7 @@ impl ContextMenu {
     pub fn playlist(position: Point<Pixels>, id: &str) -> Self {
         Self::new(position)
             .with(Group::Play, Icon::Playlist, "View full playlist", Action::Go(Place::Playlist(id.to_owned())))
-            .with(Group::Link, Icon::Share, "Share", Action::Share(Shared::playlist(id)))
+            .with_word(Group::Link, Icon::Share, Word::Share, Action::Share(Shared::playlist(id)))
             .with_browser(format!("{SITE}/playlist?list={id}"))
     }
 
@@ -216,7 +239,7 @@ impl ContextMenu {
     // Only where YouTube takes reports from this person.
     pub fn with_report(self, form: Option<ReportForm>) -> Self {
         match form {
-            Some(form) => self.with(Group::Hide, Icon::ReportHistory, "Report", Action::Report(form)),
+            Some(form) => self.with_word(Group::Hide, Icon::ReportHistory, Word::Report, Action::Report(form)),
             None => self,
         }
     }
@@ -320,9 +343,9 @@ impl ContextMenu {
                     Action::Download(order) => DownloadList::of(cx).read(cx).menu_label(&order.video_id),
                     Action::Card(card, CardDeed::Dismiss(kind)) => {
                         let sent = card.dismissal(*kind).map(|dismissal| dismissal.label.clone().into());
-                        (*icon, sent.unwrap_or_else(|| label.clone()))
+                        (*icon, sent.unwrap_or_else(|| label.text(cx)))
                     }
-                    _ => (*icon, label.clone()),
+                    _ => (*icon, label.text(cx)),
                 };
                 let action = action.clone();
                 let starts_group = index > 0 && self.entries[index - 1].group != *group;

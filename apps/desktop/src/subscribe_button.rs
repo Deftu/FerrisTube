@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use ferristube_backend::{Subscribed, SubscriptionChange};
+use ferristube_backend::{Subscribed, SubscriptionChange, Word, theirs, word};
 use ferristube_innertube::{ChannelBell, EditFailure, Question};
 use ferristube_ui::bell_icon;
 use gpui::prelude::*;
@@ -151,7 +151,7 @@ impl SubscribeButton {
 
     fn send(&mut self, change: SubscriptionChange, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else {
-            cx.emit(SubscribeEvent::Page(PageEvent::Notice("Sign in to subscribe to this channel.".into())));
+            cx.emit(SubscribeEvent::Page(PageEvent::Notice(word(Word::SignInToSubscribe, cx))));
             return;
         };
         let mut shown = Subscribed { is_subscribed: self.is_subscribed, level: self.bell.level() };
@@ -222,8 +222,9 @@ impl SubscribeButton {
             })
             .collect();
         let this = cx.weak_entity();
-        let label = self.bell.unsubscribe.as_ref().map_or("Unsubscribe", |sent| &sent.label);
-        entries.push(MenuEntry::new(Icon::Unsubscribe, label.to_owned(), move |window, cx| {
+        let sent = self.bell.unsubscribe.as_ref().map(|sent| sent.label.as_str());
+        let label = theirs(sent, word(Word::Unsubscribe, cx));
+        entries.push(MenuEntry::new(Icon::Unsubscribe, label, move |window, cx| {
             let _ = this.update(cx, |this, cx| this.ask(window, cx));
         }));
         self.menu.update(cx, |menu, cx| menu.open(position, entries, window, cx));
@@ -234,7 +235,7 @@ impl SubscribeButton {
         let question = sent.unwrap_or_else(|| Question {
             title: format!("Unsubscribe from {}?", self.name),
             lines: Vec::new(),
-            answer: "Unsubscribe".into(),
+            answer: word(Word::Unsubscribe, cx).to_string(),
         });
         let this = cx.weak_entity();
         let act = move |_: &mut Window, cx: &mut App| {
@@ -269,10 +270,10 @@ impl Render for SubscribeButton {
                 .when(has_bell, |button| button.pl(px(BELL_PADDING)))
                 .pr(px(BELL_PADDING))
                 .children(has_bell.then(|| bell_icon(self.bell.level()).view(BUTTON_ICON, theme.text)))
-                .child("Subscribed")
+                .child(word(Word::Subscribed, cx))
                 .child(Icon::ExpandMore.view(BUTTON_ICON, theme.text))
         } else {
-            strong("subscribe", theme).child("Subscribe")
+            strong("subscribe", theme).child(word(Word::Subscribe, cx))
         };
         let button = button
             .relative()

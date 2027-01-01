@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_backend::{Backend, Subscribed, SubscriptionChange, Turns};
+use ferristube_backend::{Backend, Subscribed, SubscriptionChange, Turns, Word, theirs, word};
 use ferristube_innertube::{ChannelBell, EditFailure};
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::bell_icon;
@@ -150,7 +150,7 @@ impl SubscribeButton {
             })
             .collect();
         let sent = self.bell.unsubscribe.clone();
-        let label = sent.as_ref().map_or("Unsubscribe", |sent| &sent.label).to_owned();
+        let label = theirs(sent.as_ref().map(|sent| sent.label.as_str()), word(Word::Unsubscribe, cx));
         entries.push(Entry::new(Icon::Unsubscribe, label, act(SubscriptionChange::Unsubscribe(sent))));
         cx.emit(PageEvent::Menu(Menu { title: Some(self.name.clone()), entries, ..Menu::default() }));
     }
@@ -163,7 +163,7 @@ impl Render for SubscribeButton {
         let (background, text) = tinted(is_on, self.shape, self.tone, theme);
         let is_compact = self.shape == Shape::Compact;
         let has_bell = is_on && (is_compact || !self.bell.choices.is_empty());
-        subscribe_shape(is_on, self.shape, theme)
+        subscribe_shape(is_on, self.shape, theme, cx)
             .bg(background)
             .text_color(text)
             .on_click(cx.listener(|this, _, _, cx| {
@@ -172,7 +172,7 @@ impl Render for SubscribeButton {
                 this.press(cx);
             }))
             .children(has_bell.then(|| bell_icon(self.bell.level()).view(ICON, text)))
-            .children((!is_compact || !is_on).then_some(if is_on { "Subscribed" } else { "Subscribe" }))
+            .children((!is_compact || !is_on).then(|| subscribe_word(is_on, cx)))
             .children(has_bell.then(|| Icon::ExpandMore.view(ICON, text)))
     }
 }
@@ -200,7 +200,11 @@ fn tinted(is_on: bool, shape: Shape, tone: Option<Tone>, theme: &Theme) -> (Hsla
     (background, text)
 }
 
-pub fn subscribe_shape(is_on: bool, shape: Shape, theme: &Theme) -> Stateful<Div> {
+pub fn subscribe_word(is_on: bool, cx: &App) -> SharedString {
+    word(if is_on { Word::Subscribed } else { Word::Subscribe }, cx)
+}
+
+pub fn subscribe_shape(is_on: bool, shape: Shape, theme: &Theme, cx: &App) -> Stateful<Div> {
     let (background, text) = colors(is_on, shape, theme);
     let is_low = matches!(shape, Shape::OnVideo | Shape::Compact);
     let side = match shape {
@@ -211,7 +215,7 @@ pub fn subscribe_shape(is_on: bool, shape: Shape, theme: &Theme) -> Stateful<Div
     div()
         .id("subscribe")
         .role(Role::Button)
-        .aria_label(if is_on { "Subscribed" } else { "Subscribe" })
+        .aria_label(subscribe_word(is_on, cx))
         .flex_none()
         .tall(if is_low { LOW } else { HEIGHT })
         .px(px(side))

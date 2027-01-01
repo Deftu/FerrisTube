@@ -1,10 +1,10 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, word, word_or};
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
-use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
+use gpui::{App, Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
 
 use super::Player;
 use crate::letters::{Grows, are_large};
@@ -51,17 +51,18 @@ impl Player {
             text: SharedString::default(),
             _countdown: Some(countdown),
         };
-        self.tell_countdown();
+        self.tell_countdown(cx);
         cx.notify();
     }
 
-    fn tell_countdown(&mut self) {
-        self.up_next.text = format!("Up next in {}", self.up_next.seconds).into();
+    fn tell_countdown(&mut self, cx: &App) {
+        let words = word_or(Word::UpNext, "Up next in", cx);
+        self.up_next.text = format!("{words} {}", self.up_next.seconds).into();
     }
 
     fn count_down(&mut self, cx: &mut Context<Self>) -> bool {
         self.up_next.seconds = self.up_next.seconds.saturating_sub(1);
-        self.tell_countdown();
+        self.tell_countdown(cx);
         cx.notify();
         if self.up_next.seconds == 0 {
             // It runs in the task that this would drop.

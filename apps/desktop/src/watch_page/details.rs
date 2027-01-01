@@ -1,13 +1,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_extension::Rating;
 use ferristube_innertube::{EditFailure, LikeStatus, LiveFacts, RichText, SubscribeAction, Target, Watch};
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
     Anchor, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, MouseDownEvent,
-    ObjectFit, Pixels, Point, Rgba, SharedString, Stateful, TextSpot, Window, anchored, deferred, div, img,
+    ObjectFit, Pixels, Point, SharedString, Stateful, TextSpot, Window, anchored, canvas, deferred, div, fill, img,
     is_right_to_left, linear_color_stop, linear_gradient, px, transparent_black,
 };
 
@@ -185,13 +186,13 @@ impl Details {
 }
 
 impl Details {
-    pub fn new(video_id: &str, mut watch: Watch, cards: Rc<InfoCards>) -> Self {
+    pub fn new(video_id: &str, mut watch: Watch, cards: Rc<InfoCards>, cx: &App) -> Self {
         let channel = watch.channel;
         let shop = watch.on_website.shop.take().map(Into::into);
         let exact_date = watch.exact_date.as_deref();
         let is_day = watch.published.is_some();
         let local = exact_date.and_then(|date| LocalFacts::new(date, is_day, [&watch.views, &watch.exact_views]));
-        let likes = watch.likes.map_or("Like".into(), SharedString::from);
+        let likes = watch.likes.map_or_else(|| word(Word::Like, cx), SharedString::from);
         let date = watch.date.as_deref().map(shorten_age).unwrap_or_default();
         let channel_id = SharedString::from(channel.id);
         let collaborators = Collaborators::new(channel.collaborators);
@@ -326,7 +327,7 @@ impl WatchPage {
             return;
         }
         let Some(who) = self.backend.youtube.account().identity() else {
-            cx.emit(PageEvent::Notice("Sign in to subscribe to this channel.".into()));
+            cx.emit(PageEvent::Notice(word(Word::SignInToSubscribe, cx)));
             return;
         };
         self.show_subscription(&channel, is_wanted, cx);
@@ -384,7 +385,7 @@ impl WatchPage {
             let video_id = self.video_id.to_string();
             self.save.update(cx, |save, cx| save.open(video_id, cx));
         } else {
-            cx.emit(PageEvent::Notice("Sign in to save videos to a playlist.".into()));
+            cx.emit(PageEvent::Notice(word(Word::SignInToSave, cx)));
         }
     }
 
@@ -560,8 +561,8 @@ impl WatchPage {
     ) -> Div {
         let opened = collaborators.clone();
         let subscribe = match collaborators.has_subscribed_to_all() {
-            true => pill("subscribe-to-all", theme).child("Subscribed"),
-            false => strong("subscribe-to-all", theme).child("Subscribe"),
+            true => pill("subscribe-to-all", theme).child(word(Word::Subscribed, cx)),
+            false => strong("subscribe-to-all", theme).child(word(Word::Subscribe, cx)),
         };
         let subscribe =
             subscribe.on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Collaborators(opened.clone()))));
@@ -649,7 +650,7 @@ impl WatchPage {
                             tinted("like", transparent_black(), theme.chip, theme)
                                 .rounded_r_none()
                                 .child(like_icon)
-                                .child(if has_no_counts { "Like".into() } else { likes.clone() })
+                                .child(if has_no_counts { word(Word::Like, cx) } else { likes.clone() })
                                 .on_click(cx.listener(|this, _, _, cx| this.rate(LikeStatus::Liked, cx))),
                         )
                         .child(div().w(px(1.0)).h(px(24.0)).bg(theme.chip_hover))
@@ -665,7 +666,7 @@ impl WatchPage {
                 )
             })
             .when(has_share, |row| {
-                let share = round("share", Icon::Share, "Share", theme);
+                let share = round("share", Icon::Share, word(Word::Share, cx), theme);
                 row.child(share.on_click(cx.listener(|this, _, window, cx| this.share(window, cx))))
             })
             .children(download.clone().filter(|_| has_room).map(|order| self.render_download(order, theme, cx)))
@@ -675,7 +676,7 @@ impl WatchPage {
                     div()
                         .relative()
                         .child(
-                            round("save", Icon::Save, "Save", theme)
+                            round("save", Icon::Save, word(Word::Save, cx), theme)
                                 // Pressing the button while the menu is open already closes it.
                                 .when(!is_save_open, |button| {
                                     button.on_click(cx.listener(|this, _, _, cx| this.open_save_menu(cx)))
@@ -689,7 +690,7 @@ impl WatchPage {
                 )
             })
             .when(has_more, |row| {
-                let more = round("more-actions", Icon::MoreHorizontal, "More actions", theme);
+                let more = round("more-actions", Icon::MoreHorizontal, word(Word::MoreActions, cx), theme);
                 row.child(more.on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     this.open_more_menu(event.position(), folded.clone(), width, cx);
                 })))
@@ -789,7 +790,7 @@ impl WatchPage {
             .link_color(theme.text_secondary)
             .on_menu(on_menu.clone());
         let text = rich_text("description-text".into(), &details.description, on_open.clone()).on_menu(on_menu);
-        let text = if has_rest { text } else { text.cut(px(CLOSED_LINES * LINE), px(FADE), render_more(theme)) };
+        let text = if has_rest { text } else { text.cut(px(CLOSED_LINES * LINE), px(FADE), render_more(theme, cx)) };
         let ring = theme.text;
         let description = plain
             .group(DESCRIPTION)
@@ -821,7 +822,7 @@ impl WatchPage {
                         .mx(px(-2.0))
                         .rounded(px(4.0))
                         .font_weight(FontWeight::MEDIUM)
-                        .child("Show less")
+                        .child(word(Word::Less, cx))
                         .on_click(cx.listener(|this, _, _, cx| {
                             cx.stop_propagation();
                             this.set_description_open(false, cx);
@@ -873,14 +874,16 @@ impl WatchPage {
                 .child(time(chapter.time.clone(), theme))
         };
         let cards = details.chapters.iter().take(MAX_CHAPTER_CARDS).enumerate().map(card);
-        let header = div().flex().items_center().justify_between().child(heading("Chapters")).child(
-            text_button("all-chapters", theme).child("View all").on_click(cx.listener(|this, _, _, cx| {
-                if let Some(details) = &this.details {
-                    let chapters = details.chapters.clone();
-                    this.side.update(cx, |side, cx| side.show_chapters(chapters, cx));
-                    this.scroll_to_top(cx);
-                }
-            })),
+        let header = div().flex().items_center().justify_between().child(heading(word(Word::Chapters, cx))).child(
+            text_button("all-chapters", theme).child(word(Word::ViewAll, cx)).on_click(cx.listener(
+                |this, _, _, cx| {
+                    if let Some(details) = &this.details {
+                        let chapters = details.chapters.clone();
+                        this.side.update(cx, |side, cx| side.show_chapters(chapters, cx));
+                        this.scroll_to_top(cx);
+                    }
+                },
+            )),
         );
         let size = [width, width - CHAPTER_WIDTH, CHAPTER_HEIGHT / 2.0 - 20.0];
         let row = details.chapter_strip.view("chapters", div().gap(px(CHAPTER_GAP)).children(cards), size, window, cx);
@@ -889,7 +892,7 @@ impl WatchPage {
 
     pub(super) fn render_transcript(&self, details: &Details, theme: &Theme, cx: &Context<Self>) -> Option<Div> {
         let params = details.transcript.clone().filter(|_| !hides(Part::Transcript, cx))?;
-        let show = text_button("show-transcript", theme).child("Show transcript").on_click(cx.listener(
+        let show = text_button("show-transcript", theme).child(word(Word::ShowTranscript, cx)).on_click(cx.listener(
             move |this, _, _, cx| {
                 let params = params.clone();
                 this.side.update(cx, |side, cx| side.show_transcript(params, cx));
@@ -903,8 +906,8 @@ impl WatchPage {
                 .flex_col()
                 .items_start()
                 .gap_2()
-                .child(heading("Transcript"))
-                .child("Follow along using the transcript.")
+                .child(heading(word(Word::Transcript, cx)))
+                .child(word(Word::TranscriptHint, cx))
                 .child(show),
         )
     }
@@ -937,34 +940,24 @@ pub(super) fn heading(text: impl Into<SharedString>) -> Div {
 }
 
 // Lies on the text of the closed description, so it has the box's colour itself.
-fn render_more(theme: &Theme) -> Div {
+fn render_more(theme: &Theme, cx: &App) -> Div {
     let fill = |chip| Hsla::from(theme.background.blend(chip));
-    let fade =
-        |color: Hsla| linear_gradient(90.0, linear_color_stop(color.opacity(0.0), 0.0), linear_color_stop(color, 1.0));
     if theme.see_through > 0.0 {
-        return render_see_through_more(theme);
+        return render_see_through_more(theme, cx);
     }
     let (color, hover) = (fill(theme.chip), fill(theme.chip_hover));
-    div()
-        .flex()
-        .font_weight(FontWeight::MEDIUM)
-        .child(div().w(px(FADE)).bg(fade(color)).group_hover(DESCRIPTION, move |style| style.bg(fade(hover))))
-        .child(
-            div()
-                .pl_2()
-                .selectable(false)
-                .bg(color)
-                .group_hover(DESCRIPTION, move |style| style.bg(hover))
-                .child("more"),
-        )
+    div().flex().font_weight(FontWeight::MEDIUM).child(div().relative().w(px(FADE)).child(fade(color, hover))).child(
+        div()
+            .pl_2()
+            .selectable(false)
+            .bg(color)
+            .group_hover(DESCRIPTION, move |style| style.bg(hover))
+            .child(word(Word::More, cx)),
+    )
 }
 
 // The colour of the box only comes out right in two steps then: the page, and what the box adds to it.
-fn render_see_through_more(theme: &Theme) -> Div {
-    let fade = |color: Rgba| {
-        let clear = Rgba { a: 0.0, ..color };
-        linear_gradient(90.0, linear_color_stop(clear, 0.0), linear_color_stop(color, 1.0))
-    };
+fn render_see_through_more(theme: &Theme, cx: &App) -> Div {
     let (color, hover) = (theme.chip, theme.chip_hover);
     let layer = || div().absolute().inset_0();
     div()
@@ -974,8 +967,8 @@ fn render_see_through_more(theme: &Theme) -> Div {
             div()
                 .relative()
                 .w(px(FADE))
-                .bg(fade(theme.background).showing_backdrop())
-                .child(layer().bg(fade(color)).group_hover(DESCRIPTION, move |style| style.bg(fade(hover)))),
+                .child(layer().child(fade_over(theme.background.into(), true)))
+                .child(fade(color.into(), hover.into())),
         )
         .child(
             div()
@@ -984,8 +977,28 @@ fn render_see_through_more(theme: &Theme) -> Div {
                 .selectable(false)
                 .bg(theme.page())
                 .child(layer().bg(color).group_hover(DESCRIPTION, move |style| style.bg(hover)))
-                .child("more"),
+                .child(word(Word::More, cx)),
         )
+}
+
+// Hides the end of the text, in the colour that the box has with the mouse on it or without.
+fn fade(color: Hsla, hover: Hsla) -> Div {
+    let layer = |color| div().absolute().inset_0().child(fade_over(color, false));
+    div()
+        .absolute()
+        .inset_0()
+        .child(layer(color).group_hover(DESCRIPTION, |style| style.invisible()))
+        .child(layer(hover).invisible().group_hover(DESCRIPTION, |style| style.visible()))
+}
+
+// Its full colour is beside the word, which is on the left where the text runs to the left.
+fn fade_over(color: Hsla, shows_backdrop: bool) -> impl IntoElement {
+    let paint = move |bounds, (), window: &mut Window, _: &mut App| {
+        let angle = if window.is_rtl() { 270.0 } else { 90.0 };
+        let fade = linear_gradient(angle, linear_color_stop(color.opacity(0.0), 0.0), linear_color_stop(color, 1.0));
+        window.paint_quad(fill(bounds, if shows_backdrop { fade.showing_backdrop() } else { fade }));
+    };
+    canvas(|_, _, _| (), paint).size_full()
 }
 
 pub(super) fn text_button(id: &'static str, theme: &Theme) -> Stateful<Div> {

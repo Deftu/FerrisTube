@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ferristube_account::Identity;
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, Word, theirs, word};
 use ferristube_innertube::{EditFailure, ReportForm, ReportReason};
 use ferristube_ui::icons::Icon;
 use gpui::{App, SharedString, Window};
@@ -27,7 +27,7 @@ pub fn report(form: ReportForm, cx: &mut App) {
     let backend = cx.global::<Backend>().clone();
     let Some(who) = backend.youtube.account().identity() else { return Notice::tell("Sign in to report", cx) };
     let id = Some(SHEETS.fetch_add(1, Ordering::Relaxed));
-    let menu = Menu { id, title: Some("Report".into()), ..Menu::default() };
+    let menu = Menu { id, title: Some(word(Word::Report, cx)), ..Menu::default() };
     Sheet::ask(Menu { is_waiting: true, ..menu.clone() }, cx);
     let (youtube, asker, asked) = (backend.youtube.clone(), who.clone(), form.clone());
     let reasons = backend.run(async move { youtube.report_reasons(&asker, &asked).await });
@@ -36,7 +36,7 @@ pub fn report(form: ReportForm, cx: &mut App) {
         cx.update(|cx| {
             let menu = match reasons {
                 Ok(found) => {
-                    let send = found.send.unwrap_or_else(|| "Report".to_owned()).into();
+                    let send = theirs(found.send.as_deref(), word(Word::Report, cx));
                     let entries = entries(found.reasons, &Reporter { who, send });
                     Menu { title: Some(found.title.into()), entries, ..menu }
                 }

@@ -87,7 +87,7 @@ impl PlayerView {
             .right_0()
             .px(px(layout.side))
             .opacity(opacity)
-            .when(self.has_progress_bar(), |controls| controls.child(self.render_progress(status, layout, cx)))
+            .when(self.has_progress_bar(), |controls| controls.child(self.render_progress(status, layout, window, cx)))
             .children(strip)
             .when(!has_strip, |controls| {
                 controls.child(
@@ -264,10 +264,10 @@ impl PlayerView {
 
     fn render_autoplay(&self, layout: &Layout, cx: &Context<Self>) -> impl IntoElement + use<> {
         let is_on = cx.global::<Settings>().autoplay;
-        let (label, icon) = if is_on { ("Autoplay is on", Icon::Play) } else { ("Autoplay is off", Icon::Pause) };
+        let (label, icon) = if is_on { (Word::AutoplayIsOn, Icon::Play) } else { (Word::AutoplayIsOff, Icon::Pause) };
         let (track, knob, mark) =
             if is_on { (white(1.0), black(0.8), white(1.0)) } else { (white(0.3), white(1.0), black(0.8)) };
-        control("autoplay", label, layout.button, layout)
+        control("autoplay", word(label, cx), layout.button, layout)
             .child(
                 div()
                     .w(px(AUTOPLAY_WIDTH))

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::UpNext;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -175,7 +175,7 @@ impl Render for UpNextView {
             .text_size(px(15.0))
             .line_height(px(24.0))
             .text_color(white(0.7))
-            .child("Up next in")
+            .child(word_or(Word::UpNext, "Up next in", cx))
             .child(div().pl_1().text_color(white(1.0)).child(SharedString::from(self.seconds.to_string())));
         let facts = div()
             .flex()

@@ -1,12 +1,15 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{App, Change, Corners, Div, FontWeight, Hsla, Rgba, Role, Stateful, Window, changing, div, px, rgb};
+use gpui::{
+    App, Change, Corners, Div, FontWeight, Hsla, Rgba, Role, SharedString, Stateful, Window, changing, div, px, rgb,
+};
 
 use crate::letters::{Grows, are_large, beside};
 use crate::motion::{JUMP, JUMP_SWELLS};
@@ -71,7 +74,7 @@ pub fn home_card(
         let (on_deed, video) = (on_deed.clone(), video.clone());
         move |window: &mut Window, cx: &mut App| on_deed(deed, &video, window, cx)
     };
-    let button = |id: &'static str, icon: Icon, name: &'static str, change: Option<Change>, act: Deed| {
+    let button = |id: &'static str, icon: Icon, name: SharedString, change: Option<Change>, act: Deed| {
         let act = deed(act);
         let (width, height) = BUTTON;
         div()
@@ -129,13 +132,17 @@ pub fn home_card(
     let (who, row) =
         if is_large { (Some(div().px(px(SIDE)).child(who)), bare.justify_between()) } else { (None, bare.child(who)) };
     let row = row
-        .when(!hides(Part::LikeButtons, cx), |row| row.child(button("like", thumb, "Like", jump, Deed::Like)))
+        .when(!hides(Part::LikeButtons, cx), |row| {
+            row.child(button("like", thumb, word(Word::Like, cx), jump, Deed::Like))
+        })
         // A stream has a chat instead.
         .when(!hides(Part::Comments, cx) && !video.is_live, |row| {
-            row.child(button("comments", Icon::Comment, "Comments", None, Deed::Comments))
+            row.child(button("comments", Icon::Comment, word(Word::Comments, cx), None, Deed::Comments))
         })
-        .when(!hides(Part::SaveButton, cx), |row| row.child(button("save", Icon::Save, "Save", None, Deed::Save)))
-        .child(button("more", Icon::MoreHorizontal, "More", None, Deed::More));
+        .when(!hides(Part::SaveButton, cx), |row| {
+            row.child(button("save", Icon::Save, word(Word::Save, cx), None, Deed::Save))
+        })
+        .child(button("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), None, Deed::More));
     let words = div()
         .rounded_b(px(RADIUS))
         .bg(card_color(theme))

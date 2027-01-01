@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::InfoPanel;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -71,7 +72,7 @@ impl Watch {
                     words.role(Role::Link).aria_label(name).ripples(theme).on_click(opens(url))
                 });
             let help = note.help.as_ref().map(|url| {
-                icon_button("note-help", Icon::Info, "Why am I seeing this?", 20.0, theme).on_click(opens(url))
+                icon_button("note-help", Icon::Info, word(Word::WhyThis, cx), 20.0, theme).on_click(opens(url))
             });
             let card = div().mx(px(SIDE)).flex().items_start().rounded(px(RADIUS)).overflow_hidden().bg(theme.chip);
             card.child(words).children(help)

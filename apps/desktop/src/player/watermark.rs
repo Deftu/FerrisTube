@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::Watermark;
 use ferristube_player::Phase;
 use ferristube_tidy::Part;
@@ -148,7 +149,7 @@ impl PlayerView {
                     .when(!is_subscribed, |button| {
                         button.bg(white(1.0)).text_color(rgb(0x0f0f0f)).hover(|style| style.bg(white(0.9)))
                     })
-                    .child(if is_subscribed { "Subscribed" } else { "Subscribe" })
+                    .child(word(if is_subscribed { Word::Subscribed } else { Word::Subscribe }, cx))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.emit(Subscribe { channel: channel.clone(), is_wanted: !is_subscribed });

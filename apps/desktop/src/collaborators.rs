@@ -273,7 +273,7 @@ impl Render for CollaboratorsDialog {
         let dialog = Dialog {
             look,
             width: WIDTH,
-            title: "Collaborators".into(),
+            title: word(Word::Collaborators, cx),
             body: div().pt_3().flex().flex_col().children(rows).into_any_element(),
             buttons: vec![close],
         };

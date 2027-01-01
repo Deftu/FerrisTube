@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::icons::Icon;
@@ -77,7 +78,7 @@ impl Watch {
         let entries = details.creators.iter().map(|creator| {
             let act = self.changing(creator.id.clone(), !creator.is_subscribed, cx);
             let entry = Entry::person(creator.name.clone(), creator.avatar.clone(), act);
-            entry.set_to(if creator.is_subscribed { "Unsubscribe" } else { "Subscribe" })
+            entry.set_to(word(if creator.is_subscribed { Word::Unsubscribe } else { Word::Subscribe }, cx))
         });
         let entries = entries.collect();
         cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));

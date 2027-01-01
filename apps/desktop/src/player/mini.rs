@@ -1,6 +1,6 @@
 use ferristube_player::{Phase, Status};
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, px};
+use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, Window, div, px};
 
 use super::controls::clock;
 use super::layout::Layout;
@@ -73,6 +73,7 @@ impl PlayerView {
         &self,
         status: Option<&Status>,
         layout: &Layout,
+        window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let (opacity, is_pip) = (self.controls.value(), self.is_pip());
@@ -132,7 +133,7 @@ impl PlayerView {
                     .left(px(layout.side))
                     .right(px(layout.side))
                     .bottom(px(PROGRESS_BOTTOM))
-                    .when(self.has_progress_bar(), |bar| bar.child(self.render_progress(status, layout, cx)))
+                    .when(self.has_progress_bar(), |bar| bar.child(self.render_progress(status, layout, window, cx)))
             }))
     }
 

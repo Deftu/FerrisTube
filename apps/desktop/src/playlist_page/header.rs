@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{DetailsChange, Playlist, PlaylistRights, Step};
 use ferristube_ui::{privacy_words, without_videos};
 use gpui::prelude::*;
@@ -250,20 +251,20 @@ impl PlaylistPage {
             .on_click(cx.listener(|this, _, _, cx| this.play_all(cx)));
         // A tooltip would lie on top of what its own button opened.
         let is_covered = self.form.read(cx).look(cx).is_some() || self.menu.read(cx).is_shown() || self.is_sharing(cx);
-        let round_button = |id, icon, label| round_button(id, icon, label, !is_covered, theme);
-        let edit = round_button("edit", Icon::Edit, "Edit playlist")
+        let round_button = |id, icon, label: SharedString| round_button(id, icon, label, !is_covered, theme);
+        let edit = round_button("edit", Icon::Edit, "Edit playlist".into())
             .on_click(cx.listener(|this, _, window, cx| this.edit_details(window, cx)));
-        let download = round_button("download-playlist", Icon::Download, "Download")
+        let download = round_button("download-playlist", Icon::Download, "Download".into())
             .on_click(cx.listener(|this, _, _, cx| this.download(cx)));
         let save = header.rights.is_saved.map(|is_saved| {
             let (icon, label) =
                 if is_saved { (Icon::Saved, "Remove from Library") } else { (Icon::Save, "Save playlist") };
-            round_button("save-playlist", icon, label)
+            round_button("save-playlist", icon, label.into())
                 .on_click(cx.listener(move |this, _, _, cx| this.set_saved(!is_saved, cx)))
         });
-        let share = round_button("share-playlist", Icon::Share, "Share")
+        let share = round_button("share-playlist", Icon::Share, word(Word::Share, cx))
             .on_click(cx.listener(|this, _, window, cx| this.share(window, cx)));
-        let more = round_button("playlist-more", Icon::More, "More actions").on_click(cx.listener(
+        let more = round_button("playlist-more", Icon::More, word(Word::MoreActions, cx)).on_click(cx.listener(
             |this, event: &ClickEvent, window, cx| {
                 this.open_page_menu(event.position(), window, cx);
             },
@@ -347,14 +348,21 @@ fn button(id: &'static str, theme: &Theme) -> Stateful<Div> {
         .font_weight(FontWeight::MEDIUM)
 }
 
-fn round_button(id: &'static str, icon: Icon, label: &'static str, has_tooltip: bool, theme: &Theme) -> Stateful<Div> {
+fn round_button(
+    id: &'static str,
+    icon: Icon,
+    label: impl Into<SharedString>,
+    has_tooltip: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let label = label.into();
     let hover = theme.chip_hover;
     button(id, theme)
         .w(px(40.0))
         .px_0()
         .bg(theme.chip)
         .hover(move |style| style.bg(hover))
-        .aria_label(label)
+        .aria_label(label.clone())
         .when(has_tooltip, |button| button.tooltip(tooltip(label)))
         .child(icon.view(24.0, theme.text))
 }

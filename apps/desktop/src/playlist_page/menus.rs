@@ -1,5 +1,6 @@
 use std::iter;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{OrderChange, PlaylistEdit, Question};
 use ferristube_ui::delete_question;
 use gpui::{App, Context, Pixels, Point, Window};
@@ -212,7 +213,7 @@ impl PlaylistPage {
             MenuEntry::new(Icon::PlayNext, "Play next", act(Action::Queue(queued.clone(), Spot::Next))),
             MenuEntry::new(Icon::AddToQueue, "Add to queue", act(Action::Queue(queued, Spot::End))),
         ];
-        let mut save = vec![MenuEntry::new(Icon::Save, "Save to playlist", {
+        let mut save = vec![MenuEntry::new(Icon::Save, word(Word::SaveToPlaylist, cx), {
             let id = id.clone();
             acts(cx, move |this: &mut Self, _, cx| this.save_to_playlist(id.clone(), position, cx))
         })];
@@ -242,7 +243,8 @@ impl PlaylistPage {
             edit.push(self.row_entry(Icon::Delete, label, index, Self::remove, cx));
         }
         let [_, open] = self.link_entries(format!("{SITE}/watch?v={id}"), cx);
-        let share = MenuEntry::new(Icon::Share, "Share", act(Action::Share(Shared::video(&id, None, None))));
+        let share =
+            MenuEntry::new(Icon::Share, word(Word::Share, cx), act(Action::Share(Shared::video(&id, None, None))));
         let channel = video.channel_id.as_ref().map(|channel| {
             MenuEntry::new(Icon::Account, "Go to channel", act(Action::Go(Place::channel(channel.to_string()))))
         });
@@ -348,7 +350,7 @@ impl PlaylistPage {
             self.save.update(cx, |save, cx| save.open(video_id, cx));
             cx.notify();
         } else {
-            cx.emit(PageEvent::Notice("Sign in to save videos to a playlist.".into()));
+            cx.emit(PageEvent::Notice(word(Word::SignInToSave, cx)));
         }
     }
 }

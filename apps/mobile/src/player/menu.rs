@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::captions::{CaptionRow, Captioned};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::{SLEEP_MINUTES, SleepPlan};
@@ -179,7 +180,7 @@ impl Player {
     pub(super) fn toggle_autoplay(&mut self, cx: &mut Context<Self>) {
         Settings::change(|settings| settings.autoplay = !settings.autoplay, cx);
         let is_on = cx.global::<Settings>().autoplay;
-        cx.emit(PlayerEvent::Say(if is_on { "Autoplay is on" } else { "Autoplay is off" }.into()));
+        cx.emit(PlayerEvent::Say(word(if is_on { Word::AutoplayIsOn } else { Word::AutoplayIsOff }, cx)));
         self.show_controls(cx);
     }
 }

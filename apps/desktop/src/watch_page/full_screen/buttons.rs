@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::LikeStatus;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
@@ -78,7 +79,10 @@ impl WatchPage {
         };
         let likes =
             Some(likes.clone()).filter(|likes| has_counts && likes.starts_with(|sign: char| sign.is_ascii_digit()));
-        let likes = likes.map_or("Like".into(), |likes| SharedString::from(format!("Like • {likes}")));
+        let likes = match likes {
+            Some(likes) => format!("{} • {likes}", word(Word::Like, cx)).into(),
+            None => word(Word::Like, cx),
+        };
         let dislikes = self.dislikes.as_ref().filter(|_| has_counts).map(|count| count.exact.clone());
         let rate = |status| cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| this.rate(status, cx));
         let opens = |panel| cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| this.toggle_panel(panel, cx));
@@ -94,23 +98,28 @@ impl WatchPage {
                 .gap(px(GAP))
                 .when(has_likes, |row| {
                     let like = quick_action("quick-like", like_icon, likes).on_click(rate(LikeStatus::Liked));
-                    let dislike = quick_action("quick-dislike", dislike_icon, dislikes.unwrap_or("Dislike".into()));
+                    let dislike = quick_action(
+                        "quick-dislike",
+                        dislike_icon,
+                        dislikes.unwrap_or_else(|| word(Word::Dislike, cx)),
+                    );
                     row.child(div().flex().child(like).child(dislike.on_click(rate(LikeStatus::Disliked))))
                 })
                 .when(offer.has_comments, |row| {
                     row.child(
-                        quick_action("quick-comments", Icon::Comment, "Comments").on_click(opens(Panel::Comments)),
+                        quick_action("quick-comments", Icon::Comment, word(Word::Comments, cx))
+                            .on_click(opens(Panel::Comments)),
                     )
                 })
                 .when(offer.has_chat, |row| {
                     row.child(quick_action("quick-chat", Icon::Live, "Live chat").on_click(opens(Panel::Chat)))
                 })
                 .when(!hidden.has(Part::ShareButton), |row| {
-                    let share = quick_action("quick-share", Icon::Share, "Share");
+                    let share = quick_action("quick-share", Icon::Share, word(Word::Share, cx));
                     row.child(share.on_click(cx.listener(|this, _, window, cx| this.share(window, cx))))
                 })
                 .when(!hidden.has(Part::MoreButton), |row| {
-                    let more = quick_action("quick-more", Icon::MoreHorizontal, "More actions");
+                    let more = quick_action("quick-more", Icon::MoreHorizontal, word(Word::MoreActions, cx));
                     row.child(more.on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                         let has_download = !cx.global::<Extensions>().tidy().hides(Part::DownloadButton);
                         let order = this.details.as_ref().filter(|_| has_download);

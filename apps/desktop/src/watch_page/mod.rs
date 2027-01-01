@@ -448,7 +448,7 @@ impl WatchPage {
         if let Some(date) = watch.exact_date.as_ref().filter(|_| watch.published.is_some()) {
             ExactDates::learn(&video_id, date, cx);
         }
-        self.details = Some(Details::new(&video_id, watch, self.cards.clone()));
+        self.details = Some(Details::new(&video_id, watch, self.cards.clone(), cx));
         self.count_your_dislike();
         cx.notify();
     }

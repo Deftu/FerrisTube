@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::mem::take;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     App, Context, CursorStyle, Div, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
@@ -526,7 +527,12 @@ impl QueuePanel {
             .text_color(theme.text_secondary)
             .map(|line| match next {
                 Some(next) => line
-                    .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("Next:"))
+                    .child(
+                        div()
+                            .text_color(theme.text)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(format!("{}:", word(Word::Next, cx))),
+                    )
                     .child(div().truncate().child(next.video.look(cx).0)),
                 None => line.child(queue.position().clone()),
             });
@@ -579,7 +585,7 @@ impl QueuePanel {
                 .text_size(px(12.0))
                 .line_height(px(16.0))
                 .text_color(theme.text_secondary)
-                .child("Next:")
+                .child(format!("{}:", word(Word::Next, cx)))
                 .child(div().truncate().child(title))
         });
         div()

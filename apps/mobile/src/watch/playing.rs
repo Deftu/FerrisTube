@@ -1,11 +1,15 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word, word_or};
 use ferristube_links_sys::{CAN_SHARE, share};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
-use gpui::{AnyElement, App, ClipboardItem, Context, Div, FontWeight, Role, Stateful, Window, div, px, uniform_list};
+use gpui::{
+    AnyElement, App, ClipboardItem, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px,
+    uniform_list,
+};
 
 use super::course::{Course, Repeat};
 use super::{Watch, WatchEvent};
@@ -46,7 +50,8 @@ impl Watch {
         let Some(course) = &mut self.course else { return };
         course.is_shuffled = !course.is_shuffled;
         course.arrange();
-        cx.emit(WatchEvent::Say(if course.is_shuffled { "Shuffle is on" } else { "Shuffle is off" }.into()));
+        let is_on = course.is_shuffled;
+        cx.emit(WatchEvent::Say(word(if is_on { Word::ShuffleIsOn } else { Word::ShuffleIsOff }, cx)));
         cx.notify();
     }
 
@@ -115,7 +120,7 @@ impl Watch {
                         let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Couldn't share".into())));
                     }
                 };
-                entries.push(Entry::new(Icon::Share, "Share", Rc::new(act)));
+                entries.push(Entry::new(Icon::Share, word(Word::Share, cx), Rc::new(act)));
             }
             let this = cx.weak_entity();
             let copy = move |_: &mut Window, cx: &mut App| {
@@ -168,20 +173,26 @@ fn render_bar(course: &Course, theme: &Theme, cx: &Context<Watch>) -> Div {
         .text_color(theme.text_secondary)
         .children(course.owner.clone().map(|owner| div().min_w_0().truncate().child(owner)))
         .children(place);
-    let (icon, is_on) = match course.repeat {
-        Repeat::Off => (Icon::Loop, false),
-        Repeat::Playlist => (Icon::Loop, true),
-        Repeat::Video => (Icon::LoopOne, true),
+    let (icon, is_on, next) = match course.repeat {
+        Repeat::Off => (Icon::Loop, false, Word::LoopPlaylist),
+        Repeat::Playlist => (Icon::Loop, true, Word::LoopVideo),
+        Repeat::Video => (Icon::LoopOne, true, Word::LoopOff),
     };
-    let repeat = switch("loop-playlist", icon, "Loop", is_on, theme);
-    let shuffle = switch("shuffle-playlist", Icon::Shuffle, "Shuffle", course.is_shuffled, theme);
+    let repeat = switch("loop-playlist", icon, word_or(next, "Loop", cx), is_on, theme);
+    let shuffle = switch(
+        "shuffle-playlist",
+        Icon::Shuffle,
+        word_or(Word::ShufflePlaylist, "Shuffle", cx),
+        course.is_shuffled,
+        theme,
+    );
     let save = course.is_saved.map(|is_saved| {
         let (icon, name) =
-            if is_saved { (Icon::Saved, "Remove from library") } else { (Icon::Save, "Save to library") };
-        switch("save-playlist", icon, name, is_saved, theme)
+            if is_saved { (Icon::Saved, Word::RemoveFromLibrary) } else { (Icon::Save, Word::SaveToLibrary) };
+        switch("save-playlist", icon, word(name, cx), is_saved, theme)
             .on_click(cx.listener(|this, _, _, cx| this.save_course(cx)))
     });
-    let more = switch("playlist-menu", Icon::MoreHorizontal, "More", false, theme);
+    let more = switch("playlist-menu", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), false, theme);
     div()
         .flex_none()
         .h(px(BAR))
@@ -197,7 +208,7 @@ fn render_bar(course: &Course, theme: &Theme, cx: &Context<Watch>) -> Div {
         .child(more.on_click(cx.listener(|this, _, _, cx| this.offer_course(cx))))
 }
 
-fn switch(id: &'static str, icon: Icon, label: &'static str, is_on: bool, theme: &Theme) -> Stateful<Div> {
+fn switch(id: &'static str, icon: Icon, label: impl Into<SharedString>, is_on: bool, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)
@@ -248,10 +259,12 @@ fn render_row(index: usize, video: &Rc<Video>, is_current: bool, cx: &Context<Wa
     };
     let more = (!video.is_unavailable).then(|| {
         let ask = ask(video);
-        switch("more", Icon::MoreHorizontal, "More", false, theme).size(px(40.0)).on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            ask(cx);
-        })
+        switch("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), false, theme)
+            .size(px(40.0))
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                ask(cx);
+            })
     });
     let hold = (!video.is_unavailable).then(|| ask(video));
     div()

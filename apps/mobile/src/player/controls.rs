@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ferristube_backend::{Word, word};
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_player::{Phase, Status};
 use ferristube_tidy::Part;
@@ -175,7 +175,7 @@ impl Player {
     // What the page has below the video, for someone who doesn't see it in full screen.
     fn render_deeds(&self, room: Edges<Pixels>, cx: &Context<Self>) -> Div {
         let rating = self.watch.read(cx).rating();
-        let deed = |id, icon, label, size, act: fn(&mut Watch, &mut Context<Watch>)| {
+        let deed = |id, icon, label: SharedString, size, act: fn(&mut Watch, &mut Context<Watch>)| {
             button(id, icon, label, size).on_click(cx.listener(move |this, _, _, cx| {
                 this.watch.update(cx, act);
                 this.show_controls(cx);
@@ -184,7 +184,7 @@ impl Player {
         let (is_liked, is_disliked) = (rating == LikeStatus::Liked, rating == LikeStatus::Disliked);
         let like = if is_liked { Icon::Liked } else { Icon::Like };
         let dislike = if is_disliked { Icon::Disliked } else { Icon::Dislike };
-        let to_talk = |id, icon, label| {
+        let to_talk = |id, icon, label: SharedString| {
             button(id, icon, label, TOP_ICON).on_click(cx.listener(|this, _, _, cx| {
                 this.set_full_off(cx);
                 this.watch.update(cx, Watch::show_talk);
@@ -193,10 +193,11 @@ impl Player {
         let (has_talk, has_chat) = (self.of_page.has_talk && !self.is_saved(), self.of_page.has_chat);
         // On its side, the screen has room for the chat beside the video.
         let chat = match self.render_chat_button(cx) {
-            None if has_talk && has_chat => Some(to_talk("full-chat", Icon::Forum, "Live chat")),
+            None if has_talk && has_chat => Some(to_talk("full-chat", Icon::Forum, "Live chat".into())),
             beside => beside,
         };
-        let comments = (has_talk && !has_chat).then(|| to_talk("full-comments", Icon::Comment, "Comments"));
+        let comments =
+            (has_talk && !has_chat).then(|| to_talk("full-comments", Icon::Comment, word(Word::Comments, cx)));
         div()
             .absolute()
             .left(room.left)
@@ -205,8 +206,10 @@ impl Player {
             .rounded_full()
             .bg(black(GLASS))
             .when(!hides(Part::LikeButtons, cx), |row| {
-                let like = deed("full-like", like, "Like", TOP_ICON, |watch, cx| watch.rate(LikeStatus::Liked, cx));
-                let dislike = deed("full-dislike", dislike, "Dislike", TOP_ICON, |watch, cx| {
+                let like = deed("full-like", like, word(Word::Like, cx), TOP_ICON, |watch, cx| {
+                    watch.rate(LikeStatus::Liked, cx)
+                });
+                let dislike = deed("full-dislike", dislike, word(Word::Dislike, cx), TOP_ICON, |watch, cx| {
                     watch.rate(LikeStatus::Disliked, cx)
                 });
                 row.child(like.aria_selected(is_liked)).child(dislike.aria_selected(is_disliked))
@@ -214,10 +217,10 @@ impl Player {
             .children(comments)
             .children(chat)
             .when(!hides(Part::SaveButton, cx), |row| {
-                row.child(deed("full-save", Icon::Save, "Save", SAVE_ICON, Watch::save_this))
+                row.child(deed("full-save", Icon::Save, word(Word::Save, cx), SAVE_ICON, Watch::save_this))
             })
             .when(!hides(Part::ShareButton, cx), |row| {
-                row.child(deed("full-share", Icon::Share, "Share", SAVE_ICON, Watch::share_this))
+                row.child(deed("full-share", Icon::Share, word(Word::Share, cx), SAVE_ICON, Watch::share_this))
             })
     }
 
@@ -337,7 +340,7 @@ impl Player {
             pill()
                 .id("chapter")
                 .role(Role::Button)
-                .aria_label("Chapters")
+                .aria_label(word(Word::Chapters, cx))
                 .occlude()
                 .flex_shrink_1()
                 .min_w_0()
@@ -379,7 +382,7 @@ impl Player {
         div()
             .id("autoplay")
             .role(Role::Switch)
-            .aria_label("Autoplay")
+            .aria_label(word_or(if is_on { Word::AutoplayIsOn } else { Word::AutoplayIsOff }, "Autoplay", cx))
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
             .occlude()
             .h(px(BUTTON))

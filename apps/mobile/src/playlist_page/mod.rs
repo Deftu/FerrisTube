@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use ferristube_account::Identity;
-use ferristube_backend::{Backend, Clicks};
+use ferristube_backend::{Backend, Clicks, Word, word};
 use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistRights, PlaylistVideo, RowEdits, Step};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -362,7 +362,7 @@ impl PlaylistPage {
             div()
                 .id("description")
                 .role(Role::Button)
-                .aria_label("Description")
+                .aria_label(word(Word::Description, cx))
                 .line_clamp(2)
                 .text_ellipsis()
                 .text_color(secondary)
@@ -567,7 +567,7 @@ impl PlaylistPage {
                     .line_height(px(20.0))
                     .child(text),
             );
-        let title = "Description".into();
+        let title = word(Word::Description, cx);
         let is_at_top = is_up(&self.description_scroll);
         self.description.view(
             title,

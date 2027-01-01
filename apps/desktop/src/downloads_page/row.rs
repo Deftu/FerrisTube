@@ -322,7 +322,7 @@ impl DownloadsPage {
         });
         let item = text.item.clone();
         let more = div().when(!has_ring, |more| more.invisible().group_hover(GROUP, |style| style.visible())).child(
-            round_button("more", Icon::More, "More actions", theme).on_click(cx.listener(
+            round_button("more", Icon::More, word(Word::MoreActions, cx), theme).on_click(cx.listener(
                 move |this, event: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.open_menu(&item, event.position(), window, cx);

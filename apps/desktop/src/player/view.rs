@@ -1526,7 +1526,7 @@ impl Render for PlayerView {
                 player.child(self.render_message(message, needs_sign_in, radius, cx))
             })
             .when(is_small, |player| {
-                player.child(self.render_mini(status.as_ref().filter(|_| error.is_none()), &layout, cx))
+                player.child(self.render_mini(status.as_ref().filter(|_| error.is_none()), &layout, window, cx))
             })
             .child(self.feedback.view(&layout, !has_mini_controls))
             .when(self.is_fast(), |player| player.child(Self::render_hold()))

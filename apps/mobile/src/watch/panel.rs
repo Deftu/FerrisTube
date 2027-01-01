@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, ScrollHandle, SharedString, Window, div, px};
 
@@ -92,13 +93,13 @@ impl Watch {
         }
         let has_replies = self.panel.kind == PanelKind::Comments && self.comments.read(cx).has_replies_open();
         let title: SharedString = match self.panel.kind {
-            PanelKind::Description => "Description".into(),
-            PanelKind::Chapters => "Chapters".into(),
-            PanelKind::Transcript => "Transcript".into(),
+            PanelKind::Description => word(Word::Description, cx),
+            PanelKind::Chapters => word(Word::Chapters, cx),
+            PanelKind::Transcript => word(Word::Transcript, cx),
             PanelKind::Cards => self.info_cards().title(),
             PanelKind::Playlist => self.course().map(Course::title).unwrap_or_default(),
             PanelKind::Comments if has_replies => "Replies".into(),
-            PanelKind::Comments => "Comments".into(),
+            PanelKind::Comments => word(Word::Comments, cx),
             PanelKind::Chat => self.chat.read(cx).title(),
         };
         let body = match self.panel.kind {

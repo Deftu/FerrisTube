@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::EndTarget;
 use gpui::prelude::*;
 use gpui::{
@@ -341,7 +342,7 @@ impl PlayerView {
 
     fn render_subscribe(id: &str, is_subscribed: bool, cx: &Context<Self>) -> Div {
         let channel = SharedString::from(id.to_owned());
-        let label = if is_subscribed { "Subscribed" } else { "Subscribe" };
+        let label = word(if is_subscribed { Word::Subscribed } else { Word::Subscribe }, cx);
         div().mt_1().flex().child(
             div()
                 .id("end-card-subscribe")

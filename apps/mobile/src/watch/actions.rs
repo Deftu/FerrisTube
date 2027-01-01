@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_links_sys::{CAN_SHARE, share};
 use ferristube_tidy::Part;
@@ -39,14 +40,19 @@ impl Watch {
             let since = self.rated.filter(|(rating, _)| *rating == of)?.1;
             Some(Change { since, lasts: JUMP, swells: JUMP_SWELLS, ..Change::default() })
         };
-        let like =
-            icon("like", if is_liked { Icon::Liked } else { Icon::Like }, "Like", jump(LikeStatus::Liked), theme)
-                .aria_label(details.like_words.clone().unwrap_or_else(|| "Like".into()))
-                .aria_selected(is_liked)
-                .on_click(rate(LikeStatus::Liked));
+        let like = icon(
+            "like",
+            if is_liked { Icon::Liked } else { Icon::Like },
+            word(Word::Like, cx),
+            jump(LikeStatus::Liked),
+            theme,
+        )
+        .aria_label(details.like_words.clone().unwrap_or_else(|| word(Word::Like, cx)))
+        .aria_selected(is_liked)
+        .on_click(rate(LikeStatus::Liked));
         let dislike_icon = if is_disliked { Icon::Disliked } else { Icon::Dislike };
-        let dislike = icon("dislike", dislike_icon, "Dislike", jump(LikeStatus::Disliked), theme)
-            .aria_label(self.dislikes.as_ref().map_or("Dislike".into(), |count| count.exact.clone()))
+        let dislike = icon("dislike", dislike_icon, word(Word::Dislike, cx), jump(LikeStatus::Disliked), theme)
+            .aria_label(self.dislikes.as_ref().map_or_else(|| word(Word::Dislike, cx), |count| count.exact.clone()))
             .aria_selected(is_disliked)
             .on_click(rate(LikeStatus::Disliked))
             .children(
@@ -55,7 +61,7 @@ impl Watch {
                     .map(|count| div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).child(count.short.clone())),
             )
             .when(self.dislikes.is_some(), |dislike| dislike.w_auto().px(px(8.0)).gap(px(5.0)));
-        let share = icon("share", Icon::Share, "Share", None, theme)
+        let share = icon("share", Icon::Share, word(Word::Share, cx), None, theme)
             .on_click(cx.listener(|this, _, _, cx| this.share_this(cx)));
         div()
             .flex_none()
@@ -69,7 +75,7 @@ impl Watch {
                     .on_click(cx.listener(|this, _, _, cx| this.ask_for_download(cx)))
             }))
             .child(
-                icon("more", Icon::MoreHorizontal, "More", None, theme)
+                icon("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), None, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.offer_more(cx))),
             )
     }
@@ -82,7 +88,7 @@ impl Watch {
             let save = move |_: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |this, cx| this.save(id.clone(), cx));
             };
-            entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+            entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
         }
         let (this, address) = (cx.weak_entity(), video.short_address());
         let copy = move |_: &mut Window, cx: &mut App| {
@@ -96,7 +102,9 @@ impl Watch {
             let report = move |_: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Go(to.clone())));
             };
-            entries.push(Entry::new(Icon::ReportHistory, "Report", Rc::new(report)).set_to("On the website"));
+            entries.push(
+                Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(report)).set_to("On the website"),
+            );
         }
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }
@@ -150,7 +158,7 @@ impl Watch {
             let (this, shared) = (cx.weak_entity(), video.clone());
             entries.push(Entry::new(
                 Icon::Share,
-                "Share",
+                word(Word::Share, cx),
                 Rc::new(move |_, cx| {
                     if let Err(error) = share(Some(&shared.title), &shared.short_address()) {
                         log::warn!("sharing: {error:#}");
@@ -164,7 +172,7 @@ impl Watch {
         let save = move |_: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |this, cx| this.save(id.clone(), cx));
         };
-        entries.push(Entry::new(Icon::Save, "Save to playlist", Rc::new(save)));
+        entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
         entries.extend(download_entry(video, cx));
         entries.push(Entry::new(Icon::Copy, "Copy link", copy));
         entries.extend(wishes(video, &Self::follows_wishes(cx), cx));
@@ -197,7 +205,13 @@ fn part(id: &'static str, icon: Icon, label: &'static str, text: Option<SharedSt
     shape(id, label, theme).gap(px(6.0)).child(icon.view(20.0, theme.text)).children(text)
 }
 
-fn icon(id: &'static str, icon: Icon, label: &'static str, change: Option<Change>, theme: &Theme) -> Stateful<Div> {
+fn icon(
+    id: &'static str,
+    icon: Icon,
+    label: impl Into<SharedString>,
+    change: Option<Change>,
+    theme: &Theme,
+) -> Stateful<Div> {
     let (width, height) = PLACE;
     div()
         .id(id)

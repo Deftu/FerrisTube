@@ -1,6 +1,7 @@
 use std::mem::take;
 use std::ops::Range;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::PlaylistPanel;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
@@ -305,42 +306,50 @@ impl PlaylistView {
             .text_color(theme.text_secondary)
             .map(|line| match following {
                 Some(next) => line
-                    .child(div().text_color(theme.text).font_weight(FontWeight::MEDIUM).child("Next:"))
+                    .child(
+                        div()
+                            .text_color(theme.text)
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(format!("{}:", word(Word::Next, cx))),
+                    )
                     .child(div().truncate().child(next.video.look(cx).0)),
                 None => line.children(owner).when(!self.position.is_empty(), |line| {
                     line.when(shown.owner.is_some(), |line| line.child("-")).child(self.position.clone())
                 }),
             });
         let (repeat_icon, repeat_hint) = match self.repeat {
-            Repeat::Off => (Icon::Loop, "Loop playlist"),
-            Repeat::Playlist => (Icon::Loop, "Loop video"),
-            Repeat::Video => (Icon::LoopOne, "Turn off loop"),
+            Repeat::Off => (Icon::Loop, Word::LoopPlaylist),
+            Repeat::Playlist => (Icon::Loop, Word::LoopVideo),
+            Repeat::Video => (Icon::LoopOne, Word::LoopOff),
         };
         let buttons = div()
             .flex()
             .ml(px(-8.0))
             .h(px(40.0))
             .when(shown.can_loop, |buttons| {
-                buttons.child(button("loop", repeat_icon, repeat_hint, self.repeat != Repeat::Off, theme).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.repeat = match this.repeat {
-                            Repeat::Off => Repeat::Playlist,
-                            Repeat::Playlist => Repeat::Video,
-                            Repeat::Video => Repeat::Off,
-                        };
-                        cx.notify();
-                    }),
-                ))
+                buttons.child(
+                    button("loop", repeat_icon, word(repeat_hint, cx), self.repeat != Repeat::Off, theme).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.repeat = match this.repeat {
+                                Repeat::Off => Repeat::Playlist,
+                                Repeat::Playlist => Repeat::Video,
+                                Repeat::Video => Repeat::Off,
+                            };
+                            cx.notify();
+                        }),
+                    ),
+                )
             })
             .when(shown.can_shuffle, |buttons| {
-                buttons.child(button("shuffle", Icon::Shuffle, "Shuffle playlist", self.is_shuffled, theme).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.is_shuffled = !this.is_shuffled;
-                        let notice = if this.is_shuffled { "Shuffle is on" } else { "Shuffle is off" };
-                        cx.emit(PageEvent::Notice(notice.into()));
-                        cx.notify();
-                    }),
-                ))
+                buttons.child(
+                    button("shuffle", Icon::Shuffle, word(Word::ShufflePlaylist, cx), self.is_shuffled, theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.is_shuffled = !this.is_shuffled;
+                            let notice = if this.is_shuffled { Word::ShuffleIsOn } else { Word::ShuffleIsOff };
+                            cx.emit(PageEvent::Notice(word(notice, cx)));
+                            cx.notify();
+                        })),
+                )
             });
         let (fold_icon, fold_hint) =
             if self.is_open { (Icon::ExpandLess, "Collapse") } else { (Icon::ExpandMore, "Expand") };
@@ -526,7 +535,7 @@ pub(super) fn room_for_close() -> AnyElement {
 pub(super) fn button(
     id: &'static str,
     icon: Icon,
-    hint: &'static str,
+    hint: impl Into<SharedString>,
     is_active: bool,
     theme: &Theme,
 ) -> Stateful<Div> {

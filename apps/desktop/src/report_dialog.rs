@@ -337,7 +337,7 @@ impl Render for ReportDialog {
             },
             Step::Checking { form, .. } => form.title.clone().into(),
             Step::Done(_) => "Report sent".into(),
-            Step::Loading | Step::Failed => "Report".into(),
+            Step::Loading | Step::Failed => word(Word::Report, cx),
         };
         let is_later = matches!(&self.step, Step::Checking { .. } | Step::Choosing { narrowed: Some(_), .. });
         let cancel = match &self.step {
@@ -349,7 +349,7 @@ impl Render for ReportDialog {
             Step::Loading | Step::Choosing { .. } => "Next".into(),
             Step::Failed => "Try again".into(),
             Step::Done(_) => word(Word::Close, cx),
-            Step::Checking { form, .. } => theirs(form.send.as_deref(), "Report"),
+            Step::Checking { form, .. } => theirs(form.send.as_deref(), word(Word::Report, cx)),
         };
         let can_go_on = self.can_go_on();
         let mut buttons = Vec::with_capacity(2);

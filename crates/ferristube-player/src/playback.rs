@@ -347,7 +347,7 @@ impl Playback {
         let videos = self.videos.lock();
         let due = videos.current.as_ref().filter(|_| videos.next.is_none()).and_then(|current| current.next_due());
         drop(videos);
-        let seconds = due.map_or(0.0, |due| (due - self.clock.position()) / self.clock.pace().max(0.01));
+        let seconds = due.map_or(0.0, |due| (due - self.clock.position()) / self.clock.rate().max(0.01));
         // Too early costs nothing, but too late would show the picture a refresh late.
         Duration::try_from_secs_f64(seconds).unwrap_or_default().saturating_sub(EARLY).min(LONGEST_REST)
     }

@@ -8,14 +8,19 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, ErrorKind, FromSample, OutputCallbackInfo, SampleFormat, SizedSample, Stream, StreamConfig};
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::control::{Control, now_nanos};
+use crate::control::{Control, Cut, Splice, now_nanos};
+use crate::tail::Tail;
 
 pub type Frame = (f32, f32);
 
 const PREBUFFER: Duration = Duration::from_millis(120);
-const CAPACITY: Duration = Duration::from_millis(600);
+const AHEAD: Duration = Duration::from_millis(600);
+// Sound at a new speed waits behind the old one.
+const CAPACITY: Duration = AHEAD.saturating_mul(2);
 const GAIN_TIME: f32 = 0.008;
 const FADE: f32 = 0.008;
+// Long enough to find the same wave again in a deep voice.
+const CROSSFADE: Duration = Duration::from_millis(10);
 const LIMITER_RELEASE: f32 = 0.15;
 // A running device keeps the computer awake.
 const IDLE: Duration = Duration::from_secs(3);
@@ -136,8 +141,18 @@ impl Output {
         self.line.written
     }
 
+    // What comes next takes over at the moment of `from`, which the device hasn't got yet, or later.
+    pub fn splice(&mut self, from: u64, ratio: f64) -> u64 {
+        let at = self.line.written;
+        self.line.begins = at;
+        self.control.splice(Splice { at, from, ratio });
+        at
+    }
+
     pub fn write(&mut self, frames: &[Frame]) -> usize {
-        let (taken, _) = self.line.producer.push_partial_slice(frames);
+        let waiting = self.line.written - self.control.read.load(Acquire).max(self.line.begins);
+        let room = self.line.ahead.saturating_sub(waiting as usize).min(frames.len());
+        let (taken, _) = self.line.producer.push_partial_slice(&frames[..room]);
         self.line.written += taken.len() as u64;
         taken.len()
     }
@@ -149,6 +164,10 @@ struct Line {
     state: Arc<LineState>,
     rate: u32,
     written: u64,
+    // Where the sound begins that is being written.
+    begins: u64,
+    // How many frames of it may wait.
+    ahead: usize,
     opened: Instant,
     is_running: bool,
 }
@@ -236,11 +255,13 @@ impl Line {
     }
 
     fn new(sink: Sink, producer: Producer<Frame>, state: Arc<LineState>, rate: u32) -> Self {
-        Self { sink, producer, state, rate, written: 0, opened: Instant::now(), is_running: true }
+        let ahead = frames_in(AHEAD, rate);
+        Self { sink, producer, state, rate, written: 0, begins: 0, ahead, opened: Instant::now(), is_running: true }
     }
 
     fn attach(&mut self, control: &Control) {
         self.written = control.attach(self.rate);
+        self.begins = self.written;
         self.state.attached.store(true, Release);
     }
 
@@ -276,6 +297,10 @@ impl Line {
     }
 }
 
+fn frames_in(time: Duration, rate: u32) -> usize {
+    (u64::from(rate) * time.as_millis() as u64 / 1000) as usize
+}
+
 struct Callback {
     consumer: Consumer<Frame>,
     control: Arc<Control>,
@@ -290,25 +315,29 @@ struct Callback {
     // Goes from 0 to 1 and back, so that sound never starts or stops with a click.
     level: f32,
     step: f32,
+    // The old sound, while one at another speed takes over.
+    tail: Tail,
+    cut: Cut,
 }
 
 impl Callback {
     fn new(control: &Arc<Control>, rate: u32, channels: usize) -> (Self, Producer<Frame>, Arc<LineState>) {
-        let frames = |time: Duration| (u64::from(rate) * time.as_millis() as u64 / 1000) as usize;
-        let (producer, consumer) = RingBuffer::new(frames(CAPACITY));
+        let (producer, consumer) = RingBuffer::new(frames_in(CAPACITY, rate));
         let state = Arc::<LineState>::default();
         let callback = Self {
             consumer,
             control: control.clone(),
             state: state.clone(),
             channels,
-            prebuffer: frames(PREBUFFER),
+            prebuffer: frames_in(PREBUFFER, rate),
             smoothing: 1.0 - (-1.0 / (GAIN_TIME * rate as f32)).exp(),
             gain: 0.0,
             limit: 1.0,
             release: 1.0 - (-1.0 / (LIMITER_RELEASE * rate as f32)).exp(),
             level: 0.0,
             step: 1.0 / (FADE * rate as f32),
+            tail: Tail::new(frames_in(CROSSFADE, rate)),
+            cut: Cut::default(),
         };
         (callback, producer, state)
     }
@@ -356,8 +385,37 @@ impl Callback {
         }
 
         let is_current = discard_until.is_some() && stale == 0;
-        let ended = control.is_finished();
-        let available = self.consumer.slots();
+        // Before the end, which may already be the new sound's.
+        let mut splice = control.pending_splice().filter(|_| is_current);
+        let end = control.end();
+        let mut available = self.consumer.slots();
+        if let Some(pending) = splice {
+            let target = pending.target(read).min(end);
+            let needed = (target + self.prebuffer as u64).min(end) - read;
+            let is_fading = self.level > 0.0 && !(control.is_wanted() && control.is_ready());
+            let old = (pending.at - read) as usize;
+            if available as u64 >= needed
+                && !is_fading
+                && self.tail.is_over()
+                && let Ok(chunk) = self.consumer.read_chunk(available)
+            {
+                let mut skipped = (target - read) as usize;
+                if self.level > 0.0 {
+                    skipped = self.tail.join(chunk.as_slices(), old, skipped);
+                }
+                chunk.commit(skipped);
+                available -= skipped;
+                read += skipped as u64;
+                self.cut = Cut { to: read, length: skipped as u64 };
+                control.anchor.store(read, now_nanos() + latency.as_nanos() as u64, self.cut);
+                control.read.store(read, Release);
+                control.end_splice(&pending);
+                splice = None;
+            } else {
+                available = available.min(old);
+            }
+        }
+        let ended = end != u64::MAX && splice.is_none();
         if is_current && !control.primed.load(Relaxed) && (ended || available >= self.prebuffer) {
             control.primed.store(true, Release);
         }
@@ -373,6 +431,7 @@ impl Callback {
         let gain = control.gain();
         if self.level == 0.0 && count > 0 {
             self.gain = gain;
+            self.tail.clear();
             control.started.store(read, Release);
         }
         let step = if playing { self.step } else { -self.step };
@@ -386,6 +445,7 @@ impl Callback {
                 self.gain += (gain - self.gain) * self.smoothing;
                 self.level = (self.level + step).clamp(0.0, 1.0);
                 let gain = self.gain * self.level;
+                let (left, right) = self.tail.mix((left, right));
                 let (mut left, mut right) = (left * gain, right * gain);
                 if is_limited {
                     let peak = left.abs().max(right.abs());
@@ -408,7 +468,7 @@ impl Callback {
         silence.fill(T::EQUILIBRIUM);
 
         if count > 0 {
-            control.anchor.store(read, now_nanos() + latency.as_nanos() as u64);
+            control.anchor.store(read, now_nanos() + latency.as_nanos() as u64, self.cut);
             control.read.store(read + count as u64, Release);
         }
         if count < frames {

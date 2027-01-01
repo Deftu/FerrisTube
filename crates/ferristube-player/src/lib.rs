@@ -9,8 +9,10 @@ mod input;
 mod live;
 mod output;
 mod playback;
+mod recent;
 mod source;
 mod sphere;
+mod tail;
 mod video;
 
 pub use ferristube_video_sys::{

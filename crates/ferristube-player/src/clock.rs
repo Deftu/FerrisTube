@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering::Acquire;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ use crate::source::{HttpSource, Place, Source};
 
 // Asking for the last moment of a live stream means going live.
 const END_OF_LIVE: f64 = 0.5;
+// Sound that starts less than this apart starts together.
+pub const SAME_PLACE: f64 = 0.05;
 
 // The audio device drives time. Each seek starts a new epoch, and work from an older one is dropped.
 pub struct Clock {
@@ -33,6 +36,8 @@ struct State {
     speed: f64,
     wanted_speed: f64,
     segment: Option<Segment>,
+    // Heard until `segment` takes over, at the speed from before.
+    previous: Option<Segment>,
     duration: f64,
     // Sound ends before a part that's missing, and goes on after it.
     is_before_gap: bool,
@@ -48,10 +53,17 @@ struct State {
 }
 
 #[derive(Clone, Copy)]
-struct Segment {
-    frame: u64,
-    start: f64,
+pub struct Segment {
+    pub frame: u64,
+    pub start: f64,
+    pub speed: f64,
     rate: u32,
+}
+
+impl Segment {
+    pub fn position(&self, frame: u64) -> f64 {
+        self.start + frame.saturating_sub(self.frame) as f64 / f64::from(self.rate) * self.speed
+    }
 }
 
 pub enum NextAudio {
@@ -76,6 +88,13 @@ pub struct VideoJob {
     pub place: Option<f64>,
 }
 
+impl State {
+    fn segment_at(&self, heard: u64) -> Option<Segment> {
+        let segment = self.segment?;
+        Some(self.previous.filter(|_| heard < segment.frame).unwrap_or(segment))
+    }
+}
+
 impl Clock {
     pub fn new(
         control: Arc<Control>,
@@ -97,6 +116,7 @@ impl Clock {
                 speed,
                 wanted_speed: speed,
                 segment: None,
+                previous: None,
                 duration: 0.0,
                 is_before_gap: false,
                 video_end: (!has_video).then_some(0.0),
@@ -117,9 +137,9 @@ impl Clock {
     }
 
     fn position_of(&self, state: &State) -> f64 {
-        let Some(segment) = state.segment else { return state.target };
-        let heard = self.control.heard().saturating_sub(segment.frame);
-        let position = segment.start + heard as f64 / f64::from(segment.rate) * state.speed;
+        let heard = self.control.heard();
+        let Some(segment) = state.segment_at(heard) else { return state.target };
+        let position = segment.position(heard);
         if state.duration > 0.0 { position.min(state.duration) } else { position }
     }
 
@@ -221,10 +241,14 @@ impl Clock {
     pub fn set_pace(&self, speed: f64) {
         let mut state = self.state.lock();
         if state.speed != speed {
-            state.target = self.position_of(&state);
-            state.speed = speed;
-            self.restart_audio_in(&mut state);
+            self.change_speed(&mut state, speed);
         }
+    }
+
+    // How fast the position moves. While that changes, the faster one of both.
+    pub fn rate(&self) -> f64 {
+        let state = self.state.lock();
+        state.segment_at(self.control.heard()).map_or(state.speed, |segment| segment.speed.max(state.speed))
     }
 
     // Decodes the picture for the current position again.
@@ -244,14 +268,45 @@ impl Clock {
 
     pub fn set_speed(&self, speed: f64) {
         let mut state = self.state.lock();
-        // The picture waits for the sound, which starts anew.
-        if state.speed == speed && state.wanted_speed == speed {
-            return;
-        }
-        state.target = self.position_of(&state);
-        state.speed = speed;
         state.wanted_speed = speed;
-        self.restart_audio_in(&mut state);
+        if state.speed != speed {
+            self.change_speed(&mut state, speed);
+        }
+    }
+
+    // What plays goes on until the sound at the new speed is there. See `splice`.
+    fn change_speed(&self, state: &mut State, speed: f64) {
+        let is_playing = state.segment.is_some() && self.control.is_wanted() && self.control.is_ready();
+        state.speed = speed;
+        if is_playing && !self.has_ended_in(state) {
+            self.changed.notify_all();
+        } else {
+            state.target = self.position_of(state);
+            self.restart_audio_in(state);
+        }
+    }
+
+    // Begins a segment at the new speed, if there is one. Its sound has to start where the segment does. `known` is where
+    // the decoded sound starts that's still there.
+    pub fn splice(&self, epoch: u64, output: &mut Output, known: Option<f64>) -> Option<Segment> {
+        let mut state = self.state.lock();
+        let is_current = state.audio_starts == epoch && !state.closed;
+        let old = state.segment.filter(|old| is_current && old.speed != state.speed)?;
+        // One after the other: a device far away may not have played the last change yet.
+        if self.control.heard() < old.frame {
+            return None;
+        }
+        let read = self.control.read.load(Acquire);
+        let start = old.position(read);
+        if known.is_none_or(|known| known > start + SAME_PLACE) {
+            state.target = self.position_of(&state);
+            self.restart_audio_in(&mut state);
+            return None;
+        }
+        let frame = output.splice(read, old.speed / state.speed);
+        state.previous = Some(old);
+        state.segment = Some(Segment { frame, start, speed: state.speed, rate: old.rate });
+        state.segment
     }
 
     pub fn set_audio(&self, location: Place) {
@@ -270,6 +325,7 @@ impl Clock {
     fn restart_audio_in(&self, state: &mut State) {
         self.control.outdate();
         state.segment = None;
+        state.previous = None;
         state.is_before_gap = false;
         state.audio_error = None;
         state.audio_starts += 1;
@@ -445,15 +501,15 @@ impl Clock {
         state.seeks == epoch && !state.closed
     }
 
-    // Returns the first frame of the new segment, or `None` when the job is already over.
-    pub fn begin_segment(&self, job: &AudioJob, output: &mut Output) -> Option<u64> {
+    // `None` when the job is already over.
+    pub fn begin_segment(&self, job: &AudioJob, output: &mut Output) -> Option<Segment> {
         let mut state = self.state.lock();
         if state.audio_starts != job.epoch || state.closed {
             return None;
         }
         let frame = output.discard();
-        state.segment = Some(Segment { frame, start: job.start, rate: output.rate() });
-        Some(frame)
+        state.segment = Some(Segment { frame, start: job.start, speed: job.speed, rate: output.rate() });
+        state.segment
     }
 
     pub fn end_segment(&self, epoch: u64, end: u64) {

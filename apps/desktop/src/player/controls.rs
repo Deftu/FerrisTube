@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_player::{Phase, Status};
 use ferristube_ui::captions::Captioned;
 pub use ferristube_ui::clock;
@@ -200,7 +201,7 @@ impl PlayerView {
                         }))
                         .into_any_element()
                 }
-                Tool::Settings => wide_button("settings", Icon::Settings, "Settings", layout)
+                Tool::Settings => wide_button("settings", Icon::Settings, word(Word::Settings, cx), layout)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.menu = match this.menu {
                             None | Some(Menu::Devices | Menu::Extensions) => Some(Menu::Main),

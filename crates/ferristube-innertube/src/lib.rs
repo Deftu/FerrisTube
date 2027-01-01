@@ -15,6 +15,7 @@ mod config;
 mod consent;
 mod dates;
 mod description;
+mod digits;
 mod dismissal;
 mod edit;
 mod emoji;
@@ -67,6 +68,7 @@ mod translate;
 mod uploads;
 mod watch;
 mod watched;
+mod words;
 
 pub use ad_breaks::{BreakPlace, BreakRequest, PlannedBreak};
 pub use ads::{Ad, AdEvent};
@@ -90,6 +92,7 @@ pub use comments::{
 };
 pub use consent::Warning;
 pub use description::{Album, Creator, CreatorLink, CreatorPage, DescriptionSection, SubjectEntry, Subjects};
+pub use digits::plain_digit;
 pub use dismissal::{Dismissal, DismissalKind, Reason, Reasons, Undo};
 pub use edit::EditFailure;
 pub use emoji::{Emoji, EmojiGroup, EmojiGroupKind, EmojiSet};
@@ -112,7 +115,7 @@ pub use live_chat::{
     ChatTicker, ChatView, LiveChat,
 };
 pub use live_page::{LiveFacts, WatchWithChat};
-pub use locale::{Locale, LocaleChoice, LocaleMenu};
+pub use locale::{Locale, LocaleChoice, LocaleMenu, closest_language};
 pub use menu::Question;
 pub use most_replayed::{MostReplayed, ReplayPeak, ReplayPoint};
 pub use notifications::{
@@ -143,3 +146,4 @@ pub use translate::TranslateOffer;
 pub use uploads::LastUpload;
 pub use watch::{Channel, Chapter, Collaborator, LikeStatus, Related, Step, TranscriptLine, UpNext, Watch};
 pub use watched::WatchedChannels;
+pub use words::{Word, Words};

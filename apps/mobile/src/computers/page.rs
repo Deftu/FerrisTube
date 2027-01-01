@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::devices::last_seen;
+use ferristube_backend::{Word, word};
 use ferristube_link::{Device, DeviceId, Nearby};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::{Edited, TextInput};
@@ -117,7 +118,7 @@ impl ComputersPage {
     fn step(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: impl Into<SharedString>,
         theme: &Theme,
         act: Act,
         cx: &Context<Self>,
@@ -130,7 +131,7 @@ impl ComputersPage {
     fn render_help(&self, help: &Help, theme: &Theme, cx: &Context<Self>) -> Option<Div> {
         let name = self.computers.read(cx).helper_name();
         let stop: Act = |computers, cx| computers.stop(cx);
-        let cancel = |label| {
+        let cancel = |label: SharedString| {
             quiet_button("stop-help", label, theme).on_click(cx.listener(move |this, _, _, cx| {
                 this.computers.update(cx, stop);
             }))
@@ -139,15 +140,20 @@ impl ComputersPage {
             |title: String, number: Option<&SharedString>, buttons| (title.into(), None, number.cloned(), buttons);
         let (title, text, number, buttons): (SharedString, Option<&'static str>, _, Vec<_>) = match help {
             Help::None => return None,
-            Help::Asking => ask(format!("Asking {name}"), None, vec![cancel("Cancel")]),
+            Help::Asking => ask(format!("Asking {name}"), None, vec![cancel(word(Word::Cancel, cx))]),
             Help::Compare(number) => {
                 let yes = self.step("same-number", "Yes", theme, |computers, cx| computers.agree(cx), cx);
-                ask(format!("Does {name} show this code?"), Some(number), vec![yes, cancel("No")])
+                ask(format!("Does {name} show this code?"), Some(number), vec![yes, cancel("No".into())])
             }
-            Help::Await(number) => ask(format!("Now say yes on {name}"), Some(number), vec![cancel("Cancel")]),
-            Help::Waiting => {
-                (format!("Sign in on {name}").into(), Some("Keep this open"), None, vec![cancel("Cancel")])
+            Help::Await(number) => {
+                ask(format!("Now say yes on {name}"), Some(number), vec![cancel(word(Word::Cancel, cx))])
             }
+            Help::Waiting => (
+                format!("Sign in on {name}").into(),
+                Some("Keep this open"),
+                None,
+                vec![cancel(word(Word::Cancel, cx))],
+            ),
             Help::Checking => ask("Signing in...".into(), None, Vec::new()),
             Help::Ended(text) => ask(text.to_string(), None, vec![self.step("done", "OK", theme, stop, cx)]),
         };
@@ -169,9 +175,9 @@ impl ComputersPage {
                 let title = format!("Does {name} show this code?").into();
                 return Some(state_page(title, None, Some(number.clone()), vec![yes, no], theme));
             }
-            Pairing::Calling => ("Connecting...".into(), "Cancel"),
-            Pairing::Await(name) => (format!("Now say yes on {name}").into(), "Cancel"),
-            Pairing::Failed(text) => (text.clone(), "OK"),
+            Pairing::Calling => ("Connecting...".into(), word(Word::Cancel, cx)),
+            Pairing::Await(name) => (format!("Now say yes on {name}").into(), word(Word::Cancel, cx)),
+            Pairing::Failed(text) => (text.clone(), "OK".into()),
         };
         Some(state_page(title, None, None, vec![self.step("stop-pairing", label, theme, stop, cx)], theme))
     }
@@ -179,7 +185,7 @@ impl ComputersPage {
     fn render_computer(&self, index: usize, device: &Device, theme: &Theme, cx: &Context<Self>) -> impl IntoElement {
         let (id, asked) = (device.id, device.clone());
         let ask = is_connected(device).then(|| {
-            quiet_button(("sign-in-with", index), "Sign in", theme)
+            quiet_button(("sign-in-with", index), word(Word::SignIn, cx), theme)
                 .on_click(cx.listener(move |this, _, _, cx| this.ask(id, cx)))
         });
         let remove = last_seen(device).map(|_| {
@@ -297,11 +303,12 @@ fn small(text: impl IntoElement, theme: &Theme) -> Div {
     div().text_size(px(12.0)).line_height(px(16.0)).text_color(theme.text_secondary).child(text)
 }
 
-fn quiet_button(id: impl Into<ElementId>, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .flex_none()
         .tall(40.0)
         .px(px(20.0))

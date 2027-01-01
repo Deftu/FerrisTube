@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{DetailsChange, EditFailure, Privacy};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
@@ -251,11 +251,12 @@ impl PlaylistForm {
     }
 }
 
-fn button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn button(id: &'static str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .tall(BUTTON)
         .px(px(SIDE))
         .flex()
@@ -308,7 +309,7 @@ impl Render for PlaylistForm {
             .lights_up_in(theme.inverse_text)
             .when(!can_save, |button| button.opacity(0.4))
             .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
-        let cancel = button("cancel-playlist-form", "Cancel", &theme)
+        let cancel = button("cancel-playlist-form", word(Word::Cancel, cx), &theme)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let heading = div().px(px(SIDE)).pt_4().pb_3().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(heading);
         let trouble = open.trouble.map(|text| div().px(px(SIDE)).pt_2().text_size(px(14.0)).child(text));
@@ -329,7 +330,7 @@ impl Render for PlaylistForm {
             div()
                 .id("form-shade")
                 .role(Role::Button)
-                .aria_label("Close")
+                .aria_label(word(Word::Close, cx))
                 .absolute()
                 .inset_0()
                 .occlude()

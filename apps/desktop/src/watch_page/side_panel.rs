@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::Result;
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Chapter, TranscriptLine};
 use ferristube_ui::TranscriptRow;
 use gpui::prelude::*;
@@ -457,7 +458,7 @@ impl SidePanel {
                         .rounded_full()
                         .cursor_pointer()
                         .hover(move |style| style.bg(hover))
-                        .tooltip(tooltip("Clear search"))
+                        .tooltip(tooltip(word(Word::ClearSearch, cx)))
                         .child(Icon::Close.view(18.0, theme.text))
                         .on_click(cx.listener(|this, _, window, cx| this.clear_search(window, cx))),
                 )
@@ -586,7 +587,7 @@ impl Render for SidePanel {
                     .child(
                         focusable("close-panel", theme)
                             .track_focus(&self.close)
-                            .aria_label("Close")
+                            .aria_label(word(Word::Close, cx))
                             .size(px(40.0))
                             .flex()
                             .items_center()

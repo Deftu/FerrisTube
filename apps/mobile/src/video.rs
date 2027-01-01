@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use ferristube_backend::short;
@@ -5,7 +6,7 @@ use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, 
 use ferristube_tidy::{Listed, ListedKind, Part};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::seconds;
-use gpui::{App, ImageSource, SharedString};
+use gpui::{App, ImageSource, SharedString, is_right_to_left};
 
 use crate::not_for_me::Unwanted;
 use crate::tools::Tools;
@@ -23,7 +24,7 @@ pub struct Video {
     pub channel_id: Option<SharedString>,
     // Reads like "@somechannel".
     pub handle: Option<SharedString>,
-    // Reads like "1.2M", or "12K watching" while it's live.
+    // Reads like "1.2M", or "12K watching" while it's live. In another language than English, `age` can have them.
     pub views: Option<SharedString>,
     // What else is known of it, above all its age.
     pub age: Option<SharedString>,
@@ -135,26 +136,38 @@ impl Video {
 }
 
 // The number of views, and the rest.
-fn views_and_age(details: Option<&str>, views_length: usize) -> (Option<SharedString>, Option<SharedString>) {
+fn views_and_age(
+    details: Option<&str>,
+    views_length: usize,
+    has_bare_views: bool,
+) -> (Option<SharedString>, Option<SharedString>) {
     let Some(details) = details else { return (None, None) };
     let (views, rest) = details.split_at_checked(views_length).unwrap_or(("", details));
-    let views = views.strip_suffix(" views").or_else(|| views.strip_suffix(" view")).unwrap_or(views);
+    let known = |text: &str| (!text.is_empty()).then(|| SharedString::from(text.to_owned()));
+    let number = views.strip_suffix(" views").or_else(|| views.strip_suffix(" view"));
+    let Some(views) = number.or_else(|| (has_bare_views || views.ends_with(" watching")).then_some(views)) else {
+        // The word for them says what the triangle would.
+        return (None, known(&details.replace(SENT_DOT, DOT)));
+    };
     // Some lists have the whole number.
     let digits: String = views.chars().filter(|sign| *sign != ',').collect();
     let views = digits.parse().map_or_else(|_| views.to_owned(), short);
     let rest = rest.trim_start_matches(SENT_DOT).replace(SENT_DOT, DOT);
-    let known = |text: &str| (!text.is_empty()).then(|| SharedString::from(text.to_owned()));
     (known(&views), known(&rest))
 }
 
 fn line(channel: Option<&str>, details: Option<&str>) -> SharedString {
-    let parts = channel.into_iter().chain(details.into_iter().flat_map(|details| details.split(SENT_DOT)));
+    let details = details.into_iter().flat_map(|details| details.split(SENT_DOT)).map(|part| {
+        // Beside a name in other letters, a number would change sides with its word.
+        if is_right_to_left(part) { format!("\u{2068}{part}\u{2069}").into() } else { Cow::Borrowed(part) }
+    });
+    let parts = channel.into_iter().map(Cow::Borrowed).chain(details);
     parts.filter(|part| !part.is_empty()).collect::<Vec<_>>().join(DOT).into()
 }
 
 impl From<FoundVideo> for Video {
     fn from(video: FoundVideo) -> Self {
-        let (views, age) = views_and_age(video.details.as_deref(), video.views_length);
+        let (views, age) = views_and_age(video.details.as_deref(), video.views_length, video.has_bare_views);
         Self {
             views,
             age,

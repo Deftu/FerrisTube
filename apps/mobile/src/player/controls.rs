@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::LikeStatus;
 use ferristube_player::{Phase, Status};
 use ferristube_tidy::Part;
@@ -8,8 +9,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{AD_PROGRESS, BRAND, black, white};
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, Context, Div, Edges, FontWeight, Pixels, Role, Size, Stateful, TimedTransformation, Toggled,
-    Transformation, Window, div, linear_color_stop, linear_gradient, px, relative, rgb, size,
+    App, ClickEvent, Context, Div, Edges, FontWeight, Pixels, Role, SharedString, Size, Stateful, TimedTransformation,
+    Toggled, Transformation, Window, div, linear_color_stop, linear_gradient, px, relative, rgb, size,
 };
 
 use super::copies::GAP;
@@ -293,7 +294,7 @@ impl Player {
                 )))
             })
             .child(
-                button("settings", Icon::SettingsOutline, "Settings", TOP_ICON)
+                button("settings", Icon::SettingsOutline, word(Word::Settings, cx), TOP_ICON)
                     .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
             )
     }
@@ -475,7 +476,7 @@ pub fn glass(id: &'static str, icon: Icon, label: &'static str, size: f32, icon_
     round(id, icon, label, icon_size).size(px(size)).bg(black(GLASS))
 }
 
-pub fn button(id: &'static str, icon: Icon, label: &'static str, size: f32) -> Stateful<Div> {
+pub fn button(id: &'static str, icon: Icon, label: impl Into<SharedString>, size: f32) -> Stateful<Div> {
     round(id, icon, label, size).occlude()
 }
 
@@ -483,11 +484,11 @@ fn size_of(scale: f32) -> Size<f32> {
     size(scale, scale)
 }
 
-fn round(id: &'static str, icon: Icon, label: &'static str, size: f32) -> Stateful<Div> {
+fn round(id: &'static str, icon: Icon, label: impl Into<SharedString>, size: f32) -> Stateful<Div> {
     round_button(id, label).child(icon.view(size, white(1.0)))
 }
 
-fn round_button(id: &'static str, label: &'static str) -> Stateful<Div> {
+fn round_button(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)

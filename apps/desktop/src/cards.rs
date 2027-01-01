@@ -2,6 +2,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{
     Audience, Card, DismissalKind, ExplorePage, FoundChannel, FoundPlaylist, FoundShort, FoundVideo, KnownVideo,
     PlaylistKind, RichText, ShortLink, UpNext, is_mix,
@@ -1196,12 +1197,12 @@ pub fn failure<T: 'static>(
 
 // For when page after page had nothing but hidden videos.
 pub fn pause<T: 'static>(theme: &Theme, cx: &Context<T>, go_on: fn(&mut T, &mut Context<T>)) -> Div {
-    prompt("Tidy up hid all the videos that just loaded.", "Show more", theme, cx, go_on)
+    prompt("Tidy up hid all the videos that just loaded.", word(Word::ShowMore, cx), theme, cx, go_on)
 }
 
 fn prompt<T: 'static>(
     message: impl Into<SharedString>,
-    button: &'static str,
+    button: impl Into<SharedString>,
     theme: &Theme,
     cx: &Context<T>,
     act: fn(&mut T, &mut Context<T>),
@@ -1217,7 +1218,7 @@ fn prompt<T: 'static>(
         .child(
             pill("retry", theme)
                 .text_color(theme.text)
-                .child(button)
+                .child(button.into())
                 .on_click(cx.listener(move |this, _, _, cx| act(this, cx))),
         )
 }

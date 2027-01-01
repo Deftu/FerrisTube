@@ -3,11 +3,14 @@ use std::rc::Rc;
 use crate::press::Touchable;
 use crate::top_bar::TOP_BAR;
 use crate::wide::{RAIL, bar};
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::blur_below;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
-use gpui::{App, Div, Hsla, ImageSource, ObjectFit, Pixels, Rgba, Role, Window, canvas, div, fill, img, px, rgb};
+use gpui::{
+    App, Div, Hsla, ImageSource, ObjectFit, Pixels, Rgba, Role, SharedString, Window, canvas, div, fill, img, px, rgb,
+};
 
 // Without what the system has below them.
 pub const TABS: f32 = 58.0;
@@ -52,6 +55,16 @@ impl Tab {
             Self::Subscriptions => "Subscriptions",
             Self::You => "You",
         }
+    }
+
+    fn label(self, cx: &App) -> SharedString {
+        let word_of = match self {
+            Self::Home => Word::Home,
+            Self::Shorts => Word::Shorts,
+            Self::Subscriptions => Word::Subscriptions,
+            Self::You => Word::You,
+        };
+        word(word_of, cx)
     }
 
     // The place in the bar that leads to it.
@@ -102,16 +115,23 @@ pub enum Room {
     Beside(Pixels, Pixels),
 }
 
+pub struct Ground {
+    pub room: Room,
+    // The page goes on below the bar.
+    pub is_glass: bool,
+}
+
 pub fn tab_bar(
     open: Tab,
     marks: &Marks,
-    room: Room,
-    is_glass: bool,
+    below: Ground,
     theme: &Theme,
+    cx: &App,
     on_open: impl Fn(Tab, &mut Window, &mut App) + 'static,
     on_create: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
     let on_open = Rc::new(on_open);
+    let Ground { room, is_glass } = below;
     let is_beside = matches!(room, Room::Beside(..));
     let tab = |tab: Tab| {
         let on_open = on_open.clone();
@@ -131,7 +151,7 @@ pub fn tab_bar(
         div()
             .id(tab.name())
             .role(Role::Tab)
-            .aria_label(tab.name())
+            .aria_label(tab.label(cx))
             .aria_selected(is_open)
             .map(|tab| match is_beside {
                 true => tab.w_full().h(px(PLACE)).pt(px((PLACE - ICON) / 2.0)),
@@ -151,7 +171,7 @@ pub fn tab_bar(
                     .mt(px(NAME_MIDDLE - NAME_LINE / 2.0 - ICON_MIDDLE - ICON / 2.0))
                     .text_size(px(10.0))
                     .line_height(px(NAME_LINE))
-                    .child(tab.name())
+                    .child(tab.label(cx))
             }))
     };
     let (home, shorts) = (tab(Tab::Home), marks.has_shorts.then(|| tab(Tab::Shorts)));

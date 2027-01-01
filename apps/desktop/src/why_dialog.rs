@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, theirs, word};
 use ferristube_innertube::Reasons;
 use gpui::prelude::*;
 use gpui::{Context, Div, Empty, EventEmitter, FocusHandle, KeyDownEvent, Role, Stateful, Window, div, px};
@@ -150,12 +151,11 @@ impl Render for WhyDialog {
         let theme = cx.global::<Theme>();
         let options = reasons.options.iter().enumerate();
         let options = options.filter_map(|(index, reason)| self.render_option(index, reason.label.clone(), theme, cx));
-        let label = |label: &Option<String>, other: &str| label.clone().unwrap_or_else(|| other.to_owned());
-        let cancel = dialog_button("cancel", label(&reasons.cancel, "Cancel"), theme)
+        let cancel = dialog_button("cancel", theirs(reasons.cancel.as_deref(), word(Word::Cancel, cx)), theme)
             .track_focus(&self.cancel)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let can_send = self.has_chosen();
-        let send = dialog_button("send", label(&reasons.send, "Submit"), theme)
+        let send = dialog_button("send", theirs(reasons.send.as_deref(), "Submit"), theme)
             .track_focus(&self.send)
             .map(|button| if can_send { button.text_color(theme.link) } else { button.opacity(0.5).cursor_default() })
             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)));

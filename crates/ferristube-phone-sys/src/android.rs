@@ -60,6 +60,14 @@ pub fn announce(text: &str) {
     }
 }
 
+pub fn languages() -> Vec<String> {
+    let tags = call_static_text("Phone", "languages", &[]).unwrap_or_else(|error| {
+        log::warn!("the phone's languages: {error:#}");
+        None
+    });
+    tags.unwrap_or_default().split(',').filter(|tag| !tag.is_empty()).map(str::to_owned).collect()
+}
+
 // Whether each byte may cost the person something.
 pub fn is_on_mobile_data() -> bool {
     call_static_bool("Phone", "isOnMobileData", &[]).unwrap_or_else(|error| {

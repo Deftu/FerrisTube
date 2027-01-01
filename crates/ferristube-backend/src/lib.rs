@@ -30,6 +30,7 @@ mod trouble;
 mod typed;
 mod usual_speed;
 mod waiting;
+mod words;
 
 pub use ad_break::{AdBreak, RunningAd};
 pub use audio_wish::AudioWish;
@@ -57,3 +58,4 @@ pub use trouble::explain;
 pub use typed::Typed;
 pub use usual_speed::UsualSpeed;
 pub use waiting::{Step, Waiting};
+pub use words::{KnownWords, Word, theirs, word, word_or};

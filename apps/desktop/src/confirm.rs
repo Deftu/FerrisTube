@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::Question;
 use gpui::prelude::*;
 use gpui::{App, Context, Empty, FocusHandle, KeyDownEvent, SharedString, Window, div};
@@ -97,7 +98,7 @@ impl Render for Confirm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(look) = self.presence.look(cx) else { return Empty.into_any_element() };
         let theme = cx.global::<Theme>();
-        let cancel = dialog_button("cancel", "Cancel", theme)
+        let cancel = dialog_button("cancel", word(Word::Cancel, cx), theme)
             .track_focus(&self.cancel)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let confirm = dialog_button("confirm", self.answer.clone(), theme)

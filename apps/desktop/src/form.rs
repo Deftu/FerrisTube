@@ -2,8 +2,9 @@ use gpui::prelude::*;
 use gpui::{
     AnimationExt, AnimationPhase, App, BoxShadow, ClickEvent, Div, ElementId, MouseButton, Point, Rgba, Role,
     SharedString, SpringAnimation, SpringConfig, Stateful, Window, anchored, deferred, div, point, px, relative,
-    transparent_black,
 };
+
+pub use ferristube_ui::buttons::focusable;
 
 use crate::browser::open_in_browser;
 use crate::icons::Icon;
@@ -196,17 +197,4 @@ pub fn reachable(control: Stateful<Div>, ring: Rgba) -> Stateful<Div> {
 // The same for a line of text, with some room between it and the ring.
 pub fn reachable_text(control: Stateful<Div>, ring: Rgba) -> Stateful<Div> {
     reachable(control, ring).px(px(TEXT_ROOM)).mx(px(-TEXT_ROOM)).rounded(px(4.0))
-}
-
-// The base of a control that can be reached with Tab.
-pub fn focusable(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
-    let ring = theme.text;
-    div()
-        .id(id)
-        .flex_none()
-        .tab_index(0)
-        .cursor_pointer()
-        .border_2()
-        .border_color(transparent_black())
-        .focus_visible(move |style| style.border_color(ring))
 }

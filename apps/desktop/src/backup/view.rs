@@ -1,7 +1,9 @@
 use std::mem::take;
 use std::ops::Range;
 
+use ferristube_backend::{Word, word};
 use ferristube_streamer::Cover;
+use ferristube_ui::buttons::tick_mark;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Empty, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
@@ -23,6 +25,7 @@ use crate::theme::Theme;
 const WIDTH: f32 = 460.0;
 const LIST_WIDTH: f32 = 560.0;
 const ROW: f32 = 40.0;
+const TICK: f32 = 18.0;
 const LIST: f32 = 320.0;
 const SHORTEST_LIST: f32 = 120.0;
 // What the dialog needs besides the list.
@@ -62,7 +65,7 @@ impl RestoreStep {
 
 impl Backups {
     // Its name, what it does, and whether it can be pressed.
-    fn answer(&self) -> Option<(SharedString, Answer, bool)> {
+    fn answer(&self, cx: &App) -> Option<(SharedString, Answer, bool)> {
         match &self.step {
             Step::None | Step::Problem(_) => None,
             Step::Save(step) => Some(("Save".into(), Answer::Save, step.is_ready())),
@@ -76,7 +79,7 @@ impl Backups {
                     return None;
                 }
                 if !self.is_signed_in() {
-                    return Some(("Sign in".into(), Answer::SignIn, true));
+                    return Some((word(Word::SignIn, cx), Answer::SignIn, true));
                 }
                 if !self.is_right_account() {
                     return Some(("Check again".into(), Answer::Check, true));
@@ -94,7 +97,7 @@ impl Backups {
     }
 
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((_, answer, true)) = self.answer().filter(|_| self.is_open()) else { return };
+        let Some((_, answer, true)) = self.answer(cx).filter(|_| self.is_open()) else { return };
         match answer {
             Answer::Save => self.choose_place(cx),
             Answer::Restore => self.restore(window, cx),
@@ -121,13 +124,13 @@ impl Backups {
     }
 
     // The button beside "Close" in the list of channels.
-    fn second(&self) -> Option<&'static str> {
+    fn second(&self, cx: &App) -> Option<SharedString> {
         let wanted = self.wanted.as_ref().filter(|_| matches!(self.step, Step::Channels))?;
         if let Some(work) = &wanted.work {
-            return (!work.is_stopping).then_some("Cancel");
+            return (!work.is_stopping).then(|| word(Word::Cancel, cx));
         }
         let is_settled = matches!(wanted.load, Load::Done) && self.is_signed_in() && self.is_right_account();
-        (is_settled && !wanted.report.is_empty() && !wanted.is_over()).then_some("Check again")
+        (is_settled && !wanted.report.is_empty() && !wanted.is_over()).then(|| "Check again".into())
     }
 
     fn press_second(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -169,9 +172,9 @@ impl Backups {
             all.extend(self.can_tick().then(|| stops.tick.clone()));
             all.push(stops.list.clone());
         }
-        all.extend(self.second().map(|_| stops.second.clone()));
+        all.extend(self.second(cx).map(|_| stops.second.clone()));
         all.push(stops.close.clone());
-        all.extend(self.answer().filter(|(.., is_ready)| *is_ready).map(|_| stops.confirm.clone()));
+        all.extend(self.answer(cx).filter(|(.., is_ready)| *is_ready).map(|_| stops.confirm.clone()));
         all
     }
 
@@ -231,11 +234,17 @@ impl Backups {
     fn render_parts(&self, parts: [(bool, SharedString); 2], theme: &Theme, cx: &Context<Self>) -> Div {
         let [(has_settings, settings), (has_subscriptions, subscriptions)] = parts;
         let can_have = self.can_have_subscriptions();
-        let settings = check_row("settings", "Settings", settings, has_settings, true, theme)
+        let settings = check_row("settings", word(Word::Settings, cx), settings, has_settings, true, theme)
             .track_focus(&self.stops.settings)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_settings(cx)));
-        let row =
-            check_row("subscriptions", "Subscriptions", subscriptions, has_subscriptions && can_have, can_have, theme);
+        let row = check_row(
+            "subscriptions",
+            word(Word::Subscriptions, cx),
+            subscriptions,
+            has_subscriptions && can_have,
+            can_have,
+            theme,
+        );
         let row = match can_have {
             true => row
                 .track_focus(&self.stops.subscriptions)
@@ -476,7 +485,7 @@ impl Backups {
             .gap_3()
             .rounded(px(8.0))
             .when(has_cursor, |row| row.bg(theme.chip))
-            .child(tick_mark(*is_ticked, theme).when(!can_tick, |mark| mark.opacity(0.5)))
+            .child(tick_mark(TICK, *is_ticked, theme).when(!can_tick, |mark| mark.opacity(0.5)))
             .child(div().flex_1().min_w_0().truncate().child(name.clone()))
             .children(note.map(|note| {
                 div().flex_none().pr_3().text_size(px(12.0)).text_color(theme.text_secondary).child(note.text())
@@ -515,25 +524,16 @@ fn quiet(text: impl Into<SharedString>, theme: &Theme) -> Div {
     div().pt_3().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(text.into())
 }
 
-fn tick_mark(is_on: bool, theme: &Theme) -> Div {
-    let mark = div().size(px(18.0)).flex_none().flex().items_center().justify_center().rounded(px(3.0)).border_2();
-    if is_on {
-        mark.bg(theme.link).border_color(theme.link).child(Icon::Check.view(16.0, theme.background))
-    } else {
-        mark.border_color(theme.text_secondary)
-    }
-}
-
 fn check_row(
     id: &'static str,
-    name: &'static str,
+    name: SharedString,
     detail: SharedString,
     is_on: bool,
     is_active: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
     let hover = theme.chip;
-    let text = div().flex_1().min_w_0().child(name).child(quiet(detail, theme).pt_0());
+    let text = div().flex_1().min_w_0().child(name.clone()).child(quiet(detail, theme).pt_0());
     focusable(id, theme)
         .role(Role::CheckBox)
         .aria_label(name)
@@ -544,7 +544,7 @@ fn check_row(
         .items_center()
         .gap_3()
         .rounded(px(8.0))
-        .child(tick_mark(is_on, theme))
+        .child(tick_mark(TICK, is_on, theme))
         .child(text)
         .map(|row| match is_active {
             true => row.hover(move |style| style.bg(hover)),
@@ -584,12 +584,12 @@ impl Render for Backups {
                 ("Channels to subscribe to", body.unwrap_or_else(div).into_any_element())
             }
         };
-        let answer = self.answer();
+        let answer = self.answer(cx);
         let has_work = !matches!(self.step, Step::Problem(_) | Step::Restored(_) | Step::Channels);
-        let close = dialog_button("close", if has_work { "Cancel" } else { "Close" }, theme)
+        let close = dialog_button("close", word(if has_work { Word::Cancel } else { Word::Close }, cx), theme)
             .track_focus(&self.stops.close)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        let second = self.second().map(|label| {
+        let second = self.second(cx).map(|label| {
             dialog_button("second", label, theme)
                 .track_focus(&self.stops.second)
                 .on_click(cx.listener(|this, _, window, cx| this.press_second(window, cx)))

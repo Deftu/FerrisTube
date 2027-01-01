@@ -1,8 +1,9 @@
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::SYSTEM;
 use ferristube_ui::downloads::megabytes;
 use ferristube_voice_sys::{MODEL, PERMISSION_PAGE};
 use gpui::prelude::*;
-use gpui::{Context, Div, Empty, SharedString, Stateful, Window, div, px, relative, rgb};
+use gpui::{App, Context, Div, Empty, SharedString, Stateful, Window, div, px, relative, rgb};
 
 use super::{Stage, VoiceDialog};
 use crate::confirm::lines;
@@ -20,20 +21,20 @@ const RING: f32 = 48.0;
 const WORDS_HEIGHT: f32 = 64.0;
 
 impl VoiceDialog {
-    fn title(&self) -> &'static str {
+    fn title(&self, cx: &App) -> SharedString {
         match self.stage {
-            Stage::Offer => "Search with your voice",
-            Stage::Loading(_) => "Downloading voice search",
-            Stage::LoadFailed => "The download didn't finish",
-            Stage::Ready => "Voice search is ready",
-            Stage::Starting => "One moment...",
-            Stage::Listening => "Listening...",
-            Stage::Finishing => "Searching...",
-            Stage::NothingHeard => "Didn't hear that",
-            Stage::NoMicrophone => "No microphone found",
-            Stage::NoPermission => "Your microphone is blocked",
-            Stage::UnknownLanguage(_) => "This language doesn't work yet",
-            Stage::Broken => "Voice search didn't work",
+            Stage::Offer => word(Word::VoiceSearch, cx),
+            Stage::Loading(_) => "Downloading voice search".into(),
+            Stage::LoadFailed => "The download didn't finish".into(),
+            Stage::Ready => "Voice search is ready".into(),
+            Stage::Starting => "One moment...".into(),
+            Stage::Listening => word(Word::Listening, cx),
+            Stage::Finishing => "Searching...".into(),
+            Stage::NothingHeard => word(Word::NothingHeard, cx),
+            Stage::NoMicrophone => "No microphone found".into(),
+            Stage::NoPermission => "Your microphone is blocked".into(),
+            Stage::UnknownLanguage(_) => "This language doesn't work yet".into(),
+            Stage::Broken => "Voice search didn't work".into(),
         }
     }
 
@@ -161,50 +162,62 @@ impl VoiceDialog {
     }
 
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> Vec<Stateful<Div>> {
-        let close = |label: &'static str| {
+        let close = |label: SharedString| {
             dialog_button("voice-cancel", label, theme)
                 .track_focus(&self.cancel)
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
         };
-        let main = |label: &'static str| {
+        let main = |label: SharedString| {
             dialog_button("voice-main", label, theme).track_focus(&self.main).text_color(theme.link)
         };
         match self.stage {
             Stage::Offer => {
-                vec![close("Cancel"), main("Download").on_click(cx.listener(|_, _, _, cx| Self::download(cx)))]
+                vec![
+                    close(word(Word::Cancel, cx)),
+                    main("Download".into()).on_click(cx.listener(|_, _, _, cx| Self::download(cx))),
+                ]
             }
             Stage::LoadFailed => {
-                vec![close("Cancel"), main("Try again").on_click(cx.listener(|_, _, _, cx| Self::download(cx)))]
+                vec![
+                    close(word(Word::Cancel, cx)),
+                    main("Try again".into()).on_click(cx.listener(|_, _, _, cx| Self::download(cx))),
+                ]
             }
             Stage::Loading(_) => {
                 let stop = dialog_button("voice-stop", "Stop", theme)
                     .track_focus(&self.cancel)
                     .on_click(cx.listener(|_, _, _, cx| Self::stop_download(cx)));
-                vec![stop, main("Close").on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))]
+                vec![
+                    stop,
+                    main(word(Word::Close, cx)).on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+                ]
             }
             Stage::Ready => {
-                let start = main("Start").on_click(cx.listener(|this, _, window, cx| this.listen(window, cx)));
-                vec![close("Cancel"), start]
+                let start = main("Start".into()).on_click(cx.listener(|this, _, window, cx| this.listen(window, cx)));
+                vec![close(word(Word::Cancel, cx)), start]
             }
-            Stage::Starting | Stage::Listening | Stage::Finishing | Stage::NothingHeard => vec![close("Cancel")],
+            Stage::Starting | Stage::Listening | Stage::Finishing | Stage::NothingHeard => {
+                vec![close(word(Word::Cancel, cx))]
+            }
             Stage::NoMicrophone | Stage::Broken => {
-                let again = main("Try again").on_click(cx.listener(|this, _, window, cx| this.listen(window, cx)));
-                vec![close("Cancel"), again]
+                let again =
+                    main("Try again".into()).on_click(cx.listener(|this, _, window, cx| this.listen(window, cx)));
+                vec![close(word(Word::Cancel, cx)), again]
             }
             Stage::NoPermission => {
                 let again = dialog_button("voice-again", "Try again", theme)
                     .track_focus(&self.other)
                     .on_click(cx.listener(|this, _, window, cx| this.listen(window, cx)));
                 let settings = (!PERMISSION_PAGE.is_empty()).then(|| {
-                    main(SYSTEM.words("Open Windows Settings", "Open settings"))
+                    main(SYSTEM.words("Open Windows Settings", "Open settings").into())
                         .on_click(cx.listener(|_, _, _, cx| Self::open_permissions(cx)))
                 });
-                [close("Cancel"), again].into_iter().chain(settings).collect()
+                [close(word(Word::Cancel, cx)), again].into_iter().chain(settings).collect()
             }
             Stage::UnknownLanguage(_) => {
-                let choose =
-                    main("Open Settings").on_click(cx.listener(|this, _, window, cx| this.choose_language(window, cx)));
-                vec![close("Cancel"), choose]
+                let choose = main("Open Settings".into())
+                    .on_click(cx.listener(|this, _, window, cx| this.choose_language(window, cx)));
+                vec![close(word(Word::Cancel, cx)), choose]
             }
         }
     }
@@ -222,7 +235,7 @@ impl Render for VoiceDialog {
             _ => lines(&self.text(), theme).into_any_element(),
         };
         let dialog =
-            Dialog { look, width: WIDTH, title: self.title().into(), body, buttons: self.render_buttons(theme, cx) };
+            Dialog { look, width: WIDTH, title: self.title(cx), body, buttons: self.render_buttons(theme, cx) };
         let this = cx.weak_entity();
         let dialog = dialog.view(theme, window, move |window, cx| {
             let _ = this.update(cx, |this, cx| this.close(window, cx));

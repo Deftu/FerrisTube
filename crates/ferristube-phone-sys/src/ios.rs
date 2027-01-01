@@ -18,7 +18,7 @@ use gpui_platform_ios::{Way, current_platform, hold_orientation};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_foundation::{
-    NSBundle, NSFileManager, NSNumber, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL,
+    NSBundle, NSFileManager, NSLocale, NSNumber, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL,
     NSURLIsExcludedFromBackupKey,
 };
 use objc2_ui_kit::UIDevice;
@@ -69,6 +69,11 @@ impl Folders {
         }
         Ok(Self { files, cache: system_folder(NSSearchPathDirectory::CachesDirectory)? })
     }
+}
+
+// iOS puts the one that was chosen for this app in front.
+pub fn languages() -> Vec<String> {
+    NSLocale::preferredLanguages().iter().map(|tag| tag.to_string()).collect()
 }
 
 fn system_folder(directory: NSSearchPathDirectory) -> Result<PathBuf> {

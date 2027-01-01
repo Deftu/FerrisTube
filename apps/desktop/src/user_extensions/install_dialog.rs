@@ -2,6 +2,7 @@ use std::mem::replace;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ferristube_backend::{Word, word};
 use ferristube_wasm::{Package, Step};
 use gpui::prelude::*;
 use gpui::{
@@ -54,7 +55,7 @@ struct Ready {
     // What the person has to know besides.
     warnings: Vec<SharedString>,
     answer: &'static str,
-    cancel: &'static str,
+    is_first: bool,
 }
 
 impl From<Offer> for Ready {
@@ -99,7 +100,7 @@ impl From<Offer> for Ready {
             permissions: permissions.collect(),
             warnings,
             answer,
-            cancel: if step == Step::Install { "Cancel" } else { "Not now" },
+            is_first: step == Step::Install,
             package,
         }
     }
@@ -207,9 +208,9 @@ impl Render for InstallDialog {
         };
         let theme = cx.global::<Theme>();
         let label = match &self.content {
-            Content::Checking(_) => "Cancel",
-            Content::Refused(_) => "Close",
-            Content::Ready(ready) => ready.cancel,
+            Content::Ready(ready) if !ready.is_first => "Not now".into(),
+            Content::Checking(_) | Content::Ready(_) => word(Word::Cancel, cx),
+            Content::Refused(_) => word(Word::Close, cx),
         };
         let cancel = dialog_button("cancel-install", label, theme)
             .track_focus(&self.cancel)

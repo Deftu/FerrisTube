@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChatOffer, Target};
 use ferristube_ui::chat::{LINE, TEXT};
 use gpui::prelude::*;
@@ -303,7 +304,7 @@ impl ChatPanel {
             let button = if !is_signed_in {
                 Some(
                     strong("chat-sign-in", theme)
-                        .child("Sign in")
+                        .child(word(Word::SignIn, cx))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatPanelEvent::SignIn))),
                 )
             } else if is_for_members && self.channel_id.is_some() {

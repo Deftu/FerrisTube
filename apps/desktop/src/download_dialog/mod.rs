@@ -4,6 +4,7 @@ mod video;
 use std::mem::take;
 
 use ferristube_backend::downloads::NOTICE;
+use ferristube_backend::{Word, word};
 use ferristube_downloads::{CaptionChoice, Choice, PlaylistInfo, Quality};
 use gpui::prelude::*;
 use gpui::{
@@ -375,7 +376,7 @@ impl Render for DownloadDialog {
             }
         };
         let is_refused = self.is_refused();
-        let cancel = dialog_button("cancel", if is_refused { "Close" } else { "Cancel" }, theme)
+        let cancel = dialog_button("cancel", word(if is_refused { Word::Close } else { Word::Cancel }, cx), theme)
             .track_focus(&self.stops.cancel)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let confirm = dialog_button("confirm", answer.unwrap_or("Download"), theme)

@@ -90,6 +90,11 @@ impl Page {
         !matches!(self, Self::Shorts(_) | Self::Computers(_) | Self::Post(_))
     }
 
+    // Whether what it shows comes from YouTube.
+    fn is_from_youtube(&self) -> bool {
+        !matches!(self, Self::Computers(_) | Self::Downloads(_) | Self::Settings(_))
+    }
+
     // One step within the page. Returns whether there was one.
     pub fn go_back(&self, window: &mut Window, cx: &mut App) -> bool {
         match self {
@@ -187,6 +192,11 @@ impl Pages {
         let before = count(&self.0);
         self.0.iter_mut().for_each(|pages| pages.retain(|opened| opened.page.id() != id));
         count(&self.0) < before
+    }
+
+    // What YouTube sent is in another language now.
+    pub fn drop_youtube(&mut self) {
+        self.0.iter_mut().for_each(|pages| pages.retain(|opened| !opened.page.is_from_youtube()));
     }
 
     // Returns whether there were any.

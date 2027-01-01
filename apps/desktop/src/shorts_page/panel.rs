@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
 use ferristube_ui::short::Texts;
 use gpui::prelude::*;
@@ -208,7 +209,7 @@ impl ShortsPage {
                     .rounded_full()
                     .cursor_pointer()
                     .hover(move |style| style.bg(hover))
-                    .tooltip(tooltip("Close"))
+                    .tooltip(tooltip(word(Word::Close, cx)))
                     .child(Icon::Close.view(24.0, theme.text))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.close_panel(cx);

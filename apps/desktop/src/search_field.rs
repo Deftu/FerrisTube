@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE};
+use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE, Word, word};
 use ferristube_innertube::page_link;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -449,7 +449,7 @@ impl Render for SearchField {
                     .bg(theme.chip)
                     .cursor_pointer()
                     .hover(move |style| style.bg(hover))
-                    .tooltip(tooltip("Search"))
+                    .tooltip(tooltip(word(Word::Search, cx)))
                     .child(Icon::Search.view(24.0, theme.text))
                     .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
             )

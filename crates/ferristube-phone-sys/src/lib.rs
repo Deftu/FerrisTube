@@ -9,12 +9,14 @@ mod home_icon;
 mod ios;
 mod local_network;
 mod network;
+mod updates;
 
 use std::path::PathBuf;
 
 #[cfg(target_os = "android")]
 pub use android::{
-    announce, device_name, haptic, is_on_mobile_data, launch, licence, licences, save_picture, shows_copies, turn,
+    announce, device_name, haptic, is_on_mobile_data, languages, launch, licence, licences, save_picture, shows_copies,
+    turn,
 };
 pub use downloads::{
     DownloadNotice, DownloadPress, ask_for_notifications, download_presses, forget_downloaded, show_downloads,
@@ -30,9 +32,14 @@ pub use gpui_platform_android::android_main;
 pub use gpui_platform_android::keep_gestures;
 pub use home_icon::{HomeIcon, change_home_icon, changes_icon, home_icon};
 #[cfg(target_os = "ios")]
-pub use ios::{device_name, haptic, is_on_mobile_data, keep_gestures, launch, licence, licences, save_picture, turn};
+pub use ios::{
+    device_name, haptic, is_on_mobile_data, keep_gestures, languages, launch, licence, licences, save_picture, turn,
+};
 pub use local_network::{Hearing, local_networks};
 pub use network::{Network, networks};
+pub use updates::{
+    InstallStep, Refusal, SelfUpdate, ask_to_install_updates, install_update, may_install_updates, self_update,
+};
 
 // Whether an app may make machine code while it runs.
 pub const MAY_COMPILE: bool = !cfg!(target_os = "ios");
@@ -83,6 +90,12 @@ pub fn announce(_: &str) {}
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn device_name() -> String {
     "Phone".into()
+}
+
+// What the person speaks, the most wanted first, like "de-AT". What they chose for this app alone comes before the rest.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn languages() -> Vec<String> {
+    Vec::new()
 }
 
 // Whether each byte may cost the person something.

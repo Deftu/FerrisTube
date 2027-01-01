@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
 use ferristube_backend::accounts::{AccountEvent, Accounts, Setup};
-use ferristube_backend::{Backend, LeftOff, PastSearches, owner_key};
+use ferristube_backend::{Backend, LeftOff, PastSearches, Word, owner_key, word};
 use ferristube_innertube::{FeedKind, ShortLink};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_tidy::Part;
@@ -35,6 +35,7 @@ use crate::downloads::{DownloadEvent, DownloadList, DownloadsPage, download_entr
 use crate::drafts::{DraftEvent, Drafts};
 use crate::home::{Feed, Home, HomeEvent};
 use crate::keys::{listen, scroll};
+use crate::language::Language;
 use crate::letters;
 use crate::list_page::{ListPage, ListPageEvent, Listing};
 use crate::motion::{SHEET, Spring};
@@ -57,7 +58,7 @@ use crate::settings_page::{SettingsEvent, SettingsPage};
 use crate::sheet::{Entry, Menu, Sheet};
 use crate::shorts::{ShortChanged, ShortsPage};
 use crate::sound_page::SoundPage;
-use crate::tabs::{Marks, Room, Tab, bar_height, tab_bar};
+use crate::tabs::{Ground, Marks, Room, Tab, bar_height, tab_bar};
 use crate::tools::{Tools, hides};
 use crate::topic_page::TopicPage;
 use crate::trailer::MainPlayer;
@@ -129,7 +130,7 @@ pub struct Shell {
     is_from_right: bool,
     clip_load: Option<Task<()>>,
     _links: Option<Task<()>>,
-    _subscriptions: [Subscription; 12],
+    _subscriptions: [Subscription; 13],
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -249,6 +250,7 @@ impl Shell {
                 PlayerEvent::Go(page) => this.go(page.clone(), window, cx),
             }),
             cx.observe_global::<Tools>(Self::follow_tools),
+            cx.observe_global::<Language>(Self::follow_language),
             cx.observe_window_appearance(window, |this, window, cx| {
                 // Over a Short, it only says what the app itself has asked for.
                 if !this.has_dark_bars {
@@ -417,12 +419,23 @@ impl Shell {
         OwnPlaylists::of(cx).update(cx, OwnPlaylists::drop_unsent);
         self.pages = Pages::default();
         self.set_news(false, cx);
+        self.bell.update(cx, Bell::start_over);
+        self.start_over(cx);
+    }
+
+    // The video goes on.
+    fn follow_language(&mut self, cx: &mut Context<Self>) {
+        self.pages.drop_youtube();
+        self.start_over(cx);
+    }
+
+    // Asks YouTube for everything that it has sent, once more.
+    fn start_over(&mut self, cx: &mut Context<Self>) {
         self.looked = SystemTime::now();
         self.home.update(cx, Home::start);
         self.subscriptions.update(cx, Home::start);
         self.player.update(cx, Player::follow_account);
         self.shorts.update(cx, ShortsPage::start_over);
-        self.bell.update(cx, Bell::start_over);
         self.you.update(cx, |you, cx| {
             you.forget(cx);
             if self.tab == Tab::You {
@@ -439,6 +452,7 @@ impl Shell {
 
     // The app was put aside, and the phone may have slept.
     fn wake(&mut self, cx: &mut Context<Self>) {
+        Language::follow(cx);
         self.accounts.update(cx, |accounts, cx| accounts.wake(cx));
         self.bell.update(cx, Bell::ask);
         let is_old = self.looked.elapsed().is_ok_and(|age| age > LOOK_AGAIN);
@@ -804,7 +818,7 @@ impl Shell {
             let accounts = self.accounts.clone();
             Rc::new(move |_: &mut Window, cx: &mut App| accounts.update(cx, act))
         };
-        let add = if entries.is_empty() { "Sign in" } else { "Add account" };
+        let add = if entries.is_empty() { word(Word::SignIn, cx) } else { "Add account".into() };
         entries.push(Entry::new(Icon::AddAccount, add, act(Accounts::sign_in)));
         let this = cx.weak_entity();
         let there = move |window: &mut Window, cx: &mut App| {
@@ -1179,9 +1193,9 @@ impl Shell {
         tab_bar(
             self.tab,
             &self.marks,
-            tabs_room(window),
-            is_behind_bar(&self.shown()) && !is_large(window),
+            Ground { room: tabs_room(window), is_glass: is_behind_bar(&self.shown()) && !is_large(window) },
             theme,
+            cx,
             move |tab, _, cx| {
                 let _ = tabs.update(cx, |this, cx| this.open_tab(tab, cx));
             },

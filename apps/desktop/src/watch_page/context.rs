@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use ferristube_backend::{Word, word};
 use ferristube_context::{Article, Claim, INFO, KEY, KEY_PAGE, KEY_STEPS, Problem, Source, Sources, explorer};
 use ferristube_innertube::{ChannelAbout, RichText, Target, Watch};
 use gpui::prelude::*;
@@ -437,7 +438,7 @@ impl ContextPanel {
     fn render_checks(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Div {
         let has_key = cx.global::<Secrets>().is_set(INFO.id, KEY);
         let has_query = !self.query.read(cx).text().trim().is_empty();
-        let search = button("search-checks", "Search", has_query, theme)
+        let search = button("search-checks", word(Word::Search, cx), has_query, theme)
             .when(has_query, |button| button.on_click(cx.listener(|this, _, _, cx| this.search(cx))));
         let browse = button("browse-checks", "Show in browser", has_query, theme).when(has_query, |button| {
             button.on_click(cx.listener(|this, _, _, cx| open_in_browser(&explorer(this.query.read(cx).text()), cx)))
@@ -520,7 +521,7 @@ impl ContextPanel {
         let has_text = !self.key.read(cx).text().trim().is_empty();
         let save = button("save-key", "Save", has_text, theme)
             .when(has_text, |button| button.on_click(cx.listener(|this, _, window, cx| this.save_key(window, cx))));
-        let cancel = button("cancel-key", "Cancel", true, theme)
+        let cancel = button("cancel-key", word(Word::Cancel, cx), true, theme)
             .on_click(cx.listener(|this, _, window, cx| this.show_key_form(false, window, cx)));
         let row = div()
             .flex()
@@ -725,8 +726,8 @@ fn outside(
         )
 }
 
-fn button(id: &'static str, label: &'static str, is_active: bool, theme: &Theme) -> Stateful<Div> {
-    if is_active { pill(id, theme) } else { idle_pill(id, theme) }.role(Role::Button).child(label)
+fn button(id: &'static str, label: impl Into<SharedString>, is_active: bool, theme: &Theme) -> Stateful<Div> {
+    if is_active { pill(id, theme) } else { idle_pill(id, theme) }.role(Role::Button).child(label.into())
 }
 
 fn field(input: &Entity<TextInput>, theme: &Theme, window: &Window, cx: &App) -> Div {

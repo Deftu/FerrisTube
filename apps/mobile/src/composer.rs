@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::ChatForm;
 use ferristube_ui::chat::ChatEmojis;
 use ferristube_ui::icons::Icon;
@@ -298,7 +299,7 @@ impl Render for Composer {
             div()
                 .id("composer-shade")
                 .role(Role::Button)
-                .aria_label("Close")
+                .aria_label(word(Word::Close, cx))
                 .absolute()
                 .inset_0()
                 .occlude()

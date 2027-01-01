@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::paint_video;
 use ferristube_innertube::Target;
 use ferristube_player::Phase;
@@ -245,7 +246,7 @@ impl ShortView {
     }
 
     fn render_message(&self, message: SharedString, needs_sign_in: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let label = if needs_sign_in { "Sign in" } else { "Try again" };
+        let label = if needs_sign_in { word(Word::SignIn, cx) } else { "Try again".into() };
         keeps_clicks("short-message")
             .selectable(true)
             .absolute()

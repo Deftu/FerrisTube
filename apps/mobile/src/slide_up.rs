@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -190,12 +191,12 @@ impl SlideUp {
                 button.on_click(cx.listener(move |page, _, _, cx| on_back(page, cx)))
             }))
             .child(div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(title))
-            .child(icon_button("panel-close", Icon::Close, "Close", 24.0, theme).occlude().on_click(cx.listener(
-                move |page, _, _, cx| {
+            .child(icon_button("panel-close", Icon::Close, word(Word::Close, cx), 24.0, theme).occlude().on_click(
+                cx.listener(move |page, _, _, cx| {
                     of(page).close(cx);
                     cx.notify();
-                },
-            )));
+                }),
+            ));
         let area = self.over.area(
             move |cx| is_at_top(cx),
             move |pulled, window, cx| {

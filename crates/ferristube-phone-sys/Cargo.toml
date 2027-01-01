@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+ferristube-update.workspace = true
 futures.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -38,6 +39,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSEnumerator",
     "NSError",
     "NSFileManager",
+    "NSLocale",
     "NSNotification",
     "NSObject",
     "NSOperation",

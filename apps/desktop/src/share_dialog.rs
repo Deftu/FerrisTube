@@ -1,4 +1,5 @@
 use anyhow::Result;
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     App, ClipboardItem, Context, Direction, Div, Empty, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -404,7 +405,7 @@ impl Render for ShareDialog {
         let Some(look) = self.presence.look(cx) else { return Empty.into_any_element() };
         let theme = cx.global::<Theme>();
         let start = self.duration.is_some().then(|| self.render_start(theme, window, cx));
-        let close = dialog_button("close-share", "Close", theme)
+        let close = dialog_button("close-share", word(Word::Close, cx), theme)
             .track_focus(&self.close)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let dialog = Dialog {

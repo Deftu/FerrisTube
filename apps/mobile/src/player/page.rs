@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ferristube_backend::saved_playback::filter;
-use ferristube_backend::{Hdr, Screen as Picture};
+use ferristube_backend::{Hdr, Screen as Picture, Word, word};
 use ferristube_gpui_sys::{Filter, paint_filtered_video, shows_hdr};
 use ferristube_phone_sys::keep_gestures;
 use ferristube_player::Stats;
@@ -54,7 +54,7 @@ impl Player {
                 let again = again.on_click(cx.listener(|this, _, _, cx| this.try_again(cx)));
                 let sign_in = matches!(self.stage, Stage::Failed { needs_sign_in: true, .. }).then(|| {
                     let ask = cx.listener(|_, _, _, cx| cx.emit(PlayerEvent::Needs(Deed::Watch)));
-                    trouble_button("sign-in", "Sign in").on_click(ask)
+                    trouble_button("sign-in", word(Word::SignIn, cx)).on_click(ask)
                 });
                 trouble.child(div().flex().gap_2().children(sign_in).child(again))
             })
@@ -335,11 +335,12 @@ impl Player {
 // How many times as large, and how far away.
 type Zoomed = (f32, Point<Pixels>);
 
-fn trouble_button(id: &'static str, label: &'static str) -> Stateful<Div> {
+fn trouble_button(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .occlude()
         .tall(36.0)
         .px_4()

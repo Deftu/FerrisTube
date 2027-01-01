@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{DismissalKind, ReportForm};
 use ferristube_link::{Video, VideoId};
 use gpui::prelude::*;
@@ -191,7 +192,7 @@ impl ContextMenu {
             };
             menu = menu.with(Group::Save, icon, label, deed(ExtensionDeed::Fade(!preference.fades)));
         }
-        menu.with(Group::Link, Icon::Settings, "Settings", deed(ExtensionDeed::Settings))
+        menu.with(Group::Link, Icon::Settings, word(Word::Settings, cx), deed(ExtensionDeed::Settings))
             .with(Group::Hide, Icon::VisibilityOff, "Hide", deed(ExtensionDeed::Place(CardPlace::Hidden)))
             .with(Group::Hide, Icon::Close, "Turn off", deed(ExtensionDeed::TurnOff))
     }

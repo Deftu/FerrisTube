@@ -1,4 +1,5 @@
 use ferristube_account::{WINDOW_NEEDS, WINDOW_TAKES_PASSKEYS};
+use ferristube_backend::{Word, word};
 use ferristube_links_sys::Program;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
@@ -240,7 +241,7 @@ impl AccountMenu {
     fn external(
         id: &'static str,
         icon: Icon,
-        label: &'static str,
+        label: impl Into<SharedString>,
         url: impl Into<SharedString>,
         theme: &Theme,
         cx: &Context<Self>,
@@ -268,10 +269,17 @@ impl AccountMenu {
             .children(self.render_streamer_mode(theme, cx))
             .child(line(theme))
             .child(
-                row("settings", Icon::SettingsOutline, "Settings", theme)
+                row("settings", Icon::SettingsOutline, word(Word::Settings, cx), theme)
                     .on_click(cx.listener(|this, _, _, cx| this.go(Place::Settings, cx))),
             )
-            .child(Self::external("report-history", Icon::ReportHistory, "Report history", REPORT_HISTORY, theme, cx))
+            .child(Self::external(
+                "report-history",
+                Icon::ReportHistory,
+                word(Word::ReportHistory, cx),
+                REPORT_HISTORY,
+                theme,
+                cx,
+            ))
             .child(line(theme))
             .child(Self::external("help", Icon::Help, "Help", HELP, theme, cx))
             .child(Self::external("feedback", Icon::Feedback, "Send feedback", FEEDBACK, theme, cx))
@@ -347,8 +355,9 @@ impl AccountMenu {
     fn render_list(&self, list: List, theme: &Theme, cx: &Context<Self>) -> Div {
         let preferences = self.preferences.read(cx);
         let content = match list {
-            List::Language => div()
-                .child(note("Changes what YouTube sends. FerrisTube's own buttons and menus stay in English.", theme)),
+            List::Language => {
+                div().child(note("Changes what YouTube sends. Most of FerrisTube's own text stays in English.", theme))
+            }
             List::Location => div().pt_2(),
         };
         let Some(choices) = preferences.choices(list) else {
@@ -573,7 +582,7 @@ impl AccountMenu {
     }
 
     fn render_cancel(&self, theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
-        row("cancel-sign-in", Icon::Close, "Cancel", theme)
+        row("cancel-sign-in", Icon::Close, word(Word::Cancel, cx), theme)
             .on_click(cx.listener(|this, _, _, cx| this.accounts.update(cx, |accounts, cx| accounts.cancel(cx))))
     }
 
@@ -654,16 +663,16 @@ impl AccountMenu {
             Panel::Accounts => self.accounts.read(cx).is_signed_in(),
             _ => true,
         };
-        let title = match self.panel {
-            Panel::Accounts if has_back => "Accounts",
-            Panel::Accounts => "Choose an account",
-            Panel::SignIn => "Sign in",
-            Panel::Create => "Create",
-            Panel::Appearance => "Appearance",
-            Panel::Choices(List::Language) => "Choose your language",
-            Panel::Choices(List::Location) => "Choose your location",
-            Panel::Restricted => "Restricted Mode",
-            Panel::Menu => "",
+        let title: SharedString = match self.panel {
+            Panel::Accounts if has_back => "Accounts".into(),
+            Panel::Accounts => "Choose an account".into(),
+            Panel::SignIn => word(Word::SignIn, cx),
+            Panel::Create => "Create".into(),
+            Panel::Appearance => "Appearance".into(),
+            Panel::Choices(List::Language) => "Choose your language".into(),
+            Panel::Choices(List::Location) => "Choose your location".into(),
+            Panel::Restricted => "Restricted Mode".into(),
+            Panel::Menu => SharedString::default(),
         };
         let (hover, pressed) = (theme.chip, theme.chip_hover);
         div()
@@ -803,8 +812,9 @@ pub fn render_photo(photo: Option<ImageSource>, size: f32, theme: &Theme) -> Div
         .children(photo.map(|photo| img(photo).absolute().top_0().left_0().size_full().rounded_full()))
 }
 
-fn row(id: &'static str, icon: Icon, label: &'static str, theme: &Theme) -> Stateful<Div> {
-    row_base(id, theme.chip, theme.chip_hover).child(icon.view(24.0, theme.text)).child(div().flex_1().child(label))
+fn row(id: &'static str, icon: Icon, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let label = div().flex_1().child(label.into());
+    row_base(id, theme.chip, theme.chip_hover).child(icon.view(24.0, theme.text)).child(label)
 }
 
 fn row_base(id: impl Into<ElementId>, hover: Rgba, pressed: Rgba) -> Stateful<Div> {

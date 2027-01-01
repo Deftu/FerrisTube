@@ -2,12 +2,13 @@ use std::mem::take;
 
 use anyhow::Result;
 use ferristube_account::Identity;
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{
     EditFailure, FeedKind, FeedbackToken, History, HistoryAction, HistorySearch, HistorySwitch, YouTube,
 };
 use ferristube_tidy::Part;
 use gpui::prelude::*;
-use gpui::{App, Context, Entity, EventEmitter, Pixels, Subscription, Task, TextSpot, Window, div, px};
+use gpui::{App, Context, Entity, EventEmitter, Pixels, SharedString, Subscription, Task, TextSpot, Window, div, px};
 
 use crate::autoscroll::Scroller;
 use crate::backend::Backend;
@@ -168,14 +169,14 @@ impl FeedPage {
         self.form.update(cx, PlaylistForm::dismiss);
     }
 
-    pub fn title(&self) -> Option<&str> {
+    pub fn title(&self, cx: &App) -> Option<SharedString> {
         match self.kind {
             FeedKind::Home => None,
-            FeedKind::Subscriptions => Some("Subscriptions"),
-            FeedKind::History => Some("Watch history"),
-            FeedKind::Playlists => Some("Playlists"),
-            FeedKind::YourVideos => Some("Your videos"),
-            FeedKind::You => Some("You"),
+            FeedKind::Subscriptions => Some(word(Word::Subscriptions, cx)),
+            FeedKind::History => Some("Watch history".into()),
+            FeedKind::Playlists => Some("Playlists".into()),
+            FeedKind::YourVideos => Some("Your videos".into()),
+            FeedKind::You => Some(word(Word::You, cx)),
         }
     }
 

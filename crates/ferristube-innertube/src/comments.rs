@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::api::YouTube;
 use crate::config::Config;
+use crate::digits::plain_digit;
 use crate::edit::EditFailure;
 use crate::emoji::EmojiSet;
 use crate::flag::ReportForm;
@@ -493,5 +494,6 @@ fn count(text: &str) -> Option<u32> {
         return Some((thousands.parse::<f64>().ok()? * 1000.0).round() as u32);
     }
     let is_grouping = |letter: char| matches!(letter, '.' | ',' | '\'' | '’') || letter.is_whitespace();
-    text.replace(is_grouping, "").parse().ok()
+    let digits: String = text.chars().filter(|letter| !is_grouping(*letter)).map(plain_digit).collect();
+    digits.parse().ok()
 }

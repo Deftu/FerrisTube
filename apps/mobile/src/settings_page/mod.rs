@@ -1,4 +1,5 @@
 mod home_icon;
+mod language;
 mod licences;
 mod lists;
 mod options;
@@ -11,6 +12,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use ferristube_ambient::INFO as AMBIENT;
+use ferristube_backend::{Word, word};
 use ferristube_dearrow::INFO as DEARROW;
 use ferristube_extension::Info;
 use ferristube_phone_sys::{HomeIcon, changes_icon, home_icon};
@@ -92,6 +94,8 @@ pub struct SettingsPage {
     // The id of the extension whose page is open.
     opened: Option<SharedString>,
     licences: Licences,
+    // YouTube's list of them, on its way.
+    languages: Option<Task<()>>,
 }
 
 // What the shell has to do.
@@ -120,6 +124,7 @@ impl SettingsPage {
             fields: Fields::default(),
             opened: None,
             licences: Licences::default(),
+            languages: None,
         };
         this.follow_extensions(cx);
         this
@@ -150,7 +155,7 @@ impl SettingsPage {
 
     fn title(&self, cx: &App) -> SharedString {
         match self.place {
-            Place::Main => "Settings".into(),
+            Place::Main => word(Word::Settings, cx),
             Place::Tool(index) => TOOLS[index].name.into(),
             Place::HomeIcon => "App icon".into(),
             Place::Speeds => "Speed of channels".into(),
@@ -237,6 +242,7 @@ impl SettingsPage {
             .child(heading("Look"))
             .child(appearance)
             .children(icon)
+            .child(self.render_language(theme, cx))
             .child(heading("Playback"))
             .children(Self::render_playback(theme, cx))
             .child(downloads)

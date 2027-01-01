@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- To update itself. With the second one, Android 12 and later don't ask each time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
@@ -21,6 +24,7 @@
         android:hasCode="true"
         android:allowBackup="false"
         android:supportsRtl="true"
+        android:localeConfig="@xml/languages"
         android:enableOnBackInvokedCallback="true"
         android:extractNativeLibs="false">
         <activity
@@ -124,6 +128,14 @@
             android:name="dev.deftu.ferristube.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Only Android itself and the app reach it. -->
+        <receiver
+            android:name="dev.deftu.ferristube.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
     <queries>
         <intent>

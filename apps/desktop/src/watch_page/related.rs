@@ -1,6 +1,7 @@
 mod grid;
 
 use anyhow::Result;
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Related, UpNext};
 use ferristube_tidy::{Listed, Part};
 use gpui::prelude::*;
@@ -490,6 +491,6 @@ fn show_more(theme: &Theme, cx: &Context<RelatedView>) -> Stateful<Div> {
         .w_full()
         .justify_center()
         .text_color(theme.link)
-        .child("Show more")
+        .child(word(Word::ShowMore, cx))
         .on_click(cx.listener(|this, _, _, cx| this.go_on(cx)))
 }

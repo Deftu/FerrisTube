@@ -1,8 +1,9 @@
+use ferristube_backend::{Word, word};
 use ferristube_player::Status;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
-use gpui::{Context, Div, Role, Stateful, div, px};
+use gpui::{Context, Div, Role, SharedString, Stateful, div, px};
 
 use super::controls::BUTTON;
 use super::place::{HANDLE, Side};
@@ -15,7 +16,7 @@ const CIRCLE: f32 = 37.0;
 const ICON: f32 = 24.0;
 
 // A dark circle in the middle of a larger place for the finger.
-fn corner(id: &'static str, icon: Icon, label: &'static str) -> Stateful<Div> {
+fn corner(id: &'static str, icon: Icon, label: impl Into<SharedString>) -> Stateful<Div> {
     let circle = div().size(px(CIRCLE)).flex().items_center().justify_center().rounded_full().bg(black(0.4));
     div()
         .id(id)
@@ -54,7 +55,7 @@ impl Player {
                 small.child(play)
             })
             .child(
-                corner("small-close", Icon::Close, "Close")
+                corner("small-close", Icon::Close, word(Word::Close, cx))
                     .right_0()
                     .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
             )

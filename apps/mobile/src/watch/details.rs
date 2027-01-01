@@ -78,13 +78,25 @@ pub struct Creator {
     pub is_busy: bool,
 }
 
+fn plain_spaces(text: &str) -> String {
+    text.replace('\u{a0}', " ")
+}
+
 impl Details {
     pub fn new(found: Found) -> Self {
         let likes = |count: &Option<String>| {
             count.as_deref().map(|count| format!("{count} {}", if count == "1" { "like" } else { "likes" }).into())
         };
-        let like_words = likes(&found.likes);
-        let like_words_with_yours = likes(&found.likes_when_liked);
+        // In another language, YouTube's own text has the same number as its button, only with other spaces.
+        let words = found.likes_in_words.as_deref().map(plain_spaces);
+        let words = words.filter(|words| !words.ends_with(" like") && !words.ends_with(" likes"));
+        let words = words.zip(found.likes.as_deref().map(plain_spaces)).filter(|(words, count)| words.contains(count));
+        let own = |count: &Option<String>| {
+            let (words, number) = words.as_ref()?;
+            Some(SharedString::from(words.replacen(number, count.as_deref()?, 1)))
+        };
+        let like_words = own(&found.likes).or_else(|| likes(&found.likes));
+        let like_words_with_yours = own(&found.likes_when_liked).or_else(|| likes(&found.likes_when_liked));
         let exact = [found.exact_views.as_deref(), found.exact_date.as_deref()];
         let mut channel = found.channel;
         let several = take(&mut channel.collaborators).into_iter().filter(|creator| !creator.id.is_empty());

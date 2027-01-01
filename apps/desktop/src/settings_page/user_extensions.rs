@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::ptr;
 
+use ferristube_backend::{Word, word};
 use ferristube_extension::Kind;
 use ferristube_innertube::Question;
 use ferristube_wasm::{Broken, Slot};
@@ -184,8 +185,10 @@ impl SettingsPage {
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
             .child(switch_track(is_on, theme))
             .on_click(move |_, _, cx| turn(&switched, !is_on, cx));
-        let (icon, label) =
-            if opened.is_some() { (Icon::ExpandLess, "Show less") } else { (Icon::ExpandMore, "Show more") };
+        let (icon, label) = match opened.is_some() {
+            true => (Icon::ExpandLess, word(Word::ShowLess, cx)),
+            false => (Icon::ExpandMore, word(Word::ShowMore, cx)),
+        };
         let hover = theme.chip;
         let unfold = focusable("unfold", theme)
             .size(px(36.0))
@@ -194,7 +197,7 @@ impl SettingsPage {
             .justify_center()
             .rounded_full()
             .hover(move |style| style.bg(hover))
-            .tooltip(tooltip(label))
+            .tooltip(tooltip(label.clone()))
             .aria_label(label)
             .child(icon.view(24.0, theme.text))
             .on_click(cx.listener(move |this, _, _, cx| {

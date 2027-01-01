@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, FocusHandle, SharedString, Window};
 
@@ -129,7 +130,7 @@ impl<K: Kind> Cleaner<K> {
     pub(super) fn render_question(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let question = self.question.as_ref()?;
         let look = question.presence.look(cx)?;
-        let cancel = dialog_button("cancel", "Cancel", theme)
+        let cancel = dialog_button("cancel", word(Word::Cancel, cx), theme)
             .track_focus(&question.cancel)
             .on_click(cx.listener(|this, _, window, cx| this.close_question(window, cx)));
         let confirm = dialog_button("confirm", question.answer, theme)

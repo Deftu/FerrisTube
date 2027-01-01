@@ -3,7 +3,7 @@ mod filters;
 mod results;
 mod suggestions;
 
-use ferristube_backend::{Backend, PastSearches};
+use ferristube_backend::{Backend, PastSearches, Word, word_or};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -42,7 +42,7 @@ impl EventEmitter<PageEvent> for SearchPage {}
 impl SearchPage {
     // Without a query, the field waits for one.
     pub fn new(query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = search_input("Search YouTube".into(), cx);
+        let input = search_input(word_or(Word::Search, "Search YouTube", cx), cx);
         let edits = cx.subscribe_in(&input, window, |this, _, _: &Edited, window, cx| this.on_edit(window, cx));
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::UpNext;
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -235,7 +236,7 @@ impl Render for UpNextView {
                             .flex()
                             .justify_between()
                             .child(
-                                button("cancel-up-next", "Cancel", 0.1)
+                                button("cancel-up-next", word(Word::Cancel, cx), 0.1)
                                     .w(px(button_width))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close(cx))),
                             )
@@ -249,7 +250,7 @@ impl Render for UpNextView {
     }
 }
 
-fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div> {
+fn button(id: &'static str, label: impl Into<SharedString>, strength: f32) -> Stateful<Div> {
     div()
         .id(id)
         .h(px(36.0))
@@ -262,5 +263,5 @@ fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div>
         .hover(move |style| style.bg(white(strength + 0.1)))
         .text_size(px(14.0))
         .font_weight(FontWeight::MEDIUM)
-        .child(label)
+        .child(label.into())
 }

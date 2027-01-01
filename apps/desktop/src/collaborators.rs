@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChannelBell, Collaborator};
 use ferristube_tidy::Part;
 use gpui::prelude::*;
@@ -266,7 +267,7 @@ impl Render for CollaboratorsDialog {
         let theme = cx.global::<Theme>();
         let rows = shown.0.iter().zip(&self.rows).enumerate();
         let rows = rows.map(|(index, (member, row))| self.render_row(index, member, row, theme, cx));
-        let close = dialog_button("close-collaborators", "Close", theme)
+        let close = dialog_button("close-collaborators", word(Word::Close, cx), theme)
             .track_focus(&self.close)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let dialog = Dialog {

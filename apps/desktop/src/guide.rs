@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{KnownWords, Word, word};
 use ferristube_innertube::{FeedKind, Subscription};
 use ferristube_streamer::Cover;
 use ferristube_tidy::{Part, Parts};
@@ -79,13 +80,13 @@ pub struct Guide {
     hidden: Parts,
     // Streamer mode folds the channels away.
     is_folded: bool,
-    _subscriptions: [KeyListener; 3],
+    _subscriptions: [KeyListener; 4],
 }
 
 struct Entry {
     icon: Icon,
     selected_icon: Icon,
-    label: &'static str,
+    label: SharedString,
     place: Place,
 }
 
@@ -99,7 +100,7 @@ struct Channel {
 
 enum Row {
     Entry(Entry),
-    Header(&'static str),
+    Header(SharedString),
     You,
     Line,
     Channel(usize),
@@ -140,9 +141,13 @@ impl Guide {
                     let hidden = cx.global::<Extensions>().tidy().parts();
                     if this.hidden != hidden {
                         this.hidden = hidden;
-                        this.arrange();
+                        this.arrange(cx);
                         cx.notify();
                     }
+                }),
+                cx.observe_global::<KnownWords>(|this, cx| {
+                    this.arrange(cx);
+                    cx.notify();
                 }),
                 cx.observe_global::<Streamer>(|this, cx| this.fold(covers(Cover::Subscriptions, cx), cx)),
                 Subscriptions::follow(cx, |this, _, cx| this.load_soon(cx)),
@@ -177,7 +182,7 @@ impl Guide {
         if self.is_signed_in() || self.is_unfolded {
             self.load(cx);
         }
-        self.arrange();
+        self.arrange(cx);
         cx.notify();
     }
 
@@ -249,7 +254,7 @@ impl Guide {
                         let is_signed_in = this.is_signed_in();
                         let groups = guide.sections.into_iter();
                         this.explore = groups.filter_map(|group| ExploreGroup::read(group, is_signed_in)).collect();
-                        this.arrange();
+                        this.arrange(cx);
                     }
                     Err(error) => {
                         log::error!("the guide didn't load: {error:#}");
@@ -261,14 +266,17 @@ impl Guide {
         }));
     }
 
-    fn arrange(&mut self) {
-        let home = || Entry::new(Icon::Home, Icon::HomeFilled, "Home", Place::HOME);
-        let shorts = || Entry::new(Icon::Shorts, Icon::ShortsFilled, "Shorts", Place::Short(None));
+    fn arrange(&mut self, cx: &App) {
+        let home = || Entry::new(Icon::Home, Icon::HomeFilled, word(Word::Home, cx), Place::HOME);
+        let shorts = || Entry::new(Icon::Shorts, Icon::ShortsFilled, word(Word::Shorts, cx), Place::Short(None));
         let subscriptions = || {
             let place = Place::Feed(FeedKind::Subscriptions);
-            Entry::new(Icon::Subscriptions, Icon::SubscriptionsFilled, "Subscriptions", place)
+            Entry::new(Icon::Subscriptions, Icon::SubscriptionsFilled, word(Word::Subscriptions, cx), place)
         };
-        let history = || Entry::new(Icon::History, Icon::History, "History", Place::Feed(FeedKind::History));
+        let history = || {
+            let place = Place::Feed(FeedKind::History);
+            Entry::new(Icon::History, Icon::History, word(Word::History, cx), place)
+        };
         let playlists = || Entry::new(Icon::Playlist, Icon::Playlist, "Playlists", Place::Feed(FeedKind::Playlists));
         let downloads = || Entry::new(Icon::Download, Icon::Download, "Downloads", Place::Downloads);
 
@@ -286,7 +294,7 @@ impl Guide {
         }
         if self.is_signed_in() && has_you {
             let you = Place::Feed(FeedKind::You);
-            self.small.push(Entry::new(Icon::Account, Icon::Account, "You", you));
+            self.small.push(Entry::new(Icon::Account, Icon::Account, word(Word::You, cx), you));
             let watch_later = Place::Playlist("WL".into());
             let liked = Place::Playlist("LL".into());
             let your_videos = Place::Feed(FeedKind::YourVideos);
@@ -320,7 +328,7 @@ impl Guide {
             let count = self.channels.len();
             let is_long = count > FIRST_CHANNELS + 1;
             let shown = if is_long && !self.is_expanded { FIRST_CHANNELS } else { count };
-            self.rows.extend([Row::Line, Row::Header("Subscriptions")]);
+            self.rows.extend([Row::Line, Row::Header(word(Word::Subscriptions, cx))]);
             if self.is_folded {
                 self.rows.push(Row::Uncover);
             } else {
@@ -351,14 +359,14 @@ impl Guide {
     fn fold(&mut self, is_folded: bool, cx: &mut Context<Self>) {
         if self.is_folded != is_folded {
             self.is_folded = is_folded;
-            self.arrange();
+            self.arrange(cx);
             cx.notify();
         }
     }
 
     fn expand(&mut self, is_expanded: bool, cx: &mut Context<Self>) {
         self.is_expanded = is_expanded;
-        self.arrange();
+        self.arrange(cx);
         cx.notify();
     }
 
@@ -368,7 +376,7 @@ impl Guide {
         if self.is_unfolded && (self.has_failed || self.load.is_none()) {
             self.load(cx);
         }
-        self.arrange();
+        self.arrange(cx);
         cx.notify();
     }
 
@@ -387,17 +395,17 @@ impl Guide {
                 let icon = if is_selected { entry.selected_icon } else { entry.icon };
                 self.link(index, &entry.place, is_selected, cx)
                     .child(icon.view(24.0, theme.text))
-                    .child(entry.label)
+                    .child(entry.label.clone())
                     .into_any_element()
             }
-            Row::Header(label) => header(SharedString::from(*label)).into_any_element(),
+            Row::Header(label) => header(label.clone()).into_any_element(),
             Row::You => {
                 let place = Place::Feed(FeedKind::You);
                 self.link(index, &place, self.place == place, cx)
                     .gap_2()
                     .text_size(px(16.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .child("You")
+                    .child(word(Word::You, cx))
                     .child(Icon::Forward.view(20.0, theme.text))
                     .into_any_element()
             }
@@ -417,12 +425,12 @@ impl Guide {
             },
             Row::ShowMore => plain_row(index, theme)
                 .child(Icon::ExpandMore.view(24.0, theme.text))
-                .child("Show more")
+                .child(word(Word::ShowMore, cx))
                 .on_click(cx.listener(|this, _, _, cx| this.expand(true, cx)))
                 .into_any_element(),
             Row::ShowLess => plain_row(index, theme)
                 .child(Icon::ExpandLess.view(24.0, theme.text))
-                .child("Show less")
+                .child(word(Word::ShowLess, cx))
                 .on_click(cx.listener(|this, _, _, cx| this.expand(false, cx)))
                 .into_any_element(),
             Row::Uncover => plain_row(index, theme)
@@ -502,7 +510,7 @@ impl Guide {
                     .text_size(px(10.0))
                     .line_height(px(14.0))
                     .child(icon.view(24.0, theme.text))
-                    .child(entry.label)
+                    .child(entry.label.clone())
                     .on_click(go_to(&entry.place, cx))
             },
         ))
@@ -589,8 +597,8 @@ impl Guide {
 }
 
 impl Entry {
-    fn new(icon: Icon, selected_icon: Icon, label: &'static str, place: Place) -> Self {
-        Self { icon, selected_icon, label, place }
+    fn new(icon: Icon, selected_icon: Icon, label: impl Into<SharedString>, place: Place) -> Self {
+        Self { icon, selected_icon, label: label.into(), place }
     }
 }
 
@@ -654,12 +662,12 @@ fn render_sign_in(theme: &Theme, cx: &Context<Guide>) -> Div {
         .gap_3()
         .text_size(px(14.0))
         .line_height(px(20.0))
-        .child("Sign in to like videos, comment, and subscribe.")
+        .child(word(Word::SignInOffer, cx))
         .child(
             outlined("guide-sign-in", theme)
                 .text_color(theme.link)
                 .child(Icon::Account.view(24.0, theme.link))
-                .child("Sign in")
+                .child(word(Word::SignIn, cx))
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::SignIn))),
         )
 }

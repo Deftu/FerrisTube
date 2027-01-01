@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChatItem, ChatItemKind, Target};
 use ferristube_ui::chat::{LINE, TEXT, avatar};
 use ferristube_ui::icons::Icon;
@@ -250,11 +251,11 @@ impl LiveChat {
         let closed = self.closed.as_ref()?;
         let icon = closed.icon.as_deref().unwrap_or_default();
         let is_for_members = icon.contains("SPONSORSHIPS") || icon.contains("MEMBERS");
-        let button = |id: &'static str, label: &'static str| {
+        let button = |id: &'static str, label: SharedString| {
             div()
                 .id(id)
                 .role(Role::Button)
-                .aria_label(label)
+                .aria_label(label.clone())
                 .flex_none()
                 .tall(BOX)
                 .px_4()
@@ -270,11 +271,11 @@ impl LiveChat {
         };
         let button = if !self.backend.youtube.account().is_signed_in() {
             let ask = cx.listener(|_, _, _, cx| cx.emit(LiveChatEvent::Needs(Deed::Chat)));
-            Some(button("chat-sign-in", "Sign in").on_click(ask))
+            Some(button("chat-sign-in", word(Word::SignIn, cx)).on_click(ask))
         } else if let Some(channel) = self.channel_id.as_ref().filter(|_| is_for_members) {
             let address = format!("https://www.youtube.com/channel/{channel}/join");
             let join = cx.listener(move |_, _, _, cx| cx.emit(LiveChatEvent::Outside(address.clone())));
-            Some(button("chat-join", "Join").on_click(join))
+            Some(button("chat-join", "Join".into()).on_click(join))
         } else {
             None
         };

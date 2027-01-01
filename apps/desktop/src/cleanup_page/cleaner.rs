@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use ferristube_account::Identity;
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
@@ -517,7 +518,7 @@ impl<K: Kind> Cleaner<K> {
             .text_color(theme.inverse_text)
             .font_weight(FontWeight::MEDIUM)
             .hover(move |style| style.bg(Hsla::from(hover).opacity(0.85)))
-            .child("Sign in")
+            .child(word(Word::SignIn, cx))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::SignIn)));
         let text = match K::LIST {
             ListName::WatchLater => "Sign in to clean up your Watch later list.",

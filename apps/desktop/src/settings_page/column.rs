@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, KeyDownEvent, MouseButton, Role, Stateful, Window, div, px};
 
@@ -51,7 +52,7 @@ impl SettingsPage {
                     .text_size(px(24.0))
                     .line_height(px(32.0))
                     .headline()
-                    .child("Settings"),
+                    .child(word(Word::Settings, cx)),
             )
             .child(self.render_search(is_searching, theme, window, cx))
             .child(

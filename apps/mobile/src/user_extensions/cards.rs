@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use ferristube_wasm::TextStyle;
@@ -197,14 +198,14 @@ impl Cards {
             div()
                 .id("more-rows")
                 .role(Role::Button)
-                .aria_label("Show more")
+                .aria_label(word(Word::ShowMore, cx))
                 .tall(ROW)
                 .px(px(ROW_SIDE))
                 .flex()
                 .items_center()
                 .font_weight(FontWeight::MEDIUM)
                 .ripples(theme)
-                .child("Show more")
+                .child(word(Word::ShowMore, cx))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     *this.rows.entry(place.clone()).or_insert(FEW_ROWS) += MORE_ROWS;
                     cx.notify();

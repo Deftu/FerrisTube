@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{Context, Div, div, relative};
 
@@ -35,7 +36,8 @@ impl SettingsPage {
         let save = row(("backup-row", 0_usize), "Save a backup", Some(SAVE_TEXT), theme).child(save);
         let restore = row(("backup-row", 1_usize), "Restore a backup", Some(RESTORE_TEXT), theme).child(restore);
         let channels = backups.read(cx).state().map(|state| {
-            let (label, is_busy) = if backups.read(cx).is_subscribing() { ("Cancel", true) } else { ("Remove", false) };
+            let is_busy = backups.read(cx).is_subscribing();
+            let label = if is_busy { word(Word::Cancel, cx) } else { "Remove".into() };
             let stop = button("backup-stop", label, theme).on_click(cx.listener(move |_, _, _, cx| {
                 Backups::of(cx).update(cx, if is_busy { Backups::cancel } else { Backups::drop_channels });
             }));

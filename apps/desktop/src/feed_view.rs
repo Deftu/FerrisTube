@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::iter;
 use std::mem::take;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Card, CardSize, Chip, Feed, FeedOrder, FeedbackToken, Layout, Section};
 use gpui::prelude::*;
 use gpui::{
@@ -890,7 +891,10 @@ impl FeedView {
 
     fn render_fold(&self, section: usize, is_unfolded: bool, width: f32, cx: &Context<Self>) -> Div {
         let theme = cx.global::<Theme>();
-        let (label, icon) = if is_unfolded { ("Show less", Icon::ExpandLess) } else { ("Show more", Icon::ExpandMore) };
+        let (label, icon) = match is_unfolded {
+            true => (word(Word::ShowLess, cx), Icon::ExpandLess),
+            false => (word(Word::ShowMore, cx), Icon::ExpandMore),
+        };
         let (hover, outline, ring) = (theme.chip, theme.outline, theme.text);
         let line = || div().flex_1().h(px(1.0)).bg(outline);
         let button = focusable(("fold", section), theme)

@@ -6,7 +6,7 @@ use anyhow::Result;
 use ferristube_backend::devices::{Prepared, Wishes};
 use ferristube_backend::{
     AdBreak, AudioWish, Breaks, ChapterLoop, Hdr, LiveSource, Loaded, Qualities, Quality, Rows, Screen, SectionLoop,
-    Settled, UsualSpeed, explain, normalization, video_track,
+    Settled, UsualSpeed, Word, explain, normalization, video_track, word,
 };
 use ferristube_gpui_sys::{MovesWindow, paint_filtered_video, request_present};
 use ferristube_innertube::{AdEvent, AudioFormat, Av1, BreakPlace, PlayState, Player, Refused, Reports};
@@ -1299,7 +1299,7 @@ impl PlayerView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let is_tiny = self.is_small() && self.area.width < px(TINY);
-        let button = |id, label| {
+        let button = |id, label: SharedString| {
             div()
                 .id(id)
                 .px_4()
@@ -1332,12 +1332,12 @@ impl PlayerView {
             .when(is_tiny, |player| player.pt(px(32.0)).px_4().gap_2().text_size(px(12.0)).line_height(px(16.0)))
             .child(message)
             .child(if needs_sign_in {
-                button("sign-in", "Sign in").on_click(cx.listener(|_, _, _, cx| {
+                button("sign-in", word(Word::SignIn, cx)).on_click(cx.listener(|_, _, _, cx| {
                     cx.stop_propagation();
                     cx.emit(PlayerEvent::SignIn);
                 }))
             } else {
-                button("try-again", "Try again").on_click(cx.listener(|this, _, _, cx| {
+                button("try-again", "Try again".into()).on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.retry(cx);
                 }))

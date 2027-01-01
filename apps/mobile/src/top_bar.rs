@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, white};
 use gpui::prelude::*;
@@ -24,6 +25,7 @@ pub fn top_bar(
     // Nothing if there is no bell.
     bell: Option<Option<SharedString>>,
     theme: &Theme,
+    cx: &App,
     on_bell: impl Fn(&mut Window, &mut App) + 'static,
     on_search: impl Fn(&mut Window, &mut App) + 'static,
 ) -> Div {
@@ -62,7 +64,7 @@ pub fn top_bar(
             )
         })
         .child(
-            icon_button("search", Icon::SearchLight, "Search", SEARCH, theme)
+            icon_button("search", Icon::SearchLight, word(Word::Search, cx), SEARCH, theme)
                 .on_click(move |_, window, cx| on_search(window, cx)),
         )
 }
@@ -82,7 +84,13 @@ pub fn title_bar(title: SharedString, theme: &Theme, on_back: impl Fn(&mut Windo
         .child(title)
 }
 
-pub fn icon_button(id: &'static str, icon: Icon, label: &'static str, size: f32, theme: &Theme) -> Stateful<Div> {
+pub fn icon_button(
+    id: &'static str,
+    icon: Icon,
+    label: impl Into<SharedString>,
+    size: f32,
+    theme: &Theme,
+) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)

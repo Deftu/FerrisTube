@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, Div, FocusHandle, FontWeight, KeyBinding, Pixels, Point, SharedString, Window, actions,
@@ -87,7 +88,7 @@ impl Popup {
             .child(title("Want to join the conversation?".into()))
             .child(message("Sign in to continue".into(), theme))
             .child(
-                filled_button("sign-in-to-comment", "Sign in", true, theme)
+                filled_button("sign-in-to-comment", word(Word::SignIn, cx), true, theme)
                     .mt_4()
                     .w_full()
                     .on_click(cx.listener(|this, _, window, cx| this.choose(Choice::SignIn, window, cx))),
@@ -126,7 +127,8 @@ impl Popup {
                 .justify_end()
                 .gap_2()
                 .child(
-                    text_button("keep-comment", "Cancel", theme).on_click(cx.listener(|this, _, _, cx| this.close(cx))),
+                    text_button("keep-comment", word(Word::Cancel, cx), theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
                 )
                 .child(
                     text_button("delete-comment", "Delete", theme)

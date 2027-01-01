@@ -17,6 +17,7 @@ mod field;
 mod home;
 mod home_card;
 mod keys;
+mod language;
 mod letters;
 mod list_page;
 mod listening;
@@ -77,7 +78,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use ferristube_account::Account;
-use ferristube_backend::{Backend, Images};
+use ferristube_backend::{Backend, Images, KnownWords};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Start, claim};
 use ferristube_phone_sys::{Folders, phone_app};
@@ -93,6 +94,7 @@ use crate::bell::Unseen;
 use crate::connection::Connection;
 use crate::downloads::DownloadList;
 use crate::drafts::Drafts;
+use crate::language::Language;
 use crate::own_playlists::OwnPlaylists;
 use crate::settings::Settings;
 use crate::tools::Tools;
@@ -141,9 +143,12 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
         let youtube = backend.youtube.clone();
         async move { youtube.prepare().await }
     });
+    let words = folders.cache.join("words.json");
     cx.set_global(Phone { folders });
     cx.set_global(backend);
     cx.set_global(Settings::load(cx));
+    Language::follow(cx);
+    KnownWords::start(words, cx);
     Tools::start(&client, cx);
     UserExtensions::start(cx);
     cx.set_global(Unseen::default());

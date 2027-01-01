@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{DetailsChange, EditFailure, Privacy};
 use ferristube_ui::privacy_words;
 use gpui::prelude::*;
@@ -321,7 +322,7 @@ impl Render for PlaylistForm {
                     .children(choices.map(|(index, choice)| self.render_choice(index, choice, theme, cx))),
             )
         });
-        let cancel = dialog_button("cancel", "Cancel", theme)
+        let cancel = dialog_button("cancel", word(Word::Cancel, cx), theme)
             .track_focus(&self.cancel)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let save = dialog_button("save", verb, theme)

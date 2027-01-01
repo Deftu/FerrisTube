@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
 use gpui::{
@@ -84,7 +85,7 @@ impl HelpWindow {
         cx.stop_propagation();
     }
 
-    fn button(id: &'static str, label: &'static str, focus: &FocusHandle, theme: &Theme) -> Stateful<Div> {
+    fn button(id: &'static str, label: impl Into<SharedString>, focus: &FocusHandle, theme: &Theme) -> Stateful<Div> {
         dialog_button(id, label, theme).track_focus(focus)
     }
 }
@@ -95,7 +96,7 @@ impl Render for HelpWindow {
         let theme = cx.global::<Theme>();
         let devices = self.devices.read(cx);
         let (name, help) = (devices.helped_name(cx), devices.help());
-        let close = |label| {
+        let close = |label: SharedString| {
             Self::button("close-help", label, &self.close, theme)
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
         };
@@ -127,26 +128,38 @@ impl Render for HelpWindow {
                 // It doesn't cover the browser.
                 let streams = covers(Cover::Account, cx).then(|| words("Stop your stream first.".into()));
                 let compare = words("Only if it shows the same number.".into());
-                (title, page.child(digits(number)).child(compare).children(streams), vec![close("No"), agree])
+                (title, page.child(digits(number)).child(compare).children(streams), vec![close("No".into()), agree])
             }
-            HelpStage::Await { number } => {
-                (format!("Now say yes on {name}").into(), page.child(digits(number)), vec![close("Cancel")])
-            }
+            HelpStage::Await { number } => (
+                format!("Now say yes on {name}").into(),
+                page.child(digits(number)),
+                vec![close(word(Word::Cancel, cx))],
+            ),
             HelpStage::SigningIn => {
                 let done = Self::button("finish-help", "I'm signed in", &self.main, theme)
                     .on_click(cx.listener(|this, _, _, cx| this.devices.read(cx).finish_help()));
                 let title = format!("Sign in to Google in {}", help.browser()).into();
-                (title, page, vec![close("Cancel"), done])
+                (title, page, vec![close(word(Word::Cancel, cx)), done])
             }
-            HelpStage::HandingOver => (title, page.child(waits("One moment...".into())), vec![close("Cancel")]),
-            HelpStage::Done { is_accepted: true } => (format!("{name} is signed in").into(), page, vec![close("Done")]),
+            HelpStage::HandingOver => {
+                (title, page.child(waits("One moment...".into())), vec![close(word(Word::Cancel, cx))])
+            }
+            HelpStage::Done { is_accepted: true } => {
+                (format!("{name} is signed in").into(), page, vec![close("Done".into())])
+            }
             HelpStage::Done { is_accepted: false } => {
                 let text = "YouTube said no. Try again.";
-                (format!("{name} isn't signed in").into(), page.child(words(text.into())), vec![close("Close")])
+                (
+                    format!("{name} isn't signed in").into(),
+                    page.child(words(text.into())),
+                    vec![close(word(Word::Close, cx))],
+                )
             }
-            HelpStage::Ended(text) => {
-                (format!("{name} isn't signed in").into(), page.child(words(text.clone())), vec![close("Close")])
-            }
+            HelpStage::Ended(text) => (
+                format!("{name} isn't signed in").into(),
+                page.child(words(text.clone())),
+                vec![close(word(Word::Close, cx))],
+            ),
         };
         let dialog = Dialog { look, width: WIDTH, title, body: body.into_any_element(), buttons };
         let this = cx.weak_entity();

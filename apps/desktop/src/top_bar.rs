@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::{MovesWindow, buttons_left, buttons_right, window_buttons};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -31,6 +32,9 @@ const MIN_FIELD_WIDTH: f32 = 240.0;
 const ACCOUNT_SIZE: f32 = 40.0;
 const PHOTO: f32 = 32.0;
 const SIGN_IN_WIDTH: f32 = 106.0;
+const SIGN_IN_TEXT: f32 = 14.0;
+// Of its icon, and the space beside both.
+const AROUND_SIGN_IN: f32 = 58.0;
 const BUTTON: f32 = 40.0;
 const CREATE_WIDTH: f32 = 108.0;
 const VOICE_GAP: f32 = 12.0;
@@ -100,7 +104,7 @@ impl Fit {
         let can_have_voice = can_listen() && !hides(Part::VoiceButton, cx);
         let fit = |(has_name, size, has_voice)| {
             let left = buttons_start(window, cx) + if has_name { LOGO_WIDTH } else { SMALL_LOGO_WIDTH };
-            let account_width = if is_signed_in { ACCOUNT_SIZE } else { sign_in_width(size) };
+            let account_width = if is_signed_in { ACCOUNT_SIZE } else { sign_in_width(size, window, cx) };
             let create_width = match size {
                 Size::Full if has_create => CREATE_WIDTH + GAP,
                 Size::Icon if has_create => BUTTON + GAP,
@@ -142,7 +146,7 @@ pub fn account_right(window: &Window, cx: &App) -> f32 {
 
 // Of the three dots, which are there when nobody is signed in.
 pub fn more_right(window: &Window, cx: &App) -> f32 {
-    account_right(window, cx) + sign_in_width(Fit::of(false, window, cx).size) + GAP
+    account_right(window, cx) + sign_in_width(Fit::of(false, window, cx).size, window, cx) + GAP
 }
 
 // Whether "Create" had to leave the bar, for someone who is signed in.
@@ -150,8 +154,18 @@ pub fn lacks_create(window: &Window, cx: &App) -> bool {
     !hides(Part::CreateButton, cx) && Fit::of(true, window, cx).size == Size::Gone
 }
 
-fn sign_in_width(size: Size) -> f32 {
-    if size == Size::Full { SIGN_IN_WIDTH } else { ACCOUNT_SIZE }
+// Some languages need more letters for it.
+fn sign_in_width(size: Size, window: &Window, cx: &App) -> f32 {
+    if size != Size::Full {
+        return ACCOUNT_SIZE;
+    }
+    let label = word(Word::SignIn, cx);
+    let mut style = window.text_style();
+    style.font_family = cx.global::<Theme>().font.clone();
+    style.font_weight = FontWeight::MEDIUM;
+    let run = style.to_run(label.len());
+    let line = window.text_system().shape_line(label, px(SIGN_IN_TEXT), &[run], None);
+    SIGN_IN_WIDTH.max(f32::from(line.width()).ceil() + AROUND_SIGN_IN)
 }
 
 // The bell when signed in, the three dots when not.
@@ -179,6 +193,7 @@ pub fn top_bar(
     let Fit { has_name, size, left, right, voice } = Fit::of(is_signed_in, window, cx);
     let width = f32::from(window.viewport_size().width) - voice;
     let has_word = size == Size::Full;
+    let sign_in = has_word.then(|| sign_in_width(size, window, cx));
     let has_create = is_signed_in && size != Size::Gone && !hides(Part::CreateButton, cx);
     let is_rtl = cx.direction().is_rtl();
     let mut buttons = window_buttons(theme.text, window, cx);
@@ -236,7 +251,7 @@ pub fn top_bar(
                 .flex_1()
                 .max_w(px(FIELD_WIDTH + voice))
                 .child(div().flex().flex_1().min_w_0().child(field))
-                .when(voice > 0.0, |middle| middle.child(voice_button(theme).ml(px(VOICE_GAP)).on_click(on_voice))),
+                .when(voice > 0.0, |middle| middle.child(voice_button(theme, cx).ml(px(VOICE_GAP)).on_click(on_voice))),
         )
         .child(
             div()
@@ -256,14 +271,16 @@ pub fn top_bar(
                     let button = if is_signed_in { bell_button(unseen, theme) } else { more_button(theme) };
                     side.child(shade.soft(button).rounded_full().occlude().mr(px(GAP)).on_click(on_button))
                 })
-                .child(shade.flat(account_button(account, has_word, theme)).occlude().mr(px(GAP)).on_click(on_account))
+                .child(
+                    shade.flat(account_button(account, sign_in, theme, cx)).occlude().mr(px(GAP)).on_click(on_account),
+                )
                 .when(has_downloads, |side| {
                     let button = downloads.cached(StyleRefinement::default().size(px(BUTTON)));
                     side.child(shade.soft(div()).rounded_full().occlude().mr(px(GAP)).child(button))
                 })
                 .child(
                     shade
-                        .soft(settings_button(is_at_settings, theme))
+                        .soft(settings_button(is_at_settings, theme, cx))
                         .rounded_full()
                         .occlude()
                         .mr(px(GAP))
@@ -334,8 +351,8 @@ fn create_button(has_word: bool, theme: &Theme) -> Stateful<Div> {
         .when(has_word, |button| button.child("Create"))
 }
 
-fn voice_button(theme: &Theme) -> Stateful<Div> {
-    round("voice-search", Icon::Microphone, "Search with your voice", theme)
+fn voice_button(theme: &Theme, cx: &App) -> Stateful<Div> {
+    round("voice-search", Icon::Microphone, word(Word::VoiceSearch, cx), theme)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
@@ -345,9 +362,9 @@ fn more_button(theme: &Theme) -> Stateful<Div> {
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
-fn settings_button(is_selected: bool, theme: &Theme) -> Stateful<Div> {
+fn settings_button(is_selected: bool, theme: &Theme, cx: &App) -> Stateful<Div> {
     let icon = if is_selected { Icon::Settings } else { Icon::SettingsOutline };
-    round_button("settings", icon, "Settings", theme)
+    round_button("settings", icon, word(Word::Settings, cx), theme)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
 }
 
@@ -374,7 +391,8 @@ fn bell_button(unseen: u32, theme: &Theme) -> Stateful<Div> {
     round_button("notifications", Icon::Notifications, "Notifications", theme).children(badge)
 }
 
-fn account_button(account: AccountState, has_word: bool, theme: &Theme) -> Stateful<Div> {
+// `width` is for the one with a word.
+fn account_button(account: AccountState, width: Option<f32>, theme: &Theme, cx: &App) -> Stateful<Div> {
     let button = div().flex().flex_none().items_center().justify_center().rounded_full();
     let hover = theme.chip;
     if let AccountState::SignedIn(photo) = account {
@@ -386,23 +404,24 @@ fn account_button(account: AccountState, has_word: bool, theme: &Theme) -> State
     }
     let button = button
         .id("sign-in")
-        .w(px(if has_word { SIGN_IN_WIDTH } else { ACCOUNT_SIZE }))
+        .w(px(width.unwrap_or(ACCOUNT_SIZE)))
         .h(px(ACCOUNT_SIZE))
         .gap(px(6.0))
         .border_1()
         .border_color(theme.outline)
-        .text_size(px(14.0))
+        .text_size(px(SIGN_IN_TEXT))
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.link);
     // Opens what there is to know about it.
     let button = reachable(button, theme.text).cursor_pointer().hover(move |style| style.bg(hover));
     if matches!(account, AccountState::SigningIn) {
-        if has_word {
+        if width.is_some() {
             return button.child("Signing in...");
         }
         return button.tooltip(tooltip("Signing in...")).child(Icon::Account.view(24.0, theme.text_secondary));
     }
+    let label = word(Word::SignIn, cx);
     button
         .child(Icon::Account.view(24.0, theme.link))
-        .map(|button| if has_word { button.child("Sign in") } else { button.tooltip(tooltip("Sign in")) })
+        .map(|button| if width.is_some() { button.child(label) } else { button.tooltip(tooltip(label)) })
 }

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use ferristube_backend::downloads::fraction;
+use ferristube_backend::{Word, word};
 use ferristube_downloads::{Problem, ProblemKind, State, VideoId};
 use gpui::prelude::*;
 use gpui::{
@@ -310,12 +311,14 @@ impl DownloadsPage {
         let id = text.item.id;
         let has_ring = self.has_ring(id, window);
         let stop = is_exported.then(|| {
-            round_button("stop-saving", Icon::Close, "Cancel", theme).on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                if let Some(export) = this.list.read(cx).export_of(id) {
-                    export.cancel();
-                }
-            }))
+            round_button("stop-saving", Icon::Close, word(Word::Cancel, cx), theme).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Some(export) = this.list.read(cx).export_of(id) {
+                        export.cancel();
+                    }
+                },
+            ))
         });
         let item = text.item.clone();
         let more = div().when(!has_ring, |more| more.invisible().group_hover(GROUP, |style| style.visible())).child(
@@ -363,7 +366,8 @@ impl DownloadsPage {
     }
 }
 
-fn round_button(id: &'static str, icon: Icon, name: &'static str, theme: &Theme) -> Stateful<Div> {
+fn round_button(id: &'static str, icon: Icon, name: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let name = name.into();
     let hover = theme.chip_hover;
     focusable(id, theme)
         .tab_stop(false)
@@ -373,7 +377,7 @@ fn round_button(id: &'static str, icon: Icon, name: &'static str, theme: &Theme)
         .justify_center()
         .rounded_full()
         .hover(move |style| style.bg(hover))
-        .aria_label(name)
+        .aria_label(name.clone())
         .tooltip(tooltip(name))
         .child(icon.view(24.0, theme.text))
 }

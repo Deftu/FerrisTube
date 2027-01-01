@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_extension::Info;
 use gpui::prelude::*;
 use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, div};
@@ -167,7 +168,7 @@ impl SettingsPage {
             .child(save)
             .when(is_set, |field| {
                 field.child(
-                    button((option, 6_usize), "Cancel", theme)
+                    button((option, 6_usize), word(Word::Cancel, cx), theme)
                         .tab_stop(is_active)
                         .on_click(cx.listener(move |this, _, window, cx| this.change_secret(id, false, window, cx))),
                 )

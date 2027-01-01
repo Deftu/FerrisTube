@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Clicks};
+use ferristube_backend::{Backend, Clicks, KnownWords, Word, word, word_or};
 use ferristube_innertube::{
     Card, ExplorePage, Feed as FoundFeed, FeedKind, LikeStatus, PageLink, Section, YouTube, page_link,
 };
@@ -58,11 +58,11 @@ const LAST_SPACE: f32 = 140.0;
 const CLIMBS: usize = 4;
 
 // Beside the person's own feeds. The last ones are behind "More".
-const TOPICS: [(&str, &str); 4] = [
-    ("Music", "https://www.youtube.com/music"),
-    ("Live", "https://www.youtube.com/live"),
-    ("Gaming", "https://www.youtube.com/gaming"),
-    ("Podcasts", "https://www.youtube.com/podcasts"),
+const TOPICS: [(Word, &str); 4] = [
+    (Word::Music, "https://www.youtube.com/music"),
+    (Word::Live, "https://www.youtube.com/live"),
+    (Word::Gaming, "https://www.youtube.com/gaming"),
+    (Word::Podcasts, "https://www.youtube.com/podcasts"),
 ];
 const TOPICS_SHOWN: usize = 2;
 
@@ -135,7 +135,7 @@ pub struct Home {
     climb: Option<(Spring, f32)>,
     // Pages in a row that had nothing to show.
     empty_pages: usize,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 enum State {
@@ -234,6 +234,9 @@ impl Home {
             _subscriptions: [
                 cx.observe_global::<Unseen>(|_, cx| cx.notify()),
                 cx.observe_global::<Tools>(Self::follow_tools),
+                cx.observe_global::<KnownWords>(|this, cx| {
+                    this.set_news(this.tabs.iter().any(|tab| tab.has_news), cx);
+                }),
                 Tools::redraw_with_brandings(cx),
             ],
         };
@@ -294,11 +297,12 @@ impl Home {
 
     // Whether something new came out in the subscriptions.
     pub fn set_news(&mut self, has_news: bool, cx: &mut Context<Self>) {
-        let subscriptions = (!SUBSCRIPTIONS_IN_BAR).then_some(("Subs", has_news));
-        let names = [("Home", false)].into_iter().chain(subscriptions);
-        let topics = TOPICS[..TOPICS_SHOWN].iter().map(|(name, _)| (*name, false)).chain([("More", false)]);
+        let subscriptions = (!SUBSCRIPTIONS_IN_BAR).then(|| (word_or(Word::Subscriptions, "Subs", cx), has_news));
+        let names = [(word(Word::Home, cx), false)].into_iter().chain(subscriptions);
+        let topics = TOPICS[..TOPICS_SHOWN].iter().map(|(name, _)| (word(*name, cx), false));
+        let topics = topics.chain([("More".into(), false)]);
         let all = names.chain(topics.filter(|_| !self.sieve.hides_chips()));
-        self.tabs = all.map(|(name, has_news)| FeedTab { name: name.into(), has_news }).collect();
+        self.tabs = all.map(|(name, has_news)| FeedTab { name, has_news }).collect();
         cx.notify();
     }
 
@@ -323,7 +327,7 @@ impl Home {
                     let act = move |_: &mut Window, cx: &mut App| {
                         let _ = this.update(cx, |_, cx| cx.emit(HomeEvent::Turn(Feed::Topic(topic))));
                     };
-                    Entry::choice(*name, self.feed == Feed::Topic(topic), Rc::new(act))
+                    Entry::choice(word(*name, cx), self.feed == Feed::Topic(topic), Rc::new(act))
                 });
                 cx.emit(HomeEvent::Offer(SheetMenu { entries: entries.collect(), ..SheetMenu::default() }));
             }
@@ -567,7 +571,7 @@ impl Home {
                 items.extend(video.map(|video| Item::Video(Rc::new(video))));
             }
             if !shorts.is_empty() {
-                let title = section.title.map_or_else(|| "Shorts".into(), Into::into);
+                let title = section.title.map_or_else(|| word(Word::Shorts, cx), Into::into);
                 items.push(Item::Shorts(Shelf::new(title, shorts, Some(&self.sieve))));
             }
         }
@@ -858,6 +862,7 @@ impl Home {
                 (!hides(Part::Bell, cx))
                     .then(|| cx.global::<Unseen>().0.clone().filter(|_| !hides(Part::BellCount, cx))),
                 theme,
+                cx,
                 move |_, cx| {
                     let _ = bell.update(cx, |_, cx| cx.emit(HomeEvent::Bell));
                 },
@@ -949,7 +954,7 @@ impl Render for Home {
         let middle = match &self.state {
             State::Empty { title, text } => Some(message(None, title.clone(), text.clone(), &theme).into_any_element()),
             State::SignedOut => {
-                let button = wide_button("sign-in", "Sign in", &theme)
+                let button = wide_button("sign-in", word(Word::SignIn, cx), &theme)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::SignIn)));
                 let title = "Don't miss new videos".into();
                 Some(message(Some(Icon::Subscriptions), title, None, &theme).child(button).into_any_element())

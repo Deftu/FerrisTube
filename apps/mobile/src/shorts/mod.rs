@@ -16,7 +16,7 @@ use std::mem::{replace, take};
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::{Backend, Hdr};
+use ferristube_backend::{Backend, Hdr, Word, word};
 use ferristube_gpui_sys::shows_hdr;
 use ferristube_innertube::{Short as Found, ShortLink, ShortsOrder, Target};
 use ferristube_tidy::{Listed, ListedKind};
@@ -24,8 +24,8 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, ScrollEvent, Size, Subscription, Task, Window, div,
-    img, moved, point, px, rgb, size, unread,
+    AnyElement, Context, Entity, EventEmitter, Move, Pixels, Role, ScrollEvent, SharedString, Size, Subscription, Task,
+    Window, div, img, moved, point, px, rgb, size, unread,
 };
 
 use self::panel::PanelState;
@@ -566,7 +566,7 @@ impl ShortsPage {
     }
 
     fn render_bar(&mut self, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let button = |id: &'static str, icon: Icon, label: &'static str, event: PageEvent| {
+        let button = |id: &'static str, icon: Icon, label: SharedString, event: PageEvent| {
             div()
                 .id(id)
                 .role(Role::Button)
@@ -584,9 +584,9 @@ impl ShortsPage {
         div()
             .size_full()
             .flex()
-            .children(self.is_over.then(|| button("back", Icon::Back, "Back", PageEvent::Leave)))
+            .children(self.is_over.then(|| button("back", Icon::Back, "Back".into(), PageEvent::Leave)))
             .child(div().flex_1())
-            .child(button("search", Icon::SearchLight, "Search", PageEvent::Search))
+            .child(button("search", Icon::SearchLight, word(Word::Search, cx), PageEvent::Search))
             .into_any_element()
     }
 }

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::mem::take;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{Card, Correction, FilterGroup, SearchResults, SearchSection, asks_for_shorts};
 use ferristube_tidy::Part as TidyPart;
 use gpui::prelude::*;
@@ -889,7 +890,10 @@ fn render_grid(
     let card_width = ((width - (columns - 1.0) * GRID_GAP) / columns).floor();
     let collapsed = columns as usize * COLLAPSED_LINES;
     let shown = if is_expanded { cards.len() } else { collapsed.min(cards.len()) };
-    let (label, icon) = if is_expanded { ("Show less", Icon::ExpandLess) } else { ("Show more", Icon::ExpandMore) };
+    let (label, icon) = match is_expanded {
+        true => (word(Word::ShowLess, cx), Icon::ExpandLess),
+        false => (word(Word::ShowMore, cx), Icon::ExpandMore),
+    };
     div()
         .child(div().flex().flex_wrap().gap_x(px(GRID_GAP)).gap_y_6().children(cards[..shown].iter().enumerate().map(
             |(index, card)| {
@@ -898,14 +902,12 @@ fn render_grid(
             },
         )))
         .when(cards.len() > collapsed, |grid| {
-            grid.child(wide_button(index, label.into(), icon, theme).mt_4().on_click(cx.listener(
-                move |this, _, _, cx| {
-                    if let Some(search) = this.searches.last_mut() {
-                        search.expand(index);
-                        cx.notify();
-                    }
-                },
-            )))
+            grid.child(wide_button(index, label, icon, theme).mt_4().on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(search) = this.searches.last_mut() {
+                    search.expand(index);
+                    cx.notify();
+                }
+            })))
         })
 }
 

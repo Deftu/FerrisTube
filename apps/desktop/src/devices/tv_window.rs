@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_cast::TvId;
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
@@ -225,9 +226,13 @@ impl Render for TvWindow {
                 false => div().child("Its name is hidden while Streamer mode is on."),
             })
             .children(below);
-        let close = dialog_button("close-tv", if self.page == Page::Code { "Cancel" } else { "Close" }, theme)
-            .track_focus(&self.close)
-            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
+        let close = dialog_button(
+            "close-tv",
+            word(if self.page == Page::Code { Word::Cancel } else { Word::Close }, cx),
+            theme,
+        )
+        .track_focus(&self.close)
+        .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
         let submit = dialog_button("submit-tv", submit, theme)
             .track_focus(&self.main)
             .text_color(theme.link)

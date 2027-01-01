@@ -38,6 +38,8 @@ pub struct Watch {
     pub likes: Option<String>,
     // The same count with a like of your own in it.
     pub likes_when_liked: Option<String>,
+    // Reads like "953 thousand likes".
+    pub likes_in_words: Option<String>,
     pub like_status: LikeStatus,
     pub channel: Channel,
     // Nothing when comments are turned off.
@@ -212,6 +214,8 @@ impl Watch {
             }),
             likes: likes_on("defaultButtonViewModel"),
             likes_when_liked: likes_on("toggledButtonViewModel"),
+            likes_in_words: find(panels, "videoDescriptionHeaderRenderer")
+                .and_then(|header| text(&header["factoid"][0]["factoidRenderer"]["accessibilityText"])),
             like_status: match find(likes, "likeStatus").and_then(Value::as_str) {
                 Some("LIKE") => LikeStatus::Liked,
                 Some("DISLIKE") => LikeStatus::Disliked,

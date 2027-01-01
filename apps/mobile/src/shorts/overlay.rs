@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::paint_video;
 use ferristube_innertube::Target;
 use ferristube_ui::icons::Icon;
@@ -198,7 +199,8 @@ impl Short {
         match &self.trouble {
             Some(Trouble::Failed { message, needs_sign_in }) => {
                 let sign_in = needs_sign_in.then(|| {
-                    button("sign-in", "Sign in".into()).on_click(presses(cx, |_, cx| Self::needs(Deed::Watch, cx)))
+                    button("sign-in", word(Word::SignIn, cx))
+                        .on_click(presses(cx, |_, cx| Self::needs(Deed::Watch, cx)))
                 });
                 let again = button("try-again", "Try again".into()).on_click(presses(cx, Self::try_again));
                 Some(page.child(words(message.clone())).children(sign_in).child(again))

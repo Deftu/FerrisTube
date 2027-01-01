@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Result;
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black};
 use ferristube_wasm::{Package, Step};
@@ -83,7 +84,7 @@ struct Ready {
     // What the person has to know besides.
     warnings: Vec<SharedString>,
     answer: &'static str,
-    cancel: &'static str,
+    is_first: bool,
 }
 
 impl From<Offer> for Ready {
@@ -128,7 +129,7 @@ impl From<Offer> for Ready {
             lacks: lacks(manifest).into_iter().map(Into::into).collect(),
             warnings,
             answer,
-            cancel: if step == Step::Install { "Cancel" } else { "Not now" },
+            is_first: step == Step::Install,
             package,
         }
     }
@@ -272,9 +273,12 @@ impl InstallSheet {
 
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let (cancel, answer) = match &self.content {
-            Content::Checking(_) => ("Cancel", None),
-            Content::Refused(_) => ("Close", None),
-            Content::Ready(ready) => (ready.cancel, Some(ready.answer)),
+            Content::Checking(_) => (word(Word::Cancel, cx), None),
+            Content::Refused(_) => (word(Word::Close, cx), None),
+            Content::Ready(ready) => {
+                let cancel = if ready.is_first { word(Word::Cancel, cx) } else { "Not now".into() };
+                (cancel, Some(ready.answer))
+            }
         };
         let cancel = button("cancel-install", cancel).bg(theme.chip).lights_up(theme).on_click(cx.listener(
             |this, event, _, cx| {
@@ -390,7 +394,7 @@ impl Render for InstallSheet {
             div()
                 .id("install-shade")
                 .role(Role::Button)
-                .aria_label("Close")
+                .aria_label(word(Word::Close, cx))
                 .absolute()
                 .inset_0()
                 .occlude()
@@ -482,11 +486,12 @@ fn permission(line: &SharedString, is_new: bool, theme: &Theme) -> Div {
         .children(mark)
 }
 
-fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
+fn button(id: &'static str, label: impl Into<SharedString>) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .flex_1()
         .tall(BUTTON)
         .flex()

@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::theme::{black, white};
@@ -204,7 +205,7 @@ impl Render for Viewer {
         let close = div()
             .id("close-picture")
             .role(Role::Button)
-            .aria_label("Close")
+            .aria_label(word(Word::Close, cx))
             .absolute()
             .top(window.insets().safe_area.top)
             .right(window.insets().safe_area.right)

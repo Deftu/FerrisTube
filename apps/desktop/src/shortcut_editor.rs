@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::SYSTEM;
 use gpui::prelude::*;
 use gpui::{
@@ -286,10 +287,11 @@ impl ShortcutEditor {
         let confirm = text_button("confirm", "Use it here", theme)
             .track_focus(confirm)
             .on_click(cx.listener(move |this, _, window, cx| this.change(index, &keys, window, cx)));
-        let cancel = text_button("cancel", "Cancel", theme).on_click(cx.listener(move |this, _, window, cx| {
-            this.cancel(cx);
-            window.focus(&this.rows[index].add, cx);
-        }));
+        let cancel =
+            text_button("cancel", word(Word::Cancel, cx), theme).on_click(cx.listener(move |this, _, window, cx| {
+                this.cancel(cx);
+                window.focus(&this.rows[index].add, cx);
+            }));
         Some(line.child(div().min_w_0().child(question)).child(confirm).child(cancel))
     }
 
@@ -329,7 +331,7 @@ fn waiting(id: impl Into<ElementId>, theme: &Theme, cx: &Context<ShortcutEditor>
         .on_mouse_down_out(cx.listener(|this, _, _, cx| this.cancel(cx)))
 }
 
-fn text_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn text_button(id: &'static str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
     let hover = theme.chip;
     focusable(id, theme)
         .h(px(KEY_HEIGHT))
@@ -341,7 +343,7 @@ fn text_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful
         .text_size(px(14.0))
         .font_weight(FontWeight::MEDIUM)
         .hover(move |style| style.bg(hover))
-        .child(label)
+        .child(label.into())
 }
 
 impl Render for ShortcutEditor {

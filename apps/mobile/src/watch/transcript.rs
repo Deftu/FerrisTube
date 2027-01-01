@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::TranscriptRow;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -42,7 +43,7 @@ enum State {
 
 impl Transcript {
     pub fn new(cx: &mut Context<Watch>) -> Self {
-        let field = search_input("Search".into(), cx);
+        let field = search_input(word(Word::Search, cx), cx);
         let edits = cx.subscribe(&field, |this: &mut Watch, _, _: &Edited, cx| this.search_transcript(cx));
         Self {
             params: None,
@@ -73,7 +74,10 @@ impl Watch {
 
     fn load_transcript(&mut self, cx: &mut Context<Self>) {
         let Some(params) = self.transcript.params.clone() else { return };
-        self.transcript.field.update(cx, |field, cx| field.set_text("", cx));
+        self.transcript.field.update(cx, |field, cx| {
+            field.set_placeholder(word(Word::Search, cx), cx);
+            field.set_text("", cx);
+        });
         let youtube = self.backend.youtube.clone();
         let lines = self.backend.run(async move { youtube.transcript(&params).await });
         let load = cx.spawn(async move |this, cx| {

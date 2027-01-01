@@ -1,3 +1,4 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, KeyDownEvent, Stateful, StyleRefinement, Window, div, point, px};
 
@@ -149,7 +150,7 @@ impl WatchPage {
             .justify_center()
             .rounded_full()
             .hover(move |style| style.bg(hover))
-            .tooltip(tooltip("Close"))
+            .tooltip(tooltip(word(Word::Close, cx)))
             .child(Icon::Close.view(24.0, theme.text))
             .on_click(cx.listener(|this, _, _, cx| this.close_panel(cx)))
     }

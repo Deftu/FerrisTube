@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_cast::TvId;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::text_input::{Edited, TextInput};
@@ -207,7 +208,7 @@ impl Render for TvForm {
         let submit = wide_button("submit-tv", verb, &theme)
             .when(!can_submit, |button| button.opacity(OFF))
             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)));
-        let cancel = wide_button("cancel-tv", "Cancel", &theme)
+        let cancel = wide_button("cancel-tv", word(Word::Cancel, cx), &theme)
             .bg(theme.menu)
             .text_color(theme.text)
             .lights_up(&theme)
@@ -229,7 +230,7 @@ impl Render for TvForm {
             div()
                 .id("tv-shade")
                 .role(Role::Button)
-                .aria_label("Close")
+                .aria_label(word(Word::Close, cx))
                 .absolute()
                 .inset_0()
                 .occlude()

@@ -116,8 +116,8 @@ impl DownloadsPanel {
             .rounded_full()
             .hover(move |style| style.bg(hover))
             .when(self.is_at(stop, window), |button| button.border_color(theme.text))
-            .aria_label(deed.name())
-            .tooltip(tooltip(deed.name()))
+            .aria_label(deed.label(cx))
+            .tooltip(tooltip(deed.label(cx)))
             .child(deed.icon().view(24.0, theme.text))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();

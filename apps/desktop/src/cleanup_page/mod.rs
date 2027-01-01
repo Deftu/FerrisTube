@@ -111,7 +111,7 @@ impl Render for CleanupPage {
                 .items_center()
                 .when(!is_selected, |tab| tab.text_color(theme.text_secondary))
                 .hover(move |style| style.text_color(hover))
-                .child(list.title())
+                .child(list.name(cx))
                 .child(
                     div()
                         .absolute()

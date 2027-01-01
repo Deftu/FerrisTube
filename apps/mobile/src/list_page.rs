@@ -2,7 +2,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use anyhow::Result;
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{Card, FeedKind, PageLink, YouTube};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -50,9 +50,9 @@ impl Listing {
         }
     }
 
-    fn title(&self) -> SharedString {
+    fn title(&self, cx: &App) -> SharedString {
         match self {
-            Self::History => "History".into(),
+            Self::History => word(Word::History, cx),
             Self::Playlists => "Playlists".into(),
             Self::Playlist { title, .. } => title.clone(),
         }
@@ -273,7 +273,7 @@ impl Render for ListPage {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
-        let bar = title_bar(self.listing.title(), &theme, move |_, cx| {
+        let bar = title_bar(self.listing.title(cx), &theme, move |_, cx| {
             let _ = leaver.update(cx, |_, cx| cx.emit(ListPageEvent::Back));
         });
         let is_empty = self.lines.is_empty() && self.load.is_none() && !self.has_failed;

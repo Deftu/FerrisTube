@@ -167,7 +167,7 @@ struct AppIcon {
 
 fn add_icons(folders: &Folders, app: &Path) -> Result<()> {
     let desktop = folders.repository.join("apps/desktop/assets");
-    let shared = folders.repository.join("crates/ferristube-ui/assets/icons");
+    let shared = folders.repository.join("crates/ferristube-look/assets/icons");
     let youtube = vec![
         read_drawing_in(&shared.join("youtube.svg"), "#ff0033")?,
         read_drawing_in(&shared.join("youtube-play.svg"), "#ffffff")?,

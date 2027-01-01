@@ -1,5 +1,6 @@
 use std::mem::take;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Stateful, div, px, rgb};
 
@@ -76,9 +77,9 @@ impl PlayerView {
                         .gap_2()
                         .child(div().flex_1().min_w_0().font_weight(FontWeight::MEDIUM).child(title))
                         .child(
-                            button("close-ad-reasons", Icon::Close, "Close", layout)
+                            button("close-ad-reasons", Icon::Close, word(Word::Close, cx), layout)
                                 .tab_index(0)
-                                .aria_label("Close")
+                                .aria_label(word(Word::Close, cx))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.close_ad_reasons(cx);

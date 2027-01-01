@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
@@ -119,7 +120,7 @@ impl Player {
                     .filter(|_| !are_large())
                     .map(|channel| div().truncate().text_size(px(12.0)).text_color(white(0.7)).child(channel)),
             );
-        let cancel = button("cancel-up-next", "Cancel", 0.15).on_click(cx.listener(|this, _, _, cx| {
+        let cancel = button("cancel-up-next", word(Word::Cancel, cx), 0.15).on_click(cx.listener(|this, _, _, cx| {
             this.up_next = UpNext::default();
             this.show_controls(cx);
         }));
@@ -141,11 +142,12 @@ impl Player {
     }
 }
 
-fn button(id: &'static str, label: &'static str, strength: f32) -> Stateful<Div> {
+fn button(id: &'static str, label: impl Into<SharedString>, strength: f32) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .flex_1()
         .tall(BUTTON)
         .flex()

@@ -12,7 +12,7 @@ use reqwest::redirect::Policy;
 use reqwest::{Client, ClientBuilder, Request, RequestBuilder, Response, Url};
 use serde_json::{Value, json};
 use tokio::join;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use crate::ads::{Ad, AdEvent};
 use crate::config::Config;
@@ -24,6 +24,7 @@ use crate::player::{Player, Refused};
 use crate::reports::Report;
 use crate::shorts::ShortLink;
 use crate::watch::LikeStatus;
+use crate::words::Words;
 
 const YOUTUBE: &str = "https://www.youtube.com";
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -75,6 +76,7 @@ pub struct YouTube {
     // The same for requests that the account isn't told about.
     guest_config: Mutex<Option<Known>>,
     locale: RwLock<Arc<Locale>>,
+    pub(crate) words: watch::Sender<Words>,
     pub(crate) consents: Consents,
 }
 
@@ -104,6 +106,7 @@ impl YouTube {
             config: Mutex::default(),
             guest_config: Mutex::default(),
             locale: RwLock::default(),
+            words: watch::Sender::default(),
             consents: Consents::default(),
         }
     }
@@ -202,7 +205,14 @@ impl YouTube {
     }
 
     pub(crate) async fn web(&self, endpoint: &str, body: Value) -> Result<Value> {
-        self.web_as(&*self.config().await?, endpoint, body).await
+        let config = self.config().await?;
+        let locale = self.locale();
+        let response = self.web_as(&config, endpoint, body).await?;
+        // A late answer can still be in the language before.
+        if Arc::ptr_eq(&locale, &self.locale()) {
+            self.words.send_if_modified(|words| words.learn(&config.language, &response));
+        }
+        Ok(response)
     }
 
     pub(crate) async fn web_as(&self, config: &Config, endpoint: &str, mut body: Value) -> Result<Value> {

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
 use ferristube_backend::accounts::{Accounts, Entry};
+use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{Card, FeedKind, Message, Section};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -149,9 +149,10 @@ impl You {
 
     fn render_signed_out(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let is_busy = self.accounts.read(cx).is_signing_in();
-        let button = wide_button("sign-in", if is_busy { "Signing in..." } else { "Sign in" }, theme)
-            .when(is_busy, |button| button.opacity(0.5))
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
+        let button =
+            wide_button("sign-in", if is_busy { "Signing in...".into() } else { word(Word::SignIn, cx) }, theme)
+                .when(is_busy, |button| button.opacity(0.5))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
         let there = pill("sign-in-there", None, "Sign in with your computer", theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignInThere)));
         let page = message(Some(Icon::Account), "See your subscriptions and playlists".into(), None, theme);
@@ -184,7 +185,7 @@ impl You {
 
     fn render_shelf(&self, index: usize, shelf: &Shelf, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let all = shelf.all.clone().map(|listing| {
-            word("view-all", "View all", theme)
+            way("view-all", "View all", theme)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(YouEvent::Go(listing.clone()))))
         });
         let title = div().flex_1().min_w_0().truncate().text_size(px(20.0)).font_weight(FontWeight::BOLD);
@@ -288,7 +289,7 @@ impl You {
 }
 
 // One that leads somewhere, without a shape of its own.
-fn word(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn way(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Button)
@@ -330,7 +331,7 @@ impl Render for You {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let page = div().size_full().flex().flex_col().pt(safe.top).pl(safe.left).pr(safe.right).bg(theme.background);
-        let gear = icon_button("settings", Icon::SettingsOutline, "Settings", 24.0, &theme)
+        let gear = icon_button("settings", Icon::SettingsOutline, word(Word::Settings, cx), 24.0, &theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Settings)));
         let top = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().justify_between();
         let accounts = self.accounts.read(cx);

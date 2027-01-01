@@ -1,7 +1,8 @@
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
-    Bounds, Context, Direction, Div, Empty, FocusHandle, Focusable, KeyDownEvent, MouseButton, Pixels, Stateful,
-    Window, div, point, px, size,
+    Bounds, Context, Direction, Div, Empty, FocusHandle, Focusable, KeyDownEvent, MouseButton, Pixels, SharedString,
+    Stateful, Window, div, point, px, size,
 };
 
 use super::FindBar;
@@ -54,7 +55,7 @@ impl FindBar {
     fn button(
         id: &'static str,
         icon: Icon,
-        hint: (&'static str, Shortcut),
+        hint: (SharedString, Shortcut),
         focus: &FocusHandle,
         theme: &Theme,
     ) -> Stateful<Div> {
@@ -68,7 +69,7 @@ impl FindBar {
             .justify_center()
             .rounded_full()
             .hover(move |style| style.bg(hover))
-            .aria_label(hint.0)
+            .aria_label(hint.0.clone())
             .tooltip(KeyHint::from(hint).tooltip())
             .child(icon.view(20.0, theme.text))
             // The next letters are still for the field.
@@ -122,15 +123,21 @@ impl Render for FindBar {
             )
             .child(div().flex_none().w(px(1.0)).h(px(24.0)).bg(theme.outline))
             .child(
-                Self::button("find-previous", Icon::ExpandLess, ("Previous", Shortcut::FindPrevious), previous, theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
+                Self::button(
+                    "find-previous",
+                    Icon::ExpandLess,
+                    ("Previous".into(), Shortcut::FindPrevious),
+                    previous,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.step(false, window, cx))),
             )
             .child(
-                Self::button("find-next", Icon::ExpandMore, ("Next", Shortcut::FindNext), next, theme)
+                Self::button("find-next", Icon::ExpandMore, ("Next".into(), Shortcut::FindNext), next, theme)
                     .on_click(cx.listener(|this, _, window, cx| this.step(true, window, cx))),
             )
             .child(
-                Self::button("find-close", Icon::Close, ("Close", Shortcut::Close), close, theme)
+                Self::button("find-close", Icon::Close, (word(Word::Close, cx), Shortcut::Close), close, theme)
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             );
         let bar = div().absolute().left(left).top(home.top()).w(home.size.width).h(home.size.height).child(popover(

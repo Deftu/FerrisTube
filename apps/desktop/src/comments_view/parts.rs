@@ -31,12 +31,17 @@ pub fn picture(url: Option<SharedString>, size: f32, theme: &Theme) -> Div {
     div().size(px(size)).flex_none().rounded_full().bg(theme.chip).children(url.map(picture))
 }
 
-pub fn text_button(id: impl Into<ElementId>, label: &'static str, theme: &Theme) -> Stateful<Div> {
+pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
     let hover = theme.chip_hover;
     pill(id, label).cursor_pointer().hover(move |style| style.bg(hover))
 }
 
-pub fn filled_button(id: impl Into<ElementId>, label: &'static str, is_enabled: bool, theme: &Theme) -> Stateful<Div> {
+pub fn filled_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    is_enabled: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
     let button = pill(id, label);
     if !is_enabled {
         return button.bg(theme.chip).text_color(shade(theme, 0x717171, 0x909090)).cursor_default();
@@ -44,7 +49,7 @@ pub fn filled_button(id: impl Into<ElementId>, label: &'static str, is_enabled: 
     button.bg(theme.inverse).text_color(theme.inverse_text).cursor_pointer().hover(|style| style.opacity(0.85))
 }
 
-fn pill(id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
+fn pill(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
     div()
         .id(id)
         .h(px(40.0))
@@ -56,7 +61,7 @@ fn pill(id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
         .rounded_full()
         .text_size(px(14.0))
         .font_weight(STRONG)
-        .child(label)
+        .child(label.into())
 }
 
 pub fn spinner<I: Into<ElementId>>(id: I, size: f32, theme: &Theme) -> impl IntoElement + use<I> {

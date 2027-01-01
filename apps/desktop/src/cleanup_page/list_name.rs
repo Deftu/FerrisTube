@@ -1,3 +1,5 @@
+use ferristube_backend::{Word, word};
+use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,6 +14,13 @@ impl ListName {
         match self {
             Self::WatchLater => "Watch later",
             Self::Subscriptions => "Subscriptions",
+        }
+    }
+
+    pub fn name(self, cx: &App) -> SharedString {
+        match self {
+            Self::WatchLater => self.title().into(),
+            Self::Subscriptions => word(Word::Subscriptions, cx),
         }
     }
 

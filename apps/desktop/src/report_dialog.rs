@@ -1,4 +1,5 @@
 use ferristube_account::Identity;
+use ferristube_backend::{Word, theirs, word};
 use ferristube_innertube::{EditFailure, ReportForm, ReportReason, ReportReasons};
 use gpui::prelude::*;
 use gpui::{
@@ -340,15 +341,15 @@ impl Render for ReportDialog {
         };
         let is_later = matches!(&self.step, Step::Checking { .. } | Step::Choosing { narrowed: Some(_), .. });
         let cancel = match &self.step {
-            Step::Choosing { form, narrowed: None } => form.cancel.clone().unwrap_or_else(|| "Cancel".into()),
+            Step::Choosing { form, narrowed: None } => theirs(form.cancel.as_deref(), word(Word::Cancel, cx)),
             _ if is_later => "Back".into(),
-            _ => "Cancel".into(),
+            _ => word(Word::Cancel, cx),
         };
         let go_on = match &self.step {
             Step::Loading | Step::Choosing { .. } => "Next".into(),
             Step::Failed => "Try again".into(),
-            Step::Done(_) => "Close".into(),
-            Step::Checking { form, .. } => form.send.clone().unwrap_or_else(|| "Report".into()),
+            Step::Done(_) => word(Word::Close, cx),
+            Step::Checking { form, .. } => theirs(form.send.as_deref(), "Report"),
         };
         let can_go_on = self.can_go_on();
         let mut buttons = Vec::with_capacity(2);

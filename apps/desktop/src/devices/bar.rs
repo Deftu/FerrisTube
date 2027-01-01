@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use ferristube_backend::{Word, word};
 use ferristube_link::{Command, Phase, Playback};
 use ferristube_streamer::Cover;
 use gpui::prelude::*;
@@ -175,7 +176,7 @@ impl DeviceBar {
             ),
         };
         let id = elsewhere.target;
-        let label = if elsewhere.is_connecting { "Cancel" } else { "Disconnect" };
+        let label = if elsewhere.is_connecting { word(Word::Cancel, cx) } else { "Disconnect".into() };
         let close = quiet("close-device-bar", Icon::Close, label, theme).on_click(
             cx.listener(move |this, _, _, cx| this.devices.update(cx, |devices, cx| devices.dismiss(id, cx))),
         );
@@ -290,7 +291,7 @@ impl Render for DeviceBar {
                 .items_center()
                 .gap_2()
                 .child(
-                    quiet("device-mute", icon, label, theme)
+                    quiet("device-mute", icon, label.into(), theme)
                         .on_click(cx.listener(move |this, _, _, cx| this.command(id, mute.clone(), cx))),
                 )
                 .child(self.render_line("device-volume", Line::Volume, loudness, theme, cx).w(px(VOLUME)))
@@ -298,7 +299,10 @@ impl Render for DeviceBar {
         let here = strong("play-here", theme).child("Play here").on_click(cx.listener(move |this, _, _, cx| {
             this.devices.update(cx, |devices, cx| devices.take_over(id, cx));
         }));
-        let label = if matches!(id, Target::Tv(_)) { "Disconnect. The TV plays on." } else { "Close" };
+        let label = match id {
+            Target::Tv(_) => "Disconnect. The TV plays on.".into(),
+            _ => word(Word::Close, cx),
+        };
         let close = quiet("close-device-bar", Icon::Close, label, theme).on_click(
             cx.listener(move |this, _, _, cx| this.devices.update(cx, |devices, cx| devices.dismiss(id, cx))),
         );
@@ -364,6 +368,6 @@ fn render_picture(picture: Option<ImageSource>, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn quiet(id: impl Into<ElementId>, icon: Icon, label: &'static str, theme: &Theme) -> Stateful<Div> {
-    plain(id, theme).px_2().aria_label(label).tooltip(tooltip(label)).child(icon.view(24.0, theme.text))
+fn quiet(id: impl Into<ElementId>, icon: Icon, label: SharedString, theme: &Theme) -> Stateful<Div> {
+    plain(id, theme).px_2().aria_label(label.clone()).tooltip(tooltip(label)).child(icon.view(24.0, theme.text))
 }

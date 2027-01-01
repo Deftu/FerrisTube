@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::mem::{replace, take};
 use std::sync::Arc;
 
-use ferristube_backend::LeftOff;
+use ferristube_backend::{LeftOff, Word, word};
 use ferristube_downloads::{Item, ProblemKind, Snapshot, State};
 use ferristube_ui::downloads::{Kind, finished_at, megabytes};
 use ferristube_ui::icons::Icon;
@@ -300,7 +300,7 @@ impl Render for DownloadsPage {
         let bar = title_bar("Downloads".into(), &theme, move |_, cx| {
             let _ = leaver.update(cx, |_, cx| cx.emit(PageEvent::Leave));
         });
-        let gear = icon_button("download-settings", Icon::SettingsOutline, "Settings", 24.0, &theme)
+        let gear = icon_button("download-settings", Icon::SettingsOutline, word(Word::Settings, cx), 24.0, &theme)
             .on_click(move |_, _, cx| list.update(cx, |list, cx| list.open_settings(cx)));
         div()
             .size_full()

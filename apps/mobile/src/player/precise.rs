@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::{Word, word};
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::{APPEAR, Transition};
@@ -345,7 +346,7 @@ impl Player {
         let cancel = div()
             .id("leave-film")
             .role(Role::Button)
-            .aria_label("Cancel")
+            .aria_label(word(Word::Cancel, cx))
             .absolute()
             .top(room.top + px(2.0))
             .right(room.right + px(8.0))
@@ -365,7 +366,7 @@ impl Player {
                     .bg(black(GLASS))
                     .text_size(px(14.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Cancel"),
+                    .child(word(Word::Cancel, cx)),
             );
         // On the page, the time would else lie over the button.
         let below_play = if self.is_full() { px(0.0) } else { bar + px(OVER_BAR + beside(13.0, TIME)) };

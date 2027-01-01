@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChannelPage, TabKind, is_same_tab};
 use ferristube_tidy::Part;
 use ferristube_ui::is_shorts_tab;
@@ -114,7 +115,7 @@ impl ChannelHeader {
             channel: None,
             tab: None,
             query: None,
-            search: cx.new(|cx| TextInput::new("Search", cx)),
+            search: cx.new(|cx| TextInput::new(word(Word::Search, cx), cx)),
             magnifier: cx.focus_handle().tab_index(0).tab_stop(true),
             is_typing: false,
             is_pinned: false,
@@ -228,6 +229,7 @@ impl ChannelHeader {
             .child(Icon::Search.view(24.0, color))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.is_typing = true;
+                this.search.update(cx, |search, cx| search.set_placeholder(word(Word::Search, cx), cx));
                 window.focus(&this.search.focus_handle(cx), cx);
                 cx.notify();
             }));

@@ -83,7 +83,7 @@ pub const EXACT_DATES: (&str, &str, &str) = (
 pub const LANGUAGE: (&str, &str, &str) = (
     LANGUAGE_MENU.1,
     "Display language",
-    "For what YouTube sends, like titles, dates and comments. FerrisTube's own buttons and menus stay in English.",
+    "For what YouTube sends, like titles, dates and comments. Most of FerrisTube's own text stays in English.",
 );
 
 pub const DIRECTION: (&str, &str, &str) = (
@@ -147,10 +147,10 @@ impl SettingsPage {
         let chosen = cx.global::<Settings>().start_page;
         let choice = Choice {
             menu: START_MENU,
-            names: || StartPage::ALL.iter().map(|page| page.name().into()).collect(),
+            names: || StartPage::ALL.iter().map(|page| page.label(cx)).collect(),
             count: StartPage::ALL.len(),
             chosen: StartPage::ALL.iter().position(|page| *page == chosen),
-            name: chosen.name().into(),
+            name: chosen.label(cx),
         };
         let menu = self.render_dropdown(choice, theme, window, cx, |index, cx| {
             if let Some(page) = StartPage::ALL.get(index) {

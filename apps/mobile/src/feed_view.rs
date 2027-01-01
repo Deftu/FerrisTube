@@ -2,7 +2,7 @@ use std::mem::{replace, take};
 use std::ops::Range;
 use std::rc::Rc;
 
-use ferristube_backend::Backend;
+use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{Card, Feed, FeedOrder, Layout, SearchResults, Section, is_mix};
 use ferristube_tidy::{Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
@@ -335,7 +335,7 @@ impl FeedView {
                 Card::Short(short) => Some(Rc::new(short.into())),
                 _ => None,
             });
-            let title = title.unwrap_or_else(|| "Shorts".into());
+            let title = title.unwrap_or_else(|| word(Word::Shorts, cx));
             return self.keep([Item::Shorts(Shelf::new(title, shorts.collect(), self.sieve.as_ref()))]);
         }
         let is_shelf = section.layout == Layout::Shelf && self.kind == Kind::Small;
@@ -393,7 +393,7 @@ impl FeedView {
             self.keep(items);
         }
         if !shorts.is_empty() {
-            self.keep([Item::Shorts(Shelf::new("Shorts".into(), shorts, self.sieve.as_ref()))]);
+            self.keep([Item::Shorts(Shelf::new(word(Word::Shorts, cx), shorts, self.sieve.as_ref()))]);
         }
     }
 

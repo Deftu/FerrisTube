@@ -122,7 +122,7 @@ use std::{env, thread};
 
 use anyhow::Result;
 use ferristube_account::{Account, delete_leftover_profile, run_sign_in, sign_in_request};
-use ferristube_backend::{self as backend, accounts, saved_playback};
+use ferristube_backend::{self as backend, KnownWords, accounts, saved_playback};
 use ferristube_cast::{Mdns, Ssdp};
 use ferristube_downloads::Disk;
 use ferristube_gpui_sys::{Showing, titlebar};
@@ -209,10 +209,12 @@ fn main() -> Result<()> {
     app.run(move |cx| {
         fonts::load(cx);
         cx.set_global(settings);
+        let words = folders.cache.join("words.json");
         cx.set_global(folders);
         cx.set_global(backend);
         Feel::prepare(cx);
         Preferences::start(cx);
+        KnownWords::start(words, cx);
         Secrets::start(Store::System, cx);
         Extensions::start(&client, &direct, cx);
         Links::start(Registry::SYSTEM, cx);

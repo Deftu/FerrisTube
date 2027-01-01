@@ -1,6 +1,7 @@
 use std::cell::OnceCell;
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use ferristube_innertube::{CommentAnswer, EditFailure, EmojiSet};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
@@ -242,7 +243,8 @@ impl Render for Composer {
             .child(emoji)
             .child(div().flex_1())
             .child(
-                text_button("cancel-comment", "Cancel", theme).on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
+                text_button("cancel-comment", word(Word::Cancel, cx), theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
             )
             .child(
                 filled_button("send-comment", self.purpose.button(), self.can_send(cx), theme)

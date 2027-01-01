@@ -40,6 +40,9 @@ pub struct Settings {
     shows_dislikes: Option<bool>,
     pub captions: SavedCaptions,
     pub appearance: Appearance,
+    // What YouTube's texts are in, and how YouTube's list writes it. Nothing means the phone's own.
+    pub language: Option<String>,
+    pub language_name: Option<String>,
     pub downloads: SavedDownloads,
     // Mobile data costs money.
     pub downloads_wifi_only: bool,
@@ -157,6 +160,8 @@ impl Default for Settings {
             shows_dislikes: None,
             captions: SavedCaptions::default(),
             appearance: Appearance::default(),
+            language: None,
+            language_name: None,
             downloads: SavedDownloads::default(),
             downloads_wifi_only: true,
             seen: None,

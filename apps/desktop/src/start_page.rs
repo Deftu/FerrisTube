@@ -1,4 +1,6 @@
+use ferristube_backend::{Word, word};
 use ferristube_innertube::FeedKind;
+use gpui::{App, SharedString};
 use serde::{Deserialize, Serialize};
 
 use crate::navigation::Place;
@@ -30,15 +32,15 @@ impl StartPage {
         Self::Downloads,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn label(self, cx: &App) -> SharedString {
         match self {
-            Self::Home => "Home",
-            Self::Shorts => "Shorts",
-            Self::Subscriptions => "Subscriptions",
-            Self::WatchLater => "Watch later",
-            Self::History => "History",
-            Self::Playlists => "Playlists",
-            Self::Downloads => "Downloads",
+            Self::Home => word(Word::Home, cx),
+            Self::Shorts => word(Word::Shorts, cx),
+            Self::Subscriptions => word(Word::Subscriptions, cx),
+            Self::WatchLater => "Watch later".into(),
+            Self::History => word(Word::History, cx),
+            Self::Playlists => "Playlists".into(),
+            Self::Downloads => "Downloads".into(),
         }
     }
 

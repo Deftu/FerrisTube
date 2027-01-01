@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     ClipboardItem, Context, Div, Empty, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
@@ -348,7 +349,13 @@ impl PairingWindow {
             .child(own)
     }
 
-    fn button(&self, id: &'static str, label: &'static str, focus: &FocusHandle, theme: &Theme) -> Stateful<Div> {
+    fn button(
+        &self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        focus: &FocusHandle,
+        theme: &Theme,
+    ) -> Stateful<Div> {
         dialog_button(id, label, theme).track_focus(focus)
     }
 }
@@ -365,7 +372,7 @@ impl Render for PairingWindow {
         let picture = code.and_then(|address| self.picture(address));
         let theme = cx.global::<Theme>();
         let devices = devices.read(cx);
-        let close = |label| {
+        let close = |label: SharedString| {
             self.button("close-pairing", label, &self.close, theme)
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)))
         };
@@ -382,23 +389,29 @@ impl Render for PairingWindow {
             Stage::Open(offer) if self.is_typing => {
                 let back = dialog_button("pairing-back", "Back", theme)
                     .on_click(cx.listener(|this, _, window, cx| this.show_typing(false, window, cx)));
-                ("Pair a device".into(), self.render_typing(offer, theme, window, cx), vec![back, close("Close")])
+                (
+                    "Pair a device".into(),
+                    self.render_typing(offer, theme, window, cx),
+                    vec![back, close(word(Word::Close, cx))],
+                )
             }
-            Stage::Open(offer) => {
-                ("Pair a device".into(), self.render_offer(offer, picture, theme, cx), vec![close("Close")])
-            }
+            Stage::Open(offer) => (
+                "Pair a device".into(),
+                self.render_offer(offer, picture, theme, cx),
+                vec![close(word(Word::Close, cx))],
+            ),
             Stage::Closed | Stage::Calling => {
-                ("Pair a device".into(), waits("Connecting".into()), vec![close("Cancel")])
+                ("Pair a device".into(), waits("Connecting".into()), vec![close(word(Word::Cancel, cx))])
             }
             Stage::Confirm { name } => (
                 format!("Pair with {}?", shown_name(name, cx)).into(),
                 says("It can control what plays here then. It never sees your account.".into()),
-                vec![close("No"), agree("Yes")],
+                vec![close("No".into()), agree("Yes")],
             ),
             Stage::Compare { name, number } => (
                 format!("Do both devices show {number}?").into(),
                 says(format!("Look at \u{201c}{name}\u{201d}. If its number is different, say no.").into()),
-                vec![close("No"), agree("Yes, they match")],
+                vec![close("No".into()), agree("Yes, they match")],
             ),
             Stage::Await { name } => (
                 "Pair a device".into(),
@@ -406,19 +419,19 @@ impl Render for PairingWindow {
                     Some(name) => format!("Now say yes on {}", shown_name(name, cx)).into(),
                     None => "Now say yes on the other device too".into(),
                 }),
-                vec![close("Cancel")],
+                vec![close(word(Word::Cancel, cx))],
             ),
             Stage::Paired { name } => (
                 format!("Paired with {}", shown_name(name, cx)).into(),
                 says("You find it in Settings, under Devices.".into()),
-                vec![close("Done")],
+                vec![close("Done".into())],
             ),
             Stage::Failed(text) => {
                 let again = self
                     .button("pair-again", "Try again", &self.main, theme)
                     .text_color(theme.link)
                     .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)));
-                ("The devices aren't paired".into(), says(text.clone()), vec![close("Close"), again])
+                ("The devices aren't paired".into(), says(text.clone()), vec![close(word(Word::Close, cx)), again])
             }
         };
         let is_wide = matches!(devices.stage(), Stage::Open(_)) && !self.is_typing;

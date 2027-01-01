@@ -23,11 +23,12 @@ pub fn message(icon: Option<Icon>, title: SharedString, text: Option<SharedStrin
         }))
 }
 
-pub fn wide_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
+pub fn wide_button(id: &'static str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let label = label.into();
     div()
         .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.clone())
         .tall(40.0)
         .px(px(24.0))
         .flex()

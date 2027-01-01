@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use ferristube_backend::{Word, word};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black};
 use gpui::prelude::*;
@@ -619,7 +620,7 @@ impl Render for Sheet {
             div()
                 .id("shade")
                 .role(Role::Button)
-                .aria_label("Close")
+                .aria_label(word(Word::Close, cx))
                 .absolute()
                 .inset_0()
                 .occlude()

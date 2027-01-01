@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::downloads::SavedDownloads;
+use ferristube_backend::{Word, word};
 use ferristube_downloads::{AudioChoice, AudioOffer, Choice, Offer, Problem, ProblemKind, Quality, Request};
 use ferristube_phone_sys::ask_for_notifications;
 use ferristube_ui::downloads::{megabytes, menu_label};
@@ -125,7 +126,7 @@ impl DownloadList {
             }
             ProblemKind::NeedsSignIn | ProblemKind::BotCheck if !self.backend.youtube.account().is_signed_in() => {
                 let sign_in = Self::act(cx, |_, cx| cx.emit(DownloadEvent::Needs(Deed::Watch)));
-                Some(Entry::new(Icon::Account, "Sign in", sign_in))
+                Some(Entry::new(Icon::Account, word(Word::SignIn, cx), sign_in))
             }
             _ => Some(Entry::new(Icon::Replay, "Try again", Self::act(cx, move |this, cx| again(this, &video, cx)))),
         };

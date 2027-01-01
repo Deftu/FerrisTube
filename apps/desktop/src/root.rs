@@ -1408,7 +1408,7 @@ impl Root {
     }
 
     fn show_title(&self, window: &mut Window, cx: &App) {
-        let video;
+        let (video, feed);
         let title = match self.place {
             Place::Video { .. } | Place::Saved(_) => {
                 video = self.page.read(cx).title(cx);
@@ -1425,7 +1425,10 @@ impl Root {
             Place::Explore(_) => self.explore.read(cx).title(cx),
             Place::Playlist(_) if self.cover(cx).is_some() => Some("Playlist"),
             Place::Playlist(_) => self.playlist.read(cx).title(),
-            Place::Feed(_) => self.feed.read(cx).title(),
+            Place::Feed(_) => {
+                feed = self.feed.read(cx).title(cx);
+                feed.as_deref()
+            }
             Place::Cleanup(_) => Some(self.cleanup.read(cx).title()),
             Place::Short(_) => self.shorts.read(cx).title(cx),
             Place::Search(_) | Place::Settings | Place::Clip(_) => None,

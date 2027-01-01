@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferristube_backend::{Word, word};
 use gpui::prelude::*;
 use gpui::{
     Context, Div, Empty, FocusHandle, KeyDownEvent, ObjectFit, SharedString, Stateful, Window, anchored, deferred, div,
@@ -79,7 +80,8 @@ impl PictureViewer {
     }
 }
 
-fn button(id: &'static str, icon: Icon, label: &'static str, theme: &Theme) -> Stateful<Div> {
+fn button(id: &'static str, icon: Icon, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    let label = label.into();
     focusable(id, theme)
         .absolute()
         .size(px(BUTTON))
@@ -89,7 +91,7 @@ fn button(id: &'static str, icon: Icon, label: &'static str, theme: &Theme) -> S
         .rounded_full()
         .bg(white(0.1))
         .hover(|style| style.bg(white(0.2)))
-        .aria_label(label)
+        .aria_label(label.clone())
         .tooltip(tooltip(label))
         .child(icon.view(24.0, white(1.0)))
 }
@@ -140,7 +142,7 @@ impl Render for PictureViewer {
         };
         let shade = shade
             .child(
-                keep(button("close-picture", Icon::Close, "Close", theme))
+                keep(button("close-picture", Icon::Close, word(Word::Close, cx), theme))
                     .top_4()
                     .right_4()
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),

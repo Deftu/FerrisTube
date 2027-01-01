@@ -6,6 +6,7 @@ use ferristube_backend::devices::tv::{
     Answers, Keys, PLAY_ON_TV, Sent, UNLISTED, UNLISTED_TITLE, Verdict, ask_audience, explain, judge_one, refusal,
     start_cast, taken_from,
 };
+use ferristube_backend::{Word, word};
 use ferristube_cast::{
     Cast, Command as TvCommand, Connection, Event, Finder, Mdns, Problem, Search, Ssdp, Stage, Start, Tv, TvCode, TvId,
 };
@@ -452,7 +453,7 @@ impl Computers {
             note: Some(UNLISTED.into()),
             entries: vec![
                 Entry::new(Icon::Devices, PLAY_ON_TV, Rc::new(play)),
-                Entry::new(Icon::Close, "Cancel", Rc::new(|_, _| {})),
+                Entry::new(Icon::Close, word(Word::Cancel, cx), Rc::new(|_, _| {})),
             ],
             ..Menu::default()
         };

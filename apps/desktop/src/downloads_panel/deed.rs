@@ -1,5 +1,7 @@
+use ferristube_backend::{Word, word};
 use ferristube_downloads::VideoId;
 use ferristube_ui::downloads::Kind;
+use gpui::{App, SharedString};
 
 use crate::icons::Icon;
 use crate::player::AGREE;
@@ -59,6 +61,13 @@ impl Deed {
             Self::Cancel => "Cancel download",
             Self::StopSaving => "Cancel",
             Self::More => "More actions",
+        }
+    }
+
+    pub fn label(self, cx: &App) -> SharedString {
+        match self {
+            Self::StopSaving => word(Word::Cancel, cx),
+            _ => self.name().into(),
         }
     }
 }

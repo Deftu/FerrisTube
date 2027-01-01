@@ -1,10 +1,12 @@
 package dev.deftu.ferristube;
 
 import android.Manifest;
+import android.app.LocaleManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -43,6 +45,14 @@ final class Phone {
         Locale locale = context.getResources().getConfiguration().getLocales().get(0);
         String pattern = DateFormat.getBestDateTimePattern(locale, "dMMMy");
         return new SimpleDateFormat(pattern, locale).format(new GregorianCalendar(year, month - 1, day).getTime());
+    }
+
+    /** What the person speaks, the most wanted first. What they chose for this app alone comes before the rest. */
+    static String languages(Context context) {
+        String all = Resources.getSystem().getConfiguration().getLocales().toLanguageTags();
+        LocaleManager manager =
+                Build.VERSION.SDK_INT >= 33 ? context.getSystemService(LocaleManager.class) : null;
+        return manager == null ? all : manager.getApplicationLocales().toLanguageTags() + "," + all;
     }
 
     /** The one from the settings, or else the model. */

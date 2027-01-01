@@ -21,11 +21,17 @@ public final class MainActivity extends GpuiActivity {
     private static final Rational TALLEST = new Rational(100, 239);
 
     private static MainActivity current;
+    private static boolean isInFront;
     /** The shape of the video, or null while there should be no small window. */
     private static Rational shape;
 
     static MainActivity current() {
         return current;
+    }
+
+    /** Whether the person can touch the app. Not so in the small window, or below something of Android's own. */
+    static boolean isInFront() {
+        return isInFront;
     }
 
     /** Runs this on the main thread, if the app has a window. */
@@ -42,6 +48,7 @@ public final class MainActivity extends GpuiActivity {
         super.onCreate(state);
         current = this;
         applyShape();
+        Updates.onOpened(this);
         // After a rotation or a return, the intent is still the old one.
         if (state == null) {
             receive(getIntent());
@@ -56,9 +63,23 @@ public final class MainActivity extends GpuiActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        isInFront = true;
+        Updates.onFront();
+    }
+
+    @Override
+    protected void onPause() {
+        isInFront = false;
+        super.onPause();
+    }
+
+    @Override
     protected void onActivityResult(int request, int result, Intent intent) {
         super.onActivityResult(request, result, intent);
         Files.onResult(getApplicationContext(), request, result, intent);
+        Updates.onResult(getApplicationContext(), request);
     }
 
     private void receive(Intent intent) {

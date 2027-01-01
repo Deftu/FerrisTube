@@ -9,7 +9,8 @@ use anyhow::{Context, Result};
 
 pub use events::{Event, Topic, listen};
 pub use java::{
-    Argument, call_static, call_static_bool, call_static_bytes, call_static_ints, call_static_text, class, with_env,
+    Argument, call_static, call_static_bool, call_static_bytes, call_static_ints, call_static_long, call_static_text,
+    class, with_env,
 };
 pub use jni;
 

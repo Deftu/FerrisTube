@@ -36,6 +36,9 @@ pub enum Topic {
     Listening = 8,
     // What the person picked. The number is 0 for nothing, 1 for the path of a copy, and 2 for words that say what is wrong.
     Picked = 9,
+    // How the installation of a new version goes. The number is Android's status, or one of `Updates.java`, the text
+    // Android's own explanation.
+    Updates = 10,
 }
 
 #[derive(Clone, Debug)]

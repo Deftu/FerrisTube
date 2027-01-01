@@ -125,6 +125,10 @@ pub fn call_static_bool(class: &'static str, method: &str, arguments: &[Argument
     call(class, method, "Z", arguments, |_, value| value.z())
 }
 
+pub fn call_static_long(class: &'static str, method: &str, arguments: &[Argument<'_>]) -> Result<i64> {
+    call(class, method, "J", arguments, |_, value| value.j())
+}
+
 pub fn call_static_text(class: &'static str, method: &str, arguments: &[Argument<'_>]) -> Result<Option<String>> {
     call(class, method, "Ljava/lang/String;", arguments, |env, value| {
         let text = value.l()?;

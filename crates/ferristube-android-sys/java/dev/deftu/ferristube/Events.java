@@ -12,6 +12,7 @@ final class Events {
     static final int FACING = 7;
     static final int LISTENING = 8;
     static final int PICKED = 9;
+    static final int UPDATES = 10;
 
     private Events() {}
 

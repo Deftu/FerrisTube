@@ -67,6 +67,7 @@ use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Transition;
 use ferristube_ui::theme::Theme;
 use ferristube_wasm::Decision;
+use futures::future::{OptionFuture, join};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, SharedString, Subscription, Task, Window, WindowAppearance, px};
 
@@ -534,8 +535,17 @@ impl Player {
         }
     }
 
+    // Whether music starts at the beginning while other videos go on where they were left.
+    fn restarts_music(cx: &App) -> bool {
+        let settings = cx.global::<Settings>();
+        settings.resumes && !settings.playback.continues_music
+    }
+
     fn load(&mut self, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone() else { return };
+        if video.facts.is_music {
+            self.left_off.learn(&video.id, true);
+        }
         let is_expected = self.coming.take_expected();
         self.stop();
         self.stage = Stage::Loading;
@@ -549,6 +559,7 @@ impl Player {
         let rows = self.allowed_rows(cx);
         let (youtube, id, hdr) = (self.backend.youtube.clone(), video.id.clone(), self.hdr);
         let audio = self.audio_wish(cx);
+        let left_off = (self.start <= 0.0 && Self::restarts_music(cx)).then(|| self.left_off.clone());
         let prepared = self.prepared.take().filter(|(prepared, _)| **prepared == *id).map(|(_, prepared)| prepared);
         let load = self.backend.run(async move {
             match prepared {
@@ -561,7 +572,11 @@ impl Player {
         });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = match load.await {
-                Ok(prepared) => Ok(consult(&this, prepared, is_expected, cx).await),
+                Ok(prepared) => {
+                    let executor = cx.background_executor().clone();
+                    let kind = left_off.map(|left_off| left_off.settle(&prepared.loaded.player, executor));
+                    Ok(join(consult(&this, prepared, is_expected, cx), OptionFuture::from(kind)).await.0)
+                }
                 Err(error) => Err(error),
             };
             let _ = this.update(cx, |this, cx| {
@@ -587,7 +602,7 @@ impl Player {
         // A link with a time knows better.
         if let Some(start) = decision.start.filter(|_| self.start <= 0.0 && found.live.is_none()) {
             self.start = start;
-        } else if self.start <= 0.0 && found.live.is_none() && cx.global::<Settings>().resumes {
+        } else if self.start <= 0.0 && found.live.is_none() && self.goes_on_from_place(&found.video_id, cx) {
             self.start = self.left_off.start(&found.video_id, found.duration, found.left_at);
         }
         if found.is_live() {
@@ -639,6 +654,10 @@ impl Player {
         self.start_wanted_part(cx);
         self.next_ad(cx);
         Ok(())
+    }
+
+    fn goes_on_from_place(&self, id: &str, cx: &App) -> bool {
+        cx.global::<Settings>().resumes && !(Self::restarts_music(cx) && self.left_off.is_music(id) == Some(true))
     }
 
     // Ends what plays, and keeps where the player is.

@@ -79,6 +79,7 @@ const SETTINGS: &[Setting] = &[
     setting!("playback.picture.saturation", playback.picture.saturation, |value| part(value, 2)),
     setting!("playback.picture.sharpness", playback.picture.sharpness, |value| part(value, 3)),
     setting!("playback.prefers_original_audio", playback.prefers_original_audio, any),
+    setting!("playback.continues_music", playback.continues_music, any),
     setting!("playback.shows_time_left", playback.shows_time_left, any),
     setting!("playback.stops_at_end", playback.stops_at_end, any),
     setting!("playback.starts_in_theater", playback.starts_in_theater, any),

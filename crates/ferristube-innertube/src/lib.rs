@@ -31,6 +31,7 @@ mod history;
 mod info_cards;
 mod info_panel;
 mod json;
+mod like_animation;
 mod link;
 mod live;
 mod live_chat;
@@ -107,6 +108,7 @@ pub use guide::{Guide, GuideEntry, GuideIcon, GuideSection, GuideTarget, Subscri
 pub use history::{FeedbackToken, History, HistoryAction, HistoryLink, HistorySearch, HistorySwitch, HistoryTools};
 pub use info_cards::{InfoCard, InfoCards, InfoLink, Teaser};
 pub use info_panel::{InfoPanel, Making};
+pub use like_animation::LikeAnimation;
 pub use link::{PageLink, page_link, video_id};
 pub use live::{Live, LiveLatency, LiveSession, LiveState, LiveStream, Reminder, Upcoming};
 pub use live_chat::{

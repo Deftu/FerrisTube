@@ -1,7 +1,7 @@
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{Div, ElementId, FontWeight, Role, SharedString, Stateful, Toggled, div, px, white};
+use gpui::{Div, ElementId, FontWeight, Role, SharedString, Stateful, Toggled, div, px, unread, white};
 
 use crate::press::Touchable;
 pub const SIDE: f32 = 16.0;
@@ -48,6 +48,15 @@ pub fn value(text: impl Into<SharedString>, theme: &Theme) -> Div {
 
 pub fn leads(row: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
     row.child(Icon::Forward.view(20.0, theme.text_secondary))
+}
+
+// A row that only does something while another one is on. What was chosen stays to be seen.
+pub fn dependent(id: &'static str, row: Stateful<Div>, is_active: bool) -> Stateful<Div> {
+    let place = div().id(id).relative();
+    if is_active {
+        return place.child(row);
+    }
+    place.child(unread(row.opacity(OFF), true)).child(div().id("off").absolute().inset_0().block_mouse_except_scroll())
 }
 
 pub fn switch_row(

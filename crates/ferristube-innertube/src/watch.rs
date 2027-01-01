@@ -12,11 +12,15 @@ use crate::feed::Chip;
 use crate::info_cards::InfoCards;
 use crate::info_panel::{InfoPanel, Making};
 use crate::json::{array, find, find_all, image, number, text};
+use crate::like_animation::LikeAnimation;
 use crate::most_replayed::MostReplayed;
 use crate::on_website::OnWebsite;
 use crate::playlist::PlaylistPanel;
 use crate::rich_text::RichText;
 use crate::share::share_code;
+
+// How YouTube begins the description of the songs that it uploads itself, in every language.
+const SONG_BY_YOUTUBE: &str = "Provided to YouTube by ";
 
 #[derive(Clone, Debug, Default)]
 pub struct Watch {
@@ -41,6 +45,7 @@ pub struct Watch {
     // Reads like "953 thousand likes".
     pub likes_in_words: Option<String>,
     pub like_status: LikeStatus,
+    pub like_animation: Option<LikeAnimation>,
     pub channel: Channel,
     // Nothing when comments are turned off.
     pub comments: Option<String>,
@@ -221,6 +226,7 @@ impl Watch {
                 Some("DISLIKE") => LikeStatus::Disliked,
                 _ => LikeStatus::None,
             },
+            like_animation: LikeAnimation::read(response),
             channel: Channel::read(secondary),
             comments: comments_section(&page["results"])
                 .and_then(|section| Some(find(section, "token")?.as_str()?.to_owned())),
@@ -241,6 +247,12 @@ impl Watch {
             transcript: find(panels, "videoDescriptionTranscriptSectionRenderer")
                 .and_then(|section| text(&find(section, "globalConfiguration")?["params"])),
         }
+    }
+
+    // A song or a music video, however long, as far as this page shows it in every language.
+    pub fn is_music(&self) -> bool {
+        self.like_animation.as_ref().is_some_and(|animation| animation.theme == "music")
+            || self.description.text.starts_with(SONG_BY_YOUTUBE)
     }
 }
 

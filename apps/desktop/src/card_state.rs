@@ -22,6 +22,8 @@ pub struct CardState {
     pub dismissals: Vec<Dismissal>,
     // How far YouTube's red line goes, in seconds.
     pub left_at: Option<f64>,
+    // It has the note of music on its picture.
+    pub is_music: bool,
     pub is_hovered: Cell<bool>,
     pub is_saved: Cell<bool>,
     pub is_queued: Cell<bool>,

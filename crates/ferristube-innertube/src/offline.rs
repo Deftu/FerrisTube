@@ -94,6 +94,7 @@ impl Player {
             title: video.title,
             duration: video.duration,
             left_at: None,
+            is_music: false,
             videos: video.quality.is_some().then_some(picture).into_iter().collect(),
             hdr_videos: Vec::new(),
             other_videos: Vec::new(),

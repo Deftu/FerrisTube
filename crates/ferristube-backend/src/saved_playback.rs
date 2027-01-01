@@ -22,6 +22,8 @@ pub struct SavedPlayback {
     pub picture: Filters,
     // Instead of a dub that YouTube made and picked.
     pub prefers_original_audio: bool,
+    // Whether songs and music videos start where they were left, too. Only counts if other videos do.
+    pub continues_music: bool,
     pub shows_time_left: bool,
     pub stops_at_end: bool,
     pub starts_in_theater: bool,
@@ -81,6 +83,7 @@ impl Default for SavedPlayback {
             speed: 1.0,
             picture: Filters::default(),
             prefers_original_audio: false,
+            continues_music: false,
             shows_time_left: false,
             stops_at_end: false,
             starts_in_theater: false,

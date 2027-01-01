@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ferristube_backend::downloads::is_unreachable;
-use ferristube_backend::{Backend, DislikeCount, unless_offline};
+use ferristube_backend::{Backend, DislikeCount, LeftOff, unless_offline};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
 use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
 use ferristube_ui::Replays;
@@ -334,6 +334,9 @@ impl Watch {
     fn show(&mut self, mut page: Found, cx: &mut Context<Self>) {
         let Some(video) = self.video.clone() else { return };
         let is_saved = self.is_saved;
+        if let Some(left_off) = cx.try_global::<LeftOff>().filter(|_| !is_saved) {
+            left_off.learn(&video.id, page.is_music());
+        }
         self.comments.update(cx, |comments, cx| match is_saved {
             // What was saved with a video says nothing about them.
             true => comments.give_up(cx),

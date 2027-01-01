@@ -69,6 +69,7 @@ use crate::exact_dates::ExactDates;
 use crate::extensions::Extensions;
 use crate::find::drawn;
 use crate::info_cards::InfoCards;
+use crate::left_off::left_off;
 use crate::library::Subscriptions;
 use crate::navigation::{PageEvent, Place};
 use crate::notifications_panel::OpenComment;
@@ -437,6 +438,7 @@ impl WatchPage {
         });
         // It asks YouTube and others about the channel, which nobody may hear of for a download.
         if self.origin == Origin::YouTube {
+            left_off(cx).learn(&video_id, watch.is_music());
             self.context.update(cx, |context, cx| context.set(&watch, cx));
         }
         self.owner = Some((watch.channel.name.clone().into(), watch.channel.id.clone().into()));

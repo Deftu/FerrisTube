@@ -28,6 +28,8 @@ pub struct Player {
     pub duration: f64,
     // How far the account watched it, on any device.
     pub left_at: Option<f64>,
+    // Whether YouTube calls it a song or a music video. It often says nothing about one.
+    pub is_music: bool,
     pub videos: Vec<VideoFormat>,
     // Whoever plays these has to show HDR, or to fit it into SDR.
     pub hdr_videos: Vec<VideoFormat>,
@@ -150,6 +152,10 @@ impl Player {
             title: details["title"].as_str().unwrap_or_default().to_owned(),
             duration,
             left_at: number(&response["playerConfig"]["playbackStartConfig"]["startSeconds"]),
+            is_music: matches!(
+                details["musicVideoType"].as_str(),
+                Some("MUSIC_VIDEO_TYPE_ATV" | "MUSIC_VIDEO_TYPE_OMV" | "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
+            ),
             audio_tracks: AudioTrack::read_all(&response["streamingData"], &audios),
             captions: CaptionTracks::read(&response["captions"]),
             storyboard: Storyboard::read(&response["storyboards"], duration),

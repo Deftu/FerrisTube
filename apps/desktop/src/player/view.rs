@@ -14,6 +14,7 @@ use ferristube_player::{Options, Phase, Stats, Status};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_wasm::Decision;
+use futures::future::{OptionFuture, join};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Corners, Direction, EventEmitter, FocusHandle, HoverListenerMode,
@@ -263,6 +264,12 @@ pub struct PlayerView {
 
 impl EventEmitter<PlayerEvent> for PlayerView {}
 
+// Whether music starts at the beginning while other videos go on where they were left.
+pub(super) fn restarts_music(cx: &App) -> bool {
+    let settings = cx.global::<Settings>();
+    settings.resumes && !settings.playback.continues_music
+}
+
 impl PlayerView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         // Closing the window releases it, before the app quits.
@@ -390,6 +397,7 @@ impl PlayerView {
         let hdr = self.hdr;
         let audio = self.audio_wish(cx);
         let av1 = cx.global::<Settings>().playback.av1;
+        let left_off = (start <= 0.0 && restarts_music(cx)).then(|| self.left_off.clone());
         let load = self.backend.run(async move {
             match prepared {
                 Some(prepared) => Ok(prepared),
@@ -401,7 +409,11 @@ impl PlayerView {
         });
         self.load = Some(cx.spawn(async move |this, cx| {
             let loaded = match load.await {
-                Ok(prepared) => Ok(consult(&this, prepared, is_expected, cx).await),
+                Ok(prepared) => {
+                    let executor = cx.background_executor().clone();
+                    let kind = left_off.map(|left_off| left_off.settle(&prepared.loaded.player, executor));
+                    Ok(join(consult(&this, prepared, is_expected, cx), OptionFuture::from(kind)).await.0)
+                }
                 Err(error) => Err(error),
             };
             let _ = this.update(cx, |this, cx| {
@@ -533,7 +545,8 @@ impl PlayerView {
         if !self.keeps_place {
             self.left_off.clear(&self.backend);
         }
-        if start <= 0.0 && self.keeps_place && player.live.is_none() {
+        let starts_over = restarts_music(cx) && self.left_off.is_music(&player.video_id) == Some(true);
+        if start <= 0.0 && self.keeps_place && player.live.is_none() && !starts_over {
             self.start = self.left_off.start(&player.video_id, player.duration, player.left_at);
         }
         self.start

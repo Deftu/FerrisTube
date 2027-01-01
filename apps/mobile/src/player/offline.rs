@@ -43,14 +43,20 @@ impl Player {
         let Some(id) = self.video.as_ref().map(|video| video.id.clone()) else { return };
         let list = DownloadList::of(cx);
         let saved = id.parse().map(|id| list.read(cx).downloads().saved(id));
-        let account = self.ask_account(&id, cx);
+        let (account, restarts_music) = (self.ask_account(&id, cx), Self::restarts_music(cx));
         self.load = Some(cx.spawn(async move |this, cx| {
             let saved = match saved {
                 Ok(saved) => saved.await,
                 Err(problem) => Err(problem),
             };
+            let is_music = saved.as_ref().is_ok_and(|saved| saved.info.is_music());
+            // Nobody waits for a place that doesn't count.
+            let account = account.filter(|_| !(is_music && restarts_music));
             let left_at = OptionFuture::from(account).await.flatten();
             let _ = this.update(cx, |this, cx| {
+                if is_music {
+                    this.left_off.learn(&id, true);
+                }
                 if let Some(left_at) = left_at {
                     this.left_off.hint(&id, left_at);
                 }
@@ -87,7 +93,7 @@ impl Player {
     fn begin_saved(&mut self, saved: Saved, cx: &mut Context<Self>) -> Result<()> {
         let Offline { player, video, audio } = Offline::new(&saved)?;
         self.place_owner = self.left_off.owner();
-        if self.start <= 0.0 && cx.global::<Settings>().resumes {
+        if self.start <= 0.0 && self.goes_on_from_place(&player.video_id, cx) {
             self.start = self.left_off.start(&player.video_id, player.duration, None);
         }
         let options = Options {

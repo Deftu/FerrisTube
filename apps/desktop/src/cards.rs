@@ -217,6 +217,7 @@ impl VideoCard {
         let left_at = video.progress.zip(length).map(|(share, length)| f64::from(share) * f64::from(length));
         let mut state = CardState::new(queued, can_play, video.dismissals);
         state.left_at = left_at;
+        state.is_music = video.is_music;
         Self {
             video_id,
             title: facts.title.clone(),
@@ -365,6 +366,9 @@ impl Subject {
             let left_off = cx.try_global::<LeftOff>().filter(|_| cx.global::<Settings>().resumes);
             if let Some((left_off, left_at)) = left_off.zip(state.left_at) {
                 left_off.hint(video_id, left_at);
+            }
+            if let Some(left_off) = left_off.filter(|_| state.is_music) {
+                left_off.learn(video_id, true);
             }
             // The preview began at the start, which isn't where the person was.
             let goes_on = state.left_at.is_none() && !left_off.is_some_and(|left_off| left_off.knows(video_id));

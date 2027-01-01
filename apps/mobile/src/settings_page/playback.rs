@@ -9,7 +9,7 @@ use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{App, Context, Div, SharedString, Stateful, Window, div, px};
 
-use super::rows::{SIDE, leads, row, value};
+use super::rows::{SIDE, dependent, leads, row, value};
 use super::{Field, Place, SettingsPage, field};
 use crate::player::{SPEEDS, speed_label};
 use crate::settings::{Background, ByItself, Settings};
@@ -18,7 +18,7 @@ use crate::tools::Tools;
 use crate::top_bar::icon_button;
 
 // Of the rows that are always there.
-const AFTER_BACKGROUND: usize = 9;
+const AFTER_BACKGROUND: usize = 10;
 
 fn name(quality: Option<u32>) -> SharedString {
     quality.map_or("Auto".into(), |rows| format!("{rows}p").into())
@@ -149,6 +149,17 @@ impl SettingsPage {
                 cx,
             ),
             Self::toggle("resumes", "Continue where you left off", None, field!(resumes), cx),
+            dependent(
+                "continues-music-row",
+                Self::toggle(
+                    "continues-music",
+                    "Continue music too",
+                    Some("Songs and music videos"),
+                    field!(playback.continues_music),
+                    cx,
+                ),
+                cx.global::<Settings>().resumes,
+            ),
             Self::toggle("autoplay", "Autoplay", None, field!(autoplay), cx),
             Self::render_trailers(theme, cx),
             Self::render_background(theme, cx),

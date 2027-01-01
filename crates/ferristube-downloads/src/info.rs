@@ -44,7 +44,9 @@ pub struct Info {
     pub channels: Vec<Creator>,
     // Reads like "Some Channel and 3 more", if there are several.
     pub credit: Option<String>,
+    // In the language that YouTube had for the person then.
     pub category: Option<String>,
+    pub(crate) is_music: bool,
     pub keywords: Vec<String>,
     pub chapters: Vec<Chapter>,
     pub broadcast: Option<Broadcast>,
@@ -198,6 +200,11 @@ fn is_time(time: f64) -> bool {
 }
 
 impl Info {
+    // A song or a music video. Not every download knows it of itself.
+    pub fn is_music(&self) -> bool {
+        self.is_music || self.category.as_deref() == Some("Music")
+    }
+
     // What a file says can be anything. What makes no sense is left out.
     pub(crate) fn check(&mut self) {
         self.description.check();
@@ -257,6 +264,7 @@ impl Info {
         keep(&mut self.published, old.published);
         keep(&mut self.dislikes, old.dislikes);
         keep(&mut self.category, old.category);
+        self.is_music |= old.is_music;
         keep(&mut self.broadcast, old.broadcast);
         keep(&mut self.is_age_limited, old.is_age_limited);
         keep(&mut self.language, old.language);

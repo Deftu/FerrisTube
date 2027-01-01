@@ -17,6 +17,7 @@ pub fn read_details(page: Watch, facts: VideoFacts, player: &Player, missing: Ve
     let day = facts.published.as_deref().and_then(|time| time.get(..10)?.parse::<Date>().ok());
     let day = day.or(page.published);
     let time = |time: Option<String>| time.and_then(|time| time.parse::<Timestamp>().ok());
+    let is_music = page.is_music() || player.is_music;
     let chapters = page.chapters.into_iter().map(|chapter| Chapter {
         title: chapter.title,
         start: chapter.start,
@@ -38,6 +39,7 @@ pub fn read_details(page: Watch, facts: VideoFacts, player: &Player, missing: Ve
         credit: page.channel.credit.clone(),
         channels: creators(&page.channel, facts.handle),
         category: facts.category,
+        is_music,
         keywords: facts.keywords,
         chapters: chapters.collect(),
         broadcast: facts.broadcast.map(|broadcast| Broadcast {

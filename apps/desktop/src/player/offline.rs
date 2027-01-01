@@ -13,7 +13,7 @@ use gpui::prelude::*;
 use gpui::{App, Context, Img, ObjectFit, SharedString, img};
 use tokio::time::timeout;
 
-use super::view::{Content, PlayerView, Stage};
+use super::view::{Content, PlayerView, Stage, restarts_music};
 use crate::downloads::DownloadList;
 use crate::settings::Settings;
 use crate::streamer::{Streamer, is_title_covered};
@@ -54,7 +54,7 @@ impl PlayerView {
         let list = DownloadList::of(cx);
         let id = video_id.parse();
         let account = if is_instead { None } else { self.ask_account(&video_id, start, cx) };
-        let asked = video_id.clone();
+        let (asked, restarts_music) = (video_id.clone(), restarts_music(cx));
         self.offline = Some(Offline { video: None, is_instead, title: None });
         self.prepare(video_id, start, cx);
         let saved = id.map(|id| list.read(cx).downloads().saved(id));
@@ -63,8 +63,14 @@ impl PlayerView {
                 Ok(saved) => saved.await,
                 Err(problem) => Err(problem),
             };
+            let is_music = saved.as_ref().is_ok_and(|saved| saved.info.is_music());
+            // Nobody waits for a place that doesn't count.
+            let account = account.filter(|_| !(is_music && restarts_music));
             let left_at = OptionFuture::from(account).await.flatten();
             let _ = this.update(cx, |this, cx| {
+                if is_music {
+                    this.left_off.learn(&asked, true);
+                }
                 if let Some(left_at) = left_at {
                     this.left_off.hint(&asked, left_at);
                 }

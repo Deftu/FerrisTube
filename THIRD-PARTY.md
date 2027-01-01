@@ -102,7 +102,7 @@ They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifica
 
 - Source: <https://github.com/google/fonts>, `ofl/roboto` and `ofl/robotocondensed`
 - Licence: [OFL-1.1](licenses/OFL-1.1-Roboto.txt)
-- Copyright 2011 The Roboto Project Authors (<https://github.com/googlefonts/roboto-classic>)
+- Copyright 2011 The Roboto Project Authors (<https://github.com/googlefonts/roboto-3-classic>)
 - Where: `crates/ferristube-look/assets/fonts`
 
 The files are single weights cut out of the variable fonts: Roboto 400, 500 and 700, and Roboto Condensed 600.

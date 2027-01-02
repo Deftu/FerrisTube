@@ -59,7 +59,7 @@ The phone app has Return YouTube Dislike, SponsorBlock, DeArrow, Tidy up and Amb
 
 ### Streamer mode
 
-Streamer mode replaces your name, handle, email and picture with "You". It covers Home, Subscriptions, history, playlists and downloads until you click "Show", and hides private titles, search suggestions and notifications. You can switch it by hand or have it turn on while OBS or Streamlabs is running. To notice that, FerrisTube checks the names of running programs every few seconds.
+Streamer mode replaces your name, handle, email and picture with "You". It covers Home, Subscriptions, history, playlists and downloads until you click "Show", and hides private titles, search suggestions and notifications. You can choose what it hides before you turn it on. You can switch it by hand or have it turn on while OBS or Streamlabs is running. To notice that, FerrisTube checks the names of running programs every few seconds.
 
 It doesn't cover Google's sign-in page, so don't add an account while you're live.
 

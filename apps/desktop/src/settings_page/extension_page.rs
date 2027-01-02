@@ -39,7 +39,8 @@ impl SettingsPage {
     ) -> Div {
         let is_on = is_on(info, &cx.global::<Settings>().extensions);
         let name = SharedString::from(format!("Use {}", info.name));
-        let hint = (!is_on && !info.options.is_empty()).then_some("Turn it on to change its options.");
+        let hint = (!is_on && !info.options.is_empty())
+            .then_some("It's off. What you choose below counts once you turn it on.");
         let switch = self
             .switch_row(MAIN_SWITCH, name, hint, is_on, true, theme, cx)
             .text_size(px(16.0))
@@ -53,8 +54,8 @@ impl SettingsPage {
             .when(is_on && info.id == OVERLAY.id, |page| {
                 page.children(Self::render_overlay_preview(theme, cx)).children(self.render_overlay_address(theme, cx))
             })
-            .when(!info.options.is_empty(), |page| page.child(self.render_options(info, is_on, theme, window, cx)))
-            .when(is_on && info.id == TIDY.id, |page| page.child(self.render_show_everything(theme, cx)))
+            .when(!info.options.is_empty(), |page| page.child(self.render_options(info, theme, window, cx)))
+            .when(info.id == TIDY.id, |page| page.child(self.render_show_everything(theme, cx)))
     }
 
     fn render_streamer_now(&self, theme: &Theme, cx: &Context<Self>) -> Div {

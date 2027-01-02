@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::SettingsPage;
-use super::extension_page::MAIN_SWITCH;
+use super::extension_page::{ADDRESS, STREAMER_NOW};
 use crate::extensions::{Choices, Extensions, is_on};
 use crate::motion::{VANISH, paced};
 use crate::settings::Settings;
@@ -43,9 +43,10 @@ impl SettingsPage {
         let is_active = extension.is_none_or(|info| {
             let saved = &cx.global::<Settings>().extensions;
             let is_available = |choices: &Choices| cx.global::<Extensions>().is_available(info, id, &choices.options);
-            is_on(info, saved) && saved.get(info.id).is_none_or(is_available)
+            let needs_extension = [STREAMER_NOW.0, ADDRESS.0].contains(&id);
+            (!needs_extension || is_on(info, saved)) && saved.get(info.id).is_none_or(is_available)
         });
-        let can_focus = setting.has_control && (is_active || id == MAIN_SWITCH);
+        let can_focus = setting.has_control && is_active;
 
         let focus = cx.focus_handle().tab_index(0).tab_stop(true);
         let has_field = |info: &Info| {

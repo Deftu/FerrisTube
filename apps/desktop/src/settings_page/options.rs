@@ -1,16 +1,13 @@
 use ferristube_extension::{Choice, Info, Kind, OptionInfo, Options, Value};
 use gpui::prelude::*;
-use gpui::{
-    AnimationExt, AnimationPhase, AnyElement, App, Context, Div, KeyDownEvent, SharedString, SpringAnimation, Window,
-    div,
-};
+use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Window, div};
 
 use super::SettingsPage;
 use super::list::ListRow;
 use super::rows::{card, dependent, heading, row};
 use super::secret::SecretRow;
 use crate::extensions::Extensions;
-use crate::form::{GLIDE, dropdown, focusable, menu, menu_entry, slider};
+use crate::form::{dropdown, focusable, menu, menu_entry, slider};
 use crate::page_direction::arrow_key;
 use crate::settings::Settings;
 use crate::slider::Slide;
@@ -37,10 +34,10 @@ impl SettingsPage {
         cx.notify();
     }
 
+    // All of them can be changed while the extension is off, and count once it's on.
     pub(super) fn render_options(
         &self,
         info: &'static Info,
-        is_active: bool,
         theme: &Theme,
         window: &Window,
         cx: &Context<Self>,
@@ -54,21 +51,13 @@ impl SettingsPage {
                 _ => heading("Options", None, theme),
             };
             div().child(title).child(card(theme).children(group.iter().filter_map(|option| {
-                let is_available = cx.global::<Extensions>().is_available(info, option.id, options);
-                let shown = Shown { info, option, options, is_active: is_active && is_available };
+                let is_active = cx.global::<Extensions>().is_available(info, option.id, options);
+                let shown = Shown { info, option, options, is_active };
                 let row = self.render_option(shown, theme, window, cx)?;
-                // All of them are grey already while the extension is off.
-                Some(dependent(row, is_available || !is_active))
+                Some(dependent(row, is_active))
             })))
         });
-        let groups = div().children(groups).with_spring(
-            "options",
-            SpringAnimation::new(GLIDE).to(AnimationPhase::from(is_active)),
-            |groups, phase| groups.opacity(phase.interpolate_clamped(INACTIVE, 1.0)),
-        );
-        div().relative().child(groups).when(!is_active, |groups| {
-            groups.child(div().id("inactive").absolute().inset_0().block_mouse_except_scroll())
-        })
+        div().children(groups)
     }
 
     fn render_option(&self, shown: Shown, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {

@@ -11,11 +11,11 @@ use ferristube_wasm::Broken;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Autocapitalize, Context, Div, Entity, Role, SharedString, Stateful, Subscription, TextInputAction,
-    TextInputConfiguration, Window, div, img, px, unread,
+    TextInputConfiguration, Window, div, img, px,
 };
 
 use super::rows::{OFF, SIDE, heading, leads, row, switch_row, value};
-use super::{Place, SettingsEvent, SettingsPage};
+use super::{COUNTS_ONCE_ON, Place, SettingsEvent, SettingsPage};
 use crate::destination::{Destination, PageEvent};
 use crate::field::{SUBMITS, Submit, menu_area};
 use crate::letters::{Grows, around};
@@ -189,7 +189,8 @@ impl SettingsPage {
         let Some(extension) = self.extension(cx) else { return div() };
         let manifest = &extension.manifest;
         let (id, is_on) = (extension.id.clone(), extension.is_on);
-        let switch = switch_row("extension", extension.name.clone(), None, is_on, theme).on_click(move |_, _, cx| {
+        let note = (!is_on && !extension.info.options.is_empty()).then_some(COUNTS_ONCE_ON);
+        let switch = switch_row("extension", extension.name.clone(), note, is_on, theme).on_click(move |_, _, cx| {
             UserExtensions::of(cx).update(cx, |extensions, cx| extensions.turn(&id, !is_on, cx));
         });
         let trouble = extension.trouble.clone().map(|trouble| {
@@ -294,13 +295,7 @@ impl SettingsPage {
         let options = Tools::options(info, cx);
         let title = (!matches!(first.kind, Kind::Heading)).then(|| heading("Options"));
         let rows = info.options.iter().map(|option| self.render_extension_option(info, option, options, theme, cx));
-        let rows = div().relative().children(title).children(rows);
-        if extension.is_on {
-            return Some(rows);
-        }
-        // Whatever was chosen stays to be seen, but only counts once it's on.
-        let cover = div().id("off").absolute().inset_0().block_mouse_except_scroll();
-        Some(div().relative().child(unread(rows.opacity(OFF), true)).child(cover))
+        Some(div().children(title).children(rows))
     }
 
     fn render_extension_option(

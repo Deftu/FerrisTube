@@ -67,6 +67,9 @@ static TOOLS: [Tool; 5] = [
 
 const TIDY_UP: usize = 3;
 
+// Below the switch of a tool that is off.
+const COUNTS_ONCE_ON: &str = "It's off. What you choose below counts once you turn it on.";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
     Main,
@@ -273,15 +276,17 @@ impl SettingsPage {
 
     fn render_tool(&self, tool: &'static Tool, theme: &Theme, cx: &Context<Self>) -> Div {
         let (info, is_on) = (tool.info, Tools::is_on(tool.info, cx));
-        let switch = switch_row("tool", tool.name.into(), None, is_on, theme).on_click(move |_, _, cx| {
-            Tools::change(info, |choices| choices.is_on = Some(!is_on), cx);
-            cx.refresh_windows();
-        });
+        let switch = switch_row("tool", tool.name.into(), (!is_on).then_some(COUNTS_ONCE_ON), is_on, theme).on_click(
+            move |_, _, cx| {
+                Tools::change(info, |choices| choices.is_on = Some(!is_on), cx);
+                cx.refresh_windows();
+            },
+        );
         let credit = info.credit.map(|(_, address)| {
             leads(row("credit", "Website".into(), None, theme), theme)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Go(Destination::Outside(address.into())))))
         });
-        div().child(switch).child(self.render_options(info, tool.has, is_on, theme, cx)).children(credit)
+        div().child(switch).child(self.render_options(info, tool.has, theme, cx)).children(credit)
     }
 
     fn offer_appearance(cx: &mut Context<Self>) {

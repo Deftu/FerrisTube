@@ -4,10 +4,10 @@ use ferristube_extension::{Entry as Listed, Info, Kind, OptionInfo, Options, Val
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, Window, div, px, unread};
+use gpui::{AnyElement, App, Context, Div, KeyDownEvent, SharedString, Stateful, Window, div, px};
 
 use super::SettingsPage;
-use super::rows::{OFF, SIDE, heading, row, switch_row, value};
+use super::rows::{SIDE, heading, row, switch_row, value};
 use super::words::{Words, note, steps};
 use crate::letters::{are_large, around};
 use crate::sheet::{Entry, Menu};
@@ -21,12 +21,11 @@ impl SettingsPage {
         cx.refresh_windows();
     }
 
-    // `has` says which options there are on a phone.
+    // `has` says which options there are on a phone. They can be changed while the tool is off, and count once it's on.
     pub(super) fn render_options(
         &self,
         info: &'static Info,
         has: fn(&str) -> Option<Words>,
-        is_active: bool,
         theme: &Theme,
         cx: &Context<Self>,
     ) -> Div {
@@ -42,15 +41,7 @@ impl SettingsPage {
             let title = title.and_then(|title| has(title.id)).map(|words| heading(words.name));
             (!rows.is_empty()).then(|| div().children(title).children(rows))
         });
-        let groups = div().relative().children(groups.collect::<Vec<_>>());
-        if is_active {
-            return groups;
-        }
-        // Whatever was chosen stays to be seen, but only counts once the tool is on.
-        div()
-            .relative()
-            .child(unread(groups.opacity(OFF), true))
-            .child(div().id("off").absolute().inset_0().block_mouse_except_scroll())
+        div().children(groups.collect::<Vec<_>>())
     }
 
     fn render_option(

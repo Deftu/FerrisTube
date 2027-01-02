@@ -305,7 +305,7 @@ impl SettingsPage {
             .child(div().pt_4().flex().flex_col().gap_1().children(permissions))
             .children(self.render_own_choices(extension, theme, window, cx))
             .when(!extension.info.options.is_empty(), |view| {
-                view.child(self.render_options(extension.info, extension.is_on, theme, window, cx))
+                view.child(self.render_options(extension.info, theme, window, cx))
             })
             .child(
                 div()

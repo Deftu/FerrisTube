@@ -2897,6 +2897,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferristube-lottie"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "ferristube-media-sys"
 version = "0.2.0"
 dependencies = [
@@ -3256,8 +3265,10 @@ dependencies = [
  "ferristube-gpui-sys",
  "ferristube-innertube",
  "ferristube-look",
+ "ferristube-lottie",
  "futures",
  "gpui",
+ "image",
  "jiff 1.1.1",
  "log",
  "reqwest",

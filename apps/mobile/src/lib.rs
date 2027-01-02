@@ -87,6 +87,7 @@ use ferristube_links_sys::{Start, claim};
 use ferristube_phone_sys::{Folders, HAS_STORES, is_published, phone_app, say_cannot_draw, self_update};
 use ferristube_ui::fonts;
 use ferristube_ui::icons::Assets;
+use ferristube_ui::like_motion::LikeAnimations;
 use ferristube_update::{KEYS, RELEASES, Source, Version, client_builder};
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::prelude::*;
@@ -177,6 +178,7 @@ pub fn prepare(backend: Backend, client: Client, folders: Folders, cx: &mut App)
     ferristube_log::detail_until(cx.global::<Settings>().detailed_log_until);
     Language::follow(cx);
     KnownWords::start(words, cx);
+    LikeAnimations::start(cx);
     Tools::start(&client, cx);
     UserExtensions::start(cx);
     cx.set_global(Unseen::default());

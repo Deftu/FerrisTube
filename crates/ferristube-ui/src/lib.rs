@@ -8,6 +8,7 @@ mod create;
 pub mod downloads;
 mod film;
 pub mod images;
+pub mod like_motion;
 mod playlist;
 mod replays;
 pub mod rich_text;

@@ -97,7 +97,12 @@ impl WatchPage {
                 .flex()
                 .gap(px(GAP))
                 .when(has_likes, |row| {
-                    let like = quick_action("quick-like", like_icon, likes).on_click(rate(LikeStatus::Liked));
+                    let film = details.like_motion.film(true, cx).filter(|_| details.like_status == LikeStatus::Liked);
+                    let like_icon = match film {
+                        Some(film) => film.view(ICON, shaded(Icon::Like), shaded(like_icon)),
+                        None => shaded(like_icon).into_any_element(),
+                    };
+                    let like = quick_button("quick-like", like_icon, likes).on_click(rate(LikeStatus::Liked));
                     let dislike = quick_action(
                         "quick-dislike",
                         dislike_icon,
@@ -141,10 +146,18 @@ fn over_video(id: &'static str) -> Stateful<Div> {
 }
 
 fn quick_action(id: &'static str, icon: Icon, label: impl Into<SharedString>) -> Stateful<Div> {
-    let shadow = |&(x, y): &(f32, f32)| {
-        let place = px((BUTTON - ICON) / 2.0);
-        div().absolute().left(place + px(x)).top(place + px(y)).child(icon.view(ICON, black(SHADOW)))
-    };
+    quick_button(id, shaded(icon), label)
+}
+
+fn shaded(icon: Icon) -> Div {
+    let shadow = |&(x, y): &(f32, f32)| div().absolute().left(px(x)).top(px(y)).child(icon.view(ICON, black(SHADOW)));
+    div().relative().flex_none().size(px(ICON)).children(AROUND.iter().map(shadow)).child(
+        // Above its shadows, which have places of their own.
+        div().relative().child(icon.view(ICON, white(1.0))),
+    )
+}
+
+fn quick_button(id: &'static str, icon: impl IntoElement, label: impl Into<SharedString>) -> Stateful<Div> {
     div()
         .id(id)
         .group(id)
@@ -159,6 +172,5 @@ fn quick_action(id: &'static str, icon: Icon, label: impl Into<SharedString>) ->
         .hover(|style| style.bg(white(0.1)))
         .active(|style| style.bg(white(0.2)))
         .tooltip(tooltip(label))
-        .children(AROUND.iter().map(shadow))
-        .child(icon.view(ICON, white(1.0)))
+        .child(icon)
 }

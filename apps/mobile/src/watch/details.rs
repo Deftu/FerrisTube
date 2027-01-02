@@ -6,6 +6,7 @@ use ferristube_backend::{Clicks, Word, word};
 use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as Found};
 use ferristube_tidy::Part;
 use ferristube_ui::Replays;
+use ferristube_ui::like_motion::LikeMotion;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, ImageSource, Role, ScrollHandle, SharedString, Stateful, div, px};
@@ -56,6 +57,7 @@ pub struct Details {
     likes: Option<SharedString>,
     likes_with_yours: Option<SharedString>,
     pub like_status: LikeStatus,
+    pub like_motion: LikeMotion,
     pub ratings: Clicks<LikeStatus>,
     pub hashtags: RichText,
     pub description: RichText,
@@ -130,6 +132,7 @@ impl Details {
             likes: found.likes.map(Into::into),
             likes_with_yours: found.likes_when_liked.map(Into::into),
             like_status: found.like_status,
+            like_motion: LikeMotion::new(found.like_animation),
             ratings: Clicks::new(found.like_status),
             hashtags: found.hashtags,
             description: found.description,

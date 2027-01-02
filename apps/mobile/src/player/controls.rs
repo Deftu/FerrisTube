@@ -210,9 +210,16 @@ impl Player {
             .rounded_full()
             .bg(black(GLASS))
             .when(!hides(Part::LikeButtons, cx), |row| {
-                let like = deed("full-like", like, word(Word::Like, cx), TOP_ICON, |watch, cx| {
-                    watch.rate(LikeStatus::Liked, cx)
-                });
+                let like = like.view(TOP_ICON, white(1.0));
+                let like = match self.watch.read(cx).like_film(true, cx) {
+                    Some(film) => film.view(TOP_ICON, Icon::Like.view(TOP_ICON, white(1.0)), like),
+                    None => like.into_any_element(),
+                };
+                let like = round_button("full-like", word(Word::Like, cx)).occlude().child(like);
+                let like = like.on_click(cx.listener(|this, _, _, cx| {
+                    this.watch.update(cx, |watch, cx| watch.rate(LikeStatus::Liked, cx));
+                    this.show_controls(cx);
+                }));
                 let dislike = deed("full-dislike", dislike, word(Word::Dislike, cx), TOP_ICON, |watch, cx| {
                     watch.rate(LikeStatus::Disliked, cx)
                 });

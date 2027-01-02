@@ -162,7 +162,8 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/elements/div.rs`: `aria_live` has a screen reader say an element's label when it appears or changes.
 - `src/view.rs`: while a screen reader is on, no view is drawn from its cache, as that adds nothing to the reader's tree.
 - `src/scene.rs`: `Change`, with `Window::with_change` and the element `changing`: quads, images and svgs fade, grow or
-  swell by themselves right before each present, as animated sprites do. `App::animation_clock` is their time.
+  swell by themselves right before each present, as animated sprites do. `App::animation_clock` is their time. With a
+  `Film`, an image shows one of its parts after another.
 - `src/gestures.rs`, `src/window.rs`: `PressEvent` says at once that a finger landed, and when it lets go, scrolls or
   rests. The mouse press of a tap only comes with its release, so `active` never shows on a touchscreen.
 - `src/elements/press.rs`, `src/elements/div.rs`: `pressed` lights an element up under the finger, as Android's ripple

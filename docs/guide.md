@@ -11,6 +11,7 @@ FerrisTube is laid out like YouTube, so most of it should be familiar. This page
 - [On your phone](#on-your-phone)
 - [Voice search](#voice-search)
 - [Tools in the player](#tools-in-the-player)
+- [Animations for likes](#animations-for-likes)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Updates](#updates)
 - [If something goes wrong](#if-something-goes-wrong)
@@ -149,6 +150,10 @@ It expects the language you've set for YouTube. You can choose another under Set
 | Keep the window on top | The same menu |
 
 "Tidy up" can hide any of them.
+
+## Animations for likes
+
+When you like a video about music, cooking, cats or another topic that YouTube has an animation for, the button plays it, as on YouTube. Shorts don't have one. It doesn't play if animations are turned off in FerrisTube or on your device. FerrisTube loads the animation from YouTube together with the video's page.
 
 ## Keyboard shortcuts
 

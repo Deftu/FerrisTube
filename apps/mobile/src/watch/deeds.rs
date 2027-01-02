@@ -5,7 +5,9 @@ use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
 use ferristube_phone_sys::{Haptic, haptic};
 use ferristube_text as text;
+use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
+use ferristube_ui::like_motion::LikeFilm;
 use gpui::{App, Context, SharedString, Window};
 use log::Level;
 
@@ -15,6 +17,7 @@ use crate::own_playlists::{OwnPlaylists, Request, Wish, Words};
 use crate::playlist_form::create_playlist;
 use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
+use crate::tools::hides;
 
 // Tells the sheets that ask for a playlist apart, also from those about a download, which count from 1.
 static SHEETS: AtomicU64 = AtomicU64::new(1 << 32);
@@ -25,6 +28,12 @@ impl Watch {
         self.details.as_ref().map_or(LikeStatus::None, |details| details.like_status)
     }
 
+    // While a like plays what YouTube has for it.
+    pub fn like_film(&self, is_on_dark: bool, cx: &App) -> Option<LikeFilm> {
+        let details = self.details.as_ref().filter(|_| !hides(Part::LikeButtons, cx))?;
+        details.like_motion.film(is_on_dark, cx).filter(|_| details.like_status == LikeStatus::Liked)
+    }
+
     pub fn rate(&mut self, wanted: LikeStatus, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else {
             let deed = if wanted == LikeStatus::Liked { Deed::Like } else { Deed::Dislike };
@@ -33,6 +42,7 @@ impl Watch {
         let (Some(details), Some(video)) = (&mut self.details, &self.video) else { return };
         let after = if details.like_status == wanted { LikeStatus::None } else { wanted };
         details.like_status = after;
+        details.like_motion.press(after == LikeStatus::Liked, cx);
         if after != LikeStatus::None {
             self.rated = Some((after, cx.animation_clock()));
             haptic(Haptic::Confirm);

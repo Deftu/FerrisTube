@@ -118,7 +118,8 @@ pub(crate) fn paint_press(
         let whole = Pixels::from(side.hypot(height));
         Growth { center, from: whole * SMALLEST, to: whole, since: press.began, lasts: GROW }
     });
-    let change = Change { since: press.since, lasts: press.lasts, opacity: (press.from, press.to), growth, swells: 0.0 };
+    let change =
+        Change { since: press.since, lasts: press.lasts, opacity: (press.from, press.to), growth, ..Change::default() };
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
         window.with_change(change, |window| {
             window.paint_quad(fill(bounds, look.color).corner_radii(corner_radii));

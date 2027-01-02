@@ -135,6 +135,7 @@ use ferristube_downloads::Disk;
 use ferristube_gpui_sys::{Showing, graphics, run_until_end, titlebar};
 use ferristube_innertube::YouTube;
 use ferristube_links_sys::{Claim, Registry, Start, claim};
+use ferristube_ui::like_motion::LikeAnimations;
 use ferristube_ui::{argb, fonts, icons, images, motion, text_input, theme};
 use ferristube_update::{Edition, KEYS, RELEASES, Source, TakenBack, Version};
 use ferristube_update_sys::{Begin, Copy, Finish, Sign, Update, Waiting, begin};
@@ -293,6 +294,7 @@ fn run() -> Result<()> {
         Feel::prepare(cx);
         Preferences::start(cx);
         KnownWords::start(words, cx);
+        LikeAnimations::start(cx);
         Secrets::start(Store::System, cx);
         Extensions::start(&client, &direct, cx);
         Links::start(Registry::SYSTEM, cx);

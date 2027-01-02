@@ -232,11 +232,42 @@ pub struct Change {
     pub growth: Option<Growth>,
     /// By how much of its size an svg gets larger on the way, before it's back at its own.
     pub swells: f32,
+    /// Shows the pictures in an image one after another. What is painted has to be the first one.
+    pub film: Option<Film>,
 }
 
 impl Default for Change {
     fn default() -> Self {
-        Self { since: Duration::ZERO, lasts: Duration::ZERO, opacity: (1.0, 1.0), growth: None, swells: 0.0 }
+        Self { since: Duration::ZERO, lasts: Duration::ZERO, opacity: (1.0, 1.0), growth: None, swells: 0.0, film: None }
+    }
+}
+
+/// Pictures of the same size in the rows of one image. Nothing shows before the first one.
+#[derive(Clone, Copy, Debug)]
+pub struct Film {
+    /// How many are beside each other.
+    pub columns: u32,
+    /// How many there are.
+    pub count: u32,
+    /// When the first one comes.
+    pub since: Duration,
+    /// How long each of them shows.
+    pub each: Duration,
+    /// Whether the last one stays.
+    pub holds: bool,
+}
+
+impl Film {
+    fn is_over(&self, now: Duration) -> bool {
+        now >= self.since + self.each * self.count
+    }
+
+    // The column and the row of the picture that shows now.
+    fn place(&self, now: Duration) -> Option<(u32, u32)> {
+        let time = now.checked_sub(self.since).filter(|_| self.holds || !self.is_over(now))?;
+        let index = (time.as_secs_f32() / self.each.as_secs_f32().max(0.001)) as u32;
+        let (index, columns) = (index.min(self.count.saturating_sub(1)), self.columns.max(1));
+        Some((index % columns, index / columns))
     }
 }
 
@@ -271,12 +302,30 @@ fn share(now: Duration, since: Duration, lasts: Duration) -> f32 {
 
 impl SceneChange {
     fn is_over(&self, now: Duration) -> bool {
-        let Change { since, lasts, growth, .. } = self.change;
-        now >= since + lasts && growth.is_none_or(|growth| now >= growth.since + growth.lasts)
+        let Change { since, lasts, growth, film, .. } = self.change;
+        now >= since + lasts
+            && growth.is_none_or(|growth| now >= growth.since + growth.lasts)
+            && film.is_none_or(|film| film.is_over(now))
+    }
+
+    // How long it looks the same. Nothing once it's over.
+    fn frame_interval(&self, now: Duration) -> Option<Duration> {
+        let Change { since, lasts, growth, film, .. } = self.change;
+        if self.is_over(now) {
+            return None;
+        }
+        let grows = growth.is_some_and(|growth| now < growth.since + growth.lasts);
+        if grows || (since..since + lasts).contains(&now) {
+            return Some(Duration::ZERO);
+        }
+        let begins = since.checked_sub(now).filter(|wait| !wait.is_zero() && !lasts.is_zero());
+        let film = film.filter(|film| !film.is_over(now));
+        let picture = film.map(|film| film.since.checked_sub(now).filter(|wait| !wait.is_zero()).unwrap_or(film.each));
+        Some(begins.into_iter().chain(picture).min().unwrap_or_default())
     }
 
     fn show(&self, primitive: Primitive, now: Duration) -> Primitive {
-        let Change { since, lasts, opacity: (from, to), growth, swells } = self.change;
+        let Change { since, lasts, opacity: (from, to), growth, swells, film } = self.change;
         let opacity = from + (to - from) * share(now, since, lasts);
         match primitive {
             Primitive::Quad(mut quad) => {
@@ -299,8 +348,18 @@ impl SceneChange {
                 }
                 Primitive::Quad(quad)
             }
-            Primitive::PolychromeSprite(sprite) => {
-                Primitive::PolychromeSprite(PolychromeSprite { opacity: sprite.opacity * opacity, ..sprite })
+            Primitive::PolychromeSprite(mut sprite) => {
+                sprite.opacity *= opacity;
+                match film.map(|film| film.place(now)) {
+                    Some(Some((column, row))) => {
+                        let Bounds { origin, size } = &mut sprite.tile.bounds;
+                        origin.x.0 += size.width.0 * column as i32;
+                        origin.y.0 += size.height.0 * row as i32;
+                    }
+                    Some(None) => sprite.opacity = 0.0,
+                    None => {}
+                }
+                Primitive::PolychromeSprite(sprite)
             }
             Primitive::MonochromeSprite(sprite) => {
                 let time = share(now, since, lasts);
@@ -409,9 +468,7 @@ impl Scene {
     /// its animations need a frame: `None` when nothing in it animates, and
     /// zero when an animation wants every frame.
     pub(crate) fn animation_frame_interval(&self, now: Duration) -> Option<Duration> {
-        if self.changing.iter().any(|changing| !changing.change.is_over(now)) {
-            return Some(Duration::ZERO);
-        }
+        let changing = self.changing.iter().filter_map(|changing| changing.change.frame_interval(now));
         self.animations
             .iter()
             .map(|animation| {
@@ -420,6 +477,7 @@ impl Scene {
                     .min_frame_interval()
                     .unwrap_or_default()
             })
+            .chain(changing)
             .min()
     }
 

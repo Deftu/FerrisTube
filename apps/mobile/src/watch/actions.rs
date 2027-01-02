@@ -6,6 +6,7 @@ use ferristube_links_sys::{CAN_SHARE, share};
 use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
+use ferristube_ui::like_motion::is_dark;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -41,16 +42,16 @@ impl Watch {
             let since = self.rated.filter(|(rating, _)| *rating == of)?.1;
             Some(Change { since, lasts: JUMP, swells: JUMP_SWELLS, ..Change::default() })
         };
-        let like = icon(
-            "like",
-            if is_liked { Icon::Liked } else { Icon::Like },
-            word(Word::Like, cx),
-            jump(LikeStatus::Liked),
-            theme,
-        )
-        .aria_label(details.like_words.clone().unwrap_or_else(|| word(Word::Like, cx)))
-        .aria_selected(is_liked)
-        .on_click(rate(LikeStatus::Liked));
+        let thumb = if is_liked { Icon::Liked } else { Icon::Like }.view(ICON, theme.text);
+        let thumb = match self.like_film(is_dark(theme), cx) {
+            Some(film) => film.view(ICON, Icon::Like.view(ICON, theme.text), thumb),
+            None => changing(thumb, jump(LikeStatus::Liked)).into_any_element(),
+        };
+        let like = place("like", word(Word::Like, cx), theme)
+            .child(thumb)
+            .aria_label(details.like_words.clone().unwrap_or_else(|| word(Word::Like, cx)))
+            .aria_selected(is_liked)
+            .on_click(rate(LikeStatus::Liked));
         let dislike_icon = if is_disliked { Icon::Disliked } else { Icon::Dislike };
         let dislike = icon("dislike", dislike_icon, word(Word::Dislike, cx), jump(LikeStatus::Disliked), theme)
             .aria_label(self.dislikes.as_ref().map_or_else(|| word(Word::Dislike, cx), |count| count.exact.clone()))
@@ -221,6 +222,10 @@ fn icon(
     change: Option<Change>,
     theme: &Theme,
 ) -> Stateful<Div> {
+    place(id, label, theme).child(changing(icon.view(ICON, theme.text), change))
+}
+
+fn place(id: &'static str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
     let (width, height) = PLACE;
     div()
         .id(id)
@@ -234,5 +239,4 @@ fn icon(
         .justify_center()
         .rounded_full()
         .lights_up(theme)
-        .child(changing(icon.view(ICON, theme.text), change))
 }

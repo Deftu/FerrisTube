@@ -27,6 +27,7 @@ members = [
     "crates/ferristube-log",
     "crates/ferristube-log-sys",
     "crates/ferristube-look",
+    "crates/ferristube-lottie",
     "crates/ferristube-media-sys",
     "crates/ferristube-nearby-sys",
     "crates/ferristube-notifications-sys",
@@ -87,6 +88,7 @@ ferristube-links-sys = { path = "crates/ferristube-links-sys" }
 ferristube-log = { path = "crates/ferristube-log" }
 ferristube-log-sys = { path = "crates/ferristube-log-sys" }
 ferristube-look = { path = "crates/ferristube-look" }
+ferristube-lottie = { path = "crates/ferristube-lottie" }
 ferristube-media-sys = { path = "crates/ferristube-media-sys" }
 ferristube-nearby-sys = { path = "crates/ferristube-nearby-sys" }
 ferristube-notifications-sys = { path = "crates/ferristube-notifications-sys" }

@@ -224,6 +224,7 @@ If both keys are gone, no installed app can update any more. Publish a version w
 | `crates/ferristube-text` | The apps' own texts, in `l10n/en.json`, with notes for translators in `l10n/notes/en.json` |
 | `crates/ferristube-text-build` | Checks these texts while `ferristube-text` is built, and packs them |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
+| `crates/ferristube-lottie` | Draws the small animations that YouTube has for likes, and refuses what would take too long |
 | `crates/ferristube-player` | Downloading, decoding, audio and timing |
 | `crates/ferristube-innertube` | YouTube's internal API: pages, streams, ads and reports |
 | `crates/ferristube-challenge` | Solves the JavaScript challenges in stream links |

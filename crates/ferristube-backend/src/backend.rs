@@ -11,7 +11,7 @@ use futures::future::BoxFuture;
 use gpui::Global;
 use gpui::http_client::http::HeaderValue;
 use gpui::http_client::{AsyncBody, HttpClient, Request, Response, Url};
-use reqwest::Client;
+use reqwest::{Client, Error as RequestError};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinHandle;
@@ -153,9 +153,10 @@ impl HttpClient for Images {
             if let Some(file) = kept {
                 return Ok(Response::new(AsyncBody::from(file.to_vec())));
             }
-            let response = client.get(&url).timeout(IMAGE_TIMEOUT).send().await?;
+            // The address says what somebody watches, so it stays out of the error and the log.
+            let response = client.get(&url).timeout(IMAGE_TIMEOUT).send().await.map_err(RequestError::without_url)?;
             let status = response.status();
-            let body = response.bytes().await?;
+            let body = response.bytes().await.map_err(RequestError::without_url)?;
             if status.is_success() {
                 FILES.lock().await.insert(url, Arc::from(&*body));
             }

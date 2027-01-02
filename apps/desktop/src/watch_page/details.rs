@@ -5,6 +5,7 @@ use ferristube_backend::{Word, word};
 use ferristube_extension::Rating;
 use ferristube_innertube::{EditFailure, LikeStatus, LiveFacts, RichText, SubscribeAction, Target, Watch};
 use ferristube_tidy::Part;
+use ferristube_ui::like_motion::{LikeMotion, is_dark};
 use gpui::prelude::*;
 use gpui::{
     Anchor, App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, ImageSource, MouseButton, MouseDownEvent,
@@ -89,6 +90,7 @@ pub struct Details {
     pub like_status: LikeStatus,
     ratings: Clicks<LikeStatus>,
     pop: Pop,
+    pub(super) like_motion: LikeMotion,
     pub channel: Owner,
     pub chapters: Vec<ChapterRow>,
     chapter_strip: Strip,
@@ -216,6 +218,7 @@ impl Details {
             like_status: watch.like_status,
             ratings: Clicks::new(watch.like_status),
             pop: Pop::default(),
+            like_motion: LikeMotion::new(watch.like_animation),
             channel: Owner {
                 id: channel_id.clone(),
                 name: channel.credit.filter(|_| collaborators.is_some()).unwrap_or(channel.name).into(),
@@ -284,6 +287,7 @@ impl WatchPage {
         let Some(details) = &mut self.details else { return };
         let after = if details.like_status == wanted { LikeStatus::None } else { wanted };
         details.like_status = after;
+        details.like_motion.press(after == LikeStatus::Liked, cx);
         if after == LikeStatus::Liked {
             details.pop.start();
         }
@@ -633,7 +637,12 @@ impl WatchPage {
         };
         let is_save_open = self.save.read(cx).is_open();
         let has_save_menu = self.save.read(cx).look(cx).is_some();
-        let like_icon = details.pop.view(like_icon.view(24.0, theme.text), "like-pop");
+        let film = has_likes.then(|| details.like_motion.film(is_dark(theme), cx)).flatten();
+        let like_icon = like_icon.view(24.0, theme.text);
+        let like_icon = match film.filter(|_| status == LikeStatus::Liked) {
+            Some(film) => film.view(24.0, Icon::Like.view(24.0, theme.text), like_icon),
+            None => details.pop.view(like_icon, "like-pop"),
+        };
         let actions = div()
             .flex()
             .flex_none()

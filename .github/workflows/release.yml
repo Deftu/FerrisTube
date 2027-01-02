@@ -252,6 +252,10 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: list/SHA256SUMS
+      # It can't be in its own list.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: list/SHA256SUMS
 
   release:
     name: Draft the release

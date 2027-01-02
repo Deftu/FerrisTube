@@ -99,6 +99,17 @@ pub fn home_card(
     let jump = liked.map(|since| Change { since, lasts: JUMP, swells: JUMP_SWELLS, ..Change::default() });
     let thumb = if rating == LikeStatus::Liked { Icon::Liked } else { Icon::Like };
     let (open, channel, hold) = (deed(Deed::Open), deed(Deed::Channel), deed(Deed::More));
+    // A mix belongs to no channel, and has no picture of one. What the buttons do would only go for its first video.
+    let is_mix = video.is_mix();
+    let names = video.handle.clone().or_else(|| video.channel.clone()).map(|name| div().truncate().child(name));
+    let words = div()
+        .flex_1()
+        .min_w_0()
+        .text_size(px(12.0))
+        .line_height(px(NAME_LINE))
+        .text_color(theme.text_secondary)
+        .children(names)
+        .child(facts(video, theme));
     let who = div()
         .id("channel")
         .role(Role::Button)
@@ -116,31 +127,22 @@ pub fn home_card(
                 channel(window, cx);
             })
         })
-        .child(avatar(video.avatar.clone(), ROW, theme))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(12.0))
-                .line_height(px(NAME_LINE))
-                .text_color(theme.text_secondary)
-                .children(
-                    video.handle.clone().or_else(|| video.channel.clone()).map(|name| div().truncate().child(name)),
-                )
-                .child(facts(video, theme)),
-        );
+        .child(avatar(video.avatar.clone(), ROW, theme));
     let bare = div().tall(ROW).pl(px(SIDE)).pr(px(SIDE)).flex().items_center();
-    let (who, row) =
-        if is_large { (Some(div().px(px(SIDE)).child(who)), bare.justify_between()) } else { (None, bare.child(who)) };
+    let (who, row) = match (is_mix, is_large) {
+        (true, _) => (None, bare.child(words)),
+        (false, true) => (Some(div().px(px(SIDE)).child(who.child(words))), bare.justify_between()),
+        (false, false) => (None, bare.child(who.child(words))),
+    };
     let row = row
-        .when(!hides(Part::LikeButtons, cx), |row| {
+        .when(!is_mix && !hides(Part::LikeButtons, cx), |row| {
             row.child(button("like", thumb, word(Word::Like, cx), jump, Deed::Like))
         })
         // A stream has a chat instead.
-        .when(!hides(Part::Comments, cx) && !video.is_live, |row| {
+        .when(!is_mix && !hides(Part::Comments, cx) && !video.is_live, |row| {
             row.child(button("comments", Icon::Comment, word(Word::Comments, cx), None, Deed::Comments))
         })
-        .when(!hides(Part::SaveButton, cx), |row| {
+        .when(!is_mix && !hides(Part::SaveButton, cx), |row| {
             row.child(button("save", Icon::Save, word(Word::Save, cx), None, Deed::Save))
         })
         .child(button(
@@ -176,7 +178,7 @@ pub fn home_card(
     let card = div()
         .id(("video", index))
         .role(Role::Button)
-        .aria_label(title)
+        .aria_label(video.label.clone().unwrap_or(title))
         .w_full()
         .rounded_t(px(radius))
         .rounded_b(px(RADIUS))

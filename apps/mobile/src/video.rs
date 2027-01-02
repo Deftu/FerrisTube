@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use ferristube_backend::short;
 use ferristube_innertube::{FoundPlaylist, FoundShort, FoundVideo, PlaylistKind, ShortLink, UpNext, is_mix};
+use ferristube_text as text;
 use ferristube_tidy::{Listed, ListedKind, Part};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::seconds;
@@ -20,6 +21,8 @@ const DOT: &str = " · ";
 pub struct Video {
     pub id: SharedString,
     pub title: SharedString,
+    // What a screen reader says instead, if the title alone isn't enough.
+    pub label: Option<SharedString>,
     pub channel: Option<SharedString>,
     pub channel_id: Option<SharedString>,
     // Reads like "@somechannel".
@@ -110,7 +113,9 @@ impl Video {
         let tools = cx.global::<Tools>();
         let tidy = tools.tidy();
         let branded = tools.branding(&self.id, &self.title, cx);
-        let title = branded.as_ref().and_then(|new| new.title.clone()).unwrap_or_else(|| self.title.clone());
+        // Its ID is the one of its first video, whose better title says nothing about the mix.
+        let better = branded.as_ref().filter(|_| !self.is_mix()).and_then(|new| new.title.clone());
+        let title = better.unwrap_or_else(|| self.title.clone());
         if tidy.hides(Part::Thumbnails) {
             return (title, None);
         }
@@ -129,7 +134,15 @@ impl Video {
         format!("https://youtu.be/{}", self.id)
     }
 
+    // YouTube makes them, and they belong to no channel.
+    pub fn is_mix(&self) -> bool {
+        self.facts.kind == ListedKind::Mix
+    }
+
     pub fn address(&self) -> String {
+        if let Some(mix) = self.playlist.as_ref().filter(|_| self.is_mix()) {
+            return format!("https://www.youtube.com/watch?v={}&list={}", self.id, mix.id);
+        }
         let page = if self.short.is_some() { "shorts/" } else { "watch?v=" };
         format!("https://www.youtube.com/{page}{}", self.id)
     }
@@ -238,6 +251,20 @@ pub fn first_of(playlist: FoundPlaylist) -> Option<Video> {
     playlist.first_video.is_some().then(|| playlist.into())
 }
 
+// The same for Home, where a mix plays on after that.
+pub fn mix_or_first_of(playlist: FoundPlaylist) -> Option<Video> {
+    let whole = is_mix(&playlist.id).then(|| Rc::new(InPlaylist::new(playlist.id.clone())));
+    Some(Video { playlist: whole, ..first_of(playlist)? })
+}
+
+// Most of their titles have the word already.
+fn mix_label(playlist: &FoundPlaylist) -> Option<SharedString> {
+    let word = playlist.count.as_deref().unwrap_or_else(|| text::playlist::MIX.get());
+    let is_said = playlist.title.to_lowercase().contains(&word.to_lowercase());
+    let label = || text::playlist::mix_label(text::playlist::MixLabelValues { title: &playlist.title, mix: word });
+    (is_mix(&playlist.id) && !is_said).then(|| label().into())
+}
+
 impl From<FoundPlaylist> for Video {
     fn from(playlist: FoundPlaylist) -> Self {
         Self {
@@ -248,6 +275,7 @@ impl From<FoundPlaylist> for Video {
                 is_podcast: playlist.kind == PlaylistKind::Podcast,
                 ..Facts::default()
             },
+            label: mix_label(&playlist),
             unwanted: Unwanted::new(playlist.dismissals),
             id: playlist.first_video.unwrap_or_default().into(),
             title: playlist.title.into(),

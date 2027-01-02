@@ -44,7 +44,7 @@ use crate::stand::Stand;
 use crate::tabs::{SUBSCRIPTIONS_IN_BAR, TABS, bar_height};
 use crate::tools::{Tools, hides};
 use crate::top_bar::{TOP_BAR, top_bar};
-use crate::video::{Video, first_of};
+use crate::video::{Video, mix_or_first_of};
 use crate::video_row::{video_row, waiting_row};
 use crate::wide::{Grid, in_the_middle, is_large, page_insets, page_width};
 
@@ -563,7 +563,7 @@ impl Home {
                     }
                     Card::Video(video) => Some(video.into()),
                     Card::Trailer(trailer) => Some(trailer.video.into()),
-                    Card::Playlist(playlist) => first_of(playlist),
+                    Card::Playlist(playlist) => mix_or_first_of(playlist),
                     Card::Post(post) => {
                         let post = cx.new(|cx| PostCard::new(*post, false, cx));
                         let subscriptions = [

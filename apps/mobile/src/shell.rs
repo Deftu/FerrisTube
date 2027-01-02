@@ -1043,14 +1043,18 @@ impl Shell {
             };
             Entry::new(icon, name, Rc::new(act))
         };
-        let mut entries = play_entries(video, cx);
+        // For a mix, these would only go for its first video.
+        let is_mix = video.is_mix();
+        let mut entries = if is_mix { Vec::new() } else { play_entries(video, cx) };
         if CAN_SHARE {
             entries.push(entry(Icon::Share, word(Word::Share, cx), share_video, text::watch::SHARE_FAILED));
         }
-        let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
-        let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
-        entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
-        entries.extend(download_entry(video, cx));
+        if !is_mix {
+            let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
+            let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
+            entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
+            entries.extend(download_entry(video, cx));
+        }
         if let Some(id) = video.channel_id.clone() {
             let this = cx.weak_entity();
             let go = move |window: &mut Window, cx: &mut App| {

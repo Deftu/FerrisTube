@@ -1,5 +1,6 @@
 use gpui::{App, Pixels, Size, Window};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromRect};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowPlacement, GetWindowRect, IsZoomed, MINMAXINFO, SW_HIDE, SW_SHOW, SW_SHOWMAXIMIZED, SW_SHOWNOACTIVATE,
@@ -7,10 +8,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINDOWPLACEMENT, WM_GETMINMAXINFO, WM_NCDESTROY, WPF_RESTORETOMAXIMIZED,
 };
 
-use super::geometry::{frame, scale, work_area};
+use super::geometry::{area_of, frame, free_corner, scale, work_area};
 use super::on_top::handle;
 
 const SUBCLASS: usize = 3;
+// How much of a window's bar has to be on a screen so that somebody can take hold of it, in pixels.
+const BAR: i32 = 32;
+const GRIP: i32 = 160;
 
 // Where a window is, in Windows' own units, and where it goes back to when it isn't maximized any more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +53,8 @@ pub fn show_window(window: &mut Window, place: Option<WindowPlace>, maximizes: b
 
 fn show(window: HWND, place: Option<WindowPlace>, maximizes: bool, showing: Showing) {
     let Some(mut placement) = placement(window) else { return };
-    if let Some(WindowPlace { left, top, right, bottom, .. }) = place {
+    if let Some(place) = place {
+        let RECT { left, top, right, bottom } = in_reach(place);
         // A screen with another scale changes the window's size, so it has to be there first.
         // SAFETY: this fails without harm if the window is gone by now.
         let _ = unsafe { SetWindowPos(window, None, left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
@@ -74,6 +79,28 @@ fn show(window: HWND, place: Option<WindowPlace>, maximizes: bool, showing: Show
             let _ = unsafe { ShowWindow(window, SW_SHOW) };
         }
     }
+}
+
+// Windows only helps a window that is off every screen. This is also for one whose bar can't be reached, or that is
+// larger than its screen is by now.
+fn in_reach(WindowPlace { left, top, right, bottom, .. }: WindowPlace) -> RECT {
+    let saved = RECT { left, top, right, bottom };
+    // SAFETY: `saved` outlives the call, and there is always a nearest screen.
+    let monitor = unsafe { MonitorFromRect(&saved, MONITOR_DEFAULTTONEAREST) };
+    let Some(screen) = area_of(monitor) else { return saved };
+    let corner = free_corner(monitor);
+    let (width, height) = (right - left, bottom - top);
+    let (left, top) = (left + corner.x, top + corner.y);
+    let is_reached = (screen.top - BAR / 2..=screen.bottom - BAR).contains(&top)
+        && left + width - GRIP >= screen.left
+        && left + GRIP <= screen.right;
+    let (across, down) = (width.min(screen.right - screen.left), height.min(screen.bottom - screen.top));
+    if is_reached && (across, down) == (width, height) {
+        return saved;
+    }
+    let left = left.min(screen.right - across).max(screen.left) - corner.x;
+    let top = top.min(screen.bottom - down).max(screen.top) - corner.y;
+    RECT { left, top, right: left + across, bottom: top + down }
 }
 
 fn placement(window: HWND) -> Option<WINDOWPLACEMENT> {

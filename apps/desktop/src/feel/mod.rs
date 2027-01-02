@@ -17,7 +17,7 @@ use gpui::{AnyWindowHandle, App, Context, Entity, Global, Pixels, Size, Subscrip
 pub use self::meter::FrameMeter;
 pub use self::saved::{
     Animations, FRAME_RATES, FrameRate, OpensAs, PerRow, SCROLL_SPEEDS, SEE_THROUGH, SIZES, SPEEDS, SavedFeel,
-    TOOLTIP_DELAYS,
+    TOOLTIP_DELAYS, place,
 };
 use self::startup::Startup;
 pub use self::startup::{START_FLAG, forget_start};
@@ -64,7 +64,14 @@ impl Feel {
 
     // How the window opens: whether it shows at once, or only with `place`.
     pub fn is_shown_at_once(is_hidden: bool, cx: &App) -> bool {
-        !is_hidden && cx.global::<Settings>().feel.opens_as == OpensAs::Usual
+        let saved = &cx.global::<Settings>().feel;
+        // A window that opens without showing forgets the size it was asked for.
+        let has_usual_size = match saved.opens_as {
+            OpensAs::Usual => true,
+            OpensAs::AsLeft => saved.window.is_none(),
+            OpensAs::Maximized => false,
+        };
+        !is_hidden && has_usual_size
     }
 
     pub fn place(window: &mut Window, showing: Showing, cx: &App) {

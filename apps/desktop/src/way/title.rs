@@ -1,6 +1,7 @@
 use ferristube_backend::{Word, word};
 use ferristube_innertube::FeedKind;
 use ferristube_streamer::Cover;
+use ferristube_text as text;
 use gpui::{App, SharedString};
 
 use super::Visit;
@@ -60,18 +61,18 @@ fn kind(place: &Place, cx: &App) -> SharedString {
         Place::Feed(FeedKind::Subscriptions) => word(Word::Subscriptions, cx),
         Place::Feed(FeedKind::History) => word(Word::History, cx),
         Place::Feed(FeedKind::Playlists) => word(Word::Playlists, cx),
-        Place::Feed(FeedKind::YourVideos) => "Your videos".into(),
+        Place::Feed(FeedKind::YourVideos) => text::way::YOUR_VIDEOS.get().into(),
         Place::Feed(FeedKind::You) => word(Word::You, cx),
-        Place::Video { .. } | Place::Clip(_) => "Video".into(),
+        Place::Video { .. } | Place::Clip(_) => text::way::VIDEO.get().into(),
         Place::Short(_) => word(Word::Shorts, cx),
-        Place::Search(_) => "Search".into(),
-        Place::Channel { .. } | Place::ChannelSearch { .. } => "Channel".into(),
-        Place::Post(_) => "Post".into(),
-        Place::Playlist(_) => "Playlist".into(),
-        Place::Explore(_) => "Explore".into(),
+        Place::Search(_) => word(Word::Search, cx),
+        Place::Channel { .. } | Place::ChannelSearch { .. } => text::way::CHANNEL.get().into(),
+        Place::Post(_) => text::way::POST.get().into(),
+        Place::Playlist(_) => text::way::PLAYLIST.get().into(),
+        Place::Explore(_) => text::way::EXPLORE.get().into(),
         Place::Cleanup(list) => list.name(cx),
         Place::Settings => word(Word::Settings, cx),
-        Place::Downloads => "Downloads".into(),
-        Place::Saved(_) => "Downloaded video".into(),
+        Place::Downloads => text::way::DOWNLOADS.get().into(),
+        Place::Saved(_) => text::way::DOWNLOADED_VIDEO.get().into(),
     }
 }

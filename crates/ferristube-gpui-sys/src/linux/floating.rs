@@ -24,6 +24,16 @@ impl FloatingPlace {
     pub fn of(window: &Window) -> Option<Self> {
         Some(Self(window.viewport_size()))
     }
+
+    // To be saved, as left, top, right and bottom.
+    pub fn numbers(self) -> [i32; 4] {
+        [0, 0, f32::from(self.0.width).round() as i32, f32::from(self.0.height).round() as i32]
+    }
+
+    // Nothing for a window without a size.
+    pub fn from_numbers([left, top, right, bottom]: [i32; 4]) -> Option<Self> {
+        (left < right && top < bottom).then(|| Self(size(px((right - left) as f32), px((bottom - top) as f32))))
+    }
 }
 
 // Above all others where the desktop lets programs do that.

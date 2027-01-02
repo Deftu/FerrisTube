@@ -53,6 +53,17 @@ impl FloatingPlace {
     pub fn of(window: &Window) -> Option<Self> {
         picture(handle(window)?).map(Self)
     }
+
+    // To be saved. Another computer, or another system, makes something else of them.
+    pub fn numbers(self) -> [i32; 4] {
+        let RECT { left, top, right, bottom } = self.0;
+        [left, top, right, bottom]
+    }
+
+    // Nothing for a window without a size. It opens on the nearest screen if its own is gone.
+    pub fn from_numbers([left, top, right, bottom]: [i32; 4]) -> Option<Self> {
+        (left < right && top < bottom).then_some(Self(RECT { left, top, right, bottom }))
+    }
 }
 
 // Shows a hidden window above all others, without the focus and without a button in the taskbar. Resizing it keeps

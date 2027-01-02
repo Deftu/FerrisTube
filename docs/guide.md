@@ -13,6 +13,7 @@ FerrisTube is laid out like YouTube, so most of it should be familiar. This page
 - [Tools in the player](#tools-in-the-player)
 - [Animations for likes](#animations-for-likes)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [The window](#the-window)
 - [Updates](#updates)
 - [If something goes wrong](#if-something-goes-wrong)
 
@@ -191,6 +192,12 @@ Press `?` in FerrisTube to see all shortcuts. You can change them under Settings
 | `Esc` | Leave full screen, or close the miniplayer or a dialog |
 
 Some actions have no key until you give them one, including looping, picture in picture, screenshots, voice search and Streamer mode.
+
+## The window
+
+FerrisTube opens where you left it, with the same size and on the same screen. If that screen is gone, it opens on another one. Picture in picture and a live chat in its own window do the same. On Linux, your desktop decides where windows open, so only their size comes back.
+
+If you'd rather have the same size each time, or a maximized window, choose that under Settings, Look and feel.
 
 ## Updates
 

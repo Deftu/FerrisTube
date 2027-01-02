@@ -69,6 +69,7 @@ use crate::post_page::PostView;
 use crate::preferences::{Changed, Preferences};
 use crate::queue::{Queue, Queued, Removed, Spot};
 use crate::report_dialog::ReportDialog;
+use crate::saved_windows::{PlaceKeeper, keep_pip};
 use crate::scroll_place::{ScrollPlace, watch_mouse};
 use crate::scrollbar::window_scrollbar;
 use crate::search_field::{SearchField, Submitted};
@@ -147,8 +148,6 @@ pub struct Root {
     mini_frame: MiniFrame,
     pip: Option<WindowHandle<PipView>>,
     pip_load: Option<Task<()>>,
-    // Where the window was when it closed.
-    pip_place: Option<FloatingPlace>,
     way: Entity<Way>,
     // Tells pages apart, so that what was selected on one doesn't stay for the next.
     page_count: usize,
@@ -478,7 +477,6 @@ impl Root {
             mini_frame: MiniFrame::default(),
             pip: None,
             pip_load: None,
-            pip_place: None,
             way,
             page_count: 0,
             is_returning: false,
@@ -1299,7 +1297,8 @@ impl Root {
             window.toggle_fullscreen();
         }
         let ratio = self.player.read(cx).picture_ratio();
-        let Some(place) = self.pip_place.or_else(|| FloatingPlace::beside(window, ratio)) else { return };
+        let saved = cx.global::<Settings>().windows.pip.and_then(FloatingPlace::from_numbers);
+        let Some(place) = saved.or_else(|| FloatingPlace::beside(window, ratio)) else { return };
         let options = WindowOptions {
             titlebar: Some(titlebar("Picture in picture")),
             // It gets its place, and its look, before it shows.
@@ -1379,11 +1378,10 @@ impl Root {
 
     fn close_pip(&mut self, cx: &mut Context<Self>) {
         let Some(pip) = self.pip.take() else { return };
-        let place = pip.update(cx, |_, window, _| {
+        let _ = pip.update(cx, |_, window, cx| {
+            PlaceKeeper::save(window, keep_pip, cx);
             window.remove_window();
-            FloatingPlace::of(window)
         });
-        self.pip_place = place.ok().flatten().or(self.pip_place);
         self.shape_player(cx);
         cx.notify();
     }

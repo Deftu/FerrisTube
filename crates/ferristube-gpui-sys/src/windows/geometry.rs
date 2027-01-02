@@ -22,6 +22,17 @@ pub(super) fn area_of(monitor: HMONITOR) -> Option<RECT> {
     unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some(info.rcWork)
 }
 
+// How far the free part of a screen begins from its corner, as with a taskbar on the left. Windows counts the saved
+// places of windows from there.
+pub(super) fn free_corner(monitor: HMONITOR) -> POINT {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: `info` has its size filled in and outlives the call.
+    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return POINT::default();
+    }
+    POINT { x: info.rcWork.left - info.rcMonitor.left, y: info.rcWork.top - info.rcMonitor.top }
+}
+
 pub(super) fn display(window: HWND) -> Option<RECT> {
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     // SAFETY: `info` has its size filled in and outlives the call, and any window handle gives a screen with this flag.

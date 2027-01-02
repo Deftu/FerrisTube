@@ -57,6 +57,14 @@ impl FloatingPlace {
     pub fn of(_: &Window) -> Option<Self> {
         None
     }
+
+    pub fn numbers(self) -> [i32; 4] {
+        [0; 4]
+    }
+
+    pub fn from_numbers(_: [i32; 4]) -> Option<Self> {
+        None
+    }
 }
 
 pub fn float_window(_: &mut Window, _: f32, _: FloatingPlace) {}

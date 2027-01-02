@@ -10,6 +10,7 @@ use gpui::{
 
 use super::view::{PlayerEvent, PlayerView, Shape, Stage};
 use crate::icons::Icon;
+use crate::saved_windows::{PlaceKeeper, keep_pip};
 use crate::shortcuts::Shortcut;
 use crate::theme::{Theme, black, white};
 
@@ -38,6 +39,7 @@ pub struct PipView {
     // The main window owns it, and closing that one has to end the playback.
     player: WeakEntity<PlayerView>,
     _activation: Subscription,
+    _place: PlaceKeeper,
 }
 
 impl PipView {
@@ -54,7 +56,7 @@ impl PipView {
         let activation = cx.observe_window_activation(window, |this, _, cx| {
             let _ = this.player.update(cx, |player, cx| player.end_hold(cx));
         });
-        Self { player, _activation: activation }
+        Self { player, _activation: activation, _place: PlaceKeeper::start(window, cx, keep_pip) }
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

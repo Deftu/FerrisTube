@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use ferristube_gpui_sys::{Showing, show_window};
 use ferristube_innertube::ReportForm;
 use gpui::prelude::*;
 use gpui::{
@@ -11,6 +12,8 @@ use gpui::{
 use super::{ChatPanel, ChatPanelEvent};
 use crate::backend::Backend;
 use crate::report_dialog::ReportDialog;
+use crate::saved_windows::{PlaceKeeper, keep_chat};
+use crate::settings::Settings;
 use crate::theme::Theme;
 
 const SIZE: (f32, f32) = (400.0, 680.0);
@@ -24,23 +27,32 @@ pub struct ChatWindow {
     report: Entity<ReportDialog>,
     notice: Option<SharedString>,
     notice_timer: Option<Task<()>>,
+    _place: PlaceKeeper,
     _subscriptions: [Subscription; 2],
 }
 
 impl ChatWindow {
     pub fn open(panel: Entity<ChatPanel>, cx: &mut App) -> Task<Result<WindowHandle<Self>>> {
         let bounds = Bounds::centered(None, size(px(SIZE.0), px(SIZE.1)), cx);
+        let place = cx.global::<Settings>().windows.chat;
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(SMALLEST.0), px(SMALLEST.1))),
             titlebar: Some(TitlebarOptions { title: Some("Live chat".into()), ..TitlebarOptions::default() }),
             inactive_frame_interval: None,
+            // It gets its place before it shows. Without one, it has to show at once to get the size above.
+            show: place.is_none(),
             ..WindowOptions::default()
         };
-        cx.open_window(options, move |_, cx| cx.new(|cx| Self::new(panel, cx)))
+        cx.open_window(options, move |window, cx| {
+            if place.is_some() {
+                show_window(window, place, false, Showing::Usual, cx);
+            }
+            cx.new(|cx| Self::new(panel, window, cx))
+        })
     }
 
-    fn new(panel: Entity<ChatPanel>, cx: &mut Context<Self>) -> Self {
+    fn new(panel: Entity<ChatPanel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let events = cx.subscribe(&panel, |this, _, event, cx| match event {
             ChatPanelEvent::Notice(text) => this.show_notice(text.clone(), cx),
             ChatPanelEvent::Report(form) => this.report(form.clone(), cx),
@@ -53,6 +65,7 @@ impl ChatWindow {
             report: cx.new(ReportDialog::new),
             notice: None,
             notice_timer: None,
+            _place: PlaceKeeper::start(window, cx, keep_chat),
             _subscriptions: [events, themes],
         }
     }

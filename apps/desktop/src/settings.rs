@@ -26,6 +26,7 @@ use crate::keymap::{Keymap, SavedShortcuts};
 use crate::page_direction::PageDirection;
 use crate::player::SavedCaptions;
 use crate::saved_playback::SavedPlayback;
+use crate::saved_windows::SavedWindows;
 use crate::start_page::StartPage;
 use crate::theme::Appearance;
 use crate::user_extensions::SavedUserExtensions;
@@ -66,6 +67,7 @@ pub struct Settings {
     pub full_screen_speed: f32,
     // Of the tall window, once it was resized by hand.
     pub shorts_window: Option<[f32; 2]>,
+    pub windows: SavedWindows,
     pub app_icon: AppIcon,
     pub appearance: Appearance,
     pub feel: SavedFeel,
@@ -127,6 +129,7 @@ impl Default for Settings {
             animates_full_screen: true,
             full_screen_speed: 250.0,
             shorts_window: None,
+            windows: SavedWindows::default(),
             app_icon: AppIcon::default(),
             appearance: Appearance::default(),
             feel: SavedFeel::default(),
@@ -246,6 +249,7 @@ impl Settings {
             Self::salvage(&text)
         });
         settings.playback.limit();
+        settings.feel.renew();
         adopt_saved(&mut settings);
         Keymap::follow(&settings.shortcuts);
         settings

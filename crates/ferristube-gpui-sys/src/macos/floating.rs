@@ -31,6 +31,20 @@ impl FloatingPlace {
         let window = handle(window)?;
         Some(Self(window.contentRectForFrameRect(window.frame())))
     }
+
+    // To be saved, as left, low, right and high.
+    pub fn numbers(self) -> [i32; 4] {
+        let NSRect { origin, size } = self.0;
+        [origin.x, origin.y, origin.x + size.width, origin.y + size.height].map(|number| number.round() as i32)
+    }
+
+    // Nothing for a window without a size. It opens on the nearest screen if its own is gone.
+    pub fn from_numbers([left, low, right, high]: [i32; 4]) -> Option<Self> {
+        (left < right && low < high).then(|| {
+            let [x, y, right, high] = [left, low, right, high].map(f64::from);
+            Self(NSRect { origin: NSPoint { x, y }, size: NSSize { width: right - x, height: high - y } })
+        })
+    }
 }
 
 // Shows a hidden window above all others, without the focus. Resizing it keeps the shape of its picture.

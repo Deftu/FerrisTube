@@ -1,3 +1,4 @@
+use std::mem::replace;
 use std::time::Duration;
 
 use ferristube_gpui_sys::{SYSTEM, WindowPlace};
@@ -47,8 +48,8 @@ choice! {
 
 choice! {
     OpensAs {
-        Usual = "usual", "In its usual size";
         AsLeft = "as-left", "As you left it";
+        Usual = "usual", "In its usual size";
         Maximized = "maximized", "Maximized";
     }
 }
@@ -73,6 +74,9 @@ pub struct SavedFeel {
     pub tooltips: bool,
     pub tooltip_delay: u16,
     pub opens_as: OpensAs,
+    // A file without this can say "usual" although nobody has chosen that.
+    #[serde(default = "no")]
+    is_opening_chosen: bool,
     pub stays_on_top: bool,
     // Only while the app keeps running in the background.
     pub starts_with_windows: bool,
@@ -99,6 +103,7 @@ impl Default for SavedFeel {
             tooltips: true,
             tooltip_delay: 500,
             opens_as: OpensAs::default(),
+            is_opening_chosen: true,
             stays_on_top: false,
             starts_with_windows: false,
             window: None,
@@ -106,7 +111,18 @@ impl Default for SavedFeel {
     }
 }
 
+const fn no() -> bool {
+    false
+}
+
 impl SavedFeel {
+    // Right after it was read.
+    pub fn renew(&mut self) {
+        if !replace(&mut self.is_opening_chosen, true) && self.opens_as == OpensAs::Usual {
+            self.opens_as = OpensAs::AsLeft;
+        }
+    }
+
     // For everything that is drawn.
     pub fn snapshot(&self, is_on_battery: bool) -> Snapshot {
         let share = |percent: u16, (min, max): (u16, u16)| f32::from(percent.clamp(min, max)) / 100.0;
@@ -169,7 +185,7 @@ impl PerRow {
     }
 }
 
-mod place {
+pub mod place {
     use super::{Deserialize, Serialize, WindowPlace};
     use serde::{Deserializer, Serializer};
 

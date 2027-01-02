@@ -87,6 +87,7 @@ mod report_dialog;
 mod rich_text;
 mod root;
 mod row_drag;
+mod saved_windows;
 mod scroll_place;
 mod scrollbar;
 mod search_field;

@@ -1,6 +1,7 @@
 use std::mem::take;
 use std::time::Duration;
 
+use ferristube_text as text;
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, Point, Window, div, point, px};
 
@@ -62,8 +63,8 @@ impl Way {
 
     fn button(&self, toward: Toward, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (id, icon, name) = match toward {
-            Toward::Back => ("way-back", Icon::ArrowBack, "Back"),
-            Toward::Ahead => ("way-ahead", Icon::ArrowForward, "Forward"),
+            Toward::Back => ("way-back", Icon::ArrowBack, text::common::BACK.get()),
+            Toward::Ahead => ("way-ahead", Icon::ArrowForward, text::way::FORWARD.get()),
         };
         if !self.has(toward) {
             let icon = icon.view(ICON, theme.text).opacity(OFF);
@@ -71,7 +72,7 @@ impl Way {
         }
         let button = round_button(id, icon, name, theme).rounded_full().aria_label(name);
         button
-            .aria_description("Hold it, or right-click, for the last pages")
+            .aria_description(text::way::HINT.get())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -99,9 +100,9 @@ impl Render for Way {
         let count = way_count(is_signed_in, window, cx);
         let theme = cx.global::<Theme>();
         let reload = (count > 2).then(|| {
-            round_button("reload", Icon::Refresh, "Reload", theme)
+            round_button("reload", Icon::Refresh, text::way::RELOAD.get(), theme)
                 .rounded_full()
-                .aria_label("Reload")
+                .aria_label(text::way::RELOAD.get())
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(WayEvent::Reload)))
         });

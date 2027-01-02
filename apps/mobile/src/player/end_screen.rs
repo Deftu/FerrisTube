@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_innertube::{EndElement, EndTarget, Player as Found};
 use ferristube_player::Phase;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::APPEAR;
 use ferristube_ui::theme::{black, white};
@@ -195,7 +196,7 @@ impl Player {
         let hide = div()
             .id("hide-end-screen")
             .role(Role::Button)
-            .aria_label("Hide")
+            .aria_label(text::player::HIDE_END_SCREEN.get())
             .absolute()
             .left(place.left())
             .top(place.top())
@@ -209,7 +210,7 @@ impl Player {
             .text_size(px(12.0))
             .font_weight(FontWeight::MEDIUM)
             .on_click(cx.listener(|this, _, _, cx| this.hide_end_screen(cx)))
-            .child("Hide");
+            .child(text::player::HIDE_END_SCREEN.get());
         Some(div().absolute().inset_0().children(cards).child(hide))
     }
 }

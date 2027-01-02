@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use ferristube_text as text;
 use ferristube_ui::SleepPlan;
 use gpui::{Context, Task};
 
@@ -37,7 +38,7 @@ impl Player {
         }
         self.air.update(cx, |air, _| air.note(Why::Other));
         self.set_playing(false, cx);
-        cx.emit(PlayerEvent::Say("The sleep timer paused the video.".into()));
+        cx.emit(PlayerEvent::Say(text::player::SLEEP_PAUSED.get().into()));
     }
 
     pub(super) fn sleeps_at_end(&self) -> bool {
@@ -51,7 +52,7 @@ impl Player {
         }
         self.sleep = SleepTimer::default();
         self.repeat = Repeat::default();
-        cx.emit(PlayerEvent::Say("The sleep timer stopped after this video.".into()));
+        cx.emit(PlayerEvent::Say(text::player::SLEEP_ENDED.get().into()));
         true
     }
 }

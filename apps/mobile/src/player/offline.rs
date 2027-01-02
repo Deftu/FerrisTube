@@ -9,6 +9,7 @@ use ferristube_downloads::Saved;
 use ferristube_innertube::{Captions, Reports};
 use ferristube_link::{Download, Title};
 use ferristube_player::Options;
+use ferristube_text as text;
 use futures::FutureExt;
 use futures::future::{BoxFuture, OptionFuture};
 use gpui::prelude::*;
@@ -63,7 +64,7 @@ impl Player {
                 let begun = match saved {
                     Ok(saved) => this.begin_saved(saved, cx).map_err(|error| {
                         log::error!("a download didn't open: {error:#}");
-                        "This download can't be played. Remove it and download it again.".into()
+                        text::player::DOWNLOAD_BROKEN.get().into()
                     }),
                     Err(problem) => Err(problem.message.into()),
                 };

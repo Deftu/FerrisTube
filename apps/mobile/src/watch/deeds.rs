@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::{EditFailure, LikeStatus, SaveOption, SubscribeAction};
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
 use log::Level;
@@ -67,7 +68,7 @@ impl Watch {
             Entry::person(creator.name.clone(), creator.avatar.clone(), Rc::new(open))
         });
         let entries = entries.collect();
-        cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));
+        cx.emit(WatchEvent::Menu(Menu { title: Some(text::watch::MAKERS.get().into()), entries, ..Menu::default() }));
     }
 
     // Everyone who made the video together.
@@ -82,7 +83,7 @@ impl Watch {
             entry.set_to(word(if creator.is_subscribed { Word::Unsubscribe } else { Word::Subscribe }, cx))
         });
         let entries = entries.collect();
-        cx.emit(WatchEvent::Menu(Menu { title: Some("Channels".into()), entries, ..Menu::default() }));
+        cx.emit(WatchEvent::Menu(Menu { title: Some(text::watch::MAKERS.get().into()), entries, ..Menu::default() }));
     }
 
     pub fn save_this(&mut self, cx: &mut Context<Self>) {
@@ -149,7 +150,7 @@ impl Watch {
         }
         let menu = Menu {
             id: Some(SHEETS.fetch_add(1, Ordering::Relaxed)),
-            title: Some("Save video to...".into()),
+            title: Some(text::playlist::SAVE_VIDEO_TO.get().into()),
             ..Menu::default()
         };
         cx.emit(WatchEvent::Menu(Menu { is_waiting: true, ..menu.clone() }));
@@ -162,12 +163,12 @@ impl Watch {
             let _ = this.update(cx, |this, cx| {
                 let menu = match options {
                     Ok(options) => {
-                        let note = options.is_empty().then(|| "You have no playlists yet.".into());
+                        let note = options.is_empty().then(|| text::playlist::NONE_YET.get().into());
                         let videos = vec![video.to_string()];
                         let create = move |window: &mut Window, cx: &mut App| {
                             create_playlist(videos.clone(), window, cx);
                         };
-                        let new = Entry::new(Icon::Add, "New playlist", Rc::new(create));
+                        let new = Entry::new(Icon::Add, text::playlist::CREATE.get(), Rc::new(create));
                         let entries = options.into_iter().map(|option| this.save_entry(&video, option, cx));
                         Menu { note, entries: entries.chain([new]).collect(), ..menu }
                     }
@@ -177,8 +178,8 @@ impl Watch {
                         let again = move |_: &mut Window, cx: &mut App| {
                             let _ = this.update(cx, |this, cx| this.save(video.clone(), cx));
                         };
-                        let entries = vec![Entry::new(Icon::Replay, "Try again", Rc::new(again))];
-                        Menu { note: Some("Your playlists didn't load.".into()), entries, ..menu }
+                        let entries = vec![Entry::new(Icon::Replay, text::common::TRY_AGAIN.get(), Rc::new(again))];
+                        Menu { note: Some(text::playlist::OWN_NOT_LOADED.get().into()), entries, ..menu }
                     }
                 };
                 // Nothing comes up any more if the person has closed it meanwhile.
@@ -200,7 +201,10 @@ impl Watch {
 
     fn set_saved(&self, video: SharedString, playlist: String, title: String, is_wanted: bool, cx: &mut Context<Self>) {
         let Some(who) = self.backend.youtube.account().identity() else { return };
-        let success = if is_wanted { format!("Saved to {title}") } else { format!("Removed from {title}") };
+        let success = match is_wanted {
+            true => text::playlist::saved_to(&title),
+            false => text::playlist::removed_from(&title),
+        };
         let words = Words { subject: "playlist", done: "changed", success: Some(success.into()) };
         let request = Request::Save { video: video.to_string(), is_wanted };
         OwnPlaylists::of(cx).update(cx, |all, cx| all.send(who, playlist, request, words, cx));

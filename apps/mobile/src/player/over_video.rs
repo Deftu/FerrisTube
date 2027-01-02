@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{Bounds, Context, Pixels, Point, Size, Task, Window, point, px};
 
@@ -130,6 +131,10 @@ impl Player {
             );
             cx.notify();
         });
-        Some(Entry::new(Icon::Overlay, "Cards over the video", toggle).set_to(if is_on { "On" } else { "Off" }))
+        Some(Entry::new(Icon::Overlay, text::player::CARDS_OVER_VIDEO.get(), toggle).set_to(if is_on {
+            text::common::ON.get()
+        } else {
+            text::common::OFF.get()
+        }))
     }
 }

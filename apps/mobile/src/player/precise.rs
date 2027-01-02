@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use ferristube_backend::{Word, word};
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::{APPEAR, Transition};
 use ferristube_ui::theme::{black, white};
@@ -288,7 +289,7 @@ impl Player {
         let strip = div()
             .id("film")
             .role(Role::Slider)
-            .aria_label("Precise seeking")
+            .aria_label(text::player::PRECISE.get())
             .absolute()
             .left_0()
             .right_0()
@@ -331,7 +332,7 @@ impl Player {
         let play = div()
             .id("play-from-here")
             .role(Role::Button)
-            .aria_label("Play from here")
+            .aria_label(text::player::PLAY_FROM_HERE.get())
             .size(px(PLAY))
             .flex()
             .items_center()

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use ferristube_media_sys::{Buttons, Media, Press};
+use ferristube_text as text;
 use gpui::{Context, Entity};
 
 use super::short::Short;
@@ -25,7 +26,7 @@ impl ShortsPage {
         }
         let about = short.about.as_ref();
         let title = Some(clip.title()).filter(|title| !title.is_empty());
-        let title = title.or_else(|| Some(about?.texts.plain_title.as_ref())).unwrap_or("Short");
+        let title = title.or_else(|| Some(about?.texts.plain_title.as_ref())).unwrap_or(text::shorts::UNNAMED.get());
         let length = Some(clip.duration()).filter(|length| *length > 0.0);
         let media = Media {
             title: title.to_owned(),

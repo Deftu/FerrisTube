@@ -1,3 +1,4 @@
+use ferristube_text as text;
 use ferristube_ui::clock;
 use gpui::SharedString;
 
@@ -20,13 +21,18 @@ impl Player {
         if let Some(running) = &self.ads.current {
             let left = clock((status.duration - status.position).max(0.0).ceil());
             self.times.ad = match self.ads.count {
-                0 | 1 => format!("Sponsored · {left}"),
-                count => format!("Sponsored {} of {count} · {left}", self.ads.number),
+                0 | 1 => text::player::ad_left(&left),
+                count => text::player::ad_left_of(text::player::AdLeftOfValues {
+                    number: &self.ads.number.to_string(),
+                    total: &count.to_string(),
+                    time: &left,
+                }),
             }
             .into();
             let until_skip = running.seconds_until_skip(status.position).unwrap_or(0.0).ceil();
-            self.times.skip = format!("Skip in {until_skip}").into();
-            self.times.visit = running.ad.button.clone().map_or_else(|| "Visit site".into(), Into::into);
+            self.times.skip = text::player::ad_skip_in(&until_skip.to_string()).into();
+            self.times.visit =
+                running.ad.button.clone().map_or_else(|| text::player::AD_VISIT.get().into(), Into::into);
             return;
         }
         let length = clock(self.duration());

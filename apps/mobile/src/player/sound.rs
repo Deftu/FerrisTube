@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use ferristube_backend::{location, normalization};
 use ferristube_innertube::{AudioFormat, AudioTaste, AudioTrack};
+use ferristube_text::{self as text, Text};
 use ferristube_ui::captions::Captioned;
 use gpui::Context;
 
@@ -31,7 +32,7 @@ impl Player {
     pub(super) fn pick_audio_track(&mut self, track: Arc<str>, cx: &mut Context<Self>) {
         if self.audio_track() != Some(&*track) {
             self.picked_audio = Some(track);
-            self.load_audio("The audio track couldn't be changed. Try again.", NOTHING, cx);
+            self.load_audio(text::player::AUDIO_FAILED, NOTHING, cx);
             self.follow_audio_track(cx);
         }
     }
@@ -47,7 +48,7 @@ impl Player {
         let track = |content: &Content| wish.choose(&content.found).map(|format| format.track.clone());
         let is_new = self.content.as_ref().is_some_and(|content| track(content) != Some(content.audio.track.clone()));
         if is_new {
-            self.load_audio("The audio track couldn't be changed. Try again.", NOTHING, cx);
+            self.load_audio(text::player::AUDIO_FAILED, NOTHING, cx);
             self.follow_audio_track(cx);
         }
     }
@@ -63,7 +64,7 @@ impl Player {
     pub(super) fn toggle_stable_volume(&mut self, cx: &mut Context<Self>) {
         Settings::change(|settings| settings.stable_volume = !settings.stable_volume, cx);
         let undo: Undo = |settings, kept| settings.stable_volume = kept.stable_volume;
-        self.load_audio("Stable volume couldn't be changed. Try again.", undo, cx);
+        self.load_audio(text::player::STABLE_VOLUME_FAILED, undo, cx);
     }
 
     // Only some videos come with it.
@@ -74,11 +75,11 @@ impl Player {
     pub(super) fn toggle_voice_boost(&mut self, cx: &mut Context<Self>) {
         Settings::change(|settings| settings.voice_boost = !settings.voice_boost, cx);
         let undo: Undo = |settings, kept| settings.voice_boost = kept.voice_boost;
-        self.load_audio("Voice boost couldn't be changed. Try again.", undo, cx);
+        self.load_audio(text::player::VOICE_BOOST_FAILED, undo, cx);
     }
 
     // The position, the speed and whether it's paused belong to the playback, which stays.
-    fn load_audio(&mut self, trouble: &'static str, undo: Undo, cx: &mut Context<Self>) {
+    fn load_audio(&mut self, trouble: Text, undo: Undo, cx: &mut Context<Self>) {
         let wish = self.audio_wish(cx);
         let Some(content) = &self.content else { return };
         let Some(format) = wish.choose(&content.found).cloned() else { return };
@@ -98,7 +99,7 @@ impl Player {
                         this.picked_audio.clone_from(&content.audio.track);
                         Settings::change(|settings| undo(settings, kept), cx);
                         this.follow_audio_track(cx);
-                        cx.emit(PlayerEvent::Say(trouble.into()));
+                        cx.emit(PlayerEvent::Say(trouble.get().into()));
                     }
                     _ => {}
                 }

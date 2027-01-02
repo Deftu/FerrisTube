@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use ferristube_innertube::AdEvent;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_wasm::Ask;
 use gpui::Context;
@@ -123,7 +124,8 @@ impl Player {
     pub(super) fn hush_entry(&self, cx: &Context<Self>) -> Option<Entry> {
         self.is_hushed().then(|| {
             let unmute = Self::act(cx, |this, cx| this.change_hush(|hush| hush.is_refused = true, cx));
-            Entry::new(Icon::VolumeOff, "Unmute", unmute).set_to("Muted by an extension")
+            Entry::new(Icon::VolumeOff, text::player::UNMUTE.get(), unmute)
+                .set_to(text::player::MUTED_BY_EXTENSION.get())
         })
     }
 }

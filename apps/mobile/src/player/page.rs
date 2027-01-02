@@ -6,6 +6,7 @@ use ferristube_backend::{Hdr, Screen as Picture, Word, word};
 use ferristube_gpui_sys::{Filter, paint_filtered_video, shows_hdr};
 use ferristube_phone_sys::keep_gestures;
 use ferristube_player::Stats;
+use ferristube_text as text;
 use ferristube_ui::motion::{APPEAR, Transition, VANISH};
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
@@ -50,7 +51,7 @@ impl Player {
             .line_height(px(if is_small { 14.0 } else { 20.0 }))
             .child(div().w_full().line_clamp(3).child(message))
             .when(!is_small, |trouble| {
-                let again = trouble_button("try-again", "Try again");
+                let again = trouble_button("try-again", text::common::TRY_AGAIN.get());
                 let again = again.on_click(cx.listener(|this, _, _, cx| this.try_again(cx)));
                 let sign_in = matches!(self.stage, Stage::Failed { needs_sign_in: true, .. }).then(|| {
                     let ask = cx.listener(|_, _, _, cx| cx.emit(PlayerEvent::Needs(Deed::Watch)));
@@ -73,8 +74,8 @@ impl Player {
         match &self.stage {
             Stage::Failed { message, .. } => Some(message.clone()),
             Stage::Video if self.status().is_some_and(|status| status.error.is_some()) => Some(match self.is_saved() {
-                true => "This download stopped playing. Try again, or download it again.".into(),
-                false => "The video stopped loading. Check your connection and try again.".into(),
+                true => text::player::DOWNLOAD_STOPPED.get().into(),
+                false => text::player::LOADING_STOPPED.get().into(),
             }),
             _ => None,
         }

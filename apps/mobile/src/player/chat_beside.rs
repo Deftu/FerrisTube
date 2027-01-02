@@ -1,6 +1,7 @@
 use std::mem::replace;
 use std::time::Duration;
 
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::{APPEAR, Transition};
 use ferristube_ui::theme::Theme;
@@ -86,13 +87,13 @@ impl Player {
     pub(super) fn render_chat_button(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
         self.can_show_chat().then(|| {
             let is_replay = self.watch.read(cx).chat().read(cx).is_replay();
-            let label = if is_replay { "Live chat replay" } else { "Live chat" };
-            button("full-chat", Icon::Forum, label, TOP_ICON).aria_selected(self.chat.is_on).on_click(cx.listener(
-                |this, _, _, cx| {
+            let label = if is_replay { text::chat::TITLE_REPLAY } else { text::chat::TITLE };
+            button("full-chat", Icon::Forum, label.get(), TOP_ICON).aria_selected(self.chat.is_on).on_click(
+                cx.listener(|this, _, _, cx| {
                     this.toggle_chat(cx);
                     this.show_controls(cx);
-                },
-            ))
+                }),
+            )
         })
     }
 
@@ -114,7 +115,7 @@ impl Player {
                 .items_center()
                 .child(title.child(chat.read(cx).title()))
                 .child(
-                    icon_button("close-chat", Icon::Close, "Close the chat", 24.0, theme)
+                    icon_button("close-chat", Icon::Close, text::chat::CLOSE.get(), 24.0, theme)
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_chat(cx))),
                 )
         });

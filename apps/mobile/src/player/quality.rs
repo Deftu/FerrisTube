@@ -1,5 +1,6 @@
 use ferristube_backend::{Quality, Settled, video_track};
 use ferristube_innertube::VideoFormat;
+use ferristube_text as text;
 use gpui::{Context, SharedString};
 
 use super::{Player, PlayerEvent};
@@ -9,7 +10,7 @@ impl Player {
         let Some(content) = &self.content else { return SharedString::default() };
         match &content.qualities.wanted().choice {
             Some(label) => label.clone().into(),
-            None => format!("Auto ({})", content.qualities.shown.format.label).into(),
+            None => text::player::auto_quality_now(&content.qualities.shown.format.label).into(),
         }
     }
 
@@ -96,7 +97,8 @@ impl Player {
         let failed = quality.format.label;
         if quality.choice.is_some() && content.qualities.requested.is_none() {
             let kept = &content.qualities.wanted().format.label;
-            cx.emit(PlayerEvent::Say(format!("{failed} didn't load, so the video stays at {kept}.").into()));
+            let text = text::player::quality_failed(text::player::QualityFailedValues { failed: &failed, kept });
+            cx.emit(PlayerEvent::Say(text.into()));
         }
         content.qualities.failed.push(failed);
     }

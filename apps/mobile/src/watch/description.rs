@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
@@ -71,7 +72,7 @@ impl Watch {
                         .flex()
                         .gap_2()
                         .children(fact(&details.likes(), word(Word::Likes, cx)))
-                        .children(fact(&dislikes, "Dislikes".into())),
+                        .children(fact(&dislikes, text::watch::DISLIKES.get().into())),
                 )
                 // Above the text, whose end can be far away.
                 .when(has_chapters || has_transcript, |page| {
@@ -98,7 +99,7 @@ impl Watch {
                 })
                 .child(div().p_3().rounded(px(12.0)).bg(theme.chip).text_size(px(14.0)).line_height(px(20.0)).map(
                     |text| match details.description.text.is_empty() {
-                        true => text.text_color(theme.text_secondary).child("There's no description."),
+                        true => text.text_color(theme.text_secondary).child(text::watch::NO_DESCRIPTION.get()),
                         false => {
                             text.child(rich_text("description-text".into(), &details.description, on_open.clone()))
                         }

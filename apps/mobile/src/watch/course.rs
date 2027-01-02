@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferristube_account::Identity;
 use ferristube_backend::Clicks;
 use ferristube_innertube::{PlaylistPanel, Step};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -223,8 +224,8 @@ impl Course {
     pub fn arrange(&mut self) {
         self.place = match (self.current, self.total) {
             (Some(current), Some(total)) => format!("{} / {total}", self.first + current + 1).into(),
-            (None, Some(total)) => format!("{total} videos").into(),
-            (_, None) => "Mix".into(),
+            (None, Some(total)) => text::playlist::videos(total).into(),
+            (_, None) => text::playlist::MIX.get().into(),
         };
         let (next, row) = self.find_next().unzip();
         (self.next, self.next_row) = (next, row.flatten());

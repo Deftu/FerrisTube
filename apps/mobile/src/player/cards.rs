@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use ferristube_player::Phase;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::APPEAR;
@@ -47,7 +48,7 @@ impl Player {
     // In the row on top of the video, with the other controls.
     pub(super) fn render_cards_button(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let open = cx.listener(|this, _, _, cx| this.open_cards(cx));
-        self.has_cards(cx).then(|| button("cards-button", Icon::Info, "Cards", ICON).on_click(open))
+        self.has_cards(cx).then(|| button("cards-button", Icon::Info, text::player::CARDS.get(), ICON).on_click(open))
     }
 
     pub(super) fn open_cards(&mut self, cx: &mut Context<Self>) {

@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
+use ferristube_text as text;
 use ferristube_ui::captions::{CaptionRow, Captioned};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::{SLEEP_MINUTES, SleepPlan};
@@ -31,13 +32,13 @@ impl Player {
             return;
         }
         let settings = cx.global::<Settings>();
-        let on_off = |is_on: bool| if is_on { "On" } else { "Off" };
+        let on_off = |is_on: bool| if is_on { text::common::ON.get() } else { text::common::OFF.get() };
         let (is_stable, is_voice_boosted) = (settings.stable_volume, settings.voice_boost);
         let mut entries = Vec::with_capacity(12);
         entries.extend(self.hush_entry(cx));
         // A download only has the one it was saved with.
         if !self.is_saved() {
-            let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));
+            let quality = Entry::new(Icon::Quality, text::player::QUALITY.get(), Self::act(cx, Self::open_qualities));
             entries.push(quality.set_to(self.quality_label()));
         }
         if !self.is_live() {
@@ -61,17 +62,22 @@ impl Player {
         if !self.is_live() {
             entries.push(self.repeat_entry(cx));
         }
-        let sleep = Entry::new(Icon::SleepTimer, "Sleep timer", Self::act(cx, Self::open_sleep));
+        let sleep = Entry::new(Icon::SleepTimer, text::player::SLEEP.get(), Self::act(cx, Self::open_sleep));
         entries.push(sleep.set_to(SleepPlan::label(self.sleep.plan)));
         if self.has_stable_volume() {
-            let stable = Entry::new(Icon::StableVolume, "Stable volume", Self::act(cx, Self::toggle_stable_volume));
+            let stable = Entry::new(
+                Icon::StableVolume,
+                text::player::STABLE_VOLUME.get(),
+                Self::act(cx, Self::toggle_stable_volume),
+            );
             entries.push(stable.set_to(on_off(is_stable)));
         }
         if self.has_voice_boost() {
-            let voice = Entry::new(Icon::Microphone, "Voice boost", Self::act(cx, Self::toggle_voice_boost));
+            let voice =
+                Entry::new(Icon::Microphone, text::player::VOICE_BOOST.get(), Self::act(cx, Self::toggle_voice_boost));
             entries.push(voice.set_to(on_off(is_voice_boosted)));
         }
-        let boost = Entry::new(Icon::VolumeHigh, "Volume boost", Self::act(cx, Self::open_boosts));
+        let boost = Entry::new(Icon::VolumeHigh, text::player::VOLUME_BOOST.get(), Self::act(cx, Self::open_boosts));
         entries.push(boost.set_to(boost_label(self.boost)));
         entries.extend(queue_entry(self, cx));
         entries.extend(self.turning_entry(cx));
@@ -86,11 +92,11 @@ impl Player {
         let current = &content.qualities.wanted().choice;
         let labels = [None].into_iter().chain(content.qualities.offered.iter().map(|it| Some(it.label.clone())));
         let entries = labels.map(|label| {
-            let name = label.clone().map_or("Auto".into(), SharedString::from);
+            let name = label.clone().map_or(text::player::AUTO_QUALITY.get().into(), SharedString::from);
             let is_chosen = *current == label;
             Entry::choice(name, is_chosen, Self::act(cx, move |this, cx| this.set_quality(label.clone(), cx)))
         });
-        Self::show_menu("Quality", entries.collect(), cx);
+        Self::show_menu(text::player::QUALITY.get(), entries.collect(), cx);
     }
 
     fn open_speeds(&mut self, cx: &mut Context<Self>) {
@@ -130,16 +136,24 @@ impl Player {
         let tracks = &content.found.captions;
         let mut entries = Self::caption_entries(self.captions.rows(tracks, self.audio_track()), cx);
         if !self.captions.translations(tracks).is_empty() {
-            entries.push(Entry::new(Icon::Translate, "Auto-translate", Self::act(cx, Self::open_translations)));
+            entries.push(Entry::new(
+                Icon::Translate,
+                text::player::AUTO_TRANSLATE.get(),
+                Self::act(cx, Self::open_translations),
+            ));
         }
-        entries.push(Entry::new(Icon::Title, "Style", Self::act(cx, Self::open_caption_looks)));
+        entries.push(Entry::new(
+            Icon::Title,
+            text::player::CAPTION_STYLE.get(),
+            Self::act(cx, Self::open_caption_looks),
+        ));
         Self::show_menu(word(Word::Captions, cx), entries, cx);
     }
 
     fn open_translations(&mut self, cx: &mut Context<Self>) {
         let Some(content) = &self.content else { return };
         let entries = Self::caption_entries(self.captions.translations(&content.found.captions), cx);
-        Self::show_menu("Auto-translate", entries, cx);
+        Self::show_menu(text::player::AUTO_TRANSLATE.get(), entries, cx);
     }
 
     fn open_audio_tracks(&mut self, cx: &mut Context<Self>) {
@@ -151,25 +165,30 @@ impl Player {
         });
         let mut entries: Vec<_> = entries.collect();
         let is_on = cx.global::<Settings>().playback.prefers_original_audio;
-        let always = Entry::new(Icon::AudioTrack, "Always original", Self::act(cx, Self::toggle_original_audio));
-        entries.push(always.set_to(if is_on { "On" } else { "Off" }));
+        let always = Entry::new(
+            Icon::AudioTrack,
+            text::player::ALWAYS_ORIGINAL.get(),
+            Self::act(cx, Self::toggle_original_audio),
+        );
+        entries.push(always.set_to(if is_on { text::common::ON.get() } else { text::common::OFF.get() }));
         Self::show_menu(word(Word::AudioTrack, cx), entries, cx);
     }
 
     fn open_sleep(&mut self, cx: &mut Context<Self>) {
         let plan = self.sleep.plan;
         let is_off = plan.is_none();
-        let mut entries = vec![Entry::choice("Off", is_off, Self::act(cx, |this, cx| this.sleep_after(None, cx)))];
+        let mut entries =
+            vec![Entry::choice(text::common::OFF.get(), is_off, Self::act(cx, |this, cx| this.sleep_after(None, cx)))];
         entries.extend(SLEEP_MINUTES.into_iter().map(|minutes| {
             let is_chosen = matches!(plan, Some(SleepPlan::After { minutes: Some(chosen), .. }) if chosen == minutes);
             let pick = Self::act(cx, move |this, cx| this.sleep_after(Some(SleepPlan::after(minutes)), cx));
-            Entry::choice(format!("{minutes} minutes"), is_chosen, pick)
+            Entry::choice(text::player::sleep_minutes(minutes), is_chosen, pick)
         }));
         if !self.is_live() {
             let pick = Self::act(cx, |this, cx| this.sleep_after(Some(SleepPlan::AtEnd), cx));
             entries.push(Entry::choice(SleepPlan::label(Some(SleepPlan::AtEnd)), self.sleeps_at_end(), pick));
         }
-        Self::show_menu("Sleep timer", entries, cx);
+        Self::show_menu(text::player::SLEEP.get(), entries, cx);
     }
 
     fn open_boosts(&mut self, cx: &mut Context<Self>) {
@@ -177,7 +196,7 @@ impl Player {
             let pick = Self::act(cx, move |this, cx| this.set_boost(percent, cx));
             Entry::choice(boost_label(percent), self.boost == percent, pick)
         });
-        Self::show_menu("Volume boost", entries.into(), cx);
+        Self::show_menu(text::player::VOLUME_BOOST.get(), entries.into(), cx);
     }
 
     pub(super) fn toggle_autoplay(&mut self, cx: &mut Context<Self>) {
@@ -189,9 +208,9 @@ impl Player {
 }
 
 pub fn speed_label(speed: f64) -> SharedString {
-    if speed == 1.0 { "Normal".into() } else { format!("{speed}x").into() }
+    if speed == 1.0 { text::player::SPEED_NORMAL.get().into() } else { format!("{speed}x").into() }
 }
 
 fn boost_label(percent: u32) -> SharedString {
-    if percent == 100 { "Off".into() } else { format!("{percent}%").into() }
+    if percent == 100 { text::common::OFF.get().into() } else { format!("{percent}%").into() }
 }

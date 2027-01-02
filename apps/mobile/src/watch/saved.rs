@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_downloads::Saved;
+use ferristube_text as text;
 use ferristube_ui::downloads::{label, page_of};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -56,7 +57,7 @@ impl Watch {
 
     // YouTube's own buttons have nothing to say about a download.
     pub(super) fn render_way_online(theme: &Theme, cx: &Context<Self>) -> Stateful<Div> {
-        pill("watch-online", "Watch on YouTube", theme).on_click(cx.listener(|this, _, _, cx| {
+        pill("watch-online", text::watch::ONLINE.get(), theme).on_click(cx.listener(|this, _, _, cx| {
             if let Some(video) = &this.video {
                 let mut video = video.clone();
                 Rc::make_mut(&mut video).is_download = false;

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ferristube_backend::unless_offline;
 use ferristube_innertube::{ChatAction, ChatDeed, ChatItem, ChatMenuEntry, EditFailure};
+use ferristube_text as text;
 use ferristube_ui::chat::{menu_icon, words};
 use ferristube_ui::icons::Icon;
 use gpui::{App, ClipboardItem, Context, SharedString, Window};
@@ -49,9 +50,9 @@ impl LiveChat {
         let copy = words(item).map(|text| {
             let copy = Self::act(cx, move |_, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                Self::say("Text copied", cx);
+                Self::say(text::chat::TEXT_COPIED.get(), cx);
             });
-            Entry::new(Icon::Copy, "Copy text", copy)
+            Entry::new(Icon::Copy, text::chat::COPY_TEXT.get(), copy)
         });
         let mut entries: Vec<_> = copy.into_iter().collect();
         for entry in found {
@@ -94,7 +95,7 @@ impl LiveChat {
                         this.shown.show(events.into_iter(), &paint);
                         cx.notify();
                     }
-                    Self::say("Done", cx);
+                    Self::say(text::chat::DONE.get(), cx);
                 }
                 Err(failure) => Self::say_failure(&failure, cx),
             });
@@ -105,8 +106,8 @@ impl LiveChat {
     pub(super) fn say_failure(failure: &EditFailure, cx: &mut Context<Self>) {
         log::warn!("something in the chat didn't change: {failure}");
         match failure {
-            EditFailure::Refused(_) => Self::say("That didn't work. Try again.", cx),
-            EditFailure::Unclear(_) => Self::say("No answer from YouTube", cx),
+            EditFailure::Refused(_) => Self::say(text::chat::NOT_DONE.get(), cx),
+            EditFailure::Unclear(_) => Self::say(text::phone::NO_ANSWER.get(), cx),
         }
     }
 }

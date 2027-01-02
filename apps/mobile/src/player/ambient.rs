@@ -3,6 +3,7 @@ use std::time::Duration;
 use ferristube_ambient::{Ambient, INFO};
 use ferristube_backend::saved_playback::filter;
 use ferristube_gpui_sys::{Glow, paint_glow};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -58,6 +59,10 @@ impl Player {
             Tools::change(&INFO, |choices| choices.is_on = Some(!is_on), cx);
             this.wake(cx);
         });
-        Entry::new(Icon::AmbientLight, "Ambient light", toggle).set_to(if is_on { "On" } else { "Off" })
+        Entry::new(Icon::AmbientLight, text::player::AMBIENT_LIGHT.get(), toggle).set_to(if is_on {
+            text::common::ON.get()
+        } else {
+            text::common::OFF.get()
+        })
     }
 }

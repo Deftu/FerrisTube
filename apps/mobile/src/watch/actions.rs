@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -70,13 +71,19 @@ impl Watch {
             .when(!hides(Part::LikeButtons, cx), |row| row.child(like).child(dislike))
             .when(!hides(Part::ShareButton, cx), |row| row.child(share))
             .children(self.download_label(cx).map(|(shown, label)| {
-                icon("download", shown, "Download", None, theme)
+                icon("download", shown, text::watch::DOWNLOAD.get(), None, theme)
                     .aria_label(label)
                     .on_click(cx.listener(|this, _, _, cx| this.ask_for_download(cx)))
             }))
             .child(
-                icon("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), None, theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.offer_more(cx))),
+                icon(
+                    "more",
+                    Icon::MoreHorizontal,
+                    word_or(Word::MoreActions, text::common::MORE.get(), cx),
+                    None,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.offer_more(cx))),
             )
     }
 
@@ -93,9 +100,9 @@ impl Watch {
         let (this, address) = (cx.weak_entity(), video.short_address());
         let copy = move |_: &mut Window, cx: &mut App| {
             cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
-            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
+            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say(text::common::LINK_COPIED.get().into())));
         };
-        entries.push(Entry::new(Icon::Copy, "Copy link", Rc::new(copy)));
+        entries.push(Entry::new(Icon::Copy, text::common::COPY_LINK.get(), Rc::new(copy)));
         if self.can_report {
             let this = cx.weak_entity();
             let to = Destination::Outside(format!("https://www.youtube.com/watch?v={}", video.id));
@@ -103,7 +110,8 @@ impl Watch {
                 let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Go(to.clone())));
             };
             entries.push(
-                Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(report)).set_to("On the website"),
+                Entry::new(Icon::ReportHistory, word(Word::Report, cx), Rc::new(report))
+                    .set_to(text::watch::ON_WEBSITE.get()),
             );
         }
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
@@ -126,7 +134,8 @@ impl Watch {
 
     pub(super) fn render_download(&self, theme: &Theme, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let (icon, label) = self.download_label(cx)?;
-        let button = part("download", icon, "Download", Some(label), theme).rounded_full().bg(theme.chip);
+        let button =
+            part("download", icon, text::watch::DOWNLOAD.get(), Some(label), theme).rounded_full().bg(theme.chip);
         Some(button.on_click(cx.listener(|this, _, _, cx| this.ask_for_download(cx))))
     }
 
@@ -136,11 +145,11 @@ impl Watch {
             if CAN_SHARE {
                 if let Err(error) = share(Some(&title), &address) {
                     log::warn!("sharing: {error:#}");
-                    cx.emit(WatchEvent::Say("The video couldn't be shared.".into()));
+                    cx.emit(WatchEvent::Say(text::watch::SHARE_FAILED.get().into()));
                 }
             } else {
                 cx.write_to_clipboard(ClipboardItem::new_string(address));
-                cx.emit(WatchEvent::Say("Link copied".into()));
+                cx.emit(WatchEvent::Say(text::common::LINK_COPIED.get().into()));
             }
         }
     }
@@ -151,7 +160,7 @@ impl Watch {
         let copied = video.clone();
         let copy = Rc::new(move |_: &mut Window, cx: &mut App| {
             cx.write_to_clipboard(ClipboardItem::new_string(copied.short_address()));
-            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
+            let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say(text::common::LINK_COPIED.get().into())));
         });
         let mut entries = play_entries(video, cx);
         if CAN_SHARE {
@@ -162,7 +171,7 @@ impl Watch {
                 Rc::new(move |_, cx| {
                     if let Err(error) = share(Some(&shared.title), &shared.short_address()) {
                         log::warn!("sharing: {error:#}");
-                        let trouble = WatchEvent::Say("The video couldn't be shared.".into());
+                        let trouble = WatchEvent::Say(text::watch::SHARE_FAILED.get().into());
                         let _ = this.update(cx, |_, cx| cx.emit(trouble));
                     }
                 }),
@@ -174,7 +183,7 @@ impl Watch {
         };
         entries.push(Entry::new(Icon::Save, word(Word::SaveToPlaylist, cx), Rc::new(save)));
         entries.extend(download_entry(video, cx));
-        entries.push(Entry::new(Icon::Copy, "Copy link", copy));
+        entries.push(Entry::new(Icon::Copy, text::common::COPY_LINK.get(), copy));
         entries.extend(wishes(video, &Self::follows_wishes(cx), cx));
         cx.emit(WatchEvent::Menu(Menu { entries, ..Menu::default() }));
     }

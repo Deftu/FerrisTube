@@ -1,5 +1,6 @@
 use ferristube_backend::{Word, word};
 use ferristube_player::Status;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
@@ -48,7 +49,7 @@ impl Player {
             .child(self.small_area(cx))
             .child(pinch)
             .when(!matches!(self.stage, Stage::Failed { .. } | Stage::Upcoming(_)), |small| {
-                let play = corner("small-play", icon, label).left_0().on_click(cx.listener(|this, _, _, cx| {
+                let play = corner("small-play", icon, label.get()).left_0().on_click(cx.listener(|this, _, _, cx| {
                     let is_playing = this.is_playing();
                     this.set_playing(!is_playing, cx);
                 }));
@@ -70,7 +71,7 @@ impl Player {
         div()
             .id("bring-back")
             .role(Role::Button)
-            .aria_label("Bring the video back")
+            .aria_label(text::player::BRING_BACK.get())
             .absolute()
             .top_0()
             .h_full()

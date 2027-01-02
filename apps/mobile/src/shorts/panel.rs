@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::Target;
+use ferristube_text as text;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
 use ferristube_ui::short::Texts;
 use ferristube_ui::theme::Theme;
@@ -143,14 +144,15 @@ impl ShortsPage {
         let texts = self.current().and_then(|short| short.read(cx).about.as_ref()).map(|about| about.texts.clone());
         let is_replies = self.panel.kind == Panel::Comments && self.comments.read(cx).has_replies_open();
         let (title, body): (SharedString, AnyElement) = match (self.panel.kind, &texts) {
-            (_, None) => {
-                (SharedString::default(), message(None, "Loading...".into(), None, cx.global()).into_any_element())
-            }
+            (_, None) => (
+                SharedString::default(),
+                message(None, text::common::LOADING.get().into(), None, cx.global()).into_any_element(),
+            ),
             (Panel::Description, Some(texts)) => {
                 (word(Word::AboutShort, cx), self.render_description(texts, cx).into_any_element())
             }
             (Panel::Comments, Some(_)) => {
-                let title = if is_replies { "Replies".into() } else { word(Word::Comments, cx) };
+                let title = if is_replies { text::comments::REPLIES.get().into() } else { word(Word::Comments, cx) };
                 (title, filled(&self.comments).into_any_element())
             }
         };

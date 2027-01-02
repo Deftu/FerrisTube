@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use ferristube_innertube::Chapter;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -71,7 +72,7 @@ impl Watch {
                         let button = div()
                             .id("repeat-chapter")
                             .role(Role::Button)
-                            .aria_label("Loop")
+                            .aria_label(text::player::REPEAT.get())
                             .aria_selected(is_repeated)
                             .flex_none()
                             .size(px(REPEAT))

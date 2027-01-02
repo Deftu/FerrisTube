@@ -19,6 +19,7 @@ use anyhow::Result;
 use ferristube_backend::{Backend, Hdr, Word, unless_offline, word};
 use ferristube_gpui_sys::shows_hdr;
 use ferristube_innertube::{Short as Found, ShortLink, ShortsOrder, Target};
+use ferristube_text as text;
 use ferristube_tidy::{Listed, ListedKind};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
@@ -524,7 +525,7 @@ impl ShortsPage {
                     Err(error) => {
                         log::log!(unless_offline(&error, Level::Error), "more Shorts didn't load: {error:#}");
                         if waited {
-                            cx.emit(PageEvent::Say("More Shorts didn't load. Try again.".into()));
+                            cx.emit(PageEvent::Say(text::shorts::MORE_NOT_LOADED.get().into()));
                         }
                     }
                 }
@@ -550,7 +551,7 @@ impl ShortsPage {
                 let again = div()
                     .id("try-again")
                     .role(Role::Button)
-                    .aria_label("Try again")
+                    .aria_label(text::common::TRY_AGAIN.get())
                     .occlude()
                     .tall(36.0)
                     .px_4()
@@ -559,8 +560,14 @@ impl ShortsPage {
                     .rounded_full()
                     .bg(white(0.2))
                     .on_click(cx.listener(|this, _, _, cx| this.load_first(cx)))
-                    .child("Try again");
-                let words = page.flex().flex_col().items_center().justify_center().gap_4().child("Shorts didn't load");
+                    .child(text::common::TRY_AGAIN.get());
+                let words = page
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_4()
+                    .child(text::shorts::NOT_LOADED.get());
                 Some(words.child(again).into_any_element())
             }
         }
@@ -585,7 +592,9 @@ impl ShortsPage {
         div()
             .size_full()
             .flex()
-            .children(self.is_over.then(|| button("back", Icon::Back, "Back".into(), PageEvent::Leave)))
+            .children(
+                self.is_over.then(|| button("back", Icon::Back, text::common::BACK.get().into(), PageEvent::Leave)),
+            )
             .child(div().flex_1())
             .child(button("search", Icon::SearchLight, word(Word::Search, cx), PageEvent::Search))
             .into_any_element()

@@ -3,6 +3,7 @@ use ferristube_backend::{Loaded, normalization, unless_offline};
 use ferristube_innertube::{AdEvent, BreakPlace, Refused};
 use ferristube_links_sys::Registry;
 use ferristube_player::{Options, Status};
+use ferristube_text as text;
 use ferristube_ui::captions::Captioned;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{black, white};
@@ -139,10 +140,10 @@ impl Player {
             } else {
                 button
                     .role(Role::Button)
-                    .aria_label("Skip")
+                    .aria_label(text::player::AD_SKIP.get())
                     .lights_up_in(white(1.0))
                     .on_click(cx.listener(|this, _, _, cx| this.skip_ad(cx)))
-                    .child("Skip")
+                    .child(text::player::AD_SKIP.get())
                     .child(Icon::Next.view(18.0, white(1.0)))
             }
         });

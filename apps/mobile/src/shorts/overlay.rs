@@ -3,6 +3,7 @@ use std::time::Duration;
 use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::paint_video;
 use ferristube_innertube::Target;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::{APPEAR, VANISH};
 use ferristube_ui::short::{About, Label};
@@ -202,7 +203,8 @@ impl Short {
                     button("sign-in", word(Word::SignIn, cx))
                         .on_click(presses(cx, |_, cx| Self::needs(Deed::Watch, cx)))
                 });
-                let again = button("try-again", "Try again".into()).on_click(presses(cx, Self::try_again));
+                let again =
+                    button("try-again", text::common::TRY_AGAIN.get().into()).on_click(presses(cx, Self::try_again));
                 Some(page.child(words(message.clone())).children(sign_in).child(again))
             }
             Some(Trouble::Warned { reason, detail, agree }) => {
@@ -213,8 +215,9 @@ impl Short {
             None => {
                 let has_stopped = self.clip.as_ref().is_some_and(|clip| clip.playback().status().error.is_some());
                 has_stopped.then(|| {
-                    let again = button("try-again", "Try again".into()).on_click(presses(cx, Self::try_again));
-                    page.child(words("The Short stopped loading.".into())).child(again)
+                    let again = button("try-again", text::common::TRY_AGAIN.get().into())
+                        .on_click(presses(cx, Self::try_again));
+                    page.child(words(text::shorts::STOPPED.get().into())).child(again)
                 })
             }
         }
@@ -289,7 +292,7 @@ impl Render for Short {
             self.about.as_ref().filter(|_| words > 0.0).map(|about| self.render_about(about, cx).opacity(words));
         let buttons = (words > 0.0).then(|| self.render_buttons(f32::from(page.height), cx).opacity(words));
         let waits = is_plain && self.is_waiting();
-        let label = if self.is_playing() { "Pause" } else { "Play" };
+        let label = if self.is_playing() { text::player::PAUSE.get() } else { text::player::PLAY.get() };
         let fast: Option<AnyElement> = self.is_fast().then(|| {
             div().absolute().top(top).left_0().w_full().h(px(56.0)).child(Player::render_hold()).into_any_element()
         });

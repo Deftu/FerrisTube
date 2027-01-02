@@ -6,6 +6,7 @@ use ferristube_enhancer::{Light, Still, file_name};
 use ferristube_gpui_sys::PictureSource;
 use ferristube_phone_sys::save_picture;
 use ferristube_player::{Matrix, Transfer};
+use ferristube_text as text;
 use gpui::{Context, Task};
 
 use super::{Player, PlayerEvent, Stage};
@@ -65,13 +66,13 @@ impl Player {
             let _ = this.update(cx, |this, cx| {
                 this.shot = None;
                 let text = match saved {
-                    Ok(()) => "Saved to your pictures",
+                    Ok(()) => text::player::SCREENSHOT_SAVED,
                     Err(error) => {
                         log::error!("the screenshot failed: {error:#}");
-                        "The screenshot didn't work"
+                        text::player::SCREENSHOT_FAILED
                     }
                 };
-                cx.emit(PlayerEvent::Say(text.into()));
+                cx.emit(PlayerEvent::Say(text.get().into()));
             });
         }));
     }

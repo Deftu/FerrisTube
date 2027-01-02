@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use ferristube_backend::{Word, unless_offline, word};
+use ferristube_text as text;
 use ferristube_ui::TranscriptRow;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -141,12 +142,14 @@ impl Watch {
         let theme = cx.global::<Theme>();
         match &self.transcript.state {
             State::Waiting | State::Loading { .. } => {
-                return message(None, "Loading...".into(), None, theme).into_any_element();
+                return message(None, text::common::LOADING.get().into(), None, theme).into_any_element();
             }
             State::Failed => {
-                let again = wide_button("transcript-again", "Try again", theme)
+                let again = wide_button("transcript-again", text::common::TRY_AGAIN.get(), theme)
                     .on_click(cx.listener(|this, _, _, cx| this.load_transcript(cx)));
-                return message(None, "Couldn't load".into(), None, theme).child(again).into_any_element();
+                return message(None, text::common::NOT_LOADED.get().into(), None, theme)
+                    .child(again)
+                    .into_any_element();
             }
             State::Ready(_) => {}
         }
@@ -166,7 +169,7 @@ impl Watch {
                     .child(menu_area(self.transcript.field.clone())),
             );
         let body = if self.transcript.found.is_empty() {
-            message(None, "Nothing found".into(), None, theme).into_any_element()
+            message(None, text::common::NOTHING_FOUND.get().into(), None, theme).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_transcript_line(index, cx));
             list(self.transcript.lines.clone(), lines).size_full().into_any_element()

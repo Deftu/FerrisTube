@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use ferristube_text as text;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{
@@ -166,14 +167,14 @@ impl Player {
         let button: Stateful<Div> = pill()
             .id("zoom-off")
             .role(Role::Button)
-            .aria_label("Original size")
+            .aria_label(text::player::ORIGINAL_SIZE.get())
             .occlude()
             .lights_up_in(white(1.0))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.stop_zoom();
                 cx.notify();
             }))
-            .child("Original size");
+            .child(text::player::ORIGINAL_SIZE.get());
         Some(row.opacity(opacity).child(button))
     }
 }

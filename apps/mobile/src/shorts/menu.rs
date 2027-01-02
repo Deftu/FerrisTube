@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use ferristube_backend::{Word, location, word};
 use ferristube_innertube::{AudioTrack, DismissalKind, LikeStatus};
+use ferristube_text as text;
 use ferristube_ui::captions::{CaptionRow, Captioned};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Window};
@@ -53,7 +54,7 @@ impl Short {
             );
         }
         if self.clip.is_some() {
-            let quality = Entry::new(Icon::Quality, "Quality", Self::act(cx, Self::open_qualities));
+            let quality = Entry::new(Icon::Quality, text::player::QUALITY.get(), Self::act(cx, Self::open_qualities));
             entries.push(quality.set_to(self.quality_label()));
         }
         if !self.audio_tracks().is_empty() {
@@ -92,7 +93,7 @@ impl Short {
         let known = self.about.as_ref().map_or(&[][..], |about| &about.dismissals);
         if known.is_empty() && !self.is_signed_in() {
             let ask = Self::act(cx, |this, cx| this.dismiss(DismissalKind::Video, cx));
-            return vec![Entry::new(Icon::NotInterested, "Not interested", ask)];
+            return vec![Entry::new(Icon::NotInterested, text::shorts::NOT_INTERESTED.get(), ask)];
         }
         let entry = |(kind, label): (DismissalKind, SharedString)| {
             let icon = match kind {
@@ -109,11 +110,11 @@ impl Short {
         let current = &qualities.wanted().choice;
         let labels = [None].into_iter().chain(qualities.offered.iter().map(|format| Some(format.label.clone())));
         let entries = labels.map(|label| {
-            let name = label.clone().map_or("Auto".into(), SharedString::from);
+            let name = label.clone().map_or(text::player::AUTO_QUALITY.get().into(), SharedString::from);
             let is_chosen = *current == label;
             Entry::choice(name, is_chosen, Self::act(cx, move |this, cx| this.set_quality(label.clone(), cx)))
         });
-        Self::show_menu(Some("Quality".into()), entries.collect(), cx);
+        Self::show_menu(Some(text::player::QUALITY.get().into()), entries.collect(), cx);
     }
 
     fn open_speeds(&mut self, cx: &mut Context<Self>) {
@@ -145,7 +146,11 @@ impl Short {
         let tracks = &clip.player.captions;
         let mut entries = Self::caption_entries(self.captions.rows(tracks, self.audio_track()), cx);
         if !self.captions.translations(tracks).is_empty() {
-            entries.push(Entry::new(Icon::Translate, "Auto-translate", Self::act(cx, Self::open_translations)));
+            entries.push(Entry::new(
+                Icon::Translate,
+                text::player::AUTO_TRANSLATE.get(),
+                Self::act(cx, Self::open_translations),
+            ));
         }
         Self::show_menu(Some(word(Word::Captions, cx)), entries, cx);
     }
@@ -153,7 +158,7 @@ impl Short {
     fn open_translations(&mut self, cx: &mut Context<Self>) {
         let Some(clip) = &self.clip else { return };
         let entries = Self::caption_entries(self.captions.translations(&clip.player.captions), cx);
-        Self::show_menu(Some("Auto-translate".into()), entries, cx);
+        Self::show_menu(Some(text::player::AUTO_TRANSLATE.get().into()), entries, cx);
     }
 
     // Empty if there is nothing to choose from.
@@ -197,7 +202,7 @@ impl Short {
                         log::warn!("the sound didn't change: {error:#}");
                         this.picked_audio = None;
                         this.follow_audio_track(cx);
-                        this.say("The audio track couldn't be changed. Try again.", cx);
+                        this.say(text::player::AUDIO_FAILED.get(), cx);
                     }
                     _ => {}
                 }

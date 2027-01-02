@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_innertube::{Card, InfoCard, InfoCards as Found, InfoLink, Teaser as FoundTeaser};
+use ferristube_text as text;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Div, ImageSource, ScrollHandle, SharedString, Stateful, Window, div};
@@ -99,7 +100,7 @@ impl Entry {
 
 impl InfoCards {
     pub fn title(&self) -> SharedString {
-        self.title.clone().unwrap_or_else(|| "Cards".into())
+        self.title.clone().unwrap_or_else(|| text::player::CARDS.get().into())
     }
 
     // The one for this moment of the video.

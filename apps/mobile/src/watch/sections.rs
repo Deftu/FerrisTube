@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_innertube::{DescriptionSection, Making, RichText, Summary, Target};
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::fonts::Headline;
 use ferristube_ui::icons::Icon;
@@ -133,7 +134,7 @@ impl Watch {
             person(("maker", index).into(), name, None, picture.clone(), theme)
                 .on_click(Self::goes(Destination::channel(id.as_str()), cx))
         });
-        Some(div().child(heading("Channels".into())).children(rows))
+        Some(div().child(heading(text::watch::MAKERS.get().into())).children(rows))
     }
 
     fn render_subjects(
@@ -151,7 +152,7 @@ impl Watch {
             div()
                 .id(("about-subjects", index))
                 .role(Role::Button)
-                .aria_label("About this list")
+                .aria_label(text::watch::ABOUT_LIST.get())
                 .aria_expanded(is_open)
                 .flex_none()
                 .size(px(NOTE))

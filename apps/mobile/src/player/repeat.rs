@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use ferristube_backend::{ChapterLoop, Edge, SHORTEST_SECTION, SectionLoop};
 use ferristube_player::Phase;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::exact_clock;
 use ferristube_ui::icons::Icon;
@@ -67,12 +68,12 @@ impl Player {
 
     pub(super) fn repeat_entry(&self, cx: &Context<Self>) -> Entry {
         let label = match &self.repeat {
-            Repeat { chapter: Some(_), .. } => "Chapter",
-            Repeat { section, .. } if section.range.is_some() => "Part",
-            Repeat { whole: true, .. } => "Video",
-            _ => "Off",
+            Repeat { chapter: Some(_), .. } => text::player::REPEAT_CHAPTER,
+            Repeat { section, .. } if section.range.is_some() => text::player::REPEAT_PART,
+            Repeat { whole: true, .. } => text::player::REPEAT_VIDEO,
+            _ => text::common::OFF,
         };
-        Entry::new(Icon::Loop, "Loop", Self::act(cx, Self::open_repeats)).set_to(label)
+        Entry::new(Icon::Loop, text::player::REPEAT.get(), Self::act(cx, Self::open_repeats)).set_to(label.get())
     }
 
     fn open_repeats(&mut self, cx: &mut Context<Self>) {
@@ -89,15 +90,25 @@ impl Player {
                 }
             })
         };
-        let mut entries =
-            vec![Entry::choice("Off", is_off, whole(false)), Entry::choice("Video", is_whole, whole(true))];
+        let mut entries = vec![
+            Entry::choice(text::common::OFF.get(), is_off, whole(false)),
+            Entry::choice(text::player::REPEAT_VIDEO.get(), is_whole, whole(true)),
+        ];
         if self.chapter_now().is_some() && !hides(Part::SectionLoop, cx) {
-            entries.push(Entry::choice("This chapter", has_chapter, Self::act(cx, Self::repeat_chapter)));
+            entries.push(Entry::choice(
+                text::player::REPEAT_THIS_CHAPTER.get(),
+                has_chapter,
+                Self::act(cx, Self::repeat_chapter),
+            ));
         }
         if self.can_repeat_part(cx) {
-            entries.push(Entry::choice("A part", has_part, Self::act(cx, Self::repeat_part)));
+            entries.push(Entry::choice(
+                text::player::REPEAT_THIS_PART.get(),
+                has_part,
+                Self::act(cx, Self::repeat_part),
+            ));
         }
-        Self::show_menu("Loop", entries, cx);
+        Self::show_menu(text::player::REPEAT.get(), entries, cx);
     }
 
     pub(super) fn stop_repeat(&mut self, cx: &mut Context<Self>) {
@@ -254,13 +265,16 @@ impl Player {
         let duration = self.duration().max(0.001);
         #[expect(clippy::cast_possible_truncation, reason = "a share needs no more")]
         let share = |time: f64| (time / duration).clamp(0.0, 1.0) as f32;
-        let edges = [(Edge::Start, range.start, "Start"), (Edge::End, range.end, "End")];
-        let handles = edges.into_iter().zip(&self.repeat.fingers).map(|((edge, time, name), finger)| {
+        let edges = [
+            (Edge::Start, range.start, "repeat-start", text::player::REPEAT_START),
+            (Edge::End, range.end, "repeat-end", text::player::REPEAT_END),
+        ];
+        let handles = edges.into_iter().zip(&self.repeat.fingers).map(|((edge, time, id, name), finger)| {
             let (this, reader) = (cx.weak_entity(), cx.weak_entity());
             let look = div().w(px(HANDLE.0)).h(px(HANDLE.1)).rounded_full().bg(white(1.0)).border_1();
             div()
-                .id(name)
-                .aria_label(name)
+                .id(id)
+                .aria_label(name.get())
                 .slides(time, 0.0..duration, STEP, move |way, cx| {
                     let _ = reader.update(cx, |this, cx| this.step_handle(edge, way, cx));
                 })

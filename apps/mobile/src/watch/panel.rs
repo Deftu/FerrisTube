@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
+use ferristube_text as text;
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, ScrollHandle, SharedString, Window, div, px};
 
@@ -98,7 +99,7 @@ impl Watch {
             PanelKind::Transcript => word(Word::Transcript, cx),
             PanelKind::Cards => self.info_cards().title(),
             PanelKind::Playlist => self.course().map(Course::title).unwrap_or_default(),
-            PanelKind::Comments if has_replies => "Replies".into(),
+            PanelKind::Comments if has_replies => text::comments::REPLIES.get().into(),
             PanelKind::Comments => word(Word::Comments, cx),
             PanelKind::Chat => self.chat.read(cx).title(),
         };

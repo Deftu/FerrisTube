@@ -3,6 +3,7 @@ use std::time::Duration;
 use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
 use ferristube_player::{Phase, Status};
+use ferristube_text::{self as text, Text};
 use ferristube_tidy::Part;
 use ferristube_ui::captions::Captioned;
 use ferristube_ui::icons::Icon;
@@ -104,12 +105,12 @@ pub fn layout(is_full: bool) -> &'static Layout {
 }
 
 impl Player {
-    pub(super) fn play_icon(&self, status: Option<&Status>) -> (Icon, &'static str) {
+    pub(super) fn play_icon(&self, status: Option<&Status>) -> (Icon, Text) {
         match status.map(|status| status.phase) {
-            Some(Phase::Ended) if matches!(self.stage, Stage::Video) => (Icon::Replay, "Replay"),
-            Some(Phase::Playing | Phase::Buffering) => (Icon::Pause, "Pause"),
-            None if !self.is_held_back => (Icon::Pause, "Pause"),
-            _ => (Icon::Play, "Play"),
+            Some(Phase::Ended) if matches!(self.stage, Stage::Video) => (Icon::Replay, text::player::REPLAY),
+            Some(Phase::Playing | Phase::Buffering) => (Icon::Pause, text::player::PAUSE),
+            None if !self.is_held_back => (Icon::Pause, text::player::PAUSE),
+            _ => (Icon::Play, text::player::PLAY),
         }
     }
 
@@ -134,8 +135,10 @@ impl Player {
         let place = layout(is_full);
         let side = px(place.top_side);
         let shade = linear_gradient(180.0, linear_color_stop(black(SHADE), 0.0), linear_color_stop(black(0.0), 1.0));
-        let full =
-            if is_full { (Icon::FullscreenExit, "Leave full screen") } else { (Icon::Fullscreen, "Full screen") };
+        let full = match is_full {
+            true => (Icon::FullscreenExit, text::player::LEAVE_FULL.get().into()),
+            false => (Icon::Fullscreen, word(Word::FullScreen, cx)),
+        };
         let full = glass("full-screen", full.0, full.1, FULL_BUTTON, FULL_ICON)
             .occlude()
             .absolute()
@@ -194,7 +197,7 @@ impl Player {
         let (has_talk, has_chat) = (self.of_page.has_talk && !self.is_saved(), self.of_page.has_chat);
         // On its side, the screen has room for the chat beside the video.
         let chat = match self.render_chat_button(cx) {
-            None if has_talk && has_chat => Some(to_talk("full-chat", Icon::Forum, "Live chat".into())),
+            None if has_talk && has_chat => Some(to_talk("full-chat", Icon::Forum, text::chat::TITLE.get().into())),
             beside => beside,
         };
         let comments =
@@ -228,7 +231,7 @@ impl Player {
     fn render_middle(&self, status: Option<&Status>, cx: &Context<Self>) -> Div {
         let play = (!self.is_slow() && !matches!(self.stage, Stage::Upcoming(_))).then(|| {
             // For screen readers. A finger goes to the area around it.
-            let button = round_button("play", self.play_icon(status).1).size(px(PLAY)).bg(black(GLASS));
+            let button = round_button("play", self.play_icon(status).1.get()).size(px(PLAY)).bg(black(GLASS));
             let turned = self.turned.value();
             let icon = |icon: Icon, share: f32| {
                 let size = if icon == Icon::Pause { PAUSE_ICON } else { PLAY_ICON };
@@ -248,13 +251,19 @@ impl Player {
         let previous = step(
             "previous",
             Icon::Previous,
-            "Previous video",
+            text::player::PREVIOUS_VIDEO.get(),
             has_previous,
             cx.listener(|this, _, _, cx| {
                 this.go_back(cx);
             }),
         );
-        let next = step("next", Icon::Next, "Next video", has_next, cx.listener(|this, _, _, cx| this.play_next(cx)));
+        let next = step(
+            "next",
+            Icon::Next,
+            text::player::NEXT_VIDEO.get(),
+            has_next,
+            cx.listener(|this, _, _, cx| this.play_next(cx)),
+        );
         let middle = div().absolute().inset_0().flex().items_center().justify_center();
         let middle = middle.gap(px(TO_STEP - (PLAY + STEP) / 2.0));
         middle.child(previous).child(div().flex_none().size(px(PLAY)).children(play)).child(next)
@@ -262,8 +271,8 @@ impl Player {
 
     fn render_top(&self, has_video: bool, cx: &Context<Self>) -> Div {
         let is_full = self.is_full();
-        let label = if is_full { "Leave full screen" } else { "Make it small" };
-        let shrink = button("shrink", Icon::ExpandMore, label, CAPTIONS_ICON).on_click(
+        let label = if is_full { text::player::LEAVE_FULL } else { text::player::MAKE_SMALL };
+        let shrink = button("shrink", Icon::ExpandMore, label.get(), CAPTIONS_ICON).on_click(
             cx.listener(|this, _, _, cx| if this.is_full() { this.set_full(false, cx) } else { this.shrink(cx) }),
         );
         let row = div().absolute().flex().items_start().child(shrink);
@@ -280,10 +289,12 @@ impl Player {
                     this.take_screenshot(cx);
                     this.show_controls(cx);
                 });
-                row.child(button("screenshot", Icon::Screenshot, "Screenshot", TOP_ICON).on_click(take))
+                row.child(
+                    button("screenshot", Icon::Screenshot, text::player::SCREENSHOT.get(), TOP_ICON).on_click(take),
+                )
             })
             .children(self.has_other_places(cx).then(|| {
-                button("play-on", Icon::Devices, "Play on another device", TOP_ICON)
+                button("play-on", Icon::Devices, text::player::PLAY_ELSEWHERE.get(), TOP_ICON)
                     .on_click(cx.listener(|this, _, _, cx| this.open_places(cx)))
             }))
             .children(self.render_cards_button(cx))
@@ -384,7 +395,11 @@ impl Player {
         div()
             .id("autoplay")
             .role(Role::Switch)
-            .aria_label(word_or(if is_on { Word::AutoplayIsOn } else { Word::AutoplayIsOff }, "Autoplay", cx))
+            .aria_label(word_or(
+                if is_on { Word::AutoplayIsOn } else { Word::AutoplayIsOff },
+                text::player::AUTOPLAY.get(),
+                cx,
+            ))
             .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
             .occlude()
             .h(px(BUTTON))
@@ -498,7 +513,7 @@ fn step(
 }
 
 // A button on the picture, in a dark circle.
-pub fn glass(id: &'static str, icon: Icon, label: &'static str, size: f32, icon_size: f32) -> Stateful<Div> {
+pub fn glass(id: &'static str, icon: Icon, label: impl Into<SharedString>, size: f32, icon_size: f32) -> Stateful<Div> {
     round(id, icon, label, icon_size).size(px(size)).bg(black(GLASS))
 }
 

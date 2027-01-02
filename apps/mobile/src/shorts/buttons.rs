@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::white;
 use gpui::prelude::*;
@@ -78,8 +79,14 @@ impl Short {
             .on_click(presses(cx, |this, cx| cx.emit(ShortEvent::Page(PageEvent::Save(this.id.clone())))));
         let share = button("share", icon(Icon::Share), word(Word::Share, cx), Some(word(Word::Share, cx)), is_low)
             .on_click(presses(cx, Self::share));
-        let more = button("more", icon(Icon::MoreHorizontal), word_or(Word::MoreActions, "More", cx), None, true)
-            .on_click(presses(cx, Self::open_menu));
+        let more = button(
+            "more",
+            icon(Icon::MoreHorizontal),
+            word_or(Word::MoreActions, text::common::MORE.get(), cx),
+            None,
+            true,
+        )
+        .on_click(presses(cx, Self::open_menu));
         let room = about.is_none().then(|| div().mt_2().size(px(SOUND)));
         column
             .child(like)

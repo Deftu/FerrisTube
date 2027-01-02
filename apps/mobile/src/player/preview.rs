@@ -1,3 +1,4 @@
+use ferristube_text as text;
 use ferristube_ui::theme::{black, white};
 use ferristube_ui::{FilmPicture, Picture, Sheets};
 use gpui::prelude::*;
@@ -92,7 +93,11 @@ impl Player {
         // Only a video with pictures has it.
         let hint = (!self.is_back && self.film().is_some()).then(|| {
             let place = div().absolute().left_0().w_full().bottom(px(around(TIME, 13.0) + above + GAP));
-            place.flex().justify_center().opacity(self.grip.value()).child(label("Pull up for precise seeking".into()))
+            place
+                .flex()
+                .justify_center()
+                .opacity(self.grip.value())
+                .child(label(text::player::PRECISE_HINT.get().into()))
         });
         let picture = self.preview.picture.clone().map(|picture| {
             let corners = Corners::all(px(RADIUS));
@@ -111,7 +116,7 @@ impl Player {
         let mark = mark.map(|mark| div().min_w_0().truncate().text_color(white(0.7)).child(mark.clone()));
         let column = div().absolute().left(left).bottom_0().w(px(WIDTH)).flex().flex_col().items_center().gap(px(GAP));
         let column = column.children(picture).child(
-            label(if self.is_back { "Release to cancel".into() } else { self.times.place.clone() })
+            label(if self.is_back { text::player::RELEASE_TO_CANCEL.get().into() } else { self.times.place.clone() })
                 .when_some(mark, |label, mark| label.max_w_full().gap_2().child(mark)),
         );
         Some(div().absolute().bottom(px(OVER_BAR)).w(width).child(column).children(hint))

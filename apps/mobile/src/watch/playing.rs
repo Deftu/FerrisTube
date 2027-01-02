@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word, word_or};
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
@@ -36,13 +37,13 @@ impl Watch {
     fn turn_loop(&mut self, cx: &mut Context<Self>) {
         let Some(course) = &mut self.course else { return };
         let (repeat, text) = match course.repeat {
-            Repeat::Off => (Repeat::Playlist, "Looping the playlist"),
-            Repeat::Playlist => (Repeat::Video, "Looping this video"),
-            Repeat::Video => (Repeat::Off, "Loop is off"),
+            Repeat::Off => (Repeat::Playlist, text::playlist::LOOP_ALL),
+            Repeat::Playlist => (Repeat::Video, text::playlist::LOOP_ONE),
+            Repeat::Video => (Repeat::Off, text::playlist::LOOP_OFF),
         };
         course.repeat = repeat;
         course.arrange();
-        cx.emit(WatchEvent::Say(text.into()));
+        cx.emit(WatchEvent::Say(text.get().into()));
         cx.notify();
     }
 
@@ -82,7 +83,7 @@ impl Watch {
         let Some(course) = &mut self.course else { return };
         let Some(video) = course.at(row).filter(|_| course.current != Some(row)) else { return };
         if video.is_unavailable {
-            return cx.emit(WatchEvent::Say("This video isn't available".into()));
+            return cx.emit(WatchEvent::Say(text::watch::VIDEO_UNAVAILABLE.get().into()));
         }
         // The list stays open.
         if self.video.as_ref().is_some_and(|open| open.id == video.id) {
@@ -106,10 +107,10 @@ impl Watch {
             Entry::new(icon, name, Rc::new(act))
         };
         if !course.is_mix() {
-            entries.push(go(Icon::Playlist, "Go to playlist", Destination::Playlist(course.id.clone())));
+            entries.push(go(Icon::Playlist, text::playlist::GO_TO.get(), Destination::Playlist(course.id.clone())));
         }
         if let Some(id) = &course.owner_id {
-            entries.push(go(Icon::Account, "Go to channel", Destination::channel(id.to_string())));
+            entries.push(go(Icon::Account, text::watch::GO_TO_CHANNEL.get(), Destination::channel(id.to_string())));
         }
         if let Some(address) = course.address() {
             if CAN_SHARE {
@@ -117,7 +118,8 @@ impl Watch {
                 let act = move |_: &mut Window, cx: &mut App| {
                     if let Err(error) = share(Some(&title), &address) {
                         log::warn!("sharing: {error:#}");
-                        let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Couldn't share".into())));
+                        let _ = this
+                            .update(cx, |_, cx| cx.emit(WatchEvent::Say(text::playlist::SHARE_FAILED.get().into())));
                     }
                 };
                 entries.push(Entry::new(Icon::Share, word(Word::Share, cx), Rc::new(act)));
@@ -125,9 +127,9 @@ impl Watch {
             let this = cx.weak_entity();
             let copy = move |_: &mut Window, cx: &mut App| {
                 cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
-                let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say("Link copied".into())));
+                let _ = this.update(cx, |_, cx| cx.emit(WatchEvent::Say(text::common::LINK_COPIED.get().into())));
             };
-            entries.push(Entry::new(Icon::Copy, "Copy link", Rc::new(copy)));
+            entries.push(Entry::new(Icon::Copy, text::common::COPY_LINK.get(), Rc::new(copy)));
         }
         cx.emit(WatchEvent::Menu(Menu { title: Some(course.title()), entries, ..Menu::default() }));
     }
@@ -178,11 +180,11 @@ fn render_bar(course: &Course, theme: &Theme, cx: &Context<Watch>) -> Div {
         Repeat::Playlist => (Icon::Loop, true, Word::LoopVideo),
         Repeat::Video => (Icon::LoopOne, true, Word::LoopOff),
     };
-    let repeat = switch("loop-playlist", icon, word_or(next, "Loop", cx), is_on, theme);
+    let repeat = switch("loop-playlist", icon, word_or(next, text::playlist::REPEAT.get(), cx), is_on, theme);
     let shuffle = switch(
         "shuffle-playlist",
         Icon::Shuffle,
-        word_or(Word::ShufflePlaylist, "Shuffle", cx),
+        word_or(Word::ShufflePlaylist, text::playlist::SHUFFLE.get(), cx),
         course.is_shuffled,
         theme,
     );
@@ -192,7 +194,13 @@ fn render_bar(course: &Course, theme: &Theme, cx: &Context<Watch>) -> Div {
         switch("save-playlist", icon, word(name, cx), is_saved, theme)
             .on_click(cx.listener(|this, _, _, cx| this.save_course(cx)))
     });
-    let more = switch("playlist-menu", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), false, theme);
+    let more = switch(
+        "playlist-menu",
+        Icon::MoreHorizontal,
+        word_or(Word::MoreActions, text::common::MORE.get(), cx),
+        false,
+        theme,
+    );
     div()
         .flex_none()
         .h(px(BAR))
@@ -259,7 +267,7 @@ fn render_row(index: usize, video: &Rc<Video>, is_current: bool, cx: &Context<Wa
     };
     let more = (!video.is_unavailable).then(|| {
         let ask = ask(video);
-        switch("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), false, theme)
+        switch("more", Icon::MoreHorizontal, word_or(Word::MoreActions, text::common::MORE.get(), cx), false, theme)
             .size(px(40.0))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();

@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use ferristube_player::Phase;
+use ferristube_text as text;
 use ferristube_ui::clock;
 use ferristube_ui::theme::{BRAND, white};
 use gpui::prelude::*;
@@ -104,7 +105,7 @@ impl Short {
             .child(
                 div()
                     .id("short-progress")
-                    .aria_label("Progress")
+                    .aria_label(text::player::PROGRESS.get())
                     .slides(f64::from(played) * duration, 0.0..duration, duration / STEPS, move |way, cx| {
                         let _ = reader.update(cx, |this, cx| this.seek(this.position() + way, cx));
                     })

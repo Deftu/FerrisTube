@@ -2,6 +2,7 @@ use std::mem::take;
 use std::time::Duration;
 
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_text as text;
 use ferristube_ui::motion::{APPEAR, Transition};
 use gpui::prelude::*;
 use gpui::{Context, Div, Pixels, Point, Stateful, Window, px};
@@ -161,7 +162,7 @@ impl Player {
 
     // The progress bar, for a screen reader. A whole percent at a time, or it would talk all the time.
     pub(super) fn speak(&self, bar: Div, cx: &Context<Self>) -> Stateful<Div> {
-        let bar = bar.id("progress").aria_label("Progress");
+        let bar = bar.id("progress").aria_label(text::player::PROGRESS.get());
         let duration = self.duration();
         if duration <= 0.0 || self.is_live() {
             return bar;

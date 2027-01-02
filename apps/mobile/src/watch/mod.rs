@@ -28,8 +28,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 use ferristube_backend::downloads::is_unreachable;
-use ferristube_backend::{Backend, DislikeCount, LeftOff, unless_offline};
+use ferristube_backend::{Backend, DislikeCount, KnownWords, LeftOff, unless_offline};
 use ferristube_innertube::{Card, Chapter, LikeStatus, Related, Target, Watch as Found};
+use ferristube_text as text;
 use ferristube_tidy::{Listed, Part, Sieve, Sifted, Spot};
 use ferristube_ui::Replays;
 use ferristube_ui::icons::Icon;
@@ -189,6 +190,13 @@ impl Watch {
         let cards = cx.new(Cards::new);
         // They can grow while the page is scrolled past them.
         cx.observe(&cards, |this, _, _| this.list.remeasure_items(0..1)).detach();
+        cx.observe_global::<KnownWords>(|this, cx| {
+            if let Some(course) = &mut this.course {
+                course.arrange();
+                cx.notify();
+            }
+        })
+        .detach();
         let chat_events = cx.subscribe(&chat, |this, _, event, cx| this.on_chat(event, cx));
         Self {
             backend: cx.global::<Backend>().clone(),
@@ -666,7 +674,7 @@ impl Watch {
                 div()
                     .id("try-again")
                     .role(Role::Button)
-                    .aria_label("Try again")
+                    .aria_label(text::common::TRY_AGAIN.get())
                     .tall(36.0)
                     .px_4()
                     .flex()
@@ -676,13 +684,13 @@ impl Watch {
                     .font_weight(FontWeight::MEDIUM)
                     .lights_up(theme)
                     .on_click(cx.listener(|this, _, _, cx| this.try_again(cx)))
-                    .child("Try again"),
+                    .child(text::common::TRY_AGAIN.get()),
             )
         };
         if self.has_failed {
-            end.child(trouble("The details for this video didn't load.")).into_any_element()
+            end.child(trouble(text::watch::NO_DETAILS.get())).into_any_element()
         } else if self.has_more_failed {
-            end.child(trouble("Couldn't load more videos.")).into_any_element()
+            end.child(trouble(text::watch::MORE_NOT_LOADED.get())).into_any_element()
         } else if self.details.is_none() || self.next.is_some() {
             // After choosing a filter, there's nothing else on the page yet.
             let rows = if self.details.is_some() && self.related.is_empty() { 2 } else { 1 };
@@ -697,7 +705,7 @@ impl Watch {
             end.children((0..rows).map(line)).into_any_element()
         } else if self.related.is_empty() && !self.filters.is_first() {
             let nothing = div().w_full().p_6().text_center().text_size(px(14.0)).text_color(theme.text_secondary);
-            end.child(nothing.child("No videos here")).into_any_element()
+            end.child(nothing.child(text::watch::NO_VIDEOS.get())).into_any_element()
         } else {
             end.into_any_element()
         }

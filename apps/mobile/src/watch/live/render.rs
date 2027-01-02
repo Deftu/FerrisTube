@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChatItem, ChatItemKind, Target};
+use ferristube_text as text;
 use ferristube_ui::chat::{LINE, TEXT, avatar};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::OnOpen;
@@ -46,7 +47,7 @@ fn has_menu(item: &ChatItem) -> bool {
 
 impl LiveChat {
     pub fn title(&self) -> SharedString {
-        if self.is_replay() { "Live chat replay" } else { "Live chat" }.into()
+        if self.is_replay() { text::chat::TITLE_REPLAY.get() } else { text::chat::TITLE.get() }.into()
     }
 
     fn render_views(&self, theme: &Theme, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -169,7 +170,7 @@ impl LiveChat {
         let button = div()
             .id("newest-messages")
             .role(Role::Button)
-            .aria_label("Go to the newest messages")
+            .aria_label(text::chat::GO_TO_NEWEST.get())
             .occlude()
             .size(px(DOWN))
             .flex()
@@ -205,18 +206,18 @@ impl LiveChat {
         let draft = self.draft(cx);
         let is_sending = matches!(draft, Some((_, Stage::Sending)));
         let (text, color) = match draft {
-            Some((_, Stage::Sending)) => ("Sending...".into(), theme.text_secondary),
+            Some((_, Stage::Sending)) => (text::common::SENDING.get().into(), theme.text_secondary),
             Some((text, _)) => (text, theme.text),
             None => {
-                let words = form.placeholder.clone().map_or("Chat...".into(), SharedString::from);
+                let words = form.placeholder.clone().map_or(text::chat::PLACEHOLDER.get().into(), SharedString::from);
                 (words, theme.text_secondary)
             }
         };
-        let wait = Drafts::of(cx).read(cx).wait_of_chat(&self.video_id);
+        let (seconds, wait) = &self.wait;
         let field = div()
             .id("write-chat")
             .role(Role::Button)
-            .aria_label("Write a message")
+            .aria_label(text::chat::WRITE.get())
             .flex_1()
             .min_w_0()
             .tall(BOX)
@@ -230,9 +231,7 @@ impl LiveChat {
             .text_color(color)
             .when(!is_sending, |field| field.ripples(theme).on_click(cx.listener(|this, _, _, cx| this.write(cx))))
             .child(div().flex_1().min_w_0().truncate().child(text))
-            .children(wait.map(|seconds| {
-                div().flex_none().text_color(theme.text_secondary).child(SharedString::from(format!("{seconds} s")))
-            }));
+            .children((*seconds > 0).then(|| div().flex_none().text_color(theme.text_secondary).child(wait.clone())));
         let picture = form.avatar.clone().map(SharedString::from);
         Some(
             div()
@@ -275,7 +274,7 @@ impl LiveChat {
         } else if let Some(channel) = self.channel_id.as_ref().filter(|_| is_for_members) {
             let address = format!("https://www.youtube.com/channel/{channel}/join");
             let join = cx.listener(move |_, _, _, cx| cx.emit(LiveChatEvent::Outside(address.clone())));
-            Some(button("chat-join", "Join".into()).on_click(join))
+            Some(button("chat-join", text::chat::JOIN.get().into()).on_click(join))
         } else {
             None
         };
@@ -289,7 +288,7 @@ impl LiveChat {
             message.text_color(theme.text_secondary)
         });
         let input = match &self.state {
-            State::Over => Some(Self::render_note("The chat has ended".into(), Icon::Info, None, theme)),
+            State::Over => Some(Self::render_note(text::chat::ENDED.get().into(), Icon::Info, None, theme)),
             State::Lost(message) => {
                 let again = again(theme).on_click(cx.listener(|this, _, _, cx| this.retry(cx)));
                 Some(Self::render_note(message.clone(), Icon::Info, Some(again), theme))
@@ -308,6 +307,10 @@ impl Render for LiveChat {
         // The newest message stays in sight while somebody writes.
         let covered = cx.try_global::<Covered>().map_or(px(0.0), |covered| covered.0);
         let below = window.keyboard().bottom.max(safe.bottom + covered);
+        let wait = Drafts::of(cx).read(cx).wait_of_chat(&self.video_id).unwrap_or_default();
+        if wait != self.wait.0 {
+            self.wait = (wait, text::chat::wait(&wait.to_string()).into());
+        }
         let theme = cx.global::<Theme>().clone();
         let this = cx.weak_entity();
         let on_open: OnOpen = Rc::new(move |target: &Target, _: &mut Window, cx: &mut App| {

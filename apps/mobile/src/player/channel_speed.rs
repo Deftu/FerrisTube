@@ -1,4 +1,5 @@
 use ferristube_enhancer::ChannelSpeed;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context};
@@ -40,7 +41,11 @@ impl Player {
         self.watch.read(cx).channel().filter(|_| !hides(Part::ChannelSpeed, cx))?;
         let is_kept = self.channel_speed(cx) == Some(self.speed);
         let toggle = Self::act(cx, move |this, cx| this.toggle_channel_speed(is_kept, cx));
-        Some(Entry::new(Icon::Account, "Always for this channel", toggle).set_to(if is_kept { "On" } else { "Off" }))
+        Some(Entry::new(Icon::Account, text::player::CHANNEL_SPEED.get(), toggle).set_to(if is_kept {
+            text::common::ON.get()
+        } else {
+            text::common::OFF.get()
+        }))
     }
 
     fn toggle_channel_speed(&mut self, is_kept: bool, cx: &mut Context<Self>) {

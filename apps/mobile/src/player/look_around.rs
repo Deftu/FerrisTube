@@ -3,6 +3,7 @@ use std::mem::replace;
 use ferristube_backend::{FASTEST, GLIDE_TIME, SLOWEST};
 use ferristube_gpui_sys::request_present;
 use ferristube_phone_sys::{Facing, Facings, knows_facing};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use futures::StreamExt;
 use gpui::{Context, Pixels, Point, Task, Window};
@@ -250,10 +251,11 @@ impl Player {
         let toggle = Self::act(cx, move |_, cx| {
             Settings::change(|settings| settings.on_phone.looks_by_turning = !is_on, cx);
         });
-        Some(Entry::new(Icon::Autoscroll, "Move the phone to look around", toggle).set_to(if is_on {
-            "On"
+        let name = text::player::LOOK_BY_TURNING.get();
+        Some(Entry::new(Icon::Autoscroll, name, toggle).set_to(if is_on {
+            text::common::ON.get()
         } else {
-            "Off"
+            text::common::OFF.get()
         }))
     }
 }

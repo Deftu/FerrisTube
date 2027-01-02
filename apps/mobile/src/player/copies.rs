@@ -1,4 +1,5 @@
 use ferristube_phone_sys::{Haptic, announce, haptic, shows_copies};
+use ferristube_text as text;
 use ferristube_ui::clock;
 use ferristube_ui::icons::Icon;
 use gpui::prelude::*;
@@ -61,7 +62,9 @@ impl Player {
         let place = layout(self.is_full());
         let times = &self.times;
         let taken = if self.is_live() {
-            width_of("Premiere", TIME_TEXT) + width_of(&times.place, TIME_TEXT) + AROUND_LIVE
+            width_of(text::player::PREMIERE.get(), TIME_TEXT).max(width_of(text::player::LIVE.get(), TIME_TEXT))
+                + width_of(&times.place, TIME_TEXT)
+                + AROUND_LIVE
         } else {
             // It gets as long as the video's length on the way.
             let longest = width_of(&times.length, TIME_TEXT).max(width_of(&times.place, TIME_TEXT));
@@ -83,9 +86,9 @@ impl Player {
                 .occlude()
                 .on_click(cx.listener(move |this, _, _, cx| this.copy_link(is_at_time, cx)))
         };
-        let link = copies.link.then(|| button("copy-link", Icon::Link, "Copy link", false));
+        let link = copies.link.then(|| button("copy-link", Icon::Link, text::common::COPY_LINK.get(), false));
         let at_time =
-            copies.at_time.then(|| button("copy-link-at-time", Icon::LinkTime, "Copy link with timestamp", true));
+            copies.at_time.then(|| button("copy-link-at-time", Icon::LinkTime, text::player::COPY_LINK_AT.get(), true));
         (copies != Copies::default()).then(|| {
             div()
                 .absolute()
@@ -105,8 +108,8 @@ impl Player {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "no video is that long")]
         let seconds = position.max(0.0) as u64;
         let (address, said) = match seconds {
-            0 => (address, SharedString::from("Link copied")),
-            seconds => (format!("{address}?t={seconds}"), format!("Link copied at {}", clock(position)).into()),
+            0 => (address, SharedString::from(text::common::LINK_COPIED.get())),
+            seconds => (format!("{address}?t={seconds}"), text::player::link_copied_at(&clock(position)).into()),
         };
         cx.write_to_clipboard(ClipboardItem::new_string(address));
         haptic(Haptic::Tick);

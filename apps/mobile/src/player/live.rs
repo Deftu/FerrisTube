@@ -6,6 +6,7 @@ use anyhow::{Error, Result};
 use ferristube_backend::{Step, Waiting, unless_offline};
 use ferristube_innertube::{EditFailure, Refused, Upcoming};
 use ferristube_player::LiveStatus;
+use ferristube_text as text;
 use ferristube_ui::clock;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, black, white};
@@ -146,7 +147,7 @@ impl Player {
     pub(super) fn render_live(&self, cx: &Context<Self>) -> Stateful<Div> {
         let is_at_edge = self.is_at_edge();
         let live = self.content.as_ref().and_then(|content| content.found.live.as_ref());
-        let label = if live.is_some_and(|live| live.is_premiere) { "Premiere" } else { "Live" };
+        let label = if live.is_some_and(|live| live.is_premiere) { text::player::PREMIERE } else { text::player::LIVE };
         let time = Some(self.times.place.clone()).filter(|time| !is_at_edge && !time.is_empty());
         let pill = div()
             .h(px(time_height()))
@@ -157,12 +158,12 @@ impl Player {
             .rounded_full()
             .bg(black(0.35))
             .child(div().size(px(DOT)).rounded_full().bg(rgb(if is_at_edge { BRAND } else { BEHIND })))
-            .child(label)
+            .child(label.get())
             .children(time.map(|time| div().text_color(white(0.7)).child(time)));
         let area = div().id("live").flex_none().tall(PILL_REACH).flex().items_center().child(pill);
         area.when(!is_at_edge, |area| {
             area.role(Role::Button)
-                .aria_label("Go to the live edge")
+                .aria_label(text::player::GO_LIVE.get())
                 .occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.go_live(cx)))
         })
@@ -275,10 +276,10 @@ impl Player {
                     Err(failure) => {
                         log::warn!("the reminder wasn't saved: {failure}");
                         let text = match failure {
-                            EditFailure::Refused(_) => "Couldn't save. Try again.",
-                            EditFailure::Unclear(_) => "No answer from YouTube",
+                            EditFailure::Refused(_) => text::phone::NOT_SAVED,
+                            EditFailure::Unclear(_) => text::phone::NO_ANSWER,
                         };
-                        cx.emit(PlayerEvent::Say(text.into()));
+                        cx.emit(PlayerEvent::Say(text.get().into()));
                     }
                 }
                 cx.notify();
@@ -339,8 +340,11 @@ impl Player {
     }
 
     fn render_reminder(is_set: bool, is_saving: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let (icon, label) =
-            if is_set { (Icon::NotificationsActive, "Reminder set") } else { (Icon::Notifications, "Notify me") };
+        let (icon, label) = if is_set {
+            (Icon::NotificationsActive, text::player::REMINDER_SET.get())
+        } else {
+            (Icon::Notifications, text::player::NOTIFY_ME.get())
+        };
         div()
             .id("notify-me")
             .role(Role::Button)

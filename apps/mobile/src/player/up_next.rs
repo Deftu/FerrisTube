@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ferristube_backend::{Word, word, word_or};
+use ferristube_text as text;
 use ferristube_ui::theme::{black, white};
 use gpui::prelude::*;
 use gpui::{App, Context, Div, FontWeight, Role, SharedString, Stateful, Task, div, px};
@@ -56,8 +57,12 @@ impl Player {
     }
 
     fn tell_countdown(&mut self, cx: &App) {
-        let words = word_or(Word::UpNext, "Up next in", cx);
-        self.up_next.text = format!("{words} {}", self.up_next.seconds).into();
+        let seconds = self.up_next.seconds;
+        let theirs = word_or(Word::UpNext, "", cx);
+        self.up_next.text = match theirs.is_empty() {
+            true => text::player::up_next_in(&seconds.to_string()).into(),
+            false => format!("{theirs} {seconds}").into(),
+        };
     }
 
     fn count_down(&mut self, cx: &mut Context<Self>) -> bool {
@@ -125,7 +130,8 @@ impl Player {
             this.up_next = UpNext::default();
             this.show_controls(cx);
         }));
-        let play = button("play-up-next", "Play now", 0.3).on_click(cx.listener(|this, _, _, cx| this.play_next(cx)));
+        let play = button("play-up-next", text::player::PLAY_NOW.get(), 0.3)
+            .on_click(cx.listener(|this, _, _, cx| this.play_next(cx)));
         Some(
             div().absolute().inset_0().occlude().bg(black(0.85)).flex().items_center().justify_center().child(
                 div()

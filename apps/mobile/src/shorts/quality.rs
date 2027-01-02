@@ -2,6 +2,7 @@ use std::mem::replace;
 
 use ferristube_backend::{Quality, Settled, video_track};
 use ferristube_innertube::VideoFormat;
+use ferristube_text as text;
 use gpui::{Context, SharedString};
 
 use super::short::Short;
@@ -12,7 +13,7 @@ impl Short {
         let Some(qualities) = &self.qualities else { return SharedString::default() };
         match &qualities.wanted().choice {
             Some(label) => label.clone().into(),
-            None => format!("Auto ({})", qualities.shown.format.label).into(),
+            None => text::player::auto_quality_now(&qualities.shown.format.label).into(),
         }
     }
 
@@ -96,7 +97,8 @@ impl Short {
         let is_missed = quality.choice.is_some() && qualities.requested.is_none();
         qualities.failed.push(failed.clone());
         if is_missed {
-            self.say(format!("{failed} didn't load, so the video stays at {kept}."), cx);
+            let text = text::player::quality_failed(text::player::QualityFailedValues { failed: &failed, kept: &kept });
+            self.say(text, cx);
         }
     }
 }

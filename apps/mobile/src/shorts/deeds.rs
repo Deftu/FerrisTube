@@ -1,5 +1,6 @@
 use ferristube_innertube::{DismissalKind, EditFailure, LikeStatus, Target};
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_text as text;
 use gpui::{ClipboardItem, Context, SharedString};
 
 use super::short::{Short, ShortEvent};
@@ -62,12 +63,12 @@ impl Short {
         let address = self.address("youtube.com");
         if !CAN_SHARE {
             cx.write_to_clipboard(ClipboardItem::new_string(address));
-            return self.say("Link copied", cx);
+            return self.say(text::common::LINK_COPIED.get(), cx);
         }
         let title = self.about.as_ref().map(|about| about.texts.plain_title.clone());
         if let Err(error) = share(title.as_deref(), &address) {
             log::warn!("sharing: {error:#}");
-            self.say("The Short couldn't be shared.", cx);
+            self.say(text::shorts::SHARE_FAILED.get(), cx);
         }
     }
 
@@ -84,7 +85,7 @@ impl Short {
         let Some(dismissal) = dismissals.into_iter().find(|dismissal| dismissal.kind == kind).cloned() else { return };
         let (youtube, token) = (self.backend.youtube.clone(), dismissal.token);
         let sent = self.backend.run(async move { Ok(youtube.send_feedback(&who, &[token]).await) });
-        let done = dismissal.done.map_or_else(|| "Video removed".into(), SharedString::from);
+        let done = dismissal.done.map_or_else(|| text::shorts::REMOVED.get().into(), SharedString::from);
         cx.spawn(async move |this, cx| {
             let result = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             let _ = this.update(cx, |this, cx| match result {
@@ -95,10 +96,10 @@ impl Short {
                 Err(failure) => {
                     log::warn!("a Short wasn't removed: {failure}");
                     let text = match failure {
-                        EditFailure::Refused(_) => "Couldn't save. Try again.",
-                        EditFailure::Unclear(_) => "No answer from YouTube",
+                        EditFailure::Refused(_) => text::phone::NOT_SAVED,
+                        EditFailure::Unclear(_) => text::phone::NO_ANSWER,
                     };
-                    this.say(text, cx);
+                    this.say(text.get(), cx);
                 }
             });
         })

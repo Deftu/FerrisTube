@@ -2,9 +2,10 @@ use std::rc::Rc;
 
 use ferristube_backend::saved_playback::{PICTURE, PicturePart};
 use ferristube_enhancer::Filters;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
-use gpui::{App, Context, SharedString};
+use gpui::{App, Context};
 
 use super::{Player, PlayerEvent};
 use crate::settings::Settings;
@@ -42,9 +43,9 @@ impl Player {
 
     pub(super) fn picture_entry(&self, cx: &Context<Self>) -> Option<Entry> {
         let is_changed = self.look.filters != Filters::default();
-        let entry = Entry::new(Icon::Filters, "Picture", Self::act(cx, Self::open_picture));
-        let label: SharedString = if is_changed { "Changed" } else { "Original" }.into();
-        (!hides(Part::PictureMenu, cx)).then(|| entry.set_to(label))
+        let entry = Entry::new(Icon::Filters, text::player::PICTURE.get(), Self::act(cx, Self::open_picture));
+        let label = if is_changed { text::player::PICTURE_CHANGED } else { text::player::PICTURE_ORIGINAL };
+        (!hides(Part::PictureMenu, cx)).then(|| entry.set_to(label.get()))
     }
 
     fn open_picture(&mut self, cx: &mut Context<Self>) {
@@ -67,11 +68,19 @@ impl Player {
             let filters = this.look.filters;
             this.look.usual = filters;
             Settings::change(|settings| settings.playback.picture = filters, cx);
-            cx.emit(PlayerEvent::Say("Used for all videos".into()));
+            cx.emit(PlayerEvent::Say(text::player::PICTURE_USED_ALWAYS.get().into()));
         });
-        let entries =
-            vec![Entry::new(Icon::Replay, "Reset", reset), Entry::new(Icon::Filters, "Use for all videos", keep)];
-        let menu = Menu { title: Some("Picture".into()), sliders, entries, is_clear: true, ..Menu::default() };
+        let entries = vec![
+            Entry::new(Icon::Replay, text::common::RESET.get(), reset),
+            Entry::new(Icon::Filters, text::player::PICTURE_USE_ALWAYS.get(), keep),
+        ];
+        let menu = Menu {
+            title: Some(text::player::PICTURE.get().into()),
+            sliders,
+            entries,
+            is_clear: true,
+            ..Menu::default()
+        };
         cx.emit(PlayerEvent::Menu(menu));
     }
 }

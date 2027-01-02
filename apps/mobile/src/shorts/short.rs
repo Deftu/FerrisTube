@@ -9,6 +9,7 @@ use ferristube_backend::{AudioWish, Backend, Clip, DislikeCount, Hdr, Loaded, Qu
 use ferristube_gpui_sys::request_present;
 use ferristube_innertube::{Av1, LikeStatus, Refused, Short as Found, ShortLink};
 use ferristube_player::Phase;
+use ferristube_text as text;
 use ferristube_ui::captions::{CaptionState, Captioned};
 use ferristube_ui::motion::Transition;
 use ferristube_ui::short::About;
@@ -37,7 +38,6 @@ const SETTLE: Duration = Duration::from_secs(3);
 const STAYED: Duration = Duration::from_millis(600);
 const LAST_PICTURE: f64 = 0.1;
 const FAST: f64 = 2.0;
-const AGREE: &str = "I understand and wish to proceed";
 
 pub enum ShortEvent {
     Page(PageEvent),
@@ -235,7 +235,7 @@ impl Short {
             Some((refused, warning)) => Trouble::Warned {
                 reason: refused.reason.clone().into(),
                 detail: warning.detail.clone().map(Into::into),
-                agree: warning.agree.clone().map_or_else(|| AGREE.into(), Into::into),
+                agree: warning.agree.clone().map_or_else(|| text::player::AGREE.get().into(), Into::into),
             },
             None => {
                 let (message, needs_sign_in) = explain(error, self.is_signed_in());

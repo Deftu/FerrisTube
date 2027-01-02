@@ -1,3 +1,4 @@
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -22,13 +23,13 @@ impl Watch {
         if !chat.is_offered() || hides(Part::LiveChat, cx) {
             return None;
         }
-        let title = if chat.is_replay() { "Live chat replay" } else { "Live chat" };
+        let title = if chat.is_replay() { text::chat::TITLE_REPLAY.get() } else { text::chat::TITLE.get() };
         let reason = chat.reason().map(|reason| SharedString::from(reason.to_owned()));
         let is_open = reason.is_none();
         let words = match reason {
             Some(reason) => reason,
-            None if chat.is_replay() => "See what people said during the stream".into(),
-            None => "See what people are saying".into(),
+            None if chat.is_replay() => text::chat::OFFER_REPLAY.get().into(),
+            None => text::chat::OFFER.get().into(),
         };
         let card = div()
             .id("live-chat")

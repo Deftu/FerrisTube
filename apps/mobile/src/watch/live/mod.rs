@@ -77,6 +77,8 @@ pub struct LiveChat {
     moment: Option<f64>,
     // While YouTube is asked for the menu of a message, or for the reasons of a report.
     menu_load: Option<Task<()>>,
+    // How many seconds the person still has to wait, and the text that says so.
+    wait: (u64, SharedString),
     _subscriptions: [Subscription; 4],
 }
 
@@ -142,6 +144,7 @@ impl LiveChat {
             closed: None,
             moment: None,
             menu_load: None,
+            wait: Default::default(),
             _subscriptions: subscriptions,
         }
     }

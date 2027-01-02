@@ -119,7 +119,7 @@ impl ItemText {
 
 impl DamagedText {
     pub fn new(damaged: Damaged) -> Self {
-        let message = damaged.problem.message.clone().into();
+        let message = damaged.problem.text().into();
         Self { title: format!("Video {}", damaged.id).into(), message, damaged }
     }
 
@@ -200,8 +200,8 @@ fn facts(item: &Item) -> String {
             format!("{} • {}/s", join(&format!("{}%", percent(item))), megabytes(*speed))
         }
         State::Paused(None) => join("Paused"),
-        State::Paused(Some(problem)) => format!("Paused. {}", problem.message),
-        State::Failed(problem) => problem.message.clone(),
+        State::Paused(Some(problem)) => format!("Paused. {}", problem.text()),
+        State::Failed(problem) => problem.text(),
         State::Finished(at) => saved_facts(item, *at),
     }
 }

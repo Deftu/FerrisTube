@@ -113,8 +113,8 @@ pub use link::{PageLink, page_link, video_id};
 pub use live::{Live, LiveLatency, LiveSession, LiveState, LiveStream, Reminder, Upcoming};
 pub use live_chat::{
     ChatAction, ChatAnswer, ChatAuthor, ChatBadge, ChatBadgeKind, ChatBatch, ChatChoice, ChatClosed, ChatColors,
-    ChatDeed, ChatEmoji, ChatEntry, ChatEvent, ChatForm, ChatInput, ChatItem, ChatItemKind, ChatLink, ChatLog,
-    ChatMenuEntry, ChatMenuLink, ChatOffer, ChatPart, ChatPeople, ChatPin, ChatPoll, ChatReaction, ChatText,
+    ChatDeed, ChatEmoji, ChatEntry, ChatEvent, ChatForm, ChatGone, ChatInput, ChatItem, ChatItemKind, ChatLink,
+    ChatLog, ChatMenuEntry, ChatMenuLink, ChatOffer, ChatPart, ChatPeople, ChatPin, ChatPoll, ChatReaction, ChatText,
     ChatTicker, ChatView, LiveChat,
 };
 pub use live_page::{LiveFacts, WatchWithChat};

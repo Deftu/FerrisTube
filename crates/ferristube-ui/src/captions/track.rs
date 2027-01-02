@@ -6,6 +6,7 @@ use std::time::Duration;
 use anyhow::{Error, Result};
 use ferristube_backend::Backend;
 use ferristube_innertube::{CaptionLanguage, CaptionTrack, CaptionTracks, Captions, Player};
+use ferristube_text::errors;
 use futures::future::BoxFuture;
 use gpui::{App, Context, Global, SharedString, Task};
 use reqwest::Error as RequestError;
@@ -323,11 +324,7 @@ pub trait Captioned: Sized + 'static {
         let is_offline = error
             .chain()
             .any(|cause| cause.downcast_ref::<RequestError>().is_some_and(|error| error.status().is_none()));
-        let message = if is_offline {
-            "The captions didn't load. Check your connection and try again."
-        } else {
-            "YouTube didn't send the captions for this video."
-        };
+        let message = if is_offline { errors::CAPTIONS_OFFLINE.get() } else { errors::CAPTIONS_MISSING.get() };
         // Off only for now: the next video tries again.
         let state = self.captions_mut();
         state.is_on = false;

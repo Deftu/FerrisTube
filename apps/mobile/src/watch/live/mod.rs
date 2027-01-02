@@ -12,8 +12,9 @@ use ferristube_account::Identity;
 use ferristube_backend::Backend;
 use ferristube_backend::chat::{News, Order, Worker};
 use ferristube_innertube::{
-    ChatBatch, ChatClosed, ChatEmoji, ChatEvent, ChatForm, ChatInput, ChatLink, ChatOffer, ChatView, Target,
+    ChatBatch, ChatClosed, ChatEmoji, ChatEvent, ChatForm, ChatGone, ChatInput, ChatLink, ChatOffer, ChatView, Target,
 };
+use ferristube_text::errors;
 use ferristube_ui::chat::{ChatEmojis, Paint, Shown};
 use ferristube_ui::theme::Theme;
 use gpui::{
@@ -38,7 +39,6 @@ const SECOND: Duration = Duration::from_secs(1);
 const LONG_BREAK: Duration = Duration::from_secs(30);
 // How far the video has to move before a replay is asked for more, in seconds.
 const MOMENT: f64 = 1.0;
-const GONE: &str = "the chat is gone";
 
 pub enum LiveChatEvent {
     Follow(Target),
@@ -350,9 +350,9 @@ impl LiveChat {
             }
             News::Lost(error) => {
                 log::warn!("the chat stopped: {error:#}");
-                let message = error.to_string();
-                let is_own = self.is_replay() || message == GONE;
-                self.state = State::Lost(if is_own { "The chat didn't load.".into() } else { message.into() });
+                let theirs = error.downcast_ref::<ChatGone>().and_then(|gone| gone.reason.clone());
+                let theirs = theirs.filter(|_| !self.is_replay());
+                self.state = State::Lost(theirs.map_or_else(|| errors::CHAT_LOST.get().into(), Into::into));
             }
         }
         cx.notify();

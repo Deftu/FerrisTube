@@ -151,8 +151,11 @@ impl Root {
             DeviceEvent::Cast(tv) => self.cast(*tv, cx),
             DeviceEvent::TvReady => self.hand_to_tv(cx),
             DeviceEvent::Unlisted(again) => {
-                let question =
-                    Question { title: UNLISTED_TITLE.into(), lines: vec![UNLISTED.into()], answer: PLAY_ON_TV.into() };
+                let question = Question {
+                    title: UNLISTED_TITLE.get().into(),
+                    lines: vec![UNLISTED.get().into()],
+                    answer: PLAY_ON_TV.get().into(),
+                };
                 let again = again.clone();
                 let play = move |_: &mut Window, cx: &mut App| {
                     Devices::of(cx).update(cx, |devices, cx| devices.send_unlisted(again.clone(), cx));

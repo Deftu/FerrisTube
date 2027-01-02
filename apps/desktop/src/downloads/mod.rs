@@ -293,7 +293,7 @@ impl DownloadList {
 
     fn tell(&self, problem: &Problem, cx: &mut Context<Self>) {
         if !matches!(problem.kind, ProblemKind::Closed | ProblemKind::Cancelled) {
-            cx.emit(Told(problem.message.clone().into()));
+            cx.emit(Told(problem.text().into()));
         }
     }
 }

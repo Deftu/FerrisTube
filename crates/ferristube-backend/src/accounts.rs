@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::Result;
 use ferristube_account::{Profile, ProfileKey, Remote, Revoked, SessionId, SignIn, Summary, Way, sign_in};
 use ferristube_links_sys::{Program, Programs, Registry};
+use ferristube_text::{Text, account as texts};
 use gpui::{App, Context, EventEmitter, ImageSource, SharedString, Task};
 
 use crate::backend::Backend;
@@ -18,8 +19,8 @@ const TRY_AGAIN: Duration = Duration::from_secs(15);
 pub struct Setup {
     // Where the page to sign in on keeps its files meanwhile.
     pub profile: PathBuf,
-    // What the app calls the device that it runs on.
-    pub device: &'static str,
+    // What to say if a sign-in is still on this device afterwards.
+    pub not_deleted: Text,
     // Hears of all accounts before anything shows them.
     pub on_arrange: fn(&[Group], &mut App),
 }
@@ -197,8 +198,7 @@ impl Accounts {
                         Err(error) => {
                             log::warn!("the sign-in wasn't renewed: {error:#}");
                             if error.is::<Revoked>() {
-                                let text = "Google signed you out. Sign in again to use your account.";
-                                cx.emit(AccountEvent::Notice(text.into()));
+                                cx.emit(AccountEvent::Notice(texts::ENDED.get().into()));
                                 this.load = None;
                                 this.change(false, cx);
                             } else if tries > 0 {
@@ -333,7 +333,7 @@ impl Accounts {
                 log::error!("the sign-in failed: {error:#}");
                 return match browser {
                     Some(browser) => self.fail(Trouble::Failed(browser), cx),
-                    None => self.tell("The sign-in didn't work. Try again.", cx),
+                    None => self.tell(texts::SIGN_IN_FAILED.get(), cx),
                 };
             }
         };
@@ -355,15 +355,15 @@ impl Accounts {
                         log::info!("signed in");
                         this.load = None;
                         this.change(was_signed_out, cx);
-                        "You're signed in."
+                        texts::SIGNED_IN.get()
                     }
                     Ok(false) => {
                         log::warn!("YouTube didn't accept the sign-in");
-                        "YouTube didn't accept the sign-in. Try again."
+                        texts::NOT_ACCEPTED.get()
                     }
                     Err(error) => {
                         log::error!("the sign-in failed: {error:#}");
-                        "The sign-in didn't work. Try again."
+                        texts::SIGN_IN_FAILED.get()
                     }
                 };
                 this.tell(notice, cx);
@@ -399,10 +399,10 @@ impl Accounts {
                 this.arrange(cx);
                 let notice = if error.is::<Revoked>() {
                     log::info!("Google has signed this account out");
-                    "Google signed this account out. Sign in again to use it."
+                    texts::ENDED_OTHER.get()
                 } else {
                     log::error!("the account wasn't switched: {error:#}");
-                    "The account wasn't switched. Try again."
+                    texts::NOT_SWITCHED.get()
                 };
                 cx.emit(AccountEvent::Notice(notice.into()));
             });
@@ -413,7 +413,7 @@ impl Accounts {
 
     pub fn sign_out(&mut self, is_everyone: bool, cx: &mut Context<Self>) {
         let youtube = self.backend.youtube.clone();
-        let device = self.setup.device;
+        let not_deleted = self.setup.not_deleted;
         let signed_out = self.backend.run_blocking(move || {
             let account = youtube.account();
             if is_everyone { account.sign_out_everyone() } else { account.sign_out() }
@@ -423,14 +423,14 @@ impl Accounts {
             let _ = this.update(cx, |this, cx| {
                 let notice = if let Err(error) = result {
                     log::error!("the sign-in wasn't deleted here: {error:#}");
-                    format!("Your sign-in couldn't be deleted from this {device}.").into()
+                    not_deleted.get()
                 } else {
                     log::info!("signed out");
-                    SharedString::from("You're signed out.")
+                    texts::SIGNED_OUT.get()
                 };
                 this.load = None;
                 this.change(false, cx);
-                cx.emit(AccountEvent::Notice(notice));
+                cx.emit(AccountEvent::Notice(notice.into()));
             });
         })
         .detach();
@@ -443,7 +443,7 @@ impl Group {
         if google.is_empty() {
             let entry = Entry {
                 key: None,
-                name: "YouTube account".into(),
+                name: texts::DEFAULT_NAME.get().into(),
                 handle: None,
                 detail: None,
                 photo: None,

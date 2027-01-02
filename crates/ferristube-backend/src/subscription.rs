@@ -1,5 +1,6 @@
 use ferristube_account::Identity;
 use ferristube_innertube::{BellChoice, BellLevel, EditFailure, SubscribeAction, Unsubscribe, YouTube};
+use ferristube_text::account;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Subscribed {
@@ -34,17 +35,12 @@ impl SubscriptionChange {
     }
 
     pub fn notice(&self, failure: &EditFailure) -> &'static str {
-        match (self, failure) {
-            (Self::Bell(_), EditFailure::Refused(_)) => {
-                "Your notifications for this channel weren't changed. Try again."
-            }
-            (Self::Bell(_), EditFailure::Unclear(_)) => {
-                "YouTube didn't answer, so it's unclear whether your notifications for this channel were changed."
-            }
-            (_, EditFailure::Refused(_)) => "Your subscription wasn't changed. Try again.",
-            (_, EditFailure::Unclear(_)) => {
-                "YouTube didn't answer, so it's unclear whether your subscription was changed."
-            }
-        }
+        let text = match (self, failure) {
+            (Self::Bell(_), EditFailure::Refused(_)) => account::BELL_NOT_CHANGED,
+            (Self::Bell(_), EditFailure::Unclear(_)) => account::BELL_UNCLEAR,
+            (_, EditFailure::Refused(_)) => account::SUBSCRIPTION_NOT_CHANGED,
+            (_, EditFailure::Unclear(_)) => account::SUBSCRIPTION_UNCLEAR,
+        };
+        text.get()
     }
 }

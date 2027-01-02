@@ -24,6 +24,7 @@ use crate::saved::Saved;
 use crate::site::{Community, Site, SiteStream, Track};
 use crate::store::Store;
 use crate::video_id::VideoId;
+use crate::why::Why;
 
 pub struct Setup {
     // Made when the first video is added.
@@ -204,7 +205,7 @@ impl Downloads {
         let file = saved.caption_files.iter().find(|file| file.info.id == caption).map(|file| file.file.clone());
         let folder = saved.folder.clone();
         let read = blocking(move || {
-            let file = file.ok_or_else(|| Problem::new(ProblemKind::NotFound, "These captions aren't downloaded."))?;
+            let file = file.ok_or_else(|| Problem::because(ProblemKind::NotFound, Why::NoCaptions))?;
             let cues: Vec<SavedCue> = folder.read_json(&file)?;
             Ok(cues.into_iter().map(Cue::from).collect())
         });

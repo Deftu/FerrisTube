@@ -14,6 +14,7 @@ use crate::engine::Queue;
 use crate::manifest::Stage;
 use crate::problem::{Problem, ProblemKind};
 use crate::video_id::VideoId;
+use crate::why::Why;
 
 pub type Reply = oneshot::Sender<Result<(), Problem>>;
 
@@ -90,7 +91,7 @@ impl Queue {
     pub fn ask_for_refill(&mut self, id: VideoId, wants_comments: bool, reply: Reply) {
         let result = self.known(id).and_then(|entry| match entry.manifest.stage {
             Stage::Finished(_) => Ok(()),
-            _ => Err(Problem::new(ProblemKind::NotFinished, "This video isn't downloaded yet.")),
+            _ => Err(Problem::because(ProblemKind::NotFinished, Why::NotFinished)),
         });
         if let Err(problem) = result {
             // Whoever asked may not care about the answer.
@@ -157,7 +158,7 @@ impl Queue {
             Err(error) => {
                 log::error!("downloads: {error}");
                 self.fail_refill(id).await;
-                Err(Problem::new(ProblemKind::Other, "Something went wrong in FerrisTube. Try again."))
+                Err(Problem::because(ProblemKind::Other, Why::SomethingWrong))
             }
         };
         let is_trouble = |problem: &Problem| {
@@ -220,7 +221,7 @@ impl Queue {
             log::error!("downloads: {error}");
         }
         if let Some(reply) = running.reply {
-            let _ = reply.send(Err(Problem::new(ProblemKind::Cancelled, "Cancelled.")));
+            let _ = reply.send(Err(Problem::because(ProblemKind::Cancelled, Why::Cancelled)));
         }
     }
 }

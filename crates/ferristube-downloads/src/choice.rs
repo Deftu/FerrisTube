@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::problem::{Problem, ProblemKind};
+use crate::why::Why;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
@@ -108,7 +109,7 @@ impl Offer {
                 regular().find(|video| video.quality <= *rows).or_else(|| regular().min_by_key(|video| video.quality))
             }
         };
-        let gone = || Problem::new(ProblemKind::ChoiceUnavailable, "This video doesn't have the quality you picked.");
+        let gone = || Problem::because(ProblemKind::ChoiceUnavailable, Why::NoQuality);
         video.map(Some).ok_or_else(gone)
     }
 
@@ -119,9 +120,7 @@ impl Offer {
             AudioChoice::Original => self.audios.iter().find(|audio| audio.is_original).or_else(default),
             AudioChoice::Track(id) => self.audios.iter().find(|audio| audio.track.as_ref() == Some(id)),
         };
-        audio.ok_or_else(|| {
-            Problem::new(ProblemKind::ChoiceUnavailable, "This video doesn't have the audio track you picked.")
-        })
+        audio.ok_or_else(|| Problem::because(ProblemKind::ChoiceUnavailable, Why::NoAudioTrack))
     }
 
     pub(crate) fn captions<'a>(

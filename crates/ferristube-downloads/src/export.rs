@@ -14,6 +14,7 @@ use crate::remux::{Format, Remux, SubtitleTrack};
 use crate::saved::Saved;
 use crate::sidecar::write_details;
 use crate::site::Container;
+use crate::why::Why;
 
 // The end of an MP4 file, where its index goes, grows with the length of the video.
 const OVERHEAD: u64 = 16 << 20;
@@ -112,9 +113,9 @@ pub fn export(
     progress: &ExportProgress,
 ) -> Result<Exported, Problem> {
     let from_io = |error: IoError| match error.kind() {
-        ErrorKind::AlreadyExists => Problem::new(ProblemKind::FileExists, "There is already a file with this name."),
+        ErrorKind::AlreadyExists => Problem::because(ProblemKind::FileExists, Why::FileExists),
         ErrorKind::NotFound | ErrorKind::PermissionDenied => {
-            Problem::new(ProblemKind::Export, "Can't save there. Pick another folder.")
+            Problem::because(ProblemKind::Export, Why::CannotSaveThere)
         }
         _ => Problem::from_io(&error),
     };
@@ -122,7 +123,7 @@ pub fn export(
     let folder = folder.ok_or_else(|| from_io(ErrorKind::NotFound.into()))?;
     let is_own = folder.canonicalize().and_then(|folder| Ok(folder.starts_with(root.canonicalize()?)));
     if is_own.map_err(from_io)? {
-        return Err(Problem::new(ProblemKind::Export, "FerrisTube keeps its downloads there. Pick another folder."));
+        return Err(Problem::because(ProblemKind::Export, Why::OwnFolder));
     }
     if !target.overwrite && fs::symlink_metadata(&target.path).is_ok() {
         return Err(from_io(ErrorKind::AlreadyExists.into()));

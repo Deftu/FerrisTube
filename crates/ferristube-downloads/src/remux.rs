@@ -23,6 +23,7 @@ use crate::linked_text::video_address;
 use crate::manifest::CaptionInfo;
 use crate::problem::{Problem, ProblemKind};
 use crate::saved::Saved;
+use crate::why::Why;
 
 const MILLISECONDS: Rational = Rational(1, 1000);
 // The look that MP4 subtitles must come with: white 18 point text at the bottom center.
@@ -85,10 +86,8 @@ impl Remux<'_> {
             }
             self.saved.id.note(Level::Warn, format_args!("exporting it: {error:#}"));
             match error.downcast_ref::<Error>() {
-                Some(Error::Other { errno: ENOSPC }) => {
-                    Problem::new(ProblemKind::DiskFull, "The drive is full. Free up some space and try again.")
-                }
-                _ => Problem::new(ProblemKind::Export, "Couldn't save this video as a file."),
+                Some(Error::Other { errno: ENOSPC }) => Problem::because(ProblemKind::DiskFull, Why::NoSpaceToExport),
+                _ => Problem::because(ProblemKind::Export, Why::BrokenVideo),
             }
         })
     }
@@ -148,7 +147,7 @@ impl Remux<'_> {
         let duration = self.saved.duration.max(0.001);
         while let Some(feed) = earliest(&mut feeds) {
             if progress.is_cancelled() {
-                return Err(Problem::new(ProblemKind::Cancelled, "Cancelled.").into());
+                return Err(Problem::because(ProblemKind::Cancelled, Why::Cancelled).into());
             }
             let time = feed.time();
             let Some(mut packet) = feed.next.take() else { break };

@@ -250,7 +250,7 @@ impl Devices {
     fn state(&self, device: &Device, cx: &App) -> SharedString {
         match (device.status, &device.playback) {
             (Status::Away | Status::Ignored, _) => match last_seen(device) {
-                Some(ago) => format!("Last seen {ago}").into(),
+                Some(text) => text.into(),
                 None => "Away".into(),
             },
             (Status::OtherVersion, _) => "Update FerrisTube on both devices first.".into(),

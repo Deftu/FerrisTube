@@ -1,5 +1,6 @@
 use ferristube_extension::{Entries, MAX_ENTRY_LENGTH};
 use ferristube_innertube::{PageLink, page_link};
+use ferristube_text::errors;
 
 const CHANNEL_ID_LENGTH: usize = 24;
 
@@ -17,14 +18,14 @@ impl Typed {
         if of == Entries::Channels {
             match page_link(&text) {
                 Some(PageLink::Channel(address)) => return Self::Channel(address),
-                Some(_) => return Self::Problem("That link doesn't go to a channel."),
-                None if is_link(&text) => return Self::Problem("That link doesn't go to a channel."),
+                Some(_) => return Self::Problem(errors::NO_CHANNEL_LINK.get()),
+                None if is_link(&text) => return Self::Problem(errors::NO_CHANNEL_LINK.get()),
                 None if is_handle(&text) || is_channel_id(&text) => return Self::Channel(text),
                 None => {}
             }
         }
         if text.chars().count() > MAX_ENTRY_LENGTH {
-            return Self::Problem("That's too long. Keep it under 100 characters.");
+            return Self::Problem(errors::ENTRY_TOO_LONG.get());
         }
         Self::Entry(text)
     }

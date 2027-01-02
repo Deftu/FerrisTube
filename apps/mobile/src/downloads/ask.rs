@@ -133,7 +133,7 @@ impl DownloadList {
         let menu = Menu {
             id: Some(self.menus),
             title: Some("Download".into()),
-            note: Some(problem.message.clone().into()),
+            note: Some(problem.text().into()),
             entries: entry.into_iter().collect(),
             ..Menu::default()
         };

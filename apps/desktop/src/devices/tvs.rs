@@ -187,7 +187,7 @@ impl Devices {
             }
             Event::Linked(tv) => self.end_linking(Linking::Linked(tv)),
             Event::NotLinked(problem) => {
-                self.end_linking(Linking::Failed(explain(problem, "the TV")));
+                self.end_linking(Linking::Failed(explain(problem, None)));
             }
             Event::NotSaved => cx.emit(DeviceEvent::Notice(
                 "The list of your TVs wasn't saved, so this change is gone after a restart.".into(),
@@ -204,7 +204,7 @@ impl Devices {
                 }
                 if let Some(problem) = problem {
                     self.tvs.wanted = None;
-                    cx.emit(DeviceEvent::Notice(explain(problem, &self.tv_name(tv.id, cx))));
+                    cx.emit(DeviceEvent::Notice(explain(problem, Some(&self.tv_name(tv.id, cx)))));
                 }
             }
         }

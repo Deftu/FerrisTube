@@ -12,6 +12,7 @@ use crate::info::Info;
 use crate::linked_text::{channel_address, playlist_address, video_address};
 use crate::problem::{Problem, ProblemKind};
 use crate::saved::Saved;
+use crate::why::Why;
 
 const EXTENSION: &str = "info.json";
 const LARGEST: u64 = 64 << 20;
@@ -23,13 +24,12 @@ pub fn write_details(saved: &Saved, comments: &[SavedComment], beside: &Path) ->
     let path = beside.with_extension(EXTENSION);
     let failed = |error: &dyn Display| {
         saved.id.note(Level::Warn, format_args!("writing its details: {error}"));
-        Problem::new(ProblemKind::Export, "The details weren't saved.")
+        Problem::because(ProblemKind::Export, Why::DetailsNotSaved)
     };
     // The person was only asked about the video's own file.
     if fs::symlink_metadata(&path).is_ok() && !is_about(&path, saved) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let message = format!("The details weren't saved: there is already a file named {name}.");
-        return Err(Problem::new(ProblemKind::FileExists, message));
+        return Err(Problem::because(ProblemKind::FileExists, Why::DetailsExist(name.into_owned())));
     }
     let text = to_vec_pretty(&details(saved, comments)).map_err(|error| failed(&error))?;
     let folder = path.parent().ok_or_else(|| failed(&ErrorKind::NotFound))?;

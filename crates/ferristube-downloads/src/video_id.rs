@@ -6,6 +6,7 @@ use log::Level;
 use serde::{Deserialize, Serialize};
 
 use crate::problem::{Problem, ProblemKind};
+use crate::why::Why;
 
 const LENGTH: usize = 11;
 
@@ -44,7 +45,7 @@ impl FromStr for VideoId {
                 bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             })
             .map(Self)
-            .ok_or_else(|| Problem::new(ProblemKind::NotFound, "That isn't a YouTube video."))
+            .ok_or_else(|| Problem::because(ProblemKind::NotFound, Why::NotAVideo))
     }
 }
 

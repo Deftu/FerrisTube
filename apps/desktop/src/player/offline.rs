@@ -8,6 +8,7 @@ use ferristube_downloads::Saved;
 use ferristube_innertube::{Captions, Reports};
 use ferristube_link::{Download, Title};
 use ferristube_player::Options;
+use ferristube_text::player::DOWNLOAD_BROKEN;
 use futures::future::OptionFuture;
 use gpui::prelude::*;
 use gpui::{App, Context, Img, ObjectFit, SharedString, img};
@@ -77,9 +78,9 @@ impl PlayerView {
                 let started = match saved {
                     Ok(saved) => this.start_saved(saved, start, cx).map_err(|error| {
                         log::error!("a download didn't open: {error:#}");
-                        "This download can't be played. Remove it and download it again.".into()
+                        DOWNLOAD_BROKEN.get().into()
                     }),
-                    Err(problem) => Err(problem.message.into()),
+                    Err(problem) => Err(problem.text().into()),
                 };
                 if let Err(message) = started {
                     this.stage = Stage::Failed { message, needs_sign_in: false };

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ferristube_challenge::Player as Script;
+use ferristube_text::errors;
 use serde_json::Value;
 
 use crate::ad_breaks::{self, PlannedBreak};
@@ -124,7 +125,7 @@ impl Player {
             let shown = warning.as_ref().and_then(|_| text(shown)).filter(|text| !text.trim().is_empty());
             let messages = array(&playability["messages"]);
             let reason = shown.or_else(|| text(&playability["reason"])).or_else(|| messages.iter().find_map(text));
-            let reason = reason.unwrap_or_else(|| "This video is unavailable".into());
+            let reason = reason.unwrap_or_else(|| errors::VIDEO_UNAVAILABLE.get().into());
             let is_age_check = !playability["desktopLegacyAgeGateReason"].is_null();
             // YouTube has no code for it, and only the English text says it. In another language, a private video is
             // known by the messages that it has beside the reason.
@@ -142,7 +143,7 @@ impl Player {
         let audios = format::audios(response);
         let has_manifest = live.as_ref().is_some_and(Live::has_manifest);
         if (videos.is_empty() || audios.is_empty()) && !has_manifest {
-            return refuse("NO_STREAMS", "YouTube didn't send a playable stream for this video".into());
+            return refuse("NO_STREAMS", errors::VIDEO_NOT_SENT.get().into());
         }
         let ads = ads::before_video(response, user_agent, &config);
         let duration = number(&details["lengthSeconds"]).unwrap_or(0.0);
@@ -224,7 +225,7 @@ impl Player {
         match &self.live {
             Some(_) => Err(Refused {
                 status: "LIVE".into(),
-                reason: "This video is a live stream".into(),
+                reason: errors::VIDEO_IS_LIVE.get().into(),
                 warning: None,
                 is_bot_check: false,
             }),

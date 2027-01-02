@@ -13,6 +13,7 @@ use ferristube_innertube::{FeedKind, page_link};
 use ferristube_log::went_to;
 use ferristube_media_sys::Press;
 use ferristube_streamer::Cover;
+use ferristube_text::account::NOT_DELETED_COMPUTER;
 use ferristube_tidy::Part;
 use futures::{Stream, StreamExt};
 use gpui::prelude::*;
@@ -234,7 +235,7 @@ impl Root {
         show_in_taskbar(window, cx);
         let setup = AccountSetup {
             profile: cx.global::<Folders>().sign_in.clone(),
-            device: "computer",
+            not_deleted: NOT_DELETED_COMPUTER,
             on_arrange: Streamer::learn,
         };
         let accounts = cx.new(|cx| Accounts::new(setup, cx));

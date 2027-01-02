@@ -1,5 +1,6 @@
 use anyhow::Error;
 use ferristube_innertube::Refused;
+use ferristube_text::errors;
 use gpui::SharedString;
 use log::Level;
 use reqwest::Error as RequestError;
@@ -20,9 +21,9 @@ pub fn explain(error: &Error, is_signed_in: bool) -> (SharedString, bool) {
     log::log!(level, "the video didn't load: {error:#}");
     let needs_sign_in = !is_signed_in && refused.is_some_and(Refused::needs_sign_in);
     let message = match refused {
-        Some(_) if needs_sign_in => "YouTube wants you to sign in to watch this video.".into(),
+        Some(_) if needs_sign_in => errors::VIDEO_NEEDS_SIGN_IN.get().into(),
         Some(refused) => refused.reason.clone().into(),
-        None => "Something went wrong while loading the video. Check your connection and try again.".into(),
+        None => errors::VIDEO_NOT_LOADED.get().into(),
     };
     (message, needs_sign_in)
 }

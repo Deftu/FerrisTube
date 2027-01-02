@@ -297,7 +297,7 @@ impl DownloadList {
 
     fn tell(problem: &Problem, cx: &mut Context<Self>) {
         if !matches!(problem.kind, ProblemKind::Closed | ProblemKind::Cancelled) {
-            cx.emit(DownloadEvent::Say(problem.message.clone().into()));
+            cx.emit(DownloadEvent::Say(problem.text().into()));
         }
     }
 }

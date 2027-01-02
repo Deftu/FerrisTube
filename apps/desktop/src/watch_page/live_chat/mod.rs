@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 use ferristube_account::Identity;
 use ferristube_backend::chat::{News, Order, Worker};
 use ferristube_innertube::{
-    ChatAnswer, ChatBatch, ChatClosed, ChatEmoji, ChatEvent, ChatInput, ChatLink, ChatOffer, ChatView, EditFailure,
-    ReportForm, Target,
+    ChatAnswer, ChatBatch, ChatClosed, ChatEmoji, ChatEvent, ChatGone, ChatInput, ChatLink, ChatOffer, ChatView,
+    EditFailure, ReportForm, Target,
 };
+use ferristube_text::errors;
 use ferristube_ui::chat::{ChatEmojis, Disguise, Paint, Shown};
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, SharedString, Subscription, Task, WeakEntity, Window};
@@ -43,7 +44,6 @@ const SECOND: Duration = Duration::from_secs(1);
 const UNSEEN: Duration = Duration::from_secs(2);
 // After a longer break, the chat starts again with what is new by then.
 const LONG_BREAK: Duration = Duration::from_secs(30);
-const GONE: &str = "the chat is gone";
 
 pub enum ChatPanelEvent {
     Open(Target),
@@ -322,10 +322,9 @@ impl ChatPanel {
             }
             News::Lost(error) => {
                 log::warn!("the chat stopped: {error:#}");
-                let message = error.to_string();
-                let is_own = self.is_replay() || message == GONE;
-                let message = if is_own { "The chat didn't load.".into() } else { message.into() };
-                self.state = State::Lost(message);
+                let theirs = error.downcast_ref::<ChatGone>().and_then(|gone| gone.reason.clone());
+                let theirs = theirs.filter(|_| !self.is_replay());
+                self.state = State::Lost(theirs.map_or_else(|| errors::CHAT_LOST.get().into(), Into::into));
                 self.composer = None;
                 if let Some(line) = &mut self.line {
                     line.clock = None;

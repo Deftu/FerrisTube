@@ -286,7 +286,7 @@ impl DownloadsPage {
         let page = div().size_full().px(px(MARGIN)).py_16().flex().flex_col().items_center();
         match &snapshot.problem {
             Some(problem) => {
-                let text = Some(problem.message.clone().into());
+                let text = Some(problem.text().into());
                 page.child(notice("Your downloads can't be opened".into(), text, theme))
             }
             None if !snapshot.is_loaded => page.child(spinner(theme)),

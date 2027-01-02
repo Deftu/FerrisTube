@@ -171,7 +171,7 @@ impl Computers {
         match event {
             Event::Tvs(all) => self.tvs.all = all,
             Event::Linked(tv) => self.end_linking(Linking::Linked(tv)),
-            Event::NotLinked(problem) => self.end_linking(Linking::Failed(explain(problem, "the TV"))),
+            Event::NotLinked(problem) => self.end_linking(Linking::Failed(explain(problem, None))),
             Event::NotSaved => self.say_of_tv("Your TVs weren't saved. This change is gone after a restart.", cx),
             Event::Connection(now) => self.follow_tv(now, cx),
             Event::Ended { tv, problem } => self.on_tv_gone(&tv, problem, cx),
@@ -224,7 +224,7 @@ impl Computers {
         }
         if let Some(problem) = problem {
             self.tvs.wish = None;
-            self.say_of_tv(explain(problem, &tv.name), cx);
+            self.say_of_tv(explain(problem, Some(&tv.name)), cx);
         }
     }
 
@@ -450,10 +450,10 @@ impl Computers {
             });
         };
         let menu = Menu {
-            title: Some(UNLISTED_TITLE.into()),
-            note: Some(UNLISTED.into()),
+            title: Some(UNLISTED_TITLE.get().into()),
+            note: Some(UNLISTED.get().into()),
             entries: vec![
-                Entry::new(Icon::Devices, PLAY_ON_TV, Rc::new(play)),
+                Entry::new(Icon::Devices, PLAY_ON_TV.get(), Rc::new(play)),
                 Entry::new(Icon::Close, word(Word::Cancel, cx), Rc::new(|_, _| {})),
             ],
             ..Menu::default()

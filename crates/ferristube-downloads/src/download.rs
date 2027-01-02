@@ -19,6 +19,7 @@ use crate::manifest::{AudioInfo, Manifest, MediaFile};
 use crate::problem::{Problem, ProblemKind};
 use crate::site::{Community, Container, Site, SiteStream, SiteVideo, Track};
 use crate::store::Folder;
+use crate::why::Why;
 
 const BUFFER: usize = 1 << 20;
 const MAX_ATTEMPTS: u32 = 4;
@@ -303,8 +304,7 @@ impl Job {
                     file = self.open(part).await?;
                 }
                 Err(FetchEnd::Changed | FetchEnd::Refused(StatusCode::RANGE_NOT_SATISFIABLE)) => {
-                    let message = "This video keeps changing on YouTube. Try again later.";
-                    return Err(Problem::new(ProblemKind::KeepsChanging, message).into());
+                    return Err(Problem::because(ProblemKind::KeepsChanging, Why::KeepsChanging).into());
                 }
                 // A new address that never worked is a refusal, not an address that expired.
                 Err(FetchEnd::Refused(_)) if (has_delivered || !*is_new) && new_addresses < MAX_NEW_ADDRESSES => {
@@ -315,8 +315,7 @@ impl Job {
                     file = self.open(part).await?;
                 }
                 Err(FetchEnd::Refused(status)) => {
-                    let message = format!("YouTube refused this download (HTTP {}). Try again later.", status.as_u16());
-                    return Err(Problem::new(ProblemKind::StreamRefused, message).into());
+                    return Err(Problem::because(ProblemKind::StreamRefused, Why::Refused(status.as_u16())).into());
                 }
                 ended => {
                     attempts += 1;

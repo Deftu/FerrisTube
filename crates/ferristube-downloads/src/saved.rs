@@ -15,6 +15,7 @@ use crate::problem::{Problem, ProblemKind};
 use crate::site::Container;
 use crate::store::Folder;
 use crate::video_id::VideoId;
+use crate::why::Why;
 
 // Windows allows 255 characters for a name and, for many programs, 260 for the whole path.
 const LONGEST_NAME: usize = 120;
@@ -52,7 +53,7 @@ pub struct Saved {
 impl Saved {
     pub(crate) fn read(manifest: &Manifest, folder: Folder) -> Result<Self, Problem> {
         let (Stage::Finished(downloaded), Some(audio)) = (&manifest.stage, &manifest.audio) else {
-            return Err(Problem::new(ProblemKind::NotFinished, "This video isn't downloaded yet."));
+            return Err(Problem::because(ProblemKind::NotFinished, Why::NotFinished));
         };
         let path = |name: &str| folder.file(name);
         let pictures = folder.files(manifest.info.pictures().filter_map(|picture| picture.file.as_deref()))?;

@@ -17,6 +17,7 @@ ferristube-gpui-sys.workspace = true
 ferristube-innertube.workspace = true
 ferristube-look.workspace = true
 ferristube-lottie.workspace = true
+ferristube-text.workspace = true
 futures.workspace = true
 gpui.workspace = true
 image = { version = "0.25", default-features = false }

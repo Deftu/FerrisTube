@@ -66,7 +66,7 @@ impl Player {
                         log::error!("a download didn't open: {error:#}");
                         text::player::DOWNLOAD_BROKEN.get().into()
                     }),
-                    Err(problem) => Err(problem.message.into()),
+                    Err(problem) => Err(problem.text().into()),
                 };
                 if let Err(message) = begun {
                     this.stage = Stage::Failed { message, needs_sign_in: false };

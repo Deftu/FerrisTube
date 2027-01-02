@@ -8,6 +8,7 @@ mod poll;
 mod reactions;
 
 use std::collections::VecDeque;
+use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -105,6 +106,19 @@ impl YouTube {
     pub async fn chat_offer(&self, video_id: &str) -> Result<Option<ChatOffer>> {
         let response = self.web("next", json!({"videoId": video_id})).await.context("loading the chat")?;
         Ok(ChatOffer::read(&response))
+    }
+}
+
+// It was asked for again and again, without an answer.
+#[derive(Debug)]
+pub struct ChatGone {
+    // In YouTube's words.
+    pub reason: Option<String>,
+}
+
+impl Display for ChatGone {
+    fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
+        f.write_str("the chat is gone")
     }
 }
 
@@ -278,10 +292,7 @@ impl LiveChat {
         self.attempts += 1;
         if self.attempts >= MAX_ATTEMPTS {
             self.token = None;
-            match &self.link.disconnected {
-                Some(message) => return Err(error.context(message.clone())),
-                None => return Err(error.context("the chat is gone")),
-            }
+            return Err(error.context(ChatGone { reason: self.link.disconnected.clone() }));
         }
         log::warn!("loading the chat (attempt {}): {error:#}", self.attempts);
         self.due = Instant::now() + (RETRY * self.attempts).min(LONGEST_RETRY);

@@ -15,6 +15,7 @@ use crate::item::Damaged;
 use crate::manifest::{Manifest, VERSION, is_plain_name};
 use crate::problem::{Problem, ProblemKind};
 use crate::video_id::VideoId;
+use crate::why::Why;
 
 const MANIFEST: &str = "manifest.json";
 const ORDER: &str = "order.json";
@@ -59,7 +60,7 @@ impl Store {
         match file.try_lock() {
             Ok(()) => self.lock = Some(file),
             Err(TryLockError::WouldBlock) => {
-                return Err(Problem::new(ProblemKind::InUse, "FerrisTube is already using this folder."));
+                return Err(Problem::because(ProblemKind::InUse, Why::FolderInUse));
             }
             // Some network drives have no locks.
             Err(TryLockError::Error(error)) => log::warn!("locking the downloads folder: {error}"),
@@ -145,7 +146,7 @@ impl Folder {
     }
 
     fn read_manifest(&self, id: VideoId) -> Result<Manifest, Problem> {
-        let damaged = || Problem::new(ProblemKind::Damaged, "The information saved with this download is damaged.");
+        let damaged = || Problem::because(ProblemKind::Damaged, Why::Damaged);
         let mut value: Value = match read_json(&self.file(MANIFEST)?) {
             Ok(value) => value,
             Err(error) => {
@@ -155,8 +156,7 @@ impl Folder {
         };
         let is_first = match value["version"].as_u64() {
             Some(version) if version > u64::from(VERSION) => {
-                let message = "A newer version of FerrisTube made this download.";
-                return Err(Problem::new(ProblemKind::NewerVersion, message));
+                return Err(Problem::because(ProblemKind::NewerVersion, Why::NewerVersion));
             }
             version => version == Some(1),
         };
@@ -267,7 +267,7 @@ fn is_own_name(name: &str) -> bool {
 }
 
 fn outside() -> Problem {
-    Problem::new(ProblemKind::Disk, "This download's folder leads somewhere else, so it was left alone.")
+    Problem::because(ProblemKind::Disk, Why::FolderElsewhere)
 }
 
 fn delete(path: &Path) -> Result<(), Problem> {

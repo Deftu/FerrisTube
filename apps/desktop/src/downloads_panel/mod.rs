@@ -387,7 +387,7 @@ impl DownloadsPanel {
             .gap_1()
             .text_center();
         let (title, text): (_, SharedString) = match &snapshot.problem {
-            Some(problem) => ("Your downloads can't be opened", problem.message.clone().into()),
+            Some(problem) => ("Your downloads can't be opened", problem.text().into()),
             None if !snapshot.is_loaded => return middle.child(spinner(theme)),
             None => ("Nothing downloaded yet", "Choose Download below a video or in its menu.".into()),
         };

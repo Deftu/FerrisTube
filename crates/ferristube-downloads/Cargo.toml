@@ -15,6 +15,7 @@ base64.workspace = true
 ferristube-innertube.workspace = true
 ferristube-log.workspace = true
 ferristube-player.workspace = true
+ferristube-text.workspace = true
 ffmpeg-next.workspace = true
 fs4 = "1"
 futures.workspace = true

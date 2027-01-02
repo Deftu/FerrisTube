@@ -173,7 +173,7 @@ impl Shell {
     pub fn new(links: Option<SharedLinks>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let setup = Setup {
             profile: cx.global::<Phone>().folders.cache.join("sign-in"),
-            device: "phone",
+            not_deleted: text::account::NOT_DELETED_PHONE,
             on_arrange: |_, _| {},
         };
         let accounts = cx.new(|cx| Accounts::new(setup, cx));

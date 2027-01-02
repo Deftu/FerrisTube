@@ -5,13 +5,24 @@ use std::io::{Error as IoError, ErrorKind};
 use anyhow::Error as AnyError;
 use ferristube_innertube::Refused;
 use reqwest::{Error as RequestError, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, from_value};
 
-// `message` is for the person, `kind` for choosing what to offer them.
+use crate::why::Why;
+
+// `kind` is for choosing what to offer the person.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
     pub kind: ProblemKind,
-    pub message: String,
+    // In YouTube's words. With a reason of ours, it's only there for versions that don't know `why`.
+    message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
+    why: Option<Why>,
+}
+
+// A newer version may have saved a reason that this one doesn't know. The sentence is still there then.
+fn known<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Why>, D::Error> {
+    Ok(from_value(Value::deserialize(deserializer)?).ok())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +61,16 @@ pub enum ProblemKind {
 
 impl Problem {
     pub(crate) fn new(kind: ProblemKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into() }
+        Self { kind, message: message.into(), why: None }
+    }
+
+    pub(crate) fn because(kind: ProblemKind, why: Why) -> Self {
+        Self { kind, message: why.text().into_owned(), why: Some(why) }
+    }
+
+    // For the person, in the language that is chosen now.
+    pub fn text(&self) -> String {
+        self.why.as_ref().map_or_else(|| self.message.clone(), |why| why.text().into_owned())
     }
 
     pub(crate) fn from_site(error: &AnyError) -> Self {
@@ -60,19 +80,16 @@ impl Problem {
             return match request.map(RequestError::status) {
                 Some(Some(StatusCode::TOO_MANY_REQUESTS)) => Self::too_many_requests(),
                 Some(_) => Self::network(),
-                None => Self::new(ProblemKind::Other, "FerrisTube can't read YouTube's answer. Try again later."),
+                None => Self::because(ProblemKind::Other, Why::Unreadable),
             };
         };
         let kind = match &*refused.status {
             _ if refused.is_bot_check() => ProblemKind::BotCheck,
             _ if refused.needs_sign_in() => ProblemKind::NeedsSignIn,
             _ if refused.warning.is_some() => ProblemKind::Warning,
-            "LIVE" => return Self::new(ProblemKind::Live, "This is live now. You can download it when it's over."),
+            "LIVE" => return Self::because(ProblemKind::Live, Why::Live),
             "NO_STREAMS" => {
-                return Self::new(
-                    ProblemKind::NoStreams,
-                    "This video can't be downloaded. It may be protected, like films on YouTube are.",
-                );
+                return Self::because(ProblemKind::NoStreams, Why::NoStreams);
             }
             _ => ProblemKind::Unavailable,
         };
@@ -83,42 +100,32 @@ impl Problem {
     }
 
     pub(crate) fn network() -> Self {
-        Self::new(ProblemKind::Network, "Can't reach YouTube. Check your connection and try again.")
+        Self::because(ProblemKind::Network, Why::NoConnection)
     }
 
     pub(crate) fn too_many_requests() -> Self {
-        let message = "YouTube is getting too many requests from you. Try again later.";
-        Self::new(ProblemKind::TooManyRequests, message)
+        Self::because(ProblemKind::TooManyRequests, Why::TooManyRequests)
     }
 
     pub(crate) fn from_io(error: &IoError) -> Self {
         match error.kind() {
-            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
-                Self::new(ProblemKind::DiskFull, "The drive is full. Free up some space, then resume.")
-            }
-            ErrorKind::FileTooLarge => Self::new(ProblemKind::Disk, "This drive can't store files this large."),
-            _ if is_in_use(error) => {
-                Self::new(ProblemKind::InUse, "Another program is using these files. Close it and try again.")
-            }
-            _ => Self::new(ProblemKind::Disk, format!("Can't use the downloads folder: {error}")),
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Self::because(ProblemKind::DiskFull, Why::NoSpace),
+            ErrorKind::FileTooLarge => Self::because(ProblemKind::Disk, Why::FileTooLarge),
+            _ if is_in_use(error) => Self::because(ProblemKind::InUse, Why::InUse),
+            _ => Self::because(ProblemKind::Disk, Why::FolderUnusable(error.to_string())),
         }
     }
 
     pub(crate) fn disk_full(needed: u64, free: u64) -> Self {
-        let message = format!(
-            "Not enough space: this needs {}, and only {} is free. Free up some space, then resume.",
-            megabytes(needed),
-            megabytes(free)
-        );
-        Self::new(ProblemKind::DiskFull, message)
+        Self::because(ProblemKind::DiskFull, Why::NeedsSpace { needed, free })
     }
 
     pub(crate) fn not_found() -> Self {
-        Self::new(ProblemKind::NotFound, "This video isn't in your downloads.")
+        Self::because(ProblemKind::NotFound, Why::NotFound)
     }
 
     pub(crate) fn closed() -> Self {
-        Self::new(ProblemKind::Closed, "Downloads are closed.")
+        Self::because(ProblemKind::Closed, Why::Closed)
     }
 }
 
@@ -130,18 +137,15 @@ fn is_in_use(error: &IoError) -> bool {
         || error.raw_os_error() == Some(SHARING_VIOLATION)
 }
 
-fn megabytes(bytes: u64) -> String {
-    const GIGABYTE: u64 = 1 << 30;
-    if bytes >= GIGABYTE {
-        format!("{:.1} GB", bytes as f64 / GIGABYTE as f64)
-    } else {
-        format!("{} MB", bytes.div_ceil(1 << 20))
-    }
-}
-
 impl Display for Problem {
     fn fmt(&self, f: &mut Formatter<'_>) -> FmtResult {
-        f.write_str(&self.message)
+        match &self.why {
+            // Somebody's folders and the titles of videos stay out of the log.
+            Some(Why::DamagedFolder(_)) => f.write_str("DamagedFolder"),
+            Some(Why::DetailsExist(_)) => f.write_str("DetailsExist"),
+            Some(why) => write!(f, "{why:?}"),
+            None => f.write_str(&self.message),
+        }
     }
 }
 

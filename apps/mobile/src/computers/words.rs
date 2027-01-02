@@ -10,8 +10,8 @@ pub fn spaced(number: u32) -> SharedString {
 }
 
 pub fn state(device: &Device) -> SharedString {
-    if let Some(ago) = last_seen(device) {
-        return format!("Last seen {ago}").into();
+    if let Some(text) = last_seen(device) {
+        return text.into();
     }
     match device.status {
         Status::Connected => "Connected",

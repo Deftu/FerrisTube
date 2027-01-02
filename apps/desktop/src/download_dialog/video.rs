@@ -291,7 +291,7 @@ impl DownloadDialog {
                 return wait.into_any_element();
             }
             Answer::Failed(problem) => {
-                let message: SharedString = problem.message.clone().into();
+                let message: SharedString = problem.text().into();
                 // The keys work only while what has the focus is drawn.
                 let message = div().track_focus(&self.stops.qualities).text_color(theme.text_secondary).child(message);
                 return message.into_any_element();

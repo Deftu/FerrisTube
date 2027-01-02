@@ -23,6 +23,7 @@ use crate::saved::Saved;
 use crate::site::{Community, Site, SiteVideo};
 use crate::store::{Loaded, Store, write_order};
 use crate::video_id::VideoId;
+use crate::why::Why;
 
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(250);
 // How far the shown speed moves towards the newest measurement.
@@ -353,7 +354,7 @@ impl Queue {
     async fn fail_broken(&mut self, error: &JoinError) {
         log::error!("downloads: {error}");
         let Some(running) = self.running.take() else { return };
-        let problem = Problem::new(ProblemKind::Other, "Something went wrong in FerrisTube. Try again.");
+        let problem = Problem::because(ProblemKind::Other, Why::SomethingWrong);
         if let Err(problem) = self.set_stage(running.id, Stage::Failed(problem)).await {
             running.id.note(Level::Warn, format_args!("{problem}"));
         }
@@ -498,8 +499,8 @@ impl Queue {
 
     async fn remove(&mut self, id: VideoId) -> Result<(), Problem> {
         if let Some(damaged) = self.damaged.iter().find(|damaged| damaged.id == id) {
-            let message = format!("This download is damaged. Delete its folder yourself: {}", damaged.folder.display());
-            return Err(Problem::new(ProblemKind::Damaged, message));
+            let folder = damaged.folder.display().to_string();
+            return Err(Problem::because(ProblemKind::Damaged, Why::DamagedFolder(folder)));
         }
         if self.is_running(id) {
             self.halt(Stage::Paused(None)).await;
@@ -540,7 +541,7 @@ impl Queue {
 
     async fn fail_missing(&mut self, id: VideoId) -> Problem {
         self.stop_refill(Some(id)).await;
-        let problem = Problem::new(ProblemKind::FilesMissing, "Some of this video's files are gone. Try again.");
+        let problem = Problem::because(ProblemKind::FilesMissing, Why::FilesMissing);
         if let Some(entry) = self.entry(id) {
             entry.manifest.stage = Stage::Failed(problem.clone());
             entry.manifest.thumbnail = None;
@@ -590,5 +591,5 @@ impl Queue {
 }
 
 fn already_downloaded() -> Problem {
-    Problem::new(ProblemKind::AlreadyDownloaded, "This video is already downloaded.")
+    Problem::because(ProblemKind::AlreadyDownloaded, Why::AlreadyDownloaded)
 }

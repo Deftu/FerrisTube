@@ -76,7 +76,7 @@ fn facts(item: &Item, place: usize) -> String {
             (Some(share), Some(left)) => format!("{share}, {left} left"),
         },
         State::Paused(None) => share.map_or_else(|| "Paused".into(), |share| format!("Paused at {share}")),
-        State::Paused(Some(problem)) | State::Failed(problem) => problem.message.clone(),
+        State::Paused(Some(problem)) | State::Failed(problem) => problem.text(),
         State::Finished(at) => saved_facts(item, *at),
     }
 }

@@ -25,6 +25,8 @@ const MORE_SIDE: f32 = 4.0;
 const ABOVE_TEXT: f32 = 12.0;
 const BELOW: f32 = 24.0;
 const BETWEEN_FACTS: f32 = 8.0;
+// Of a line that begins with the name of a channel, which would be gone otherwise.
+const MOST_FACTS: f32 = 0.75;
 const VIEWS: f32 = 12.0;
 const PROGRESS: f32 = 3.0;
 
@@ -43,6 +45,7 @@ pub fn video_row(
     let on_hold = on_more.clone();
     let theme = cx.global::<Theme>();
     let (title, picture) = video.look(cx);
+    let most = if video.channel.is_some() { MOST_FACTS } else { 1.0 };
     div()
         .id(("video", index))
         .w_full()
@@ -94,10 +97,9 @@ pub fn video_row(
                                 .flex()
                                 .map(|line| if are_large() { line.flex_col() } else { line.gap(px(BETWEEN_FACTS)) })
                                 .children(video.channel.clone().map(|name| div().min_w_0().truncate().child(name)))
-                                .child(
-                                    facts(video, theme)
-                                        .map(|facts| if are_large() { facts.min_w_0() } else { facts.flex_none() }),
-                                ),
+                                .child(facts(video, theme).map(|facts| {
+                                    if are_large() { facts.min_w_0() } else { facts.flex_none().max_w(relative(most)) }
+                                })),
                         ),
                 )
                 .child(
@@ -221,8 +223,8 @@ pub fn facts(video: &Video, theme: &Theme) -> Div {
     let age = video.age.clone().map(|age| div().min_w_0().truncate().child(age));
     // Lists of other things have one line of their own.
     let other = (views.is_none() && age.is_none()).then(|| {
-        let other = div().child(video.other_line());
-        if are_large() { other.min_w_0().line_clamp(2).text_ellipsis() } else { other }
+        let other = div().min_w_0().child(video.other_line());
+        if are_large() { other.line_clamp(2).text_ellipsis() } else { other.truncate() }
     });
     div().flex().gap(px(BETWEEN_FACTS)).children(views).children(age).children(other)
 }

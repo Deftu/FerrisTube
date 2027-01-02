@@ -5,6 +5,7 @@ mod extension_cards;
 mod find;
 mod full_screen;
 mod info_panels;
+mod kept;
 mod live_chat;
 mod live_facts;
 mod on_screen;
@@ -44,6 +45,7 @@ use self::details::{Details, placeholder as details_placeholder};
 use self::extension_cards::ExtensionCards;
 use self::find::CONTEXT;
 use self::full_screen::{FullScreen, Offer, Panel};
+use self::kept::{Kept, Parts};
 use self::live_chat::{ChatPanel, ChatPanelEvent, ChatWindow};
 use self::live_facts::LiveFactsClock;
 use self::playlist_panel::{PlaylistView, Repeat};
@@ -61,7 +63,7 @@ use crate::backend::{Backend, unless_offline};
 use crate::browser::open_in_browser;
 use crate::card_state::Clicks;
 use crate::cards::VideoCard;
-use crate::comments_view::{CommentsEvent, CommentsView};
+use crate::comments_view::CommentsView;
 use crate::context_menu::Action;
 use crate::discord::{Shareable, Source, show as show_on_discord};
 use crate::downloads::DownloadList;
@@ -80,7 +82,7 @@ use crate::rich_text::follow;
 use crate::scrollbar::page_scrollbar;
 use crate::settings::Settings;
 use crate::streamer::{covers, is_title_covered, small_cover};
-use crate::subscribe_button::{SubscribeButton, SubscribeEvent};
+use crate::subscribe_button::SubscribeButton;
 use crate::theme::Theme;
 use crate::user_extensions::UserExtensions;
 
@@ -115,8 +117,18 @@ impl Global for StartShuffled {}
 pub struct WatchPage {
     backend: Backend,
     player: Entity<PlayerView>,
+    // Each video has its own of these four, so that they can wait for somebody who comes back.
     comments: Entity<CommentsView>,
     related: Entity<RelatedView>,
+    context: Entity<ContextPanel>,
+    subscribe: Entity<SubscribeButton>,
+    _parts: [Subscription; 4],
+    // The ones left last come last.
+    kept: Vec<Kept>,
+    // What is on the page was here before, and YouTube's answer only brings the rest.
+    is_back: bool,
+    // What is on the page isn't worth keeping.
+    is_outdated: bool,
     playlist: Entity<PlaylistView>,
     queue: Entity<Queue>,
     queue_panel: Entity<QueuePanel>,
@@ -137,8 +149,6 @@ pub struct WatchPage {
     save: Entity<SaveMenu>,
     up_next: Entity<UpNextView>,
     way_back: Option<WayBack>,
-    context: Entity<ContextPanel>,
-    subscribe: Entity<SubscribeButton>,
     video_id: SharedString,
     playlist_id: Option<String>,
     origin: Origin,
@@ -169,7 +179,7 @@ pub struct WatchPage {
     scroll: ScrollHandle,
     // Of the cards at the end of the video.
     other_channels: HashMap<SharedString, Clicks<bool>>,
-    _subscriptions: [Subscription; 24],
+    _subscriptions: [Subscription; 20],
 }
 
 #[derive(Clone, Copy, Default)]
@@ -182,8 +192,7 @@ impl EventEmitter<PageEvent> for WatchPage {}
 
 impl WatchPage {
     pub fn new(player: Entity<PlayerView>, queue: Entity<Queue>, cx: &mut Context<Self>) -> Self {
-        let comments = cx.new(CommentsView::new);
-        let related = cx.new(RelatedView::new);
+        let Parts { comments, related, context, subscribe, subscriptions: parts } = Parts::new(cx);
         let playlist = cx.new(PlaylistView::new);
         let focus = player.read(cx).focus.clone();
         let queue_panel = cx.new(|cx| QueuePanel::new(queue.clone(), focus, cx));
@@ -192,26 +201,7 @@ impl WatchPage {
         let chat = cx.new(|cx| ChatPanel::new(player.clone(), cx));
         let save = cx.new(SaveMenu::new);
         let up_next = cx.new(UpNextView::new);
-        let context = cx.new(ContextPanel::new);
-        let subscribe = cx.new(SubscribeButton::new);
         let subscriptions = [
-            cx.subscribe(&subscribe, |this, _, event, cx| match event {
-                SubscribeEvent::Page(event) => cx.emit(event.clone()),
-                SubscribeEvent::Changed { channel, is_subscribed } => {
-                    this.show_subscription(channel, *is_subscribed, cx);
-                }
-            }),
-            cx.subscribe(&comments, |this, _, event, cx| match event {
-                CommentsEvent::Open(target) => this.follow(target, cx),
-                CommentsEvent::Notice(text) => cx.emit(PageEvent::Notice(text.clone())),
-                CommentsEvent::Menu(menu) => cx.emit(PageEvent::Menu(menu.clone())),
-                CommentsEvent::SignIn => cx.emit(PageEvent::SignIn),
-                CommentsEvent::Reveal(top) => {
-                    let offset = this.scroll.offset();
-                    this.scroll.set_offset(point(offset.x, offset.y - *top + px(TOP_BAR + GAP)));
-                    cx.notify();
-                }
-            }),
             cx.subscribe(&side, |this, _, event: &SideEvent, cx| match event {
                 SideEvent::Seek(start) => this.jump_to(*start, cx),
                 SideEvent::Repeat(start) => {
@@ -231,7 +221,6 @@ impl WatchPage {
                 ChatPanelEvent::Report(form) => cx.emit(PageEvent::Act(Action::Report(form.clone()))),
                 ChatPanelEvent::PopOut => this.pop_out_chat(cx),
             }),
-            cx.subscribe(&related, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.observe(&playlist, |this, _, cx| this.update_previous(cx)),
             cx.observe(&queue, |this, _, cx| this.update_previous(cx)),
             cx.subscribe(&queue_panel, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
@@ -246,7 +235,6 @@ impl WatchPage {
                 }
                 cx.emit(event.clone());
             }),
-            cx.subscribe(&context, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&player, |_, _, event: &PageEvent, cx| cx.emit(event.clone())),
             cx.subscribe(&player, |this, _, event: &Subscribe, cx| {
                 this.subscribe_to(event.channel.clone(), event.is_wanted, cx);
@@ -275,6 +263,12 @@ impl WatchPage {
             player,
             comments,
             related,
+            context,
+            subscribe,
+            _parts: parts,
+            kept: Vec::new(),
+            is_back: false,
+            is_outdated: false,
             playlist,
             queue,
             queue_panel,
@@ -291,8 +285,6 @@ impl WatchPage {
             save,
             up_next,
             way_back: None,
-            context,
-            subscribe,
             video_id: SharedString::default(),
             playlist_id: None,
             origin: Origin::YouTube,
@@ -332,6 +324,9 @@ impl WatchPage {
         let comment = comment.filter(|comment| comment.video_id == video_id).map(|comment| comment.params);
         self.is_comment_wanted = comment.is_some();
         let params = comment.or_else(|| step.and_then(|step| step.params.clone()));
+        if self.video_id != video_id || self.playlist_id != playlist {
+            self.keep(cx);
+        }
         self.clear(video_id.clone(), playlist.clone(), cx);
         if let Some(WayBack { repeat, is_shuffled, .. }) = way_back {
             self.playlist.update(cx, |panel, _| panel.set_order(repeat, is_shuffled));
@@ -357,6 +352,9 @@ impl WatchPage {
                 }
                 Err(error) => {
                     log::log!(unless_offline(&error, Level::Error), "the page didn't load: {error:#}");
+                    if replace(&mut this.is_back, false) {
+                        return;
+                    }
                     this.has_failed = true;
                     cx.notify();
                     if DownloadList::of(cx).read(cx).is_downloaded(&this.video_id) {
@@ -381,6 +379,8 @@ impl WatchPage {
         self.details = None;
         self.comment_load = None;
         self.has_failed = false;
+        self.is_back = false;
+        self.is_outdated = false;
         self.saved_comments = None;
         self.shareable = None;
         self.cover_again(cx);
@@ -419,15 +419,18 @@ impl WatchPage {
 
     fn show(&mut self, mut watch: Watch, cx: &mut Context<Self>) {
         let video_id = self.video_id.clone();
-        // They only load once they're on screen, which they never are while they're hidden.
-        self.comments.update(cx, |comments, cx| {
-            comments.open(watch.comments.take(), cx);
-            comments.explain(watch.comments_message.take());
-            if take(&mut self.is_comment_wanted) {
-                comments.reveal_first(cx);
-            }
-        });
-        self.related.update(cx, |related, cx| related.set(take(&mut watch.related), cx));
+        let is_back = take(&mut self.is_back);
+        if !is_back {
+            // They only load once they're on screen, which they never are while they're hidden.
+            self.comments.update(cx, |comments, cx| {
+                comments.open(watch.comments.take(), cx);
+                comments.explain(watch.comments_message.take());
+                if take(&mut self.is_comment_wanted) {
+                    comments.reveal_first(cx);
+                }
+            });
+            self.related.update(cx, |related, cx| related.set(take(&mut watch.related), cx));
+        }
         self.playlist.update(cx, |panel, cx| panel.set(watch.playlist.take(), &video_id, cx));
         self.steps = take(&mut watch.steps);
         self.suggested = watch.up_next.take();
@@ -439,7 +442,9 @@ impl WatchPage {
         // It asks YouTube and others about the channel, which nobody may hear of for a download.
         if self.origin == Origin::YouTube {
             left_off(cx).learn(&video_id, watch.is_music());
-            self.context.update(cx, |context, cx| context.set(&watch, cx));
+            if !is_back {
+                self.context.update(cx, |context, cx| context.set(&watch, cx));
+            }
         }
         self.owner = Some((watch.channel.name.clone().into(), watch.channel.id.clone().into()));
         self.shareable = Shareable::of(&video_id, &watch).filter(|_| self.origin == Origin::YouTube);
@@ -477,6 +482,11 @@ impl WatchPage {
     pub fn title(&self, cx: &App) -> Option<SharedString> {
         let title = self.details.as_ref().map(|details| self.shown_title(details, cx));
         if self.is_title_covered(cx) { Some("Video".into()) } else { title }
+    }
+
+    // Also while Streamer mode covers it.
+    pub fn plain_title(&self) -> Option<SharedString> {
+        self.details.as_ref().map(|details| details.title.clone())
     }
 
     // For when the page isn't on screen any more.

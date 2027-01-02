@@ -1,3 +1,4 @@
+use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_innertube::{CommentSource, PostLink, PostPage};
@@ -28,6 +29,7 @@ use ferristube_tidy::Part;
 use log::Level;
 
 const AVATAR: f32 = 40.0;
+const MOST_KEPT: usize = 3;
 // Of a post that nobody has seen yet.
 const PICTURE: f32 = 360.0;
 const POST: TextSpot = TextSpot { part: "open-post", row: 0 };
@@ -43,24 +45,38 @@ pub struct PostView {
     load: Option<Task<()>>,
     comments: Entity<CommentsView>,
     scroll: ScrollHandle,
-    _subscriptions: [Subscription; 2],
+    // The ones left last come last.
+    kept: Vec<Kept>,
+    _comments: Subscription,
+    _extensions: Subscription,
+}
+
+// A post as somebody left it, for when they come back.
+struct Kept {
+    link: PostLink,
+    post: Rc<PostCard>,
+    title: Option<String>,
+    comments: (Entity<CommentsView>, Subscription),
+    scroll: ScrollHandle,
 }
 
 impl EventEmitter<PageEvent> for PostView {}
 
+fn new_comments(cx: &mut Context<PostView>) -> (Entity<CommentsView>, Subscription) {
+    let comments = cx.new(|cx| CommentsView::new(cx).about(CommentSource::Post, cx));
+    let events = cx.subscribe(&comments, |_, _, event, cx| match event {
+        CommentsEvent::Open(target) => follow(target, cx),
+        CommentsEvent::Notice(text) => cx.emit(PageEvent::Notice(text.clone())),
+        CommentsEvent::Menu(menu) => cx.emit(PageEvent::Menu(menu.clone())),
+        CommentsEvent::SignIn => cx.emit(PageEvent::SignIn),
+        CommentsEvent::Reveal(_) => {}
+    });
+    (comments, events)
+}
+
 impl PostView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let comments = cx.new(|cx| CommentsView::new(cx).about(CommentSource::Post, cx));
-        let subscriptions = [
-            cx.subscribe(&comments, |_, _, event, cx| match event {
-                CommentsEvent::Open(target) => follow(target, cx),
-                CommentsEvent::Notice(text) => cx.emit(PageEvent::Notice(text.clone())),
-                CommentsEvent::Menu(menu) => cx.emit(PageEvent::Menu(menu.clone())),
-                CommentsEvent::SignIn => cx.emit(PageEvent::SignIn),
-                CommentsEvent::Reveal(_) => {}
-            }),
-            cx.observe_global::<Extensions>(|_, cx| cx.notify()),
-        ];
+        let (comments, events) = new_comments(cx);
         Self {
             backend: cx.global::<Backend>().clone(),
             link: None,
@@ -71,7 +87,9 @@ impl PostView {
             load: None,
             comments,
             scroll: ScrollHandle::new(),
-            _subscriptions: subscriptions,
+            kept: Vec::new(),
+            _comments: events,
+            _extensions: cx.observe_global::<Extensions>(|_, cx| cx.notify()),
         }
     }
 
@@ -81,13 +99,35 @@ impl PostView {
         if is_there {
             return;
         }
+        self.keep(cx);
+        if let Some(at) = self.kept.iter().position(|kept| kept.link == link) {
+            let Kept { link, post, title, comments, scroll } = self.kept.remove(at);
+            self.load = None;
+            self.has_failed = false;
+            self.message = None;
+            (self.link, self.post, self.title, self.scroll) = (Some(link), Some(post), title, scroll);
+            (self.comments, self._comments) = comments;
+            cx.notify();
+            return;
+        }
         self.link = Some(link);
         self.scroll.set_offset(point(px(0.0), px(0.0)));
         self.load(cx);
     }
 
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        let Some((link, post)) = self.link.take().zip(self.post.take()) else { return };
+        let (comments, events) = new_comments(cx);
+        let comments = (replace(&mut self.comments, comments), replace(&mut self._comments, events));
+        if self.kept.len() == MOST_KEPT {
+            self.kept.remove(0);
+        }
+        self.kept.push(Kept { link, post, title: self.title.take(), comments, scroll: take(&mut self.scroll) });
+    }
+
     // For when someone else is signed in, or nobody.
     pub fn forget(&mut self, cx: &mut Context<Self>) {
+        self.kept.clear();
         self.link = None;
         self.post = None;
         self.load = None;

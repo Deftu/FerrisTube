@@ -3,6 +3,7 @@ mod changes;
 mod description;
 mod find;
 mod header;
+mod kept;
 mod menus;
 mod row;
 
@@ -27,6 +28,7 @@ use self::add_videos::{AddEvent, AddVideos};
 use self::changes::{Changes, Request, Step, Words};
 use self::description::Summary;
 use self::header::Header;
+use self::kept::Kept;
 use self::row::{ROW, Row};
 use crate::autoscroll::Scroller;
 use crate::backend::{Backend, unless_offline};
@@ -113,10 +115,16 @@ pub struct PlaylistPage {
     add: Entity<AddVideos>,
     // Whether the page misses videos that were added.
     has_added: bool,
+    // The ones left last come last.
+    kept: Vec<Kept>,
     _subscriptions: [Subscription; 7],
 }
 
 impl EventEmitter<PageEvent> for PlaylistPage {}
+
+fn new_list() -> ListState {
+    ListState::new(0, ListAlignment::Top, px(OVERDRAW))
+}
 
 impl PlaylistPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -146,7 +154,7 @@ impl PlaylistPage {
             params: None,
             header: None,
             rows: Vec::new(),
-            list: ListState::new(0, ListAlignment::Top, px(OVERDRAW)),
+            list: new_list(),
             panel: ScrollHandle::new(),
             next: None,
             has_failed: false,
@@ -177,6 +185,7 @@ impl PlaylistPage {
             share,
             add,
             has_added: false,
+            kept: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -185,9 +194,13 @@ impl PlaylistPage {
     pub fn open(&mut self, id: String, cx: &mut Context<Self>) {
         let is_old = self.header.is_some() && self.seen_changes != changes_of_playlist(&self.id, cx);
         if self.id != id || is_old {
+            if !is_old {
+                self.keep();
+            }
             self.clear(cx);
             self.params = None;
             self.id = id;
+            self.take_kept(cx);
         }
         if self.header.is_none() && self.load.is_none() {
             self.load(cx);
@@ -198,6 +211,7 @@ impl PlaylistPage {
     // For when someone else is signed in, or nobody.
     pub fn forget(&mut self, cx: &mut Context<Self>) {
         self.clear(cx);
+        self.kept.clear();
         self.params = None;
         self.id.clear();
         if self.drop_unsent() {
@@ -209,6 +223,7 @@ impl PlaylistPage {
     // Changes that are on their way still go out.
     pub fn drop_page(&mut self, cx: &mut Context<Self>) {
         self.clear(cx);
+        self.kept.clear();
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {

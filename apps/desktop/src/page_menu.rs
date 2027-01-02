@@ -14,6 +14,7 @@ use crate::theme::Theme;
 const ENTRY: f32 = 40.0;
 const MARGIN: f32 = 8.0;
 const DETAIL_WIDTH: f32 = 263.0;
+const LONGEST: f32 = 320.0;
 // Above a dialog, which can have a menu too.
 const LAYER: usize = 4;
 // By which others know that the keys belong to a menu.
@@ -29,6 +30,7 @@ pub struct MenuEntry {
     starts_group: bool,
     is_on_website: bool,
     detail: Option<SharedString>,
+    is_cut_off: bool,
 }
 
 impl MenuEntry {
@@ -47,7 +49,13 @@ impl MenuEntry {
             starts_group: false,
             is_on_website: false,
             detail: None,
+            is_cut_off: false,
         }
+    }
+
+    // On one line, for a label that somebody else wrote.
+    pub fn cut_off(self) -> Self {
+        Self { is_cut_off: true, ..self }
     }
 
     // One of a few that have icons of their own. The one that is on stands out.
@@ -198,6 +206,9 @@ impl Render for PageMenu {
                     row.child(div().size(px(24.0)).flex_none().children(icon))
                 })
                 .map(|row| match entry.detail.clone() {
+                    None if entry.is_cut_off => {
+                        row.child(div().max_w(px(LONGEST)).truncate().child(entry.label.clone()))
+                    }
                     None => row.child(entry.label.clone()),
                     Some(detail) => row.py_3().child(div().max_w(px(DETAIL_WIDTH)).child(entry.label.clone()).child(
                         div().text_size(px(12.0)).line_height(px(18.0)).text_color(theme.text_secondary).child(detail),

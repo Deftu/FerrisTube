@@ -116,6 +116,7 @@ mod user_extensions;
 mod video_tile;
 mod voice_search;
 mod watch_page;
+mod way;
 mod why_dialog;
 mod your_data;
 

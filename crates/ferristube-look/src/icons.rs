@@ -31,6 +31,8 @@ icons! {
     AddAccount = "add-account.svg",
     AddToQueue = "add-to-queue.svg",
     AmbientLight = "ambient-light.svg",
+    ArrowBack = "arrow-back.svg",
+    ArrowForward = "arrow-forward.svg",
     AudioTrack = "audio-track.svg",
     Autoscroll = "autoscroll.svg",
     Back = "back.svg",
@@ -125,6 +127,7 @@ icons! {
     Previous = "previous.svg",
     Purchases = "purchases.svg",
     Quality = "quality.svg",
+    Refresh = "refresh.svg",
     Remix = "remix.svg",
     Replay = "replay.svg",
     ReportHistory = "report-history.svg",
@@ -177,7 +180,9 @@ icons! {
 impl Icon {
     pub fn view(self, size: f32, color: impl Into<Hsla>) -> Svg {
         let icon = svg().path(self.path()).size(px(size)).flex_none().text_color(color);
-        if matches!(self, Self::Back | Self::Forward | Self::Send) { icon.follow_direction() } else { icon }
+        let has_direction =
+            matches!(self, Self::ArrowBack | Self::ArrowForward | Self::Back | Self::Forward | Self::Send);
+        if has_direction { icon.follow_direction() } else { icon }
     }
 }
 

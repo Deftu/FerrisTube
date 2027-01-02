@@ -86,9 +86,9 @@ use crate::updates::{CARD_WIDTH, UpdateCard, Updates, must_hide};
 use crate::user_extensions::{ExtensionDeed, InstallDialog, UserExtensionEvent, UserExtensions};
 use crate::voice_search::{VoiceDialog, VoiceEvent};
 use crate::watch_page::{Beside, Room, SaveMenu, TOP_BAR, WatchPage};
+use crate::way::{PageTitle, Toward, Visit, Way, WayEvent};
 use crate::why_dialog::WhyDialog;
 
-const MAX_HISTORY: usize = 100;
 const NOTICE_TIME: Duration = Duration::from_secs(4);
 // Around the miniplayer, and between it and the queue.
 const MINI_MARGIN: f32 = 16.0;
@@ -149,10 +149,11 @@ pub struct Root {
     pip_load: Option<Task<()>>,
     // Where the window was when it closed.
     pip_place: Option<FloatingPlace>,
-    // Places to go back to, oldest first.
-    history: Vec<Visit>,
-    // Places that Back came from, the nearest last.
-    ahead: Vec<Visit>,
+    way: Entity<Way>,
+    // Tells pages apart, so that what was selected on one doesn't stay for the next.
+    page_count: usize,
+    // The page that opens now is one that the person has been on.
+    is_returning: bool,
     // Where the page goes once it has loaded again.
     returning: Option<ScrollPlace>,
     change: PageChange,
@@ -188,13 +189,7 @@ pub struct Root {
     // Before another device asked for the video.
     pub was_playing: bool,
     _device_subscriptions: [Subscription; 6],
-    _subscriptions: [Subscription; 50],
-}
-
-struct Visit {
-    place: Place,
-    // Nothing for the top.
-    scroll: Option<ScrollPlace>,
+    _subscriptions: [Subscription; 51],
 }
 
 // Where the video plays in this window.
@@ -254,7 +249,12 @@ impl Root {
         let root = cx.weak_entity();
         let collaborators = cx.new(CollaboratorsDialog::new);
         let (save, share) = (cx.new(SaveMenu::new), cx.new(ShareDialog::new));
+        let way = cx.new(Way::new);
         let subscriptions = [
+            cx.subscribe(&way, |this, _, event, cx| match event {
+                WayEvent::Walk(toward, steps) => this.walk(*toward, *steps, cx),
+                WayEvent::Reload => this.reload_page(cx),
+            }),
             cx.subscribe(&save, |this, _, event, cx| this.on_page_event(event, cx)),
             cx.observe(&save, |_, _, cx| cx.notify()),
             cx.subscribe(&share, |this, _, event, cx| this.on_page_event(event, cx)),
@@ -479,8 +479,9 @@ impl Root {
             pip: None,
             pip_load: None,
             pip_place: None,
-            history: Vec::new(),
-            ahead: Vec::new(),
+            way,
+            page_count: 0,
+            is_returning: false,
             returning: None,
             change: PageChange::default(),
             mini_entrance: Entrance::default(),
@@ -802,6 +803,7 @@ impl Root {
             || self.notifications.read(cx).is_open()
             || self.downloads_panel.read(cx).is_open()
             || self.create.read(cx).is_shown()
+            || self.way.read(cx).is_menu_open(cx)
             || self.save.read(cx).is_open()
     }
 
@@ -912,8 +914,8 @@ impl Root {
             past_searches(cx).add(query, &self.backend);
         }
         if self.place != place {
-            self.ahead.clear();
-            self.remember(cx);
+            let visit = self.visit(cx);
+            self.way.update(cx, |way, cx| way.leave(visit, cx));
         }
         self.leave_full_screen_for(&place);
         self.show(place, cx);
@@ -921,27 +923,12 @@ impl Root {
 
     fn visit(&self, cx: &App) -> Visit {
         let scroll = self.returning.or_else(|| ScrollPlace::of(&self.scroller(cx)?));
-        Visit { place: self.place.clone(), scroll }
+        Visit { place: self.place.clone(), scroll, title: self.page_title(cx) }
     }
 
-    fn remember(&mut self, cx: &App) {
-        if self.history.len() == MAX_HISTORY {
-            self.history.remove(0);
-        }
-        self.history.push(self.visit(cx));
-    }
-
-    fn go_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(visit) = self.history.pop() {
-            self.ahead.push(self.visit(cx));
-            self.leave_full_screen_for(&visit.place);
-            self.return_to(visit, cx);
-        }
-    }
-
-    fn go_forward(&mut self, cx: &mut Context<Self>) {
-        if let Some(visit) = self.ahead.pop() {
-            self.remember(cx);
+    fn walk(&mut self, toward: Toward, steps: usize, cx: &mut Context<Self>) {
+        let now = self.visit(cx);
+        if let Some(visit) = self.way.update(cx, |way, cx| way.walk(toward, steps, now, cx)) {
             self.leave_full_screen_for(&visit.place);
             self.return_to(visit, cx);
         }
@@ -999,10 +986,16 @@ impl Root {
     }
 
     fn return_to(&mut self, visit: Visit, cx: &mut Context<Self>) {
+        self.is_returning = true;
         self.show(visit.place, cx);
-        // Most pages are still as they were left.
-        let is_there = !self.is_waiting(cx) && self.scroller(cx).is_some_and(|it| ScrollPlace::of(&it).is_some());
-        self.returning = visit.scroll.filter(|_| !is_there);
+        self.is_returning = false;
+        // Most pages still have what they had loaded, but somebody can have scrolled there since.
+        self.returning = visit.scroll;
+        if visit.scroll.is_none()
+            && let Some(scroller) = self.scroller(cx)
+        {
+            ScrollPlace::go_to_top(&scroller);
+        }
     }
 
     // Only videos fill the display.
@@ -1011,7 +1004,7 @@ impl Root {
     }
 
     fn go_home(&mut self, cx: &mut Context<Self>) {
-        self.feed.update(cx, |feed, cx| feed.forget(cx));
+        self.feed.update(cx, |feed, _| feed.forget_home());
         self.go(Place::HOME, cx);
     }
 
@@ -1049,6 +1042,7 @@ impl Root {
         self.returning = None;
         self.autoscroll = None;
         self.is_uncovered &= self.place == place;
+        self.page_count += usize::from(self.place != place);
         self.close_context_menu(cx);
         self.save.update(cx, SaveMenu::close);
         self.hover.update(cx, CardHover::leave);
@@ -1087,8 +1081,12 @@ impl Root {
                 self.shape_player(cx);
                 if mini.as_ref() != Some(&place) {
                     self.tell_queue(&place, cx);
-                    want_comment(video_id, comment.as_deref(), cx);
-                    self.page.update(cx, |page, cx| page.open(video_id.clone(), playlist.clone(), cx));
+                    let is_kept = self.is_returning
+                        && self.page.update(cx, |page, cx| page.come_back(video_id, playlist.as_ref(), cx));
+                    if !is_kept {
+                        want_comment(video_id, comment.as_deref(), cx);
+                        self.page.update(cx, |page, cx| page.open(video_id.clone(), playlist.clone(), cx));
+                    }
                 }
                 let is_playing = matches!(&mini, Some(Place::Video { video_id: playing, .. }) if playing == video_id);
                 self.player.update(cx, |player, cx| match is_playing {
@@ -1418,12 +1416,8 @@ impl Root {
     }
 
     fn shrink(&mut self, cx: &mut Context<Self>) {
-        // Another video would only start playing.
-        while self.history.last().is_some_and(|visit| visit.place.has_player()) {
-            self.history.pop();
-        }
-        self.ahead.clear();
-        let visit = self.history.pop().unwrap_or(Visit { place: Place::HOME, scroll: None });
+        let visit = self.way.update(cx, Way::leave_videos);
+        let visit = visit.unwrap_or(Visit { place: Place::HOME, scroll: None, title: PageTitle::default() });
         self.return_to(visit, cx);
     }
 
@@ -1439,6 +1433,32 @@ impl Root {
         self.page.update(cx, |page, cx| page.cancel_up_next(cx));
         self.share_playback(cx);
         cx.notify();
+    }
+
+    // For the list of pages to go back to.
+    fn page_title(&self, cx: &App) -> PageTitle {
+        let (text, is_personal) = match &self.place {
+            Place::Video { video_id, .. } => {
+                let page = self.page.read(cx);
+                (page.plain_title(), !page.is_public(video_id))
+            }
+            Place::Saved(_) => (self.page.read(cx).plain_title(), true),
+            Place::Channel { .. } | Place::ChannelSearch { .. } => {
+                let channel = self.channel.read(cx);
+                (channel.title().map(|title| title.to_owned().into()), channel.is_own(cx))
+            }
+            Place::Playlist(_) => {
+                let playlist = self.playlist.read(cx);
+                (playlist.title().map(|title| title.to_owned().into()), playlist.is_personal())
+            }
+            Place::Explore(_) => (self.explore.read(cx).title(cx).map(|title| title.to_owned().into()), false),
+            Place::Search(query) => (Some(query.clone().into()), true),
+            Place::Short(_) => (self.shorts.read(cx).title(cx).map(|title| title.to_owned().into()), true),
+            Place::Post(_) => (self.post.read(cx).title(cx).map(|title| title.to_owned().into()), true),
+            // Their names say it all.
+            Place::Feed(_) | Place::Cleanup(_) | Place::Settings | Place::Downloads | Place::Clip(_) => (None, false),
+        };
+        PageTitle { text, is_personal }
     }
 
     fn show_title(&self, window: &mut Window, cx: &App) {
@@ -1496,6 +1516,8 @@ impl Root {
     // For when someone else is signed in, or nobody. Leaves the video playing.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         self.is_uncovered = false;
+        self.way.update(cx, Way::forget_titles);
+        self.page.update(cx, |page, _| page.forget_kept());
         self.save.update(cx, SaveMenu::close);
         self.hover.update(cx, CardHover::forget);
         self.notifications.update(cx, NotificationsPanel::forget);
@@ -1537,6 +1559,7 @@ impl Root {
     fn reload(&mut self, change: Changed, cx: &mut Context<Self>) {
         // Unless it's already on its way there.
         self.returning = self.returning.or_else(|| ScrollPlace::of(&self.scroller(cx)?));
+        self.page.update(cx, |page, _| page.forget_kept());
         self.hover.update(cx, CardHover::forget);
         self.notifications.update(cx, NotificationsPanel::forget);
         self.why.update(cx, WhyDialog::drop_question);
@@ -1674,8 +1697,8 @@ impl Root {
         let writes_nothing = !is_typing || modifiers.control != modifiers.alt;
         let shortcut = Shortcut::of(&event.keystroke).filter(|_| writes_nothing);
         match shortcut {
-            Some(Shortcut::GoBack) => self.go_back(cx),
-            Some(Shortcut::GoForward) => self.go_forward(cx),
+            Some(Shortcut::GoBack) => self.walk(Toward::Back, 1, cx),
+            Some(Shortcut::GoForward) => self.walk(Toward::Ahead, 1, cx),
             Some(Shortcut::Reload) if event.is_held => {}
             Some(Shortcut::Reload) => self.reload_page(cx),
             _ => {}
@@ -1955,6 +1978,7 @@ impl Root {
         };
         let bar = TopBar {
             field: self.field.clone(),
+            way: self.way.clone(),
             account,
             unseen: self.notifications.read(cx).count(),
             downloads: self.downloads_button.clone(),
@@ -2104,11 +2128,11 @@ impl Render for Root {
             )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
-                cx.listener(|this, _, _, cx| this.go_back(cx)),
+                cx.listener(|this, _, _, cx| this.walk(Toward::Back, 1, cx)),
             )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Forward),
-                cx.listener(|this, _, _, cx| this.go_forward(cx)),
+                cx.listener(|this, _, _, cx| this.walk(Toward::Ahead, 1, cx)),
             )
             .children(backdrop)
             .children(glow)
@@ -2185,7 +2209,7 @@ impl Render for Root {
                     .opacity(opacity)
                     .child(
                         div()
-                            .text_area(("page", self.history.len()))
+                            .text_area(("page", self.page_count))
                             .selectable(true)
                             .flex_1()
                             .min_w_0()

@@ -170,6 +170,12 @@ impl FeedPage {
         self.form.update(cx, PlaylistForm::dismiss);
     }
 
+    // So that Home loads anew. The others stay for the way back.
+    pub fn forget_home(&mut self) {
+        self.is_home_waiting = false;
+        self.feeds.retain(|feed| feed.kind != FeedKind::Home);
+    }
+
     pub fn title(&self, cx: &App) -> Option<SharedString> {
         match self.kind {
             FeedKind::Home => None,

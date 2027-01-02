@@ -28,6 +28,13 @@ impl ScrollPlace {
         }
     }
 
+    pub fn go_to_top(scroller: &Scroller) {
+        match scroller {
+            Scroller::Page(handle) => handle.set_offset(point(handle.offset().x, px(0.0))),
+            Scroller::List(list) => list.scroll_to(ListOffset::default()),
+        }
+    }
+
     // Goes there, or as far down as the page reaches by now, where it loads more. Belongs before the page is drawn, and
     // returns whether it has arrived.
     pub fn restore(self, scroller: &Scroller) -> bool {

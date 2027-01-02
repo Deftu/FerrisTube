@@ -192,6 +192,11 @@ impl PlaylistPage {
         has_unsent
     }
 
+    // Whether YouTube still has to hear of a change to what is shown.
+    pub(super) fn is_changing(&self) -> bool {
+        self.changes.waiting.iter().any(|change| change.visit == self.visit)
+    }
+
     pub(super) fn is_adding(&self) -> bool {
         self.changes.waiting.iter().any(|change| change.visit == self.visit && matches!(change.step, Step::Add(_)))
     }

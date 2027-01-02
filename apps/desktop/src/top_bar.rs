@@ -22,11 +22,15 @@ use crate::streamer::{Streamer, covers};
 use crate::theme::{BRAND, Theme, white};
 use crate::tooltip::tooltip;
 use crate::watch_page::{Shade, TOP_BAR};
+use crate::way::{Way, room};
 
 const GAP: f32 = 8.0;
+// With the button for the guide and the space around both.
 const LOGO_WIDTH: f32 = 204.0;
 // Without the name.
 const SMALL_LOGO_WIDTH: f32 = 100.0;
+// Only the button for the guide.
+const NO_LOGO_WIDTH: f32 = 56.0;
 const FIELD_WIDTH: f32 = 632.0;
 const MIN_FIELD_WIDTH: f32 = 240.0;
 const ACCOUNT_SIZE: f32 = 40.0;
@@ -35,7 +39,7 @@ const SIGN_IN_WIDTH: f32 = 106.0;
 const SIGN_IN_TEXT: f32 = 14.0;
 // Of its icon, and the space beside both.
 const AROUND_SIGN_IN: f32 = 58.0;
-const BUTTON: f32 = 40.0;
+pub const BUTTON: f32 = 40.0;
 const CREATE_WIDTH: f32 = 108.0;
 const VOICE_GAP: f32 = 12.0;
 // Says that Streamer mode is on.
@@ -45,14 +49,25 @@ const MAX_COUNT: u32 = 9;
 // What the dot says to those who don't see it.
 pub const UPDATE: &str = "An update is available.";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Logo {
+    Full,
+    Icon,
+    Gone,
+}
+
 // What gives way first, until the search field has its smallest width: the logo's name, then words, then "Create", which
-// a menu has too, then the microphone.
-const STEPS: [(bool, Size, bool); 5] = [
-    (true, Size::Full, true),
-    (false, Size::Full, true),
-    (false, Size::Icon, true),
-    (false, Size::Gone, true),
-    (false, Size::Gone, false),
+// a menu has too, then the button that loads the page again, the microphone and the one that goes forward. The guide
+// leads home as well as the logo does, so that goes before the way back.
+const STEPS: [(Logo, Size, bool, usize); 8] = [
+    (Logo::Full, Size::Full, true, 3),
+    (Logo::Icon, Size::Full, true, 3),
+    (Logo::Icon, Size::Icon, true, 3),
+    (Logo::Icon, Size::Gone, true, 3),
+    (Logo::Icon, Size::Gone, true, 2),
+    (Logo::Icon, Size::Gone, false, 2),
+    (Logo::Icon, Size::Gone, false, 1),
+    (Logo::Gone, Size::Gone, false, 1),
 ];
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -65,6 +80,7 @@ pub enum AccountState {
 
 pub struct TopBar {
     pub field: Entity<SearchField>,
+    pub way: Entity<Way>,
     pub account: AccountState,
     // How many notifications are new.
     pub unseen: u32,
@@ -88,7 +104,9 @@ enum Size {
 
 // What there is room for.
 struct Fit {
-    has_name: bool,
+    logo: Logo,
+    // How many of the buttons for the way back, forward and for loading again.
+    way: usize,
     size: Size,
     // How much both sides need.
     left: f32,
@@ -105,8 +123,13 @@ impl Fit {
         let pin_width = if is_on_top(cx) { BUTTON + GAP } else { 0.0 };
         let sign_width = pin_width + if cx.global::<Streamer>().is_on() { SIGN + GAP } else { 0.0 };
         let can_have_voice = can_listen() && !hides(Part::VoiceButton, cx);
-        let fit = |(has_name, size, has_voice)| {
-            let left = buttons_start(window, cx) + if has_name { LOGO_WIDTH } else { SMALL_LOGO_WIDTH };
+        let fit = |(logo, size, has_voice, way)| {
+            let logo_width = match logo {
+                Logo::Full => LOGO_WIDTH,
+                Logo::Icon => SMALL_LOGO_WIDTH,
+                Logo::Gone => NO_LOGO_WIDTH,
+            };
+            let left = buttons_start(window, cx) + logo_width + GAP + room(way);
             let account_width = if is_signed_in { ACCOUNT_SIZE } else { sign_in_width(size, window, cx) };
             let create_width = match size {
                 Size::Full if has_create => CREATE_WIDTH + GAP,
@@ -115,7 +138,7 @@ impl Fit {
             };
             let right = account_right(window, cx) + sign_width + account_width + button_width + create_width;
             let voice = if has_voice && can_have_voice { VOICE_GAP + BUTTON } else { 0.0 };
-            Self { has_name, size, left, right, voice }
+            Self { logo, way, size, left, right, voice }
         };
         let [.., smallest] = STEPS;
         let has_room = |fit: &Self| room_for_field(width - fit.voice, fit.left, fit.right) >= 0.0;
@@ -152,6 +175,11 @@ pub fn more_right(window: &Window, cx: &App) -> f32 {
     account_right(window, cx) + sign_in_width(Fit::of(false, window, cx).size, window, cx) + GAP
 }
 
+// Of the buttons for the way back, forward and for loading again.
+pub fn way_count(is_signed_in: bool, window: &Window, cx: &App) -> usize {
+    Fit::of(is_signed_in, window, cx).way
+}
+
 // Whether "Create" had to leave the bar, for someone who is signed in.
 pub fn lacks_create(window: &Window, cx: &App) -> bool {
     !hides(Part::CreateButton, cx) && Fit::of(true, window, cx).size == Size::Gone
@@ -177,7 +205,19 @@ fn has_button(is_signed_in: bool, cx: &App) -> bool {
 }
 
 pub fn top_bar(
-    TopBar { field, account, unseen, downloads, is_at_settings, has_update, on_create, on_settings, on_voice, shade }: TopBar,
+    TopBar {
+        field,
+        way,
+        account,
+        unseen,
+        downloads,
+        is_at_settings,
+        has_update,
+        on_create,
+        on_settings,
+        on_voice,
+        shade,
+    }: TopBar,
     on_guide: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_logo: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     // The bell when signed in, the three dots when not.
@@ -193,7 +233,7 @@ pub fn top_bar(
     let unseen = if hides(Part::BellCount, cx) || covers(Cover::Notifications, cx) { 0 } else { unseen };
     let is_streaming = cx.global::<Streamer>().is_on();
     let has_downloads = !hides(Part::DownloadsButton, cx);
-    let Fit { has_name, size, left, right, voice } = Fit::of(is_signed_in, window, cx);
+    let Fit { logo, size, left, right, voice, .. } = Fit::of(is_signed_in, window, cx);
     let width = f32::from(window.viewport_size().width) - voice;
     let has_word = size == Size::Full;
     let sign_in = has_word.then(|| sign_in_width(size, window, cx));
@@ -217,34 +257,45 @@ pub fn top_bar(
                 .w(px(side(left, right, width)))
                 .pl(px(buttons_start(window, cx) + 16.0))
                 .items_center()
-                .gap_4()
+                .gap(px(GAP))
                 .child(
-                    reachable(shade.soft(div()).id("guide-button"), theme.text)
-                        .occlude()
+                    div()
                         .flex()
+                        .flex_none()
                         .items_center()
-                        .justify_center()
-                        .size(px(40.0))
-                        .rounded_full()
-                        .cursor_pointer()
-                        .hover(move |style| style.bg(guide_hover))
-                        .child(Icon::Menu.view(24.0, theme.text))
-                        .on_click(on_guide),
+                        .gap_4()
+                        .child(
+                            reachable(shade.soft(div()).id("guide-button"), theme.text)
+                                .occlude()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .size(px(40.0))
+                                .rounded_full()
+                                .cursor_pointer()
+                                .hover(move |style| style.bg(guide_hover))
+                                .child(Icon::Menu.view(24.0, theme.text))
+                                .on_click(on_guide),
+                        )
+                        .when(logo != Logo::Gone, |side| {
+                            side.child(
+                                reachable(shade.soft(div()).id("logo"), theme.text)
+                                    .rounded(px(8.0))
+                                    .occlude()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .cursor_pointer()
+                                    .text_size(px(20.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(cx.global::<Settings>().app_icon.view(28.0))
+                                    .when(logo == Logo::Full, |logo| logo.child("FerrisTube"))
+                                    .on_click(on_logo),
+                            )
+                        }),
                 )
-                .child(
-                    reachable(shade.soft(div()).id("logo"), theme.text)
-                        .rounded(px(8.0))
-                        .occlude()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .cursor_pointer()
-                        .text_size(px(20.0))
-                        .font_weight(FontWeight::BOLD)
-                        .child(cx.global::<Settings>().app_icon.view(28.0))
-                        .when(has_name, |logo| logo.child("FerrisTube"))
-                        .on_click(on_logo),
-                ),
+                // Beside the field, as in a browser.
+                .child(shade.soft(div()).occlude().rounded_full().ml_auto().child(way)),
         )
         .child(
             shade

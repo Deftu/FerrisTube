@@ -7,7 +7,7 @@ use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, KeyBinding, MouseButton,
+    App, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Global, KeyBinding, MouseButton,
     SharedString, Subscription, Window, actions, div, px,
 };
 
@@ -22,6 +22,10 @@ use crate::theme::Theme;
 use crate::tooltip::tooltip;
 
 const CONTEXT: &str = "Composer";
+
+struct HasKeys;
+
+impl Global for HasKeys {}
 
 actions!(composer, [Send, Cancel]);
 
@@ -112,7 +116,12 @@ impl Purpose {
 }
 
 impl Composer {
+    // Once for all, as they're never taken back.
     pub fn bind_keys(cx: &mut App) {
+        if cx.has_global::<HasKeys>() {
+            return;
+        }
+        cx.set_global(HasKeys);
         cx.bind_keys([
             KeyBinding::new("ctrl-enter", Send, Some(CONTEXT)),
             KeyBinding::new("cmd-enter", Send, Some(CONTEXT)),

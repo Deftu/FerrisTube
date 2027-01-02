@@ -2,13 +2,14 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::{DetailsChange, PlaylistAction, Question};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, Window};
 
 use super::PlaylistPage;
 use super::changes::{PLAYLIST, Step};
 use crate::destination::PageEvent;
-use crate::own_playlists::{Request, Words};
+use crate::own_playlists::{Request, Wish, Words};
 use crate::playlist_form::edit_playlist;
 use crate::report::report;
 use crate::shared_page::page_entries;
@@ -63,7 +64,7 @@ impl PlaylistPage {
         let rights = self.header.as_ref().map(|header| &header.rights).filter(|_| !self.is_leaving());
         if let Some(rights) = rights.filter(|_| self.who.is_some()) {
             if rights.can_edit {
-                entries.push(Entry::new(Icon::Edit, "Edit playlist", Self::acts(cx, Self::edit)));
+                entries.push(Entry::new(Icon::Edit, text::playlist::EDIT.get(), Self::acts(cx, Self::edit)));
             }
             entries.extend(rights.others.iter().map(|other| Self::entry_for(other, cx)));
         }
@@ -79,19 +80,23 @@ impl PlaylistPage {
         if rights.is_some_and(|rights| rights.delete.is_some()) && self.who.is_some() {
             let delete = Self::acts(cx, |this, _, cx| {
                 let title = this.header.as_ref().map(|header| header.title.clone()).unwrap_or_default();
-                let success = Some(format!("Deleted {title}").into());
-                let words = Words { subject: "playlist", done: "deleted", success };
+                let success = Some(text::playlist::deleted(&title).into());
+                let words = Words { wish: Wish::Delete, success };
                 if !this.is_leaving() {
                     this.change(Step::Delete, Request::Delete, words, cx);
                 }
             });
             // YouTube's own words are for a wider screen.
             let question = Question {
-                title: "Delete this playlist?".into(),
-                lines: vec!["Its videos stay on YouTube, but the playlist can't come back.".into()],
-                answer: "Delete".into(),
+                title: text::playlist::DELETE_QUESTION.get().into(),
+                lines: vec![text::playlist::DELETE_QUESTION_DETAIL.get().into()],
+                answer: text::playlist::DELETE_BUTTON.get().into(),
             };
-            entries.push(Entry::new(Icon::Delete, "Delete playlist", Self::asks(question, Icon::Delete, delete, cx)));
+            entries.push(Entry::new(
+                Icon::Delete,
+                text::playlist::DELETE.get(),
+                Self::asks(question, Icon::Delete, delete, cx),
+            ));
         }
         cx.emit(PageEvent::Menu(Menu { title: Some(title), entries, ..Menu::default() }));
     }
@@ -130,13 +135,19 @@ impl PlaylistPage {
             let last = self.rows.len() - 1;
             if self.can_reorder() && index > 0 {
                 let act: fn(&mut Self, usize, &mut Context<Self>) = |this, index, cx| this.move_to(index, 0, cx);
-                entries.push(Self::row_entry(Icon::MoveToTop, "Move to top".into(), set_id, act, cx));
+                entries.push(Self::row_entry(Icon::MoveToTop, text::playlist::TO_TOP.get().into(), set_id, act, cx));
             }
             // While more has to load, nobody knows which video is the last one.
             if self.can_reorder() && index < last && self.next.is_none() {
                 let act: fn(&mut Self, usize, &mut Context<Self>) =
                     |this, index, cx| this.move_to(index, this.rows.len() - 1, cx);
-                entries.push(Self::row_entry(Icon::MoveToBottom, "Move to bottom".into(), set_id, act, cx));
+                entries.push(Self::row_entry(
+                    Icon::MoveToBottom,
+                    text::playlist::TO_BOTTOM.get().into(),
+                    set_id,
+                    act,
+                    cx,
+                ));
             }
             for other in row.edits.others.iter().filter(|_| self.who.is_some()) {
                 let request = Request::Edit(other.edit.clone());
@@ -144,7 +155,7 @@ impl PlaylistPage {
                 entries.push(Entry::new(Icon::Playlist, other.label.clone(), act));
             }
             if self.can_remove(index) {
-                let label = format!("Remove from {}", header.title);
+                let label = text::playlist::remove_from(&header.title);
                 entries.push(Self::row_entry(Icon::Delete, label, set_id, Self::remove, cx));
             }
         }

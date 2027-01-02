@@ -13,6 +13,7 @@ use ferristube_backend::{Backend, LeftOff, PastSearches, Word, owner_key, word};
 use ferristube_innertube::{FeedKind, ShortLink};
 use ferristube_links_sys::{CAN_SHARE, Registry, share};
 use ferristube_log::{pause_watch, went_to};
+use ferristube_text::{self as text, Text};
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::images::RecentImages;
@@ -700,7 +701,7 @@ impl Shell {
         let opened = url.context("it isn't one of the web").and_then(|url| Registry::SYSTEM.open(&url, None));
         if let Err(error) = opened {
             log::warn!("a link wasn't opened: {error:#}");
-            self.say("Couldn't open the link", cx);
+            self.say(text::phone::LINK_NOT_OPENED.get(), cx);
         }
     }
 
@@ -789,15 +790,15 @@ impl Shell {
             });
         };
         let menu = Menu {
-            title: Some("Pair a computer?".into()),
-            entries: vec![Entry::new(Icon::Devices, "Pair", Rc::new(pair))],
+            title: Some(text::phone::PAIR_QUESTION.get().into()),
+            entries: vec![Entry::new(Icon::Devices, text::phone::PAIR.get(), Rc::new(pair))],
             ..Menu::default()
         };
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
     // The saved accounts come first.
-    fn sign_in(&mut self, title: Option<&'static str>, cx: &mut Context<Self>) {
+    fn sign_in(&mut self, title: Option<Text>, cx: &mut Context<Self>) {
         let accounts = self.accounts.read(cx);
         if accounts.is_signing_in() {
             return;
@@ -809,7 +810,7 @@ impl Shell {
         }
     }
 
-    fn offer_accounts(&mut self, title: Option<&'static str>, cx: &mut Context<Self>) {
+    fn offer_accounts(&mut self, title: Option<Text>, cx: &mut Context<Self>) {
         let accounts = self.accounts.read(cx);
         let mut entries = Vec::new();
         for group in &accounts.groups {
@@ -828,8 +829,8 @@ impl Shell {
                 let person = Entry::person(entry.name.clone(), entry.photo.clone(), Rc::new(act));
                 let detail = entry.handle.clone().or_else(|| group.email.clone());
                 entries.push(match detail {
-                    _ if is_ended => person.set_to("Signed out"),
-                    _ if is_current => person.set_to("Signed in"),
+                    _ if is_ended => person.set_to(text::account::SIGNED_OUT_STATE.get()),
+                    _ if is_current => person.set_to(text::account::SIGNED_IN_STATE.get()),
                     Some(detail) => person.set_to(detail),
                     None => person,
                 });
@@ -841,18 +842,18 @@ impl Shell {
             let accounts = self.accounts.clone();
             Rc::new(move |_: &mut Window, cx: &mut App| accounts.update(cx, act))
         };
-        let add = if entries.is_empty() { word(Word::SignIn, cx) } else { "Add account".into() };
+        let add = if entries.is_empty() { word(Word::SignIn, cx) } else { text::account::ADD.get().into() };
         entries.push(Entry::new(Icon::AddAccount, add, act(Accounts::sign_in)));
         let this = cx.weak_entity();
         let there = move |window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |this, cx| this.open_computers(window, cx));
         };
-        entries.push(Entry::new(Icon::Devices, "Sign in with your computer", Rc::new(there)));
+        entries.push(Entry::new(Icon::Devices, text::account::SIGN_IN_WITH_COMPUTER.get(), Rc::new(there)));
         if has_others {
             let sign_out = act(|accounts, cx| accounts.sign_out(true, cx));
-            entries.push(Entry::new(Icon::SignOut, "Sign out of all accounts", sign_out));
+            entries.push(Entry::new(Icon::SignOut, text::account::SIGN_OUT_ALL.get(), sign_out));
         }
-        let menu = Menu { title: Some(title.unwrap_or("Accounts").into()), entries, ..Menu::default() };
+        let menu = Menu { title: Some(title.unwrap_or(text::account::LIST).get().into()), entries, ..Menu::default() };
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 
@@ -964,7 +965,7 @@ impl Shell {
     fn offer_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let is_extension = path.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("ferristube"));
         if !is_extension {
-            return self.say("FerrisTube can only open its own extensions", cx);
+            return self.say(text::phone::ONLY_OWN_EXTENSIONS.get(), cx);
         }
         if self.sheet.read(cx).is_open() {
             self.sheet.update(cx, Sheet::close);
@@ -995,7 +996,7 @@ impl Shell {
         }
         match text.split_whitespace().find_map(Destination::at) {
             Some(to) => self.go(to, window, cx),
-            None => self.say("Can't open this link", cx),
+            None => self.say(text::phone::CANNOT_OPEN_LINK.get(), cx),
         }
     }
 
@@ -1032,19 +1033,19 @@ impl Shell {
 
     fn offer_with(&mut self, video: &Rc<Video>, others: Vec<Entry>, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        let entry = |icon, name: SharedString, act: fn(&Video, &mut App) -> Result<()>, trouble: &'static str| {
+        let entry = |icon, name: SharedString, act: fn(&Video, &mut App) -> Result<()>, trouble: Text| {
             let (video, this) = (video.clone(), this.clone());
             let act = move |_: &mut Window, cx: &mut App| {
                 if let Err(error) = act(&video, cx) {
-                    log::warn!("{trouble} {error:#}");
-                    let _ = this.update(cx, |this, cx| this.say(trouble, cx));
+                    log::warn!("{} {error:#}", trouble.english());
+                    let _ = this.update(cx, |this, cx| this.say(trouble.get(), cx));
                 }
             };
             Entry::new(icon, name, Rc::new(act))
         };
         let mut entries = play_entries(video, cx);
         if CAN_SHARE {
-            entries.push(entry(Icon::Share, word(Word::Share, cx), share_video, "The video couldn't be shared."));
+            entries.push(entry(Icon::Share, word(Word::Share, cx), share_video, text::watch::SHARE_FAILED));
         }
         let (watch, id) = (self.player.read(cx).watch().clone(), video.id.clone());
         let save = move |_: &mut Window, cx: &mut App| watch.update(cx, |watch, cx| watch.save(id.clone(), cx));
@@ -1055,14 +1056,14 @@ impl Shell {
             let go = move |window: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |this, cx| this.go(Destination::channel(id.to_string()), window, cx));
             };
-            entries.push(Entry::new(Icon::Account, "Go to channel", Rc::new(go)));
+            entries.push(Entry::new(Icon::Account, text::watch::GO_TO_CHANNEL.get(), Rc::new(go)));
         }
-        entries.push(entry(Icon::Copy, "Copy link".into(), copy_link, "The link couldn't be copied."));
+        entries.push(entry(Icon::Copy, text::common::COPY_LINK.get().into(), copy_link, text::phone::LINK_NOT_COPIED));
         entries.push(entry(
             Icon::External,
-            "Open in browser".into(),
+            text::common::OPEN_IN_BROWSER.get().into(),
             open_outside,
-            "There's no browser to open it in.",
+            text::phone::NO_BROWSER,
         ));
         entries.extend(others);
         self.sheet.update(cx, |sheet, cx| sheet.open(Menu { entries, ..Menu::default() }, cx));
@@ -1077,12 +1078,13 @@ impl Shell {
                 let opened = Url::parse(&url).map_err(Into::into).and_then(|url| Registry::SYSTEM.open(&url, None));
                 if let Err(error) = opened {
                     log::warn!("{label}: {error:#}");
-                    let _ = this.update(cx, |this, cx| this.say("There's no browser to open it in.", cx));
+                    let _ = this.update(cx, |this, cx| this.say(text::phone::NO_BROWSER.get(), cx));
                 }
             };
-            Entry::new(icon, label, Rc::new(open)).set_to("On the website")
+            Entry::new(icon, label, Rc::new(open)).set_to(text::watch::ON_WEBSITE.get())
         });
-        let menu = Menu { title: Some("Create".into()), entries: entries.collect(), ..Menu::default() };
+        let menu =
+            Menu { title: Some(text::phone::CREATE.get().into()), entries: entries.collect(), ..Menu::default() };
         self.sheet.update(cx, |sheet, cx| sheet.open(menu, cx));
     }
 

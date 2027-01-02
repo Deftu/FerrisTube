@@ -2,20 +2,21 @@ use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_innertube::{DetailsChange, OrderChange, PlaylistEdit};
+use ferristube_text as text;
 use gpui::{App, Context, SharedString, Window};
 
 use super::{Header, PlaylistPage, Row};
 use crate::account::Deed;
 use crate::destination::PageEvent;
 use crate::notice::Notice;
-use crate::own_playlists::{Outcome, OwnPlaylists, PlaylistEvent, Request, Words};
+use crate::own_playlists::{Outcome, OwnPlaylists, PlaylistEvent, Request, Wish, Words};
 use crate::rating::keep_playlist;
 
 // The order that somebody made by hand is the first one in the menu.
 const MANUAL: usize = 0;
 
-pub const PLAYLIST: Words = Words { subject: "playlist", done: "changed", success: None };
-const MOVED: Words = Words { subject: "video", done: "moved", success: None };
+pub const PLAYLIST: Words = Words { wish: Wish::Change, success: None };
+const MOVED: Words = Words { wish: Wish::MoveVideo, success: None };
 
 // A change that shows on the page already, until YouTube has answered.
 pub struct Pending {
@@ -195,16 +196,16 @@ impl PlaylistPage {
         let Some(set_id) = row.edits.set_id.clone() else { return };
         let edit = row.edits.remove.as_ref().map(|remove| remove.edit.clone());
         let request = Request::Edit(edit.unwrap_or_else(|| PlaylistEdit::remove(&self.id, &set_id)));
-        let (playlist, words) = (self.id.clone(), Words { subject: "video", done: "removed", success: None });
+        let (playlist, words) = (self.id.clone(), Words { wish: Wish::RemoveVideo, success: None });
         let id = OwnPlaylists::of(cx).update(cx, |all, cx| all.hold(who, playlist, request, words, cx));
         self.note(id, Step::Remove(set_id), cx);
         let take_back = move |_: &mut Window, cx: &mut App| {
             if !OwnPlaylists::of(cx).update(cx, |all, cx| all.take_back(id, cx)) {
-                Notice::tell("It's too late, the video is gone from the playlist.", cx);
+                Notice::tell(text::playlist::TOO_LATE.get(), cx);
             }
         };
         let title = self.header.as_ref().map(|header| header.title.clone()).unwrap_or_default();
-        Notice::offer(format!("Removed from {title}"), "Undo", Rc::new(take_back), cx);
+        Notice::offer(text::playlist::removed_from(&title), text::common::UNDO.get(), Rc::new(take_back), cx);
     }
 
     // To another place among the loaded ones.
@@ -236,7 +237,7 @@ impl PlaylistPage {
         }
         match order.change.clone() {
             OrderChange::Edit(edit) => {
-                let words = Words { subject: "playlist", done: "sorted", success: None };
+                let words = Words { wish: Wish::Sort, success: None };
                 self.change(Step::Sort(index), Request::Edit(edit), words, cx);
             }
             OrderChange::View(params) => {

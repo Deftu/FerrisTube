@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::FilterGroup;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
@@ -47,11 +48,11 @@ impl SearchPage {
                 });
             };
             let entry = Entry::choice(group.name.clone(), false, Rc::new(act));
-            entry.set_to(chosen(group).unwrap_or_else(|| "Any".into()))
+            entry.set_to(chosen(group).unwrap_or_else(|| text::search::ANY.get().into()))
         });
         let mut entries: Vec<_> = entries.collect();
         if results.is_narrowed() {
-            entries.push(Entry::new(Icon::Close, "Clear filters", self.narrowing(None, cx)));
+            entries.push(Entry::new(Icon::Close, text::search::CLEAR_FILTERS.get(), self.narrowing(None, cx)));
         }
         cx.emit(PageEvent::Menu(Menu { title: Some(word(Word::Filters, cx)), entries, ..Menu::default() }));
     }

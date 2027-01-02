@@ -4,6 +4,7 @@ mod results;
 mod suggestions;
 
 use ferristube_backend::{Backend, PastSearches, Word, word_or};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::{Edited, TextInput};
 use ferristube_ui::theme::Theme;
@@ -42,7 +43,7 @@ impl EventEmitter<PageEvent> for SearchPage {}
 impl SearchPage {
     // Without a query, the field waits for one.
     pub fn new(query: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = search_input(word_or(Word::Search, "Search YouTube", cx), cx);
+        let input = search_input(word_or(Word::Search, text::search::FIELD.get(), cx), cx);
         let edits = cx.subscribe_in(&input, window, |this, _, _: &Edited, window, cx| this.on_edit(window, cx));
         let mut this = Self {
             backend: cx.global::<Backend>().clone(),
@@ -146,11 +147,13 @@ impl SearchPage {
     }
 
     fn render_bar(&self, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(cx.listener(|this, _, window, cx| {
-            if !this.go_back(window, cx) {
-                cx.emit(PageEvent::Leave);
-            }
-        }));
+        let back = icon_button("back", Icon::Back, text::common::BACK.get(), 24.0, theme).on_click(cx.listener(
+            |this, _, window, cx| {
+                if !this.go_back(window, cx) {
+                    cx.emit(PageEvent::Leave);
+                }
+            },
+        ));
         let field = search_field(&self.input, theme, Self::submit, Self::clear, cx);
         let bar = div().w_full().h(px(TOP_BAR)).flex().items_center().child(back);
         if self.is_typing {

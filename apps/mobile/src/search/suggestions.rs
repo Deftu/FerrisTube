@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{KnownSuggestions, Suggestion, TYPING_PAUSE, unless_offline};
 use ferristube_innertube::page_link;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -101,7 +102,7 @@ impl SearchPage {
             div()
                 .id("clear-past-searches")
                 .role(Role::Button)
-                .aria_label("Clear all past searches")
+                .aria_label(text::search::CLEAR_ALL_LABEL.get())
                 .flex_none()
                 .tall(ROW)
                 .px_4()
@@ -112,7 +113,7 @@ impl SearchPage {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.link)
                 .on_click(cx.listener(|this, _, _, cx| this.clear_past(cx)))
-                .child("Clear all")
+                .child(text::search::CLEAR_ALL.get())
         });
         div()
             .id("suggestions")
@@ -140,12 +141,12 @@ impl SearchPage {
         let starts_across = is_rtl != cx.direction().is_rtl();
         let (chosen, taken, removed) = (suggestion.text.clone(), suggestion.text.clone(), suggestion.text.clone());
         let remove = suggestion.is_past.then(|| {
-            icon_button("remove", Icon::Close, "Remove", 18.0, theme).size(px(BUTTON)).on_click(cx.listener(
-                move |this, _, _, cx| {
+            icon_button("remove", Icon::Close, text::common::REMOVE.get(), 18.0, theme).size(px(BUTTON)).on_click(
+                cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.remove(&removed, cx);
-                },
-            ))
+                }),
+            )
         });
         // The arrow down, turned to point at the field.
         let turn = if cx.direction().is_rtl() { -0.375 } else { 0.375 };
@@ -154,7 +155,7 @@ impl SearchPage {
         let take = div()
             .id("take")
             .role(Role::Button)
-            .aria_label("Put into the field")
+            .aria_label(text::search::TAKE_OVER.get())
             .flex_none()
             .size(px(BUTTON))
             .flex()

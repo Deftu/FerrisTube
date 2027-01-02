@@ -4,6 +4,7 @@ use std::rc::Rc;
 use ferristube_account::Identity;
 use ferristube_backend::{Backend, Turns};
 use ferristube_innertube::{Dismissal, DismissalKind, EditFailure, FeedbackToken, Reasons};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -72,7 +73,7 @@ impl Unwanted {
         let Some(who) = cx.global::<Backend>().youtube.account().identity().filter(|_| !self.is_gone()) else { return };
         let gone = Rc::new(Gone {
             who: who.clone(),
-            text: offer.done.clone().map_or_else(|| "Video removed".into(), Into::into),
+            text: offer.done.clone().map_or_else(|| text::wishes::REMOVED.get().into(), Into::into),
             undo: offer.undo.as_ref().map(|undo| (undo.label.clone().into(), undo.token.clone())),
             reasons: offer.reasons.clone().map(Rc::new),
             is_sent: Rc::default(),
@@ -98,8 +99,8 @@ impl Unwanted {
                 this.set(None, &on_change, cx);
                 Notice::tell(
                     match failure {
-                        EditFailure::Refused(_) => "YouTube didn't take that. Try again.",
-                        EditFailure::Unclear(_) => "YouTube didn't answer, so it may still suggest this.",
+                        EditFailure::Refused(_) => text::wishes::NOT_TAKEN.get(),
+                        EditFailure::Unclear(_) => text::wishes::UNCLEAR.get(),
                     },
                     cx,
                 );
@@ -128,8 +129,8 @@ impl Unwanted {
                 }
                 Notice::tell(
                     match failure {
-                        EditFailure::Refused(_) => "That couldn't be undone. Try again.",
-                        EditFailure::Unclear(_) => "YouTube didn't answer, so it's unclear whether that was undone.",
+                        EditFailure::Refused(_) => text::wishes::NOT_UNDONE.get(),
+                        EditFailure::Unclear(_) => text::wishes::UNDO_UNCLEAR.get(),
                     },
                     cx,
                 );
@@ -164,7 +165,7 @@ impl Unwanted {
         if !self.is(gone) {
             return;
         }
-        let text = reasons.done.clone().map_or_else(|| "Thanks for telling us".into(), Into::into);
+        let text = reasons.done.clone().map_or_else(|| text::wishes::ANSWER_SENT.get().into(), Into::into);
         let answered = gone.answered(text, None);
         self.set(Some(answered.clone()), &on_change, cx);
         let (this, gone) = (self.clone(), gone.clone());
@@ -175,8 +176,8 @@ impl Unwanted {
             }
             Notice::tell(
                 match failure {
-                    EditFailure::Refused(_) => "Your answer wasn't sent. Try again.",
-                    EditFailure::Unclear(_) => "YouTube didn't answer, so it's unclear whether it got your answer.",
+                    EditFailure::Refused(_) => text::wishes::ANSWER_NOT_SENT.get(),
+                    EditFailure::Unclear(_) => text::wishes::ANSWER_UNCLEAR.get(),
                 },
                 cx,
             );

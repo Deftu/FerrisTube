@@ -2,6 +2,7 @@ use std::time::{Duration, SystemTime};
 
 use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::EditFailure;
+use ferristube_text as text;
 use gpui::{App, Context, Global, SharedString, Task};
 use log::Level;
 
@@ -77,7 +78,7 @@ fn show(count: u32, cx: &mut App) {
 
 pub fn failed(failure: &EditFailure) -> SharedString {
     match failure {
-        EditFailure::Refused(_) => "Couldn't save. Try again.".into(),
-        EditFailure::Unclear(_) => "No answer from YouTube".into(),
+        EditFailure::Refused(_) => text::phone::NOT_SAVED.get().into(),
+        EditFailure::Unclear(_) => text::phone::NO_ANSWER.get().into(),
     }
 }

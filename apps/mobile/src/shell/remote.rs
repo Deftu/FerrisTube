@@ -8,6 +8,7 @@ use ferristube_backend::devices::tv::{Verdict, about_left_out, part_of, start_fr
 use ferristube_cast::TvId;
 use ferristube_innertube::ShortLink;
 use ferristube_link::{Command, HandoverId, Phase, Playback, Queue as SharedQueue, Video as SharedVideo, VideoId};
+use ferristube_text as text;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, Window};
 
@@ -17,8 +18,6 @@ use crate::pages::Page;
 use crate::remote_player::RemotePlayer;
 use crate::shorts::ShortsPage;
 use crate::video::Video;
-
-const DOWNLOAD: &str = "A TV can't play your downloads.";
 
 // What the computers do here, and what goes to a TV.
 impl Shell {
@@ -111,7 +110,7 @@ impl Shell {
             return self.computers.update(cx, |computers, cx| computers.join_tv(tv, cx));
         };
         if playback.download.is_some() {
-            return self.say(DOWNLOAD, cx);
+            return self.say(text::devices::NO_DOWNLOADS_ON_TV.get(), cx);
         }
         let doubtful = self.doubtful(playback.video.id, cx);
         self.computers.update(cx, |computers, cx| computers.cast(tv, doubtful, cx));

@@ -5,6 +5,7 @@ use std::mem::take;
 
 use ferristube_backend::{Backend, Word, unless_offline, word_or};
 use ferristube_innertube::ChannelPage as Found;
+use ferristube_text as text;
 use ferristube_tidy::Spot;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::TextInput;
@@ -242,8 +243,11 @@ impl ChannelPage {
     }
 
     fn start_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.name.as_ref().map_or_else(|| "this channel".into(), SharedString::clone);
-        let field = search_input(format!("Search {name}").into(), cx);
+        let words = match &self.name {
+            Some(name) => text::channel::search_in(name).into(),
+            None => text::channel::SEARCH.get().into(),
+        };
+        let field = search_input(words, cx);
         // The button that empties it comes and goes with its text.
         let changes = cx.observe(&field, |_, _, cx| cx.notify());
         focus(&field, window, cx);
@@ -276,12 +280,13 @@ impl ChannelPage {
                 button.size(px(CIRCLE)).mx(px((TOP_BAR - CIRCLE) / 2.0)).bg(Hsla::from(theme.background).opacity(0.5))
             }
         };
-        let back =
-            round(icon_button("back", Icon::Back, "Back", 24.0, theme)).on_click(cx.listener(|this, _, window, cx| {
+        let back = round(icon_button("back", Icon::Back, text::common::BACK.get(), 24.0, theme)).on_click(cx.listener(
+            |this, _, window, cx| {
                 if !this.go_back(window, cx) {
                     cx.emit(PageEvent::Leave);
                 }
-            }));
+            },
+        ));
         let bar = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().child(back);
         if let Some((field, _)) = &self.field {
             return bar.pr_3().child(search_field(field, theme, Self::submit, Self::clear, cx));
@@ -293,20 +298,25 @@ impl ChannelPage {
                 round(icon_button(
                     "search-channel",
                     Icon::SearchLight,
-                    word_or(Word::Search, "Search this channel", cx),
+                    word_or(Word::Search, text::channel::SEARCH.get(), cx),
                     24.0,
                     theme,
                 ))
                 .on_click(cx.listener(|this, _, window, cx| this.start_search(window, cx))),
             )
             .child(
-                round(icon_button("page-menu", Icon::More, word_or(Word::MoreActions, "More", cx), 24.0, theme))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let path =
-                            if this.id.starts_with("UC") { format!("channel/{}", this.id) } else { this.id.clone() };
-                        let name = this.name.clone().unwrap_or_default();
-                        offer_page(name, format!("https://www.youtube.com/{path}"), cx);
-                    })),
+                round(icon_button(
+                    "page-menu",
+                    Icon::More,
+                    word_or(Word::MoreActions, text::common::MORE.get(), cx),
+                    24.0,
+                    theme,
+                ))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let path = if this.id.starts_with("UC") { format!("channel/{}", this.id) } else { this.id.clone() };
+                    let name = this.name.clone().unwrap_or_default();
+                    offer_page(name, format!("https://www.youtube.com/{path}"), cx);
+                })),
             )
     }
 }

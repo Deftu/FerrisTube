@@ -10,6 +10,7 @@ use ferristube_innertube::{
     Attachment, EditFailure, LikeStatus, Post, PostActions, PostLink, ReportForm, RichText, Target,
 };
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_text as text;
 use ferristube_ui::Ballot;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::{OnOpen, rich_text};
@@ -189,14 +190,14 @@ impl PostCard {
         if self.is_busy {
             return;
         }
-        let Some(action) = action else { return cx.emit(PageEvent::Say("That's off here".into())) };
+        let Some(action) = action else { return cx.emit(PageEvent::Say(text::posts::NO_RATING.get().into())) };
         change(self);
         self.is_busy = true;
         let youtube = self.backend.youtube.clone();
         let sent = self.backend.run(async move { Ok(youtube.act_on_comment(&who, &action).await) });
         cx.spawn(async move |this, cx| {
             let answer = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
-            let trouble = trouble(answer, "Couldn't save. Try again.");
+            let trouble = trouble(answer, text::phone::NOT_SAVED.get());
             let _ = this.update(cx, |this, cx| {
                 this.is_busy = false;
                 if let Some(trouble) = trouble {
@@ -224,7 +225,7 @@ impl PostCard {
             let text = text.await;
             let _ = this.update(cx, |this, cx| {
                 if !this.translation.as_mut().is_some_and(|translation| translation.receive(text)) {
-                    cx.emit(PageEvent::Say("Couldn't translate. Try again.".into()));
+                    cx.emit(PageEvent::Say(text::posts::NOT_TRANSLATED.get().into()));
                 }
                 cx.notify();
             });
@@ -236,11 +237,11 @@ impl PostCard {
         let address = self.link.url();
         if !CAN_SHARE {
             cx.write_to_clipboard(ClipboardItem::new_string(address));
-            return cx.emit(PageEvent::Say("Link copied".into()));
+            return cx.emit(PageEvent::Say(text::common::LINK_COPIED.get().into()));
         }
         if let Err(error) = share(None, &address) {
             log::warn!("sharing: {error:#}");
-            cx.emit(PageEvent::Say("Couldn't share".into()));
+            cx.emit(PageEvent::Say(text::phone::SHARE_FAILED.get().into()));
         }
     }
 
@@ -363,8 +364,9 @@ impl PostCard {
                 )
             })
             .when(self.report.is_some(), |row| {
-                let more = button("post-menu", Icon::More, word_or(Word::MoreActions, "More", cx), None)
-                    .on_click(deed(cx, Self::offer));
+                let more =
+                    button("post-menu", Icon::More, word_or(Word::MoreActions, text::common::MORE.get(), cx), None)
+                        .on_click(deed(cx, Self::offer));
                 row.child(div().flex_1()).child(more)
             })
     }

@@ -3,6 +3,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use ferristube_backend::{Backend, Turns, unless_offline};
 use ferristube_innertube::{EditFailure, Notification, NotificationChoice, NotificationCommand, Notifications, Target};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -253,7 +254,7 @@ impl NotificationsPage {
             div()
                 .id("more")
                 .role(Role::Button)
-                .aria_label("More")
+                .aria_label(text::common::MORE.get())
                 .flex_none()
                 .size(px(MORE))
                 .mt(px(-8.0))
@@ -319,7 +320,7 @@ impl NotificationsPage {
     fn render_end(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let end = div().w_full().pb(px(LAST_SPACE));
         if self.has_failed {
-            let again = wide_button("try-again", "Try again", theme);
+            let again = wide_button("try-again", text::common::TRY_AGAIN.get(), theme);
             let again = again.on_click(cx.listener(|this, _, _, cx| this.load(cx)));
             return end
                 .p_6()
@@ -327,7 +328,7 @@ impl NotificationsPage {
                 .flex_col()
                 .items_center()
                 .gap_4()
-                .child("Couldn't load")
+                .child(text::common::NOT_LOADED.get())
                 .child(again)
                 .into_any_element();
         }
@@ -345,12 +346,12 @@ impl Render for NotificationsPage {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let leaver = cx.weak_entity();
-        let bar = title_bar("Notifications".into(), &theme, move |_, cx| {
+        let bar = title_bar(text::notifications::TITLE.get().into(), &theme, move |_, cx| {
             let _ = leaver.update(cx, |_, cx| cx.emit(PageEvent::Leave));
         });
         let is_empty = self.lines.is_empty() && self.load.is_none() && !self.has_failed;
         let body = if is_empty {
-            let text = self.message.clone().unwrap_or("Nothing new".into());
+            let text = self.message.clone().unwrap_or(text::common::NOTHING_NEW.get().into());
             message(Some(Icon::Notifications), text, None, &theme).pb(bar_height(window)).into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));

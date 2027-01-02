@@ -1,4 +1,5 @@
 use ferristube_backend::{Word, word_or};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::text_input::TextInput;
 use ferristube_ui::theme::Theme;
@@ -61,9 +62,15 @@ pub fn search_field<T: 'static>(
         .child(div().relative().flex_1().min_w_0().h_full().child(input.clone()).child(menu_area(input.clone())))
         .when(has_text, |field| {
             field.child(
-                icon_button("clear", Icon::Close, word_or(Word::ClearSearch, "Clear", cx), 20.0, theme)
-                    .size(px(HEIGHT))
-                    .on_click(cx.listener(move |page, _, window, cx| on_clear(page, window, cx))),
+                icon_button(
+                    "clear",
+                    Icon::Close,
+                    word_or(Word::ClearSearch, text::search::CLEAR_FIELD.get(), cx),
+                    20.0,
+                    theme,
+                )
+                .size(px(HEIGHT))
+                .on_click(cx.listener(move |page, _, window, cx| on_clear(page, window, cx))),
             )
         })
 }

@@ -72,7 +72,7 @@ pub fn device_entries(video: &Video, cx: &App) -> Vec<Entry> {
         let play = move |_: &mut Window, cx: &mut App| {
             let _ = computers.update(cx, |computers, cx| computers.play_on(target, shared, cx));
         };
-        Entry::new(Icon::Devices, format!("Play on {name}"), Rc::new(play))
+        Entry::new(Icon::Devices, text::devices::play_on(&name), Rc::new(play))
     });
     entries.collect()
 }

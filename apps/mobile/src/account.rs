@@ -1,3 +1,5 @@
+use ferristube_text::{self as text, Text};
+
 // What only works with an account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
@@ -24,23 +26,23 @@ pub enum Deed {
 
 impl Deed {
     // What stands above the ways to sign in.
-    pub fn question(self) -> &'static str {
+    pub fn question(self) -> Text {
         match self {
-            Self::Like => "Sign in to like videos",
-            Self::Dislike => "Sign in to dislike videos",
-            Self::Save => "Sign in to save videos",
-            Self::SavePlaylist => "Sign in to save playlists",
-            Self::Subscribe => "Sign in to subscribe",
-            Self::Comment => "Sign in to comment",
-            Self::RateComment => "Sign in to rate comments",
-            Self::LikePost => "Sign in to like posts",
-            Self::DislikePost => "Sign in to dislike posts",
-            Self::Vote => "Sign in to vote",
-            Self::Notifications => "Sign in to see notifications",
-            Self::Dismiss => "Sign in to hide Shorts",
-            Self::Chat => "Sign in to chat",
-            Self::Remind => "Sign in to get notified",
-            Self::Watch => "Sign in to watch this video",
+            Self::Like => text::account::SIGN_IN_LIKE,
+            Self::Dislike => text::account::SIGN_IN_DISLIKE,
+            Self::Save => text::account::SIGN_IN_SAVE,
+            Self::SavePlaylist => text::account::SIGN_IN_SAVE_PLAYLISTS,
+            Self::Subscribe => text::account::SIGN_IN_SUBSCRIBE,
+            Self::Comment => text::account::SIGN_IN_COMMENT,
+            Self::RateComment => text::account::SIGN_IN_RATE_COMMENTS,
+            Self::LikePost => text::account::SIGN_IN_LIKE_POSTS,
+            Self::DislikePost => text::account::SIGN_IN_DISLIKE_POSTS,
+            Self::Vote => text::account::SIGN_IN_VOTE,
+            Self::Notifications => text::account::SIGN_IN_NOTIFICATIONS,
+            Self::Dismiss => text::account::SIGN_IN_HIDE_SHORTS,
+            Self::Chat => text::account::SIGN_IN_CHAT,
+            Self::Remind => text::account::SIGN_IN_REMIND,
+            Self::Watch => text::account::SIGN_IN_WATCH,
         }
     }
 }

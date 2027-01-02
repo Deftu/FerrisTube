@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferristube_backend::{Backend, Subscribed, SubscriptionChange, Turns, Word, theirs, word};
 use ferristube_innertube::{ChannelBell, EditFailure};
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_text as text;
 use ferristube_ui::bell_icon;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
@@ -115,10 +116,10 @@ impl SubscribeButton {
                             this.show(this.known, cx);
                         }
                         let text = match failure {
-                            EditFailure::Refused(_) => "Couldn't save. Try again.",
-                            EditFailure::Unclear(_) => "No answer from YouTube",
+                            EditFailure::Refused(_) => text::phone::NOT_SAVED,
+                            EditFailure::Unclear(_) => text::phone::NO_ANSWER,
                         };
-                        cx.emit(PageEvent::Say(text.into()));
+                        cx.emit(PageEvent::Say(text.get().into()));
                     }
                 }
             });
@@ -146,7 +147,7 @@ impl SubscribeButton {
             .map(|choice| {
                 let act = act(SubscriptionChange::Bell(choice.clone()));
                 let entry = Entry::new(bell_icon(Some(choice.level)), choice.label.clone(), act);
-                if choice.is_on { entry.set_to("On") } else { entry }
+                if choice.is_on { entry.set_to(text::common::ON.get()) } else { entry }
             })
             .collect();
         let sent = self.bell.unsubscribe.clone();

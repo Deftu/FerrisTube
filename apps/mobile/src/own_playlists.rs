@@ -5,6 +5,7 @@ use std::time::Duration;
 use ferristube_account::Identity;
 use ferristube_backend::Backend;
 use ferristube_innertube::{DetailsChange, EditFailure, PlaylistEdit};
+use ferristube_text::{self as text, Text};
 use futures::channel::oneshot::{Receiver, Sender, channel};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, SharedString, Task};
 
@@ -43,11 +44,41 @@ pub enum Request {
     Delete,
 }
 
-// What to say about it: "The video wasn't removed."
+// What the person wanted, for what to say if it didn't work.
+#[derive(Clone, Copy)]
+pub enum Wish {
+    Change,
+    Delete,
+    Sort,
+    MoveVideo,
+    RemoveVideo,
+}
+
+impl Wish {
+    fn refused(self) -> Text {
+        match self {
+            Self::Change => text::playlist::NOT_CHANGED,
+            Self::Delete => text::playlist::NOT_DELETED,
+            Self::Sort => text::playlist::NOT_SORTED,
+            Self::MoveVideo => text::playlist::NOT_MOVED,
+            Self::RemoveVideo => text::playlist::NOT_REMOVED,
+        }
+    }
+
+    fn unclear(self) -> Text {
+        match self {
+            Self::Change => text::playlist::CHANGE_UNCLEAR,
+            Self::Delete => text::playlist::DELETE_UNCLEAR,
+            Self::Sort => text::playlist::SORT_UNCLEAR,
+            Self::MoveVideo => text::playlist::MOVE_UNCLEAR,
+            Self::RemoveVideo => text::playlist::REMOVE_UNCLEAR,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Words {
-    pub subject: &'static str,
-    pub done: &'static str,
+    pub wish: Wish,
     pub success: Option<SharedString>,
 }
 
@@ -170,7 +201,7 @@ impl OwnPlaylists {
         let sent = usize::from(self.sending.is_some()).min(self.waiting.len());
         let unsent = self.waiting.split_off(sent);
         if !unsent.is_empty() {
-            Notice::tell("Your last changes to a playlist weren't saved, as you switched accounts.", cx);
+            Notice::tell(text::playlist::UNSENT_ACCOUNT.get(), cx);
         }
         for Change { id, playlist, .. } in unsent {
             cx.emit(PlaylistEvent::Answered { id, playlist, outcome: Outcome::Unsent });
@@ -214,12 +245,12 @@ impl OwnPlaylists {
             sending.detach();
         }
         let Some(Change { id, playlist, words, .. }) = self.waiting.pop_front() else { return };
-        let Words { subject, done, success } = words;
+        let Words { wish, success } = words;
         let (outcome, notice) = match result {
             Ok(()) => (Outcome::Done, success),
             Err(EditFailure::Refused(error)) => {
                 log::warn!("YouTube refused a change to a playlist: {error:#}");
-                (Outcome::Refused, Some(format!("The {subject} wasn't {done}. Try again.").into()))
+                (Outcome::Refused, Some(wish.refused().get().into()))
             }
             Err(EditFailure::Unclear(error)) => {
                 log::warn!("the answer to a change to a playlist got lost: {error:#}");
@@ -233,8 +264,11 @@ impl OwnPlaylists {
             let (unsent, others): (VecDeque<_>, VecDeque<_>) = take(&mut self.waiting).into_iter().partition(is_it);
             self.waiting = others;
             self.held.take_if(|(held, _)| unsent.iter().any(|change| change.id == *held));
-            let rest = if unsent.is_empty() { "" } else { " What you changed after that wasn't saved." };
-            let text = format!("YouTube didn't answer, so it's unclear whether the {subject} was {done}.{rest}");
+            let unclear = wish.unclear().get();
+            let text = match unsent.is_empty() {
+                true => unclear.to_owned(),
+                false => format!("{unclear} {}", text::playlist::REST_UNSAVED.get()),
+            };
             Notice::tell(text, cx);
             for Change { id, playlist, .. } in unsent {
                 cx.emit(PlaylistEvent::Answered { id, playlist, outcome: Outcome::Unsent });

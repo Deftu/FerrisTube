@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_innertube::{ChannelPage as Found, TabKind, is_same_tab};
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::is_shorts_tab;
@@ -104,7 +105,7 @@ impl ChannelHeader {
     pub fn set(&mut self, page: &Found, is_first: bool, cx: &mut Context<Self>) {
         let selected = page.tabs.iter().find(|tab| tab.is_selected).filter(|_| is_first);
         let first_tab = selected.or(page.tabs.first()).and_then(|tab| params_of(&tab.kind));
-        let summary = page.description.as_deref().unwrap_or("About");
+        let summary = page.description.as_deref().unwrap_or(text::channel::ABOUT.get());
         let (id, name) = (SharedString::from(&page.id), SharedString::from(&page.name));
         let button = cx.new({
             let name = name.clone();
@@ -273,7 +274,7 @@ impl ChannelHeader {
         let about = div()
             .id("about")
             .role(Role::Button)
-            .aria_label("About this channel")
+            .aria_label(text::channel::ABOUT_LABEL.get())
             .mx(px(SIDE))
             .my_1()
             .px_2()

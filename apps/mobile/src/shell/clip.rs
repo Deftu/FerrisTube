@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::Backend;
 use ferristube_innertube::{Clip, clip_url};
+use ferristube_text as text;
 use gpui::Context;
 
 use super::Shell;
@@ -10,7 +11,7 @@ use crate::video::Video;
 impl Shell {
     // Opens the video, which repeats the part that the clip is.
     pub(super) fn open_clip(&mut self, id: String, cx: &mut Context<Self>) {
-        self.say("Opening the clip...", cx);
+        self.say(text::phone::CLIP_OPENING.get(), cx);
         let backend = cx.global::<Backend>().clone();
         let (youtube, address) = (backend.youtube.clone(), clip_url(&id));
         let clip = backend.run(async move { youtube.clip(&id).await });

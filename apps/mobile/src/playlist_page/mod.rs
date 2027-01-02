@@ -8,6 +8,7 @@ use std::rc::Rc;
 use ferristube_account::Identity;
 use ferristube_backend::{Backend, Clicks, Word, unless_offline, word, word_or};
 use ferristube_innertube::{HiddenVideos, NoPlaylist, Playlist, PlaylistRights, PlaylistVideo, RowEdits, Step};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use ferristube_ui::{RowDrag, privacy_words, without_videos};
@@ -287,7 +288,7 @@ impl PlaylistPage {
 
     fn play(&self, video: &Rc<Video>, cx: &mut Context<Self>) {
         cx.emit(match video.is_unavailable {
-            true => PageEvent::Say("This video isn't available".into()),
+            true => PageEvent::Say(text::watch::VIDEO_UNAVAILABLE.get().into()),
             false => PageEvent::Open(video.clone()),
         });
     }
@@ -386,13 +387,13 @@ impl PlaylistPage {
         let edit = header.rights.can_edit && self.who.is_some();
         let edit = edit.then(|| {
             let edit = cx.listener(|this, _: &ClickEvent, window, cx| this.edit(window, cx));
-            round("edit-playlist", Icon::Edit, "Edit playlist".into()).on_click(edit)
+            round("edit-playlist", Icon::Edit, text::playlist::EDIT.get().into()).on_click(edit)
         });
         let save = header.rights.is_saved.map(|is_saved| {
             let (icon, label) = if is_saved {
-                (Icon::Saved, word_or(Word::DropPlaylist, "Remove from library", cx))
+                (Icon::Saved, word_or(Word::DropPlaylist, text::youtube::REMOVE_FROM_LIBRARY.get(), cx))
             } else {
-                (Icon::Save, word_or(Word::SavePlaylist, "Save to library", cx))
+                (Icon::Save, word_or(Word::SavePlaylist, text::youtube::SAVE_TO_LIBRARY.get(), cx))
             };
             round("save-playlist", icon, label).on_click(cx.listener(|this, _, _, cx| this.turn_saved(cx)))
         });
@@ -426,7 +427,7 @@ impl PlaylistPage {
             div()
                 .id("show-hidden")
                 .role(Role::Button)
-                .aria_label("Show unavailable videos")
+                .aria_label(text::playlist::SHOW_HIDDEN_LABEL.get())
                 .px(px(SIDE))
                 .py_3()
                 .flex()
@@ -436,7 +437,13 @@ impl PlaylistPage {
                 .on_click(cx.listener(|this, _, _, cx| this.show_hidden(cx)))
                 .child(Icon::Info.view(20.0, secondary))
                 .child(div().flex_1().min_w_0().text_color(secondary).child(SharedString::from(&hidden.text)))
-                .child(div().flex_none().text_color(theme.link).font_weight(FontWeight::MEDIUM).child("Show"))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(theme.link)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(text::playlist::SHOW_HIDDEN.get()),
+                )
         });
         div()
             .w_full()
@@ -494,12 +501,13 @@ impl PlaylistPage {
             return None;
         }
         let chosen = orders.iter().enumerate().find(|(index, order)| self.is_order(*index, order.is_selected));
-        let label = chosen.map_or_else(|| "Sort".into(), |(_, order)| SharedString::from(order.name.clone()));
+        let label = chosen
+            .map_or_else(|| text::playlist::SORT.get().into(), |(_, order)| SharedString::from(order.name.clone()));
         Some(
             div()
                 .id("sort")
                 .role(Role::Button)
-                .aria_label("Sort")
+                .aria_label(text::playlist::SORT.get())
                 .tall(SORT)
                 .px(px(SIDE))
                 .flex()
@@ -516,14 +524,15 @@ impl PlaylistPage {
     fn render_end(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let end = div().w_full().pb(px(LAST_SPACE));
         if self.trouble.is_some() {
-            let again =
-                wide_button("try-again", "Try again", theme).on_click(cx.listener(|this, _, _, cx| this.load(cx)));
-            let text = "Couldn't load";
+            let again = wide_button("try-again", text::common::TRY_AGAIN.get(), theme)
+                .on_click(cx.listener(|this, _, _, cx| this.load(cx)));
+            let text = text::common::NOT_LOADED.get();
             let text = div().w_full().text_center().text_size(px(14.0)).line_height(px(20.0)).child(text);
             return end.p_6().flex().flex_col().items_center().gap_4().child(text).child(again).into_any_element();
         }
         if self.rows.is_empty() && self.load.is_none() {
-            let text = div().w_full().py(px(48.0)).text_center().text_size(px(16.0)).child("No videos");
+            let text =
+                div().w_full().py(px(48.0)).text_center().text_size(px(16.0)).child(text::playlist::NO_VIDEOS.get());
             return end.child(text).into_any_element();
         }
         let count = match (self.rows.is_empty(), self.load.is_some() || self.next.is_some()) {
@@ -537,8 +546,10 @@ impl PlaylistPage {
     fn render_bar(&self, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let is_scrolled = self.list.logical_scroll_top().item_ix > 0;
         let title = self.header.as_ref().filter(|_| is_scrolled).map(|header| header.title.clone());
-        let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(emits(PageEvent::Leave, cx));
-        let more = icon_button("page-menu", Icon::More, word_or(Word::MoreActions, "More", cx), 24.0, theme);
+        let back = icon_button("back", Icon::Back, text::common::BACK.get(), 24.0, theme)
+            .on_click(emits(PageEvent::Leave, cx));
+        let more =
+            icon_button("page-menu", Icon::More, word_or(Word::MoreActions, text::common::MORE.get(), cx), 24.0, theme);
         let more = more.on_click(cx.listener(|this, _, _, cx| this.open_menu(cx)));
         let words = div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::MEDIUM);
         div()

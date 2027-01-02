@@ -10,6 +10,7 @@ use ferristube_innertube::{
     Card, ExplorePage, Feed as FoundFeed, FeedKind, LikeStatus, PageLink, Section, YouTube, page_link,
 };
 use ferristube_phone_sys::{Haptic, haptic};
+use ferristube_text as text;
 use ferristube_tidy::{Part, Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -298,10 +299,11 @@ impl Home {
 
     // Whether something new came out in the subscriptions.
     pub fn set_news(&mut self, has_news: bool, cx: &mut Context<Self>) {
-        let subscriptions = (!SUBSCRIPTIONS_IN_BAR).then(|| (word_or(Word::Subscriptions, "Subs", cx), has_news));
+        let subscriptions = (!SUBSCRIPTIONS_IN_BAR)
+            .then(|| (word_or(Word::Subscriptions, text::lists::SUBSCRIPTIONS_SHORT.get(), cx), has_news));
         let names = [(word(Word::Home, cx), false)].into_iter().chain(subscriptions);
         let topics = TOPICS[..TOPICS_SHOWN].iter().map(|(name, _)| (word(*name, cx), false));
-        let topics = topics.chain([("More".into(), false)]);
+        let topics = topics.chain([(text::lists::MORE_TOPICS.get().into(), false)]);
         let all = names.chain(topics.filter(|_| !self.sieve.hides_chips()));
         self.tabs = all.map(|(name, has_news)| FeedTab { name, has_news }).collect();
         cx.notify();
@@ -468,7 +470,7 @@ impl Home {
                     Err(error) => {
                         log::log!(unless_offline(&error, Level::Error), "{:?} didn't load: {error:#}", this.kind);
                         if keeps {
-                            cx.emit(HomeEvent::Say("Couldn't refresh".into()));
+                            cx.emit(HomeEvent::Say(text::lists::NOT_REFRESHED.get().into()));
                         } else {
                             this.state = State::Failed;
                         }
@@ -512,8 +514,8 @@ impl Home {
             State::Shown
         } else {
             let is_hidden = self.items.count() > 0;
-            let title = if is_hidden { "Tidy up hides everything here" } else { "There's nothing here yet" };
-            State::Empty { title: title.into(), text: None }
+            let title = if is_hidden { text::lists::TIDIED_AWAY } else { text::common::NOTHING_HERE };
+            State::Empty { title: title.get().into(), text: None }
         };
     }
 
@@ -781,7 +783,7 @@ impl Home {
             State::Loading => end.children((0..3).map(|_| self.render_waiting(width, theme))).into_any_element(),
             State::Shown if self.has_more_failed => end
                 .child(self.render_retry(
-                    "Couldn't load more videos.",
+                    text::watch::MORE_NOT_LOADED.get(),
                     cx.listener(|this, _, _, cx| {
                         this.has_more_failed = false;
                         this.load_more(cx);
@@ -792,13 +794,16 @@ impl Home {
                 .into_any_element(),
             State::Shown if self.next.is_some() => end.child(self.render_waiting(width, theme)).into_any_element(),
             State::Paused => {
-                let more = wide_button("go-on", "Load more", theme).on_click(cx.listener(|this, _, _, cx| {
-                    this.empty_pages = 0;
-                    this.state = State::Shown;
-                    this.load_more(cx);
-                    cx.notify();
-                }));
-                let words = div().text_size(px(16.0)).font_weight(FontWeight::MEDIUM).child("Nothing new");
+                let more = wide_button("go-on", text::lists::LOAD_MORE.get(), theme).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.empty_pages = 0;
+                        this.state = State::Shown;
+                        this.load_more(cx);
+                        cx.notify();
+                    },
+                ));
+                let words =
+                    div().text_size(px(16.0)).font_weight(FontWeight::MEDIUM).child(text::common::NOTHING_NEW.get());
                 end.child(div().py(px(48.0)).flex().flex_col().items_center().gap_4().child(words).child(more))
                     .into_any_element()
             }
@@ -828,7 +833,7 @@ impl Home {
                 div()
                     .id("try-again")
                     .role(Role::Button)
-                    .aria_label("Try again")
+                    .aria_label(text::common::TRY_AGAIN.get())
                     .tall(36.0)
                     .px_4()
                     .flex()
@@ -837,13 +842,13 @@ impl Home {
                     .bg(theme.chip)
                     .lights_up(theme)
                     .on_click(on_click)
-                    .child("Try again"),
+                    .child(text::common::TRY_AGAIN.get()),
             )
     }
 
     fn render_way_to_downloads(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let has_any = !DownloadList::of(cx).read(cx).known().snapshot().items.is_empty();
-        let button = wide_button("to-downloads", "Downloads", cx.global::<Theme>());
+        let button = wide_button("to-downloads", text::lists::TO_DOWNLOADS.get(), cx.global::<Theme>());
         has_any.then(|| button.on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::Downloads))))
     }
 
@@ -961,7 +966,7 @@ impl Render for Home {
             State::SignedOut => {
                 let button = wide_button("sign-in", word(Word::SignIn, cx), &theme)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(HomeEvent::SignIn)));
-                let title = "Don't miss new videos".into();
+                let title = text::account::SUBSCRIPTIONS_OFFER.get().into();
                 Some(message(Some(Icon::Subscriptions), title, None, &theme).child(button).into_any_element())
             }
             State::Failed => Some(
@@ -970,7 +975,7 @@ impl Render for Home {
                     .flex()
                     .items_center()
                     .child(self.render_retry(
-                        "Something went wrong. Check your connection and try again.",
+                        text::common::SOMETHING_WRONG.get(),
                         cx.listener(|this, _, _, cx| this.load(cx)),
                         cx,
                     ))

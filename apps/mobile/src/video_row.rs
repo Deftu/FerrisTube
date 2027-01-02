@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word_or};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, black, white};
 use gpui::prelude::*;
@@ -63,7 +64,7 @@ pub fn video_row(
                     Some(on_channel) => avatar(video.avatar.clone(), AVATAR, theme)
                         .id("channel")
                         .role(Role::Button)
-                        .aria_label(video.channel.clone().unwrap_or_else(|| "Channel".into()))
+                        .aria_label(video.channel.clone().unwrap_or_else(|| text::channel::UNNAMED.get().into()))
                         .on_click(move |event, window, cx| {
                             cx.stop_propagation();
                             on_channel(event, window, cx);
@@ -103,7 +104,7 @@ pub fn video_row(
                     div()
                         .id("more")
                         .role(Role::Button)
-                        .aria_label(word_or(Word::MoreActions, "More", cx))
+                        .aria_label(word_or(Word::MoreActions, text::common::MORE.get(), cx))
                         .flex_none()
                         .size(px(MORE))
                         .mt(px((TITLE_LINE - MORE) / 2.0))

@@ -4,6 +4,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use ferristube_backend::{Backend, Word, unless_offline, word};
 use ferristube_innertube::{Card, FeedKind, PageLink, YouTube};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -236,9 +237,9 @@ impl ListPage {
     fn render_end(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let end = div().w_full().pb(px(LAST_SPACE));
         if self.has_failed {
-            let again =
-                wide_button("try-again", "Try again", theme).on_click(cx.listener(|this, _, _, cx| this.load(cx)));
-            let text = "Something went wrong. Check your connection and try again.";
+            let again = wide_button("try-again", text::common::TRY_AGAIN.get(), theme)
+                .on_click(cx.listener(|this, _, _, cx| this.load(cx)));
+            let text = text::common::SOMETHING_WRONG.get();
             let text = div().w_full().text_center().text_size(px(14.0)).line_height(px(20.0)).child(text);
             return end.p_6().flex().flex_col().items_center().gap_4().child(text).child(again).into_any_element();
         }
@@ -255,7 +256,7 @@ fn render_new(theme: &Theme) -> Stateful<Div> {
     div()
         .id("new-playlist")
         .role(Role::Button)
-        .aria_label("New playlist")
+        .aria_label(text::playlist::CREATE.get())
         .w_full()
         .tall(NEW)
         .px_3()
@@ -266,7 +267,7 @@ fn render_new(theme: &Theme) -> Stateful<Div> {
         .ripples(theme)
         .on_click(|_, window, cx| create_playlist(Vec::new(), window, cx))
         .child(Icon::Add.view(24.0, theme.text))
-        .child("New playlist")
+        .child(text::playlist::CREATE.get())
 }
 
 impl Render for ListPage {
@@ -279,7 +280,9 @@ impl Render for ListPage {
         });
         let is_empty = self.lines.is_empty() && self.load.is_none() && !self.has_failed;
         let page = if is_empty {
-            message(None, "There's nothing here yet".into(), None, &theme).pb(bar_height(window)).into_any_element()
+            message(None, text::common::NOTHING_HERE.get().into(), None, &theme)
+                .pb(bar_height(window))
+                .into_any_element()
         } else {
             let lines = cx.processor(|this, index: usize, _, cx| this.render_line(index, cx));
             list(self.list.clone(), lines)

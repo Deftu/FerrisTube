@@ -5,6 +5,7 @@ use ferristube_backend::{Backend, Loaded, Screen, normalization};
 use ferristube_gpui_sys::{paint_video, request_present};
 use ferristube_innertube::{RichText, Trailer as Found};
 use ferristube_player::{Options, Phase};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::rich_text::rich_text;
 use ferristube_ui::theme::{Theme, black, white};
@@ -197,7 +198,11 @@ impl Render for Trailer {
         let theme = cx.global::<Theme>();
         let screen = if let Stage::Playing(screen) = &self.stage { Some(screen.clone()) } else { None };
         let sound = screen.as_ref().map(|_| {
-            let (icon, label) = if self.is_muted { (Icon::VolumeOff, "Unmute") } else { (Icon::VolumeHigh, "Mute") };
+            let (icon, label) = if self.is_muted {
+                (Icon::VolumeOff, text::player::UNMUTE.get())
+            } else {
+                (Icon::VolumeHigh, text::watch::MUTE.get())
+            };
             div()
                 .id("sound")
                 .role(Role::Button)

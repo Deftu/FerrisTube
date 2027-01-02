@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_links_sys::{CAN_SHARE, share};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{App, ClipboardItem, Context, EventEmitter, SharedString, Window};
 
@@ -21,7 +22,7 @@ pub fn page_entries<T: EventEmitter<PageEvent>>(title: &SharedString, address: S
         let act = move |_: &mut Window, cx: &mut App| {
             if let Err(error) = share(Some(&title), &address) {
                 log::warn!("sharing: {error:#}");
-                let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say("Couldn't share".into())));
+                let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say(text::phone::SHARE_FAILED.get().into())));
             }
         };
         entries.push(Entry::new(Icon::Share, word(Word::Share, cx), Rc::new(act)));
@@ -29,14 +30,14 @@ pub fn page_entries<T: EventEmitter<PageEvent>>(title: &SharedString, address: S
     let (page, copied) = (cx.weak_entity(), address.clone());
     let copy = move |_: &mut Window, cx: &mut App| {
         cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-        let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say("Link copied".into())));
+        let _ = page.update(cx, |_, cx| cx.emit(PageEvent::Say(text::common::LINK_COPIED.get().into())));
     };
-    entries.push(Entry::new(Icon::Copy, "Copy link", Rc::new(copy)));
+    entries.push(Entry::new(Icon::Copy, text::common::COPY_LINK.get(), Rc::new(copy)));
     let page = cx.weak_entity();
     let open = move |_: &mut Window, cx: &mut App| {
         let go = PageEvent::Go(Destination::Outside(address.clone()));
         let _ = page.update(cx, |_, cx| cx.emit(go));
     };
-    entries.push(Entry::new(Icon::External, "Open in browser", Rc::new(open)));
+    entries.push(Entry::new(Icon::External, text::common::OPEN_IN_BROWSER.get(), Rc::new(open)));
     entries
 }

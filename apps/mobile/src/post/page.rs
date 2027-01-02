@@ -1,5 +1,6 @@
 use ferristube_backend::{Backend, unless_offline};
 use ferristube_innertube::{CommentSource, PostLink, PostPage as Found};
+use ferristube_text as text;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -100,7 +101,7 @@ impl PostPage {
 
     fn set(&mut self, page: Found, cx: &mut Context<Self>) {
         let Some(post) = page.post else {
-            self.state = State::Gone(page.message.map_or("This post is gone".into(), Into::into));
+            self.state = State::Gone(page.message.map_or(text::posts::GONE.get().into(), Into::into));
             return;
         };
         self.state = State::Shown;
@@ -136,13 +137,13 @@ impl PostPage {
     fn render_body(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let middle = |text: SharedString| -> Div { message(None, text, None, theme) };
         match &self.state {
-            State::Loading => middle("Loading...".into()).into_any_element(),
+            State::Loading => middle(text::common::LOADING.get().into()).into_any_element(),
             State::Shown => self.comments.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             State::Gone(text) => middle(text.clone()).into_any_element(),
             State::Failed => {
-                let again = wide_button("try-again", "Try again", theme);
+                let again = wide_button("try-again", text::common::TRY_AGAIN.get(), theme);
                 let again = again.on_click(cx.listener(|this, _, _, cx| this.load(cx)));
-                middle("Couldn't load".into()).child(again).into_any_element()
+                middle(text::common::NOT_LOADED.get().into()).child(again).into_any_element()
             }
         }
     }
@@ -153,9 +154,9 @@ impl Render for PostPage {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let has_replies = self.comments.read(cx).has_replies_open();
-        let title = if has_replies { "Replies" } else { "Post" };
+        let title = if has_replies { text::comments::REPLIES } else { text::posts::TITLE };
         let leaver = cx.weak_entity();
-        let bar = title_bar(title.into(), &theme, move |_, cx| {
+        let bar = title_bar(title.get().into(), &theme, move |_, cx| {
             let _ = leaver.update(cx, |this, cx| {
                 if !this.go_back(cx) {
                     cx.emit(PageEvent::Leave);

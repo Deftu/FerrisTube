@@ -2,6 +2,7 @@ use ferristube_account::Identity;
 use ferristube_backend::{Backend, Clicks, DislikeCount};
 use ferristube_extension::Rating;
 use ferristube_innertube::{CommentAnswer, EditFailure, LikeStatus};
+use ferristube_text as text;
 use gpui::{App, SharedString, Task};
 
 use crate::tools::Tools;
@@ -34,9 +35,10 @@ pub fn rate(
         let trouble = result.err().map(|failure| {
             log::warn!("the rating wasn't saved: {failure}");
             match failure {
-                EditFailure::Refused(_) => "Your rating wasn't saved. Try again.",
-                EditFailure::Unclear(_) => "YouTube didn't answer, so it's unclear whether your rating was saved.",
+                EditFailure::Refused(_) => text::watch::RATING_NOT_SAVED,
+                EditFailure::Unclear(_) => text::watch::RATING_UNCLEAR,
             }
+            .get()
             .into()
         });
         Some(Rated { value: settled.value, trouble })
@@ -68,19 +70,17 @@ pub fn keep_playlist(
         // A later tap says itself how it went.
         let settled = clicks.settle(result.is_ok().then_some(wanted))?;
         let words = match result {
-            Ok(()) if wanted => "Saved to your library",
-            Ok(()) => "Removed from your library",
+            Ok(()) if wanted => text::watch::LIBRARY_SAVED,
+            Ok(()) => text::watch::LIBRARY_REMOVED,
             Err(failure) => {
                 log::warn!("a playlist wasn't kept or let go: {failure}");
                 match failure {
-                    EditFailure::Refused(_) => "Your library wasn't changed. Try again.",
-                    EditFailure::Unclear(_) => {
-                        "YouTube didn't answer, so it's unclear whether your library was changed."
-                    }
+                    EditFailure::Refused(_) => text::watch::LIBRARY_NOT_CHANGED,
+                    EditFailure::Unclear(_) => text::watch::LIBRARY_UNCLEAR,
                 }
             }
         };
-        Some(Kept { value: settled.value, words: words.into() })
+        Some(Kept { value: settled.value, words: words.get().into() })
     })
 }
 
@@ -107,7 +107,7 @@ pub fn trouble(answer: Result<CommentAnswer, EditFailure>, refused: &'static str
             log::warn!("a comment or post wasn't changed: {failure}");
             Some(match failure {
                 EditFailure::Refused(_) => refused.into(),
-                EditFailure::Unclear(_) => "No answer from YouTube".into(),
+                EditFailure::Unclear(_) => text::phone::NO_ANSWER.get().into(),
             })
         }
     }

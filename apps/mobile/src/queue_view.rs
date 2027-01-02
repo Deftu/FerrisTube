@@ -298,7 +298,7 @@ impl QueueView {
                 div()
                     .id("queued-more")
                     .role(Role::Button)
-                    .aria_label(word_or(Word::MoreActions, "More", cx))
+                    .aria_label(word_or(Word::MoreActions, text::common::MORE.get(), cx))
                     .flex_none()
                     .size(px(MORE))
                     .flex()

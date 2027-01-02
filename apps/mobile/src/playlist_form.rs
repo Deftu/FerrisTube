@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use ferristube_backend::{Backend, Word, word};
 use ferristube_innertube::{DetailsChange, EditFailure, Privacy};
+use ferristube_text::{self as text, Text};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::motion::Presence;
 use ferristube_ui::privacy_words;
@@ -50,7 +51,7 @@ struct Open {
     // Nothing if YouTube didn't say who can see it now.
     privacy: Option<Privacy>,
     is_sending: bool,
-    trouble: Option<&'static str>,
+    trouble: Option<Text>,
     _edits: Subscription,
 }
 
@@ -118,7 +119,7 @@ impl PlaylistForm {
             input_action: TextInputAction::Done,
         };
         let input = cx.new(|cx| {
-            let mut input = TextInput::new("Name", cx).with_keyboard(keyboard);
+            let mut input = TextInput::new(text::playlist::NAME.get(), cx).with_keyboard(keyboard);
             input.set_text(title, cx);
             input
         });
@@ -184,7 +185,10 @@ impl PlaylistForm {
         open.is_sending = true;
         open.trouble = None;
         let youtube = self.backend.youtube.clone();
-        let done = if videos.is_empty() { "Playlist created".into() } else { format!("Saved to {name}") };
+        let done = match videos.is_empty() {
+            true => text::playlist::CREATED.get().to_owned(),
+            false => text::playlist::saved_to(&name),
+        };
         let sent = self.backend.run(async move { Ok(youtube.create_playlist(&who, &name, privacy, &videos).await) });
         cx.spawn_in(window, async move |this, cx| {
             let created = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
@@ -196,18 +200,18 @@ impl PlaylistForm {
                     Ok(_) => done.into(),
                     Err(EditFailure::Refused(error)) => {
                         log::warn!("a playlist wasn't created: {error:#}");
-                        let trouble = "That didn't work. Try again.";
+                        let trouble = text::playlist::NOT_CREATED_SHORT;
                         // Another try can't make a second one.
                         if let Some(open) = this.open.as_mut().filter(|_| this.presence.is_shown()) {
                             open.trouble = Some(trouble);
                         } else {
-                            Notice::tell("The playlist wasn't created. Try again.", cx);
+                            Notice::tell(text::playlist::NOT_CREATED.get(), cx);
                         }
                         return cx.notify();
                     }
                     Err(EditFailure::Unclear(error)) => {
                         log::warn!("the answer to a new playlist got lost: {error:#}");
-                        "YouTube didn't answer. Look for the playlist before you create it again.".into()
+                        text::playlist::UNCLEAR_CREATED.get().into()
                     }
                 };
                 this.close(window, cx);
@@ -283,9 +287,9 @@ impl Render for PlaylistForm {
         let side = margin(READ, window);
         let can_save = !open.is_sending && self.name(cx).is_some();
         let (heading, verb) = match &open.purpose {
-            Purpose::Create(_) if open.is_sending => ("New playlist", "Creating..."),
-            Purpose::Create(_) => ("New playlist", "Create"),
-            Purpose::Edit { .. } => ("Edit playlist", "Save"),
+            Purpose::Create(_) if open.is_sending => (text::playlist::CREATE, text::playlist::CREATING),
+            Purpose::Create(_) => (text::playlist::CREATE, text::playlist::CREATE_BUTTON),
+            Purpose::Edit { .. } => (text::playlist::EDIT, text::playlist::SAVE_BUTTON),
         };
         let field = div()
             .id("playlist-name")
@@ -303,7 +307,7 @@ impl Render for PlaylistForm {
             let choices = choices.map(|(index, choice)| self.render_choice(index, choice, &theme, cx));
             div().pt_2().flex().flex_col().children(choices.collect::<Vec<_>>())
         });
-        let save = button("save-playlist-form", verb, &theme)
+        let save = button("save-playlist-form", verb.get(), &theme)
             .bg(theme.inverse)
             .text_color(theme.inverse_text)
             .lights_up_in(theme.inverse_text)
@@ -311,8 +315,9 @@ impl Render for PlaylistForm {
             .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
         let cancel = button("cancel-playlist-form", word(Word::Cancel, cx), &theme)
             .on_click(cx.listener(|this, _, window, cx| this.close(window, cx)));
-        let heading = div().px(px(SIDE)).pt_4().pb_3().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(heading);
-        let trouble = open.trouble.map(|text| div().px(px(SIDE)).pt_2().text_size(px(14.0)).child(text));
+        let heading =
+            div().px(px(SIDE)).pt_4().pb_3().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(heading.get());
+        let trouble = open.trouble.map(|text| div().px(px(SIDE)).pt_2().text_size(px(14.0)).child(text.get()));
         let tallest = window.viewport_size().height - safe.top - below;
         let body = div()
             .id("playlist-form")

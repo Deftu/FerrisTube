@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_innertube::PostPicture;
+use ferristube_text as text;
 use ferristube_ui::theme::{Theme, black, white};
 use gpui::prelude::*;
 use gpui::{Context, ImageSource, ObjectFit, Role, ScrollHandle, SharedString, div, img, px};
@@ -64,7 +65,7 @@ impl Pictures {
             div()
                 .id(("picture", index))
                 .role(Role::Button)
-                .aria_label("Open picture")
+                .aria_label(text::posts::OPEN_PICTURE.get())
                 .relative()
                 .flex_none()
                 .w(px(each))
@@ -85,7 +86,7 @@ impl Pictures {
         div()
             .id("pictures")
             .role(Role::Group)
-            .aria_label("Pictures")
+            .aria_label(text::posts::PICTURES.get())
             .w_full()
             .px(px(SIDE))
             .flex()

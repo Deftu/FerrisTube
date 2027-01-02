@@ -11,7 +11,7 @@ use log::Level;
 
 use super::{Watch, WatchEvent};
 use crate::account::Deed;
-use crate::own_playlists::{OwnPlaylists, Request, Words};
+use crate::own_playlists::{OwnPlaylists, Request, Wish, Words};
 use crate::playlist_form::create_playlist;
 use crate::rating::rate;
 use crate::sheet::{Entry, Menu};
@@ -205,7 +205,7 @@ impl Watch {
             true => text::playlist::saved_to(&title),
             false => text::playlist::removed_from(&title),
         };
-        let words = Words { subject: "playlist", done: "changed", success: Some(success.into()) };
+        let words = Words { wish: Wish::Change, success: Some(success.into()) };
         let request = Request::Save { video: video.to_string(), is_wanted };
         OwnPlaylists::of(cx).update(cx, |all, cx| all.send(who, playlist, request, words, cx));
     }

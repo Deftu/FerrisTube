@@ -2,6 +2,7 @@ use std::mem::take;
 
 use ferristube_backend::{Word, unless_offline, word};
 use ferristube_innertube::ChannelAbout;
+use ferristube_text as text;
 use ferristube_ui::ChannelDetails;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -99,9 +100,9 @@ impl ChannelPage {
         let content = div().flex().flex_col();
         let Some(details) = &self.about.details else {
             return if self.about.has_failed {
-                let again = wide_button("try-again", "Try again", theme)
+                let again = wide_button("try-again", text::common::TRY_AGAIN.get(), theme)
                     .on_click(cx.listener(|this, _, _, cx| this.load_about(cx)));
-                content.items_center().gap_4().pt_4().child("Couldn't load").child(again)
+                content.items_center().gap_4().pt_4().child(text::common::NOT_LOADED.get()).child(again)
             } else if self.about.load.is_some() {
                 content.pt_4().gap_3().children((0..3).map(|_| div().h(px(16.0)).rounded(px(4.0)).bg(theme.chip)))
             } else {
@@ -145,14 +146,14 @@ impl ChannelPage {
                 div()
                     .id("report-channel")
                     .role(Role::Button)
-                    .aria_label("Report channel")
+                    .aria_label(text::channel::REPORT.get())
                     .min_h(px(FACT))
                     .flex()
                     .items_center()
                     .gap_4()
                     .ripples(theme)
                     .child(Icon::ReportHistory.view(24.0, theme.text))
-                    .child("Report channel")
+                    .child(text::channel::REPORT.get())
                     .on_click(move |_, _, cx| report(form.clone(), cx))
             }))
     }
@@ -162,7 +163,7 @@ impl ChannelPage {
             return None;
         }
         let theme = cx.global::<Theme>();
-        let text = self.about.description.clone().unwrap_or_else(|| "No description".into());
+        let text = self.about.description.clone().unwrap_or_else(|| text::channel::NO_DESCRIPTION.get().into());
         let body = div()
             .id("about-text")
             .size_full()
@@ -178,7 +179,7 @@ impl ChannelPage {
                     .child(text)
                     .child(self.render_details(theme, cx)),
             );
-        let title = self.name.clone().unwrap_or_else(|| "About".into());
+        let title = self.name.clone().unwrap_or_else(|| text::channel::ABOUT.get().into());
         let is_at_top = is_up(&self.about.scroll);
         self.about.panel.view(
             title,

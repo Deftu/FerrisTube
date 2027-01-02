@@ -5,6 +5,7 @@ use crate::top_bar::TOP_BAR;
 use crate::wide::{RAIL, bar};
 use ferristube_backend::{Word, word};
 use ferristube_gpui_sys::blur_below;
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
@@ -187,7 +188,7 @@ pub fn tab_bar(
     let create = div()
         .id("create")
         .role(Role::Button)
-        .aria_label("Create")
+        .aria_label(text::phone::CREATE.get())
         .map(|create| if is_beside { create.w_full().h(px(PLACE)) } else { create.flex_1().h_full() })
         .flex()
         .items_center()

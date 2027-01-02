@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ferristube_account::Identity;
 use ferristube_backend::{Backend, Word, theirs, unless_offline, word};
 use ferristube_innertube::{EditFailure, ReportForm, ReportReason};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{App, SharedString, Window};
 use log::Level;
@@ -26,7 +27,9 @@ struct Reporter {
 // the last button pressed.
 pub fn report(form: ReportForm, cx: &mut App) {
     let backend = cx.global::<Backend>().clone();
-    let Some(who) = backend.youtube.account().identity() else { return Notice::tell("Sign in to report", cx) };
+    let Some(who) = backend.youtube.account().identity() else {
+        return Notice::tell(text::account::SIGN_IN_REPORT.get(), cx);
+    };
     let id = Some(SHEETS.fetch_add(1, Ordering::Relaxed));
     let menu = Menu { id, title: Some(word(Word::Report, cx)), ..Menu::default() };
     Sheet::ask(Menu { is_waiting: true, ..menu.clone() }, cx);
@@ -44,8 +47,8 @@ pub fn report(form: ReportForm, cx: &mut App) {
                 Err(error) => {
                     log::log!(unless_offline(&error, Level::Warn), "the reasons for a report didn't load: {error:#}");
                     let again = move |_: &mut Window, cx: &mut App| report(form.clone(), cx);
-                    let entries = vec![Entry::new(Icon::Replay, "Try again", Rc::new(again))];
-                    Menu { note: Some("The reasons didn't load.".into()), entries, ..menu }
+                    let entries = vec![Entry::new(Icon::Replay, text::common::TRY_AGAIN.get(), Rc::new(again))];
+                    Menu { note: Some(text::reports::REASONS_NOT_LOADED.get().into()), entries, ..menu }
                 }
             };
             Sheet::renew_open(menu, cx);
@@ -87,12 +90,12 @@ fn send(who: Identity, action: String, cx: &App) {
         let youtube = backend.youtube.clone();
         let sent = backend.run(async move { Ok(youtube.send_report(&who, &action).await) }).await;
         let text = match sent.unwrap_or_else(|error| Err(EditFailure::Unclear(error))) {
-            Ok(said) => said.unwrap_or_else(|| "Thanks for reporting. YouTube will look at it.".into()).into(),
+            Ok(said) => said.unwrap_or_else(|| text::reports::SENT.get().into()).into(),
             Err(failure) => {
                 log::warn!("a report wasn't sent: {failure}");
                 SharedString::from(match failure {
-                    EditFailure::Refused(_) => "Your report wasn't sent. Try again.",
-                    EditFailure::Unclear(_) => "YouTube didn't answer, so it's unclear whether it got your report.",
+                    EditFailure::Refused(_) => text::reports::NOT_SENT.get(),
+                    EditFailure::Unclear(_) => text::reports::UNCLEAR.get(),
                 })
             }
         };

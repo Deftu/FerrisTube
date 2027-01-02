@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use ferristube_backend::accounts::{Accounts, Entry};
-use ferristube_backend::{Backend, Word, unless_offline, word};
+use ferristube_backend::{Backend, KnownWords, Word, unless_offline, word};
 use ferristube_innertube::{Card, FeedKind, Message, Section};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme};
 use gpui::prelude::*;
@@ -53,6 +54,8 @@ pub struct You {
     lists: Lists,
     // Of the person's picture.
     tone: Option<Tone>,
+    // What the gear is called while a new version is out.
+    update_label: Option<SharedString>,
     scroll: ScrollHandle,
     load: Option<Task<()>>,
     _accounts: Subscription,
@@ -97,10 +100,17 @@ impl EventEmitter<YouEvent> for You {}
 impl You {
     pub fn new(accounts: Entity<Accounts>, cx: &mut Context<Self>) -> Self {
         cx.observe(&Updates::of(cx), |_, _, cx| cx.notify()).detach();
+        cx.observe_global::<KnownWords>(|this, cx| {
+            this.update_label = None;
+            this.downloads = Self::count_downloads(cx);
+            cx.notify();
+        })
+        .detach();
         Self {
             backend: cx.global::<Backend>().clone(),
             lists: Lists::Waiting,
             tone: None,
+            update_label: None,
             scroll: ScrollHandle::new(),
             load: None,
             _accounts: cx.observe(&accounts, |_, _, cx| cx.notify()),
@@ -152,13 +162,16 @@ impl You {
 
     fn render_signed_out(&self, theme: &Theme, cx: &Context<Self>) -> Div {
         let is_busy = self.accounts.read(cx).is_signing_in();
-        let button =
-            wide_button("sign-in", if is_busy { "Signing in...".into() } else { word(Word::SignIn, cx) }, theme)
-                .when(is_busy, |button| button.opacity(0.5))
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
-        let there = pill("sign-in-there", None, "Sign in with your computer", theme)
+        let button = wide_button(
+            "sign-in",
+            if is_busy { text::account::SIGNING_IN.get().into() } else { word(Word::SignIn, cx) },
+            theme,
+        )
+        .when(is_busy, |button| button.opacity(0.5))
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignIn)));
+        let there = pill("sign-in-there", None, text::account::SIGN_IN_WITH_COMPUTER.get(), theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignInThere)));
-        let page = message(Some(Icon::Account), "See your subscriptions and playlists".into(), None, theme);
+        let page = message(Some(Icon::Account), text::account::SHOW_MORE.get().into(), None, theme);
         page.child(button).child(there)
     }
 
@@ -170,7 +183,7 @@ impl You {
     fn render_person(&self, person: Option<&Entry>, theme: &Theme, cx: &Context<Self>) -> Div {
         let photo = person.and_then(|person| person.photo.clone());
         let photo = photo.map(|photo| img(photo).on_image(on_tone(self.tone, Self::tint, cx)));
-        let known = person.map_or_else(|| "YouTube account".into(), |person| person.name.clone());
+        let known = person.map_or_else(|| text::account::DEFAULT_NAME.get().into(), |person| person.name.clone());
         let facts = person.into_iter().flat_map(|person| [&person.handle, &person.detail]).flatten();
         let facts: Vec<&str> = facts.map(AsRef::as_ref).collect();
         let name = div().line_clamp(2).text_ellipsis().text_size(px(NAME.0)).line_height(px(NAME.1));
@@ -188,7 +201,7 @@ impl You {
 
     fn render_shelf(&self, index: usize, shelf: &Shelf, theme: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let all = shelf.all.clone().map(|listing| {
-            way("view-all", "View all", theme)
+            way("view-all", text::lists::VIEW_ALL.get(), theme)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(YouEvent::Go(listing.clone()))))
         });
         let title = div().flex_1().min_w_0().truncate().text_size(px(20.0)).font_weight(FontWeight::BOLD);
@@ -238,8 +251,8 @@ impl You {
         match (list.active(), list.known().snapshot().items.len()) {
             (0, 0) => SharedString::default(),
             (0, count) => count.to_string().into(),
-            (active, _) if list.waits_for().is_some() => format!("{active} waiting").into(),
-            (active, _) => format!("{active} downloading").into(),
+            (active, _) if list.waits_for().is_some() => text::lists::downloads_waiting(active).into(),
+            (active, _) => text::lists::downloads_running(active).into(),
         }
     }
 
@@ -248,7 +261,7 @@ impl You {
         div()
             .id("downloads")
             .role(Role::Button)
-            .aria_label("Downloads")
+            .aria_label(text::lists::TO_DOWNLOADS.get())
             .flex_none()
             .w_full()
             .tall(DOWNLOADS)
@@ -259,7 +272,7 @@ impl You {
             .ripples(theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Downloads)))
             .child(Icon::Download.view(24.0, theme.text))
-            .child(div().flex_1().text_size(px(16.0)).child("Downloads"))
+            .child(div().flex_1().text_size(px(16.0)).child(text::lists::TO_DOWNLOADS.get()))
             .child(div().text_size(px(14.0)).text_color(theme.text_secondary).child(self.downloads.clone()))
             .child(Icon::Forward.view(20.0, theme.text_secondary))
     }
@@ -276,15 +289,15 @@ impl You {
             }
             Lists::Empty(said) => {
                 let text = said.as_ref().and_then(|said| said.text.clone());
-                vec![note(text.map_or_else(|| "There's nothing here yet.".into(), Into::into)).into_any_element()]
+                vec![note(text.map_or_else(|| text::lists::YOURS_EMPTY.get().into(), Into::into)).into_any_element()]
             }
             Lists::Failed => {
                 let again = cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.forget(cx);
                     this.load(cx);
                 });
-                let button = wide_button("try-again", "Try again", theme).on_click(again);
-                let text = note("Your lists didn't load. Check your connection and try again.".into());
+                let button = wide_button("try-again", text::common::TRY_AGAIN.get(), theme).on_click(again);
+                let text = note(text::lists::YOURS_NOT_LOADED.get().into());
                 vec![text.into_any_element(), div().pt_4().flex().justify_center().child(button).into_any_element()]
             }
         }
@@ -337,15 +350,16 @@ impl Render for You {
         let has_update = Updates::of(cx).read(cx).has_news();
         let dot = || div().absolute().top(px(12.0)).right(px(12.0)).size(px(DOT)).rounded_full().bg(rgb(BRAND));
         let settings = word(Word::Settings, cx);
-        let gear = icon_button("settings", Icon::SettingsOutline, settings.clone(), 24.0, &theme)
-            .when(has_update, |gear| {
-                gear.relative().aria_label(format!("{settings}, a new version is out")).child(dot())
-            })
+        let update_label = has_update
+            .then(|| self.update_label.get_or_insert_with(|| text::phone::update_waits(&settings).into()).clone());
+        let gear = icon_button("settings", Icon::SettingsOutline, settings, 24.0, &theme)
+            .when_some(update_label, |gear, label| gear.relative().aria_label(label).child(dot()))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Settings)));
         let top = div().flex_none().w_full().h(px(TOP_BAR)).flex().items_center().justify_between();
         let accounts = self.accounts.read(cx);
         let gear = if accounts.is_signed_in() {
-            let accounts = pill("switch", None, "Accounts", &theme).child(Icon::ExpandMore.view(18.0, theme.text));
+            let accounts =
+                pill("switch", None, text::account::LIST.get(), &theme).child(Icon::ExpandMore.view(18.0, theme.text));
             top.pl_3().child(accounts.on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::Switch)))).child(gear)
         } else {
             top.child(div()).child(gear)
@@ -362,7 +376,7 @@ impl Render for You {
             div().absolute().top_0().left_0().w_full().h(px(GLOWS)).bg(linear_gradient(180.0, from, to))
         });
         let page = page.relative().children(glow);
-        let sign_out = pill("sign-out", Some(Icon::SignOut), "Sign out", &theme)
+        let sign_out = pill("sign-out", Some(Icon::SignOut), text::account::SIGN_OUT.get(), &theme)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(YouEvent::SignOut)));
         page.child(gear).child(
             div()

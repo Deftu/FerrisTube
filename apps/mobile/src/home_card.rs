@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use ferristube_backend::{Word, word, word_or};
 use ferristube_innertube::LikeStatus;
+use ferristube_text as text;
 use ferristube_tidy::Part;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -101,7 +102,7 @@ pub fn home_card(
     let who = div()
         .id("channel")
         .role(Role::Button)
-        .aria_label(video.channel.clone().unwrap_or_else(|| "Channel".into()))
+        .aria_label(video.channel.clone().unwrap_or_else(|| text::channel::UNNAMED.get().into()))
         .min_w_0()
         .tall(ROW)
         .map(|who| if is_large { who.w_full() } else { who.flex_1() })
@@ -142,7 +143,13 @@ pub fn home_card(
         .when(!hides(Part::SaveButton, cx), |row| {
             row.child(button("save", Icon::Save, word(Word::Save, cx), None, Deed::Save))
         })
-        .child(button("more", Icon::MoreHorizontal, word_or(Word::MoreActions, "More", cx), None, Deed::More));
+        .child(button(
+            "more",
+            Icon::MoreHorizontal,
+            word_or(Word::MoreActions, text::common::MORE.get(), cx),
+            None,
+            Deed::More,
+        ));
     let words = div()
         .rounded_b(px(RADIUS))
         .bg(card_color(theme))

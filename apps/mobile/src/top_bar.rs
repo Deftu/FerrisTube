@@ -1,4 +1,5 @@
 use ferristube_backend::{Word, word};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{BRAND, Theme, white};
 use gpui::prelude::*;
@@ -57,7 +58,7 @@ pub fn top_bar(
         .child(div().flex_1().pl_2().text_size(px(18.0)).font_weight(FontWeight::BOLD).child("FerrisTube"))
         .when(bell.is_some(), |bar| {
             bar.child(
-                icon_button("bell", Icon::NotificationsLight, "Notifications", BELL, theme)
+                icon_button("bell", Icon::NotificationsLight, text::notifications::TITLE.get(), BELL, theme)
                     .relative()
                     .on_click(move |_, window, cx| on_bell(window, cx))
                     .children(badge),
@@ -71,7 +72,8 @@ pub fn top_bar(
 
 // For a page that opened over another one.
 pub fn title_bar(title: SharedString, theme: &Theme, on_back: impl Fn(&mut Window, &mut App) + 'static) -> Div {
-    let back = icon_button("back", Icon::Back, "Back", 24.0, theme).on_click(move |_, window, cx| on_back(window, cx));
+    let back = icon_button("back", Icon::Back, text::common::BACK.get(), 24.0, theme)
+        .on_click(move |_, window, cx| on_back(window, cx));
     let title = div().flex_1().min_w_0().truncate().text_size(px(TITLE)).font_weight(FontWeight::MEDIUM).child(title);
     div()
         .w_full()

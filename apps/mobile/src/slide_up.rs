@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -187,7 +188,8 @@ impl SlideUp {
                 });
             }))
             .children(on_back.map(|on_back| {
-                let button = icon_button("panel-back", Icon::Back, "Back", 24.0, theme).occlude().ml(px(-8.0));
+                let button =
+                    icon_button("panel-back", Icon::Back, text::common::BACK.get(), 24.0, theme).occlude().ml(px(-8.0));
                 button.on_click(cx.listener(move |page, _, _, cx| on_back(page, cx)))
             }))
             .child(div().flex_1().min_w_0().truncate().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(title))

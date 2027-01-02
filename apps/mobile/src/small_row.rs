@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word_or};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
@@ -81,7 +82,7 @@ fn row(
         div()
             .id("more")
             .role(Role::Button)
-            .aria_label(word_or(Word::MoreActions, "More", cx))
+            .aria_label(word_or(Word::MoreActions, text::common::MORE.get(), cx))
             .flex_none()
             .size(px(MORE))
             .flex()

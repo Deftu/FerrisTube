@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Backend, Word, unless_offline, word};
 use ferristube_innertube::{Card, Feed, FeedOrder, Layout, SearchResults, Section, is_mix};
+use ferristube_text as text;
 use ferristube_tidy::{Sieve, Sifted, Spot};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -224,7 +225,9 @@ impl FeedView {
     }
 
     fn nothing(&self) -> SharedString {
-        if self.kind == Kind::Search { "Nothing found" } else { "Nothing here" }.into()
+        if self.kind == Kind::Search { text::common::NOTHING_FOUND } else { text::common::NOTHING_HERE_SHORT }
+            .get()
+            .into()
     }
 
     pub fn set(&mut self, feed: Feed, cx: &mut Context<Self>) {
@@ -698,10 +701,12 @@ impl FeedView {
             }
             State::Shown => end.into_any_element(),
             State::Empty(text) => end.child(render_words(text.clone())).into_any_element(),
-            State::Failed | State::MoreFailed => {
-                end.child(asks("Couldn't load", "try-again", "Try again")).into_any_element()
-            }
-            State::Paused => end.child(asks("Nothing new", "go-on", "Load more")).into_any_element(),
+            State::Failed | State::MoreFailed => end
+                .child(asks(text::common::NOT_LOADED.get(), "try-again", text::common::TRY_AGAIN.get()))
+                .into_any_element(),
+            State::Paused => end
+                .child(asks(text::common::NOTHING_NEW.get(), "go-on", text::lists::LOAD_MORE.get()))
+                .into_any_element(),
         }
     }
 }

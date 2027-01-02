@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word_or};
+use ferristube_text as text;
 use ferristube_tidy::{Sieve, Sifted};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
@@ -168,7 +169,7 @@ pub fn short_card(
     let more = div()
         .id("more")
         .role(Role::Button)
-        .aria_label(word_or(Word::MoreActions, "More", cx))
+        .aria_label(word_or(Word::MoreActions, text::common::MORE.get(), cx))
         .absolute()
         .right(px(DOTS.0 - REACH / 2.0))
         .top(px(DOTS.1 - REACH / 2.0))

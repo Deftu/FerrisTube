@@ -118,8 +118,8 @@ impl Watch {
                 let act = move |_: &mut Window, cx: &mut App| {
                     if let Err(error) = share(Some(&title), &address) {
                         log::warn!("sharing: {error:#}");
-                        let _ = this
-                            .update(cx, |_, cx| cx.emit(WatchEvent::Say(text::playlist::SHARE_FAILED.get().into())));
+                        let _ =
+                            this.update(cx, |_, cx| cx.emit(WatchEvent::Say(text::phone::SHARE_FAILED.get().into())));
                     }
                 };
                 entries.push(Entry::new(Icon::Share, word(Word::Share, cx), Rc::new(act)));

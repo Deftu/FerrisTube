@@ -31,6 +31,7 @@ members = [
     "crates/ferristube-nearby-sys",
     "crates/ferristube-notifications-sys",
     "crates/ferristube-overlay",
+    "crates/ferristube-package",
     "crates/ferristube-packager",
     "crates/ferristube-phone-sys",
     "crates/ferristube-player",
@@ -43,6 +44,7 @@ members = [
     "crates/ferristube-streamer",
     "crates/ferristube-text",
     "crates/ferristube-text-build",
+    "crates/ferristube-theme",
     "crates/ferristube-tidy",
     "crates/ferristube-tray-sys",
     "crates/ferristube-ui",
@@ -89,6 +91,7 @@ ferristube-media-sys = { path = "crates/ferristube-media-sys" }
 ferristube-nearby-sys = { path = "crates/ferristube-nearby-sys" }
 ferristube-notifications-sys = { path = "crates/ferristube-notifications-sys" }
 ferristube-overlay = { path = "crates/ferristube-overlay" }
+ferristube-package = { path = "crates/ferristube-package" }
 ferristube-phone-sys = { path = "crates/ferristube-phone-sys" }
 ferristube-player = { path = "crates/ferristube-player" }
 ferristube-processes-sys = { path = "crates/ferristube-processes-sys" }

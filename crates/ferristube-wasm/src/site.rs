@@ -1,6 +1,7 @@
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
 use anyhow::{Error, Result, bail, ensure};
+pub use ferristube_package::is_safe;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
@@ -15,14 +16,6 @@ impl Site {
     pub fn is_at(&self, address: &Url) -> bool {
         address.host_str() == Some(&self.0)
     }
-}
-
-// Over TLS, on the usual port, and without a name and password in the address.
-pub fn is_safe(address: &Url) -> bool {
-    address.scheme() == "https"
-        && address.port().is_none()
-        && address.username().is_empty()
-        && address.password().is_none()
 }
 
 impl TryFrom<String> for Site {

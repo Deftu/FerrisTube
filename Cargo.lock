@@ -3021,6 +3021,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferristube-package"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "url",
+ "zip",
+]
+
+[[package]]
 name = "ferristube-packager"
 version = "0.2.0"
 dependencies = [
@@ -3202,6 +3211,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferristube-theme"
+version = "0.2.0"
+dependencies = [
+ "ferristube-package",
+ "material-colors",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "skrifa 0.50.0",
+ "write-fonts",
+]
+
+[[package]]
 name = "ferristube-tidy"
 version = "0.2.0"
 dependencies = [
@@ -3316,6 +3339,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "ferristube-extension",
+ "ferristube-package",
  "futures",
  "image",
  "log",
@@ -3328,7 +3352,6 @@ dependencies = [
  "tokio",
  "url",
  "wasmtime",
- "zip",
 ]
 
 [[package]]
@@ -6004,6 +6027,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "material-colors"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57a5bf6a9d1cf6319a36cebc589b9a681a6b1c699e162f27c020877783579cc7"
+dependencies = [
+ "ahash",
+ "indexmap",
+ "serde",
 ]
 
 [[package]]
@@ -12079,6 +12113,19 @@ dependencies = [
  "thiserror 2.0.27",
  "windows 0.62.2",
  "windows-core 0.62.2",
+]
+
+[[package]]
+name = "write-fonts"
+version = "0.56.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "944049531d52f9002812ea9de23ec8aa4e9577a7bee6869a1d0f297c679817ea"
+dependencies = [
+ "font-types 0.12.7",
+ "indexmap",
+ "kurbo",
+ "log",
+ "read-fonts 0.47.0",
 ]
 
 [[package]]

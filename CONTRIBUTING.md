@@ -236,6 +236,8 @@ If both keys are gone, no installed app can update any more. Publish a version w
 | `crates/ferristube-enhancer` | Screenshots, picture filters and the speeds of channels |
 | `crates/ferristube-context`, `-return-dislike`, `-sponsorblock`, `-dearrow`, `-tidy`, `-ambient`, `-discord`, `-streamer`, `-overlay` | The built-in extensions |
 | `crates/ferristube-wasm` | Runs extensions by other people in a sandbox |
+| `crates/ferristube-package` | Unpacks files that people install, without trusting them |
+| `crates/ferristube-theme` | Reads [themes](docs/themes.md) and works out every value of a look |
 | `crates/ferristube-data-sys` | Knows everything the app saves on a computer, and deletes it. If you save a new file, add its name to `names.rs`. |
 | `crates/ferristube-update` | Looks for new versions, checks their signature and downloads them |
 | `crates/ferristube-update-sys` | Puts a new version in the place of the running one. On Linux, the old one comes back if it crashes. |

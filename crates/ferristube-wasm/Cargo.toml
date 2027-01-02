@@ -16,6 +16,7 @@ interpreter = ["wasmtime/pulley"]
 [dependencies]
 anyhow.workspace = true
 ferristube-extension.workspace = true
+ferristube-package.workspace = true
 futures.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true
@@ -28,4 +29,3 @@ sha2 = "0.10"
 tokio = { workspace = true, features = ["net"] }
 url.workspace = true
 wasmtime = { version = "52", default-features = false, features = ["call-hook", "component-model", "cranelift", "runtime", "std"] }
-zip = { version = "8", default-features = false, features = ["deflate"] }

@@ -1,0 +1,108 @@
+{
+  "theme": 1,
+  "app": "0.3.0",
+  "id": "material",
+  "name": "Material",
+  "author": "FerrisTube",
+  "version": "1.0.0",
+  "description": "Follows Google's Material 3. Not made by Google.",
+  "license": "GPL-3.0-only",
+
+  "palette": { "from": "#6750a4", "choice": true },
+
+  "colors": {
+    "light": {
+      "page": "neutral-98", "bar": "neutral-98", "rail": "neutral-98", "box": "neutral-94", "box-strong": "neutral-90", "menu": "neutral-94", "field": "neutral-92",
+      "text": "neutral-10", "quiet": "variant-30", "link": "primary-40", "line": "variant-80", "line-strong": "variant-50",
+      "main": "primary-40", "on-main": "#ffffff", "soft": "secondary-90", "soft-strong": "secondary-80", "on-soft": "secondary-10",
+      "chosen": "secondary-90", "on-chosen": "secondary-10", "control": "primary-40", "on-control": "#ffffff",
+      "mark": "error-40", "on-mark": "#ffffff", "error": "error-40", "on-error": "#ffffff", "notice": "neutral-20", "on-notice": "neutral-95",
+      "played": "primary-80", "played-end": "primary-80", "focus": "secondary-40", "shade": "#000000 32%",
+      "phone-ground": "neutral-98", "phone-card": null
+    },
+    "dark": {
+      "page": "neutral-6", "bar": "neutral-6", "rail": "neutral-6", "box": "neutral-12", "box-strong": "neutral-22", "menu": "neutral-12", "field": "neutral-17",
+      "text": "neutral-90", "quiet": "variant-80", "link": "primary-80", "line": "variant-30", "line-strong": "variant-60",
+      "main": "primary-80", "on-main": "primary-20", "soft": "secondary-30", "soft-strong": "secondary-40", "on-soft": "secondary-90",
+      "chosen": "secondary-30", "on-chosen": "secondary-90", "control": "primary-80", "on-control": "primary-20",
+      "mark": "error-80", "on-mark": "error-20", "error": "error-80", "on-error": "error-20", "notice": "neutral-90", "on-notice": "neutral-20",
+      "played": "primary-80", "played-end": "primary-80", "focus": "secondary-80", "shade": "#000000 32%",
+      "phone-ground": "neutral-6", "phone-card": null
+    },
+    "black": { "page": "#000000", "bar": "#000000", "rail": "#000000", "phone-ground": "#000000", "box": "neutral-10", "menu": "neutral-12" }
+  },
+
+  "states": { "hover": 0.08, "press": 0.1, "focus": 0.1, "drag": 0.16, "off": 0.38 },
+
+  "type": {
+    "display-font": "roboto",
+    "page-title": { "size": 32, "line": 40, "weight": 400 },
+    "headline": { "size": 24, "line": 32, "weight": 400 },
+    "heading": { "size": 22, "line": 28, "weight": 400 },
+    "video": { "size": 22, "line": 28, "weight": 500 },
+    "title": { "size": 16, "line": 24, "weight": 500, "spacing": 0.15 },
+    "body": { "size": 14, "line": 20, "weight": 400, "spacing": 0.25 },
+    "small": { "size": 12, "line": 16, "weight": 400, "spacing": 0.4 },
+    "label": { "size": 14, "line": 20, "weight": 500, "spacing": 0.1 },
+    "mark": { "size": 11, "line": 16, "weight": 500, "spacing": 0.5 }
+  },
+
+  "space": { "chip-gap": 8, "box-padding": 16, "entry-gap": 0 },
+
+  "shadows": [
+    [],
+    [ { "x": 0, "y": 1, "blur": 2, "color": "#000000 30%" }, { "x": 0, "y": 1, "blur": 3, "spread": 1, "color": "#000000 15%" } ],
+    [ { "x": 0, "y": 1, "blur": 2, "color": "#000000 30%" }, { "x": 0, "y": 2, "blur": 6, "spread": 2, "color": "#000000 15%" } ],
+    [ { "x": 0, "y": 1, "blur": 3, "color": "#000000 30%" }, { "x": 0, "y": 4, "blur": 8, "spread": 3, "color": "#000000 15%" } ]
+  ],
+
+  "motion": { "quick": 100, "usual": 200, "slow": 350, "curve": [0.2, 0.0, 0.0, 1.0], "leave-curve": [0.3, 0.0, 0.8, 0.15], "press": "ripple" },
+
+  "parts": {
+    "button": {
+      "press-corner": 8, "shine": null, "gap": 8,
+      "main": { "hover": null, "press": null, "focus": "focus" }, "soft": { "hover": null, "press": null },
+      "plain": { "text": "link", "hover": null, "press": null }, "outlined": { "text": "quiet", "line": "line", "hover": null, "press": null },
+      "dialog": { "text": "link", "hover": null, "press": null }
+    },
+    "icon-button": { "plain": { "text": "quiet", "hover": null, "press": null } },
+    "chip": {
+      "corner": 8, "tick": true,
+      "off": { "fill": null, "text": "quiet", "line": "line", "hover": null, "press": null },
+      "on": { "fill": "chosen", "text": "on-chosen", "hover": null, "press": null }
+    },
+    "switch": {
+      "width": 52, "height": 32, "line-width": 2, "thumb-off": 16, "thumb-on": 24, "thumb-press": 28, "thumb-shadow": 0, "tick": true,
+      "off": { "fill": "box-strong", "hover": "box-strong", "thumb": "line-strong", "line": "line-strong" },
+      "on": { "fill": "control", "hover": "control", "thumb": "on-control", "line": "control" }
+    },
+    "slider": { "track": 16, "gap": 6, "thumb-width": 4, "thumb-height": 44, "stop": 4, "off": "box-strong" },
+    "tick": { "corner": 2, "sign": "on-control" },
+    "player-bar": { "track": 4, "used-track": 4, "gap": 4, "corner": "full", "thumb-width": 4, "thumb-height": 20, "wave": true },
+    "picture": { "corner": 16 },
+    "box": { "corner": 16 },
+    "menu": { "corner": 16, "shadow": 2, "entry-height": 44, "entry-corner": 12, "side": 4, "entry": { "hover": null, "press": null } },
+    "dialog": { "corner": 28, "sheet-corner": 28, "shadow": 3, "button-height": 40 },
+    "field": { "height": 48, "line-width": 2, "line": null, "focus-line": "main", "button": null },
+    "entry": { "height": 48, "fill": "chosen", "text": "on-chosen", "line": null },
+    "tabs": { "height": 48, "corner": 0, "fill": null, "text": "link", "line-height": 3, "line": "main" },
+    "phone-tabs": { "fill": "chosen", "tint": null, "text": "on-chosen", "line": null },
+    "phone-card": { "side": 16, "corner": 16, "inside": 0 },
+    "phone-bar": { "height": 64, "ground": "box", "names": true, "pill-width": 56, "pill-height": 32, "fill": "chosen", "text": "on-chosen" },
+    "notice": { "corner": 4, "shadow": 3 },
+    "label": { "corner": 8 },
+    "focus": { "width": 3, "gap": 2 }
+  },
+
+  "phone": {
+    "states": { "hover": 0.08, "press": 0.1, "off": 0.38 },
+    "type": {
+      "page-title": { "size": 28, "line": 36, "weight": 400 },
+      "video": { "size": 20, "line": 28, "weight": 500 }
+    },
+    "parts": {
+      "button": { "height": 40, "padding": 16 },
+      "field": { "fill": "field" }
+    }
+  }
+}

@@ -20,7 +20,6 @@ mod site;
 mod spots;
 mod state;
 mod store;
-mod text;
 mod trouble;
 mod web;
 mod worker;
@@ -34,6 +33,7 @@ pub use bindings::types::{
     Waypoint,
 };
 pub use engine::Machine;
+use ferristube_package::text;
 pub use hooks::{first_wish, look_at};
 pub use host::Host;
 pub use library::{Broken, Installed, Library, Step};

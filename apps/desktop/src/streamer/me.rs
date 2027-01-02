@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::ops::Range;
 
-use ferristube_innertube::{Link, RichText};
+use ferristube_innertube::RichText;
 use ferristube_streamer::{find_handle, replace_handles};
 
 use crate::accounts::Group;
@@ -60,31 +60,26 @@ impl Me {
 
     pub fn leave_out_of(&self, rich: &RichText) -> Option<RichText> {
         let first = find_handle(&rich.text, &self.handles)?;
-        // The links behind it move by as much as the text gets shorter.
+        // The links and emojis behind it move by as much as the text gets shorter.
         let mut text = rich.text[..first.start].to_owned();
-        let mut links = rich.links.to_vec();
+        let (mut links, mut emojis) = (rich.links.to_vec(), rich.emojis.to_vec());
         let (mut read, mut found) = (first.start, Some(first));
         while let Some(range) = found {
             text.push_str(&rich.text[read..range.start]);
-            let shift = |links: &mut Vec<Link>, at: usize, grown: isize| {
-                for link in links {
-                    let moved = |end: usize| end.checked_add_signed(grown).unwrap_or(end);
-                    if link.range.start > at {
-                        link.range.start = moved(link.range.start);
-                    }
-                    if link.range.end > at {
-                        link.range.end = moved(link.range.end);
-                    }
-                }
-            };
-            shift(&mut links, text.len(), YOUR_HANDLE.len() as isize - range.len() as isize);
+            let (at, grown) = (text.len(), YOUR_HANDLE.len() as isize - range.len() as isize);
+            let moved = |end: usize| if end > at { end.checked_add_signed(grown).unwrap_or(end) } else { end };
+            let links = links.iter_mut().map(|link| &mut link.range);
+            for range in links.chain(emojis.iter_mut().map(|emoji| &mut emoji.range)) {
+                *range = moved(range.start)..moved(range.end);
+            }
             text.push_str(YOUR_HANDLE);
             read = range.end;
             found = find_handle(&rich.text[read..], &self.handles).map(|next| next.start + read..next.end + read);
         }
         text.push_str(&rich.text[read..]);
-        let is_right = |link: &Link| text.get(link.range.clone()).is_some_and(|part| !part.is_empty());
-        links.retain(is_right);
-        Some(RichText { text: text.into(), links: Arc::from(links) })
+        let is_right = |range: &Range<usize>| text.get(range.clone()).is_some_and(|part| !part.is_empty());
+        links.retain(|link| is_right(&link.range));
+        emojis.retain(|emoji| is_right(&emoji.range));
+        Some(RichText { text: text.into(), links: links.into(), emojis: emojis.into() })
     }
 }

@@ -219,6 +219,7 @@ impl Post {
         };
         let is_on = |button: &str| buttons[button]["toggleButtonRenderer"]["isToggled"] == true;
         let id = post["postId"].as_str()?;
+        let content = RichText::read(&post["contentText"]);
         Some(Self {
             link: link_in(post, id),
             author: text(&post["authorText"])?,
@@ -230,8 +231,8 @@ impl Post {
             member: MemberBadge::read(&post["sponsorCommentBadge"]),
             audience: text(&post["sponsorsOnlyBadge"]["sponsorsOnlyBadgeRenderer"]["label"]),
             published: text(&post["publishedTimeText"]),
-            text: RichText::read(&post["contentText"]),
-            translate: TranslateOffer::of_post(post),
+            translate: TranslateOffer::of_post(post, &content),
+            text: content,
             attachment: Attachment::read(&post["backstageAttachment"]),
             shared: None,
             rating: match post["voteStatus"].as_str() {

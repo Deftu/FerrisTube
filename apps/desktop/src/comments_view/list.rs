@@ -4,8 +4,7 @@ use std::rc::Rc;
 use anyhow::Result;
 use ferristube_backend::{Translation, Word, word};
 use ferristube_innertube::{
-    Comment, CommentAnswer, CommentSource, Comments, DeleteAction, EditFailure, EditedComment, LikeStatus, RichText,
-    Target,
+    Comment, CommentAnswer, CommentSource, Comments, DeleteAction, EditFailure, EditedComment, LikeStatus, Target,
 };
 use ferristube_tidy::Parts;
 use gpui::prelude::*;
@@ -673,12 +672,13 @@ impl ThreadList {
             let answer = sent.await.unwrap_or_else(|error| Err(EditFailure::Unclear(error)));
             let _ = this.update(cx, |this, cx| match Purpose::Edit.outcome(answer) {
                 Ok(edited) => {
+                    let emojis = this.emojis.clone();
                     if let Some(entry) = this.entry_mut(key) {
                         if let Some(action) = &mut entry.actions.edit {
                             action.text = Some(text.clone());
                         }
-                        let typed = || RichText { text: text.into(), ..RichText::default() };
-                        entry.change(edited.unwrap_or_else(|| EditedComment { content: typed(), published: None }));
+                        let typed = || EditedComment { content: emojis.typed(text), published: None };
+                        entry.change(edited.unwrap_or_else(typed));
                     }
                     this.close_box(key, Purpose::Edit, cx);
                 }

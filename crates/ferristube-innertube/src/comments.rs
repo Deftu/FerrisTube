@@ -197,7 +197,7 @@ impl YouTube {
         let Some(found) = page.threads.into_iter().find(|comment| {
             comment.published.as_deref().is_some_and(is_just_now)
                 && comment.actions.edit.is_some()
-                && comment.content.text.trim() == written
+                && comment.content.is_written_as(written)
         }) else {
             return Ok(None);
         };
@@ -386,6 +386,7 @@ impl Comment {
         // A lone space when nobody liked it.
         let likes = |field: &str| text(&toolbar[field]).filter(|likes| !likes.trim().is_empty());
         let is_hearted = state["heartState"] == "TOOLBAR_HEART_STATE_HEARTED";
+        let content = RichText::read(&properties["content"]);
         Some(Self {
             id: properties["commentId"].as_str()?.to_owned(),
             author: author["displayName"].as_str().unwrap_or_default().to_owned(),
@@ -402,8 +403,8 @@ impl Comment {
                 label: text(&toolbar["heartActiveTooltip"]),
             }),
             published: text(&properties["publishedTime"]),
-            content: RichText::read(&properties["content"]),
-            translate: TranslateOffer::of_comment(comment, shared.unwrap_or(&Value::Null)),
+            translate: TranslateOffer::of_comment(comment, &content, shared.unwrap_or(&Value::Null)),
+            content,
             rating: match state["likeState"].as_str() {
                 Some("TOOLBAR_LIKE_STATE_LIKED") => LikeStatus::Liked,
                 Some("TOOLBAR_LIKE_STATE_DISLIKED") => LikeStatus::Disliked,

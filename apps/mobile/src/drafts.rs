@@ -307,7 +307,8 @@ impl Drafts {
                 _ => (DraftEvent::Commented { about, comment }, None),
             },
             Outcome::Changed(edited) => {
-                let typed = || RichText { text: text.as_str().into(), ..RichText::default() };
+                let picture = |name: &str| writing.emojis.picture(name);
+                let typed = || RichText { text: text.as_str().into(), ..RichText::default() }.with_pictures(picture);
                 let edited = edited.unwrap_or_else(|| EditedComment { content: typed(), published: None });
                 (DraftEvent::Edited { comment: about, edited, text }, None)
             }

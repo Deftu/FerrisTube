@@ -152,6 +152,10 @@ impl Comment {
         self.is_yours() || self.actions.report.is_some()
     }
 
+    pub fn content(&self) -> &RichText {
+        &self.content
+    }
+
     pub fn text(&self) -> SharedString {
         self.content.text.clone().into()
     }

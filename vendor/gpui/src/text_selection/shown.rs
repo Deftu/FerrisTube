@@ -4,7 +4,7 @@ use crate::{
 };
 use itertools::Itertools;
 use smallvec::SmallVec;
-use std::ops::Range;
+use std::{borrow::Cow, cmp::Ordering, ops::Range};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
 // What a selected line break adds to the end of its row.
@@ -47,11 +47,11 @@ impl TextLayoutInner {
     }
 
     fn cut(&self) -> Option<Cut> {
-        let source = self.source.as_ref();
+        let text = self.text.as_ref();
         let mut start = 0;
-        let is_whole = self.shown_len() == source.len()
+        let is_whole = self.shown_len() == text.len()
             && self.lines.iter().all(|line| {
-                let part = source.get(start..start + line.text.len());
+                let part = text.get(start..start + line.text.len());
                 start += line.text.len() + 1;
                 part == Some(line.text.as_ref())
             });
@@ -60,22 +60,81 @@ impl TextLayoutInner {
         }
         let shown = self.lines.iter().map(|line| line.text.as_ref()).join("\n");
         let same = |(a, b): &(char, char)| a == b;
-        let prefix = shown.chars().zip(source.chars()).take_while(same);
+        let prefix = shown.chars().zip(text.chars()).take_while(same);
         let prefix = prefix.map(|(char, _)| char.len_utf8()).sum::<usize>();
-        let rest = shown[prefix..].chars().rev().zip(source[prefix..].chars().rev());
+        let rest = shown[prefix..].chars().rev().zip(text[prefix..].chars().rev());
         let suffix = rest.take_while(same).map(|(char, _)| char.len_utf8()).sum();
         Some(Cut { prefix, suffix })
     }
 
     // The place in the whole text for a place in the shown one.
     fn to_source(&self, index: usize) -> usize {
-        let len = self.source.len();
+        let len = self.text.len();
         let index = match self.cut() {
             None => index,
             Some(cut) if index <= cut.prefix => index,
             Some(cut) => len - cut.suffix.min(self.shown_len().saturating_sub(index)),
         };
-        grapheme_start(&self.source, index.min(len))
+        self.stood_for(grapheme_start(&self.text, index.min(len)))
+    }
+
+    // From `text` to `source`.
+    fn stood_for(&self, index: usize) -> usize {
+        let Some(parts) = &self.stand_ins else {
+            return index;
+        };
+        let next = parts.partition_point(|(own, _)| own.end <= index);
+        match (parts.get(next), next.checked_sub(1).map(|last| &parts[last])) {
+            (Some((own, source)), _) if own.start <= index => source.start,
+            (_, Some((own, source))) => source.end + (index - own.end),
+            (_, None) => index,
+        }
+    }
+
+    // From `source` to `text`, with all of a part that the range only begins or ends in.
+    fn standing_for(&self, range: &Range<usize>) -> Range<usize> {
+        let Some(parts) = &self.stand_ins else {
+            return range.clone();
+        };
+        let place = |index: usize, inside: fn(&Range<usize>) -> usize| {
+            let next = parts.partition_point(|(_, source)| source.end <= index);
+            match (parts.get(next), next.checked_sub(1).map(|last| &parts[last])) {
+                (Some((own, source)), _) if source.start < index => inside(own),
+                (_, Some((own, source))) => own.end + (index - source.end),
+                (_, None) => index,
+            }
+        };
+        place(range.start, |own| own.start)..place(range.end, |own| own.end)
+    }
+
+    // A part of `source` with all of the stand-ins that it touches.
+    fn with_whole_parts(&self, range: Range<usize>) -> Range<usize> {
+        let parts = self.stand_ins.iter().flat_map(|parts| parts.iter());
+        let touched = parts.filter(|(_, part)| part.start < range.end && range.start < part.end);
+        touched.fold(range.clone(), |range, (_, part)| {
+            range.start.min(part.start)..range.end.max(part.end)
+        })
+    }
+
+    // Parts of `text` where they are in the shown one.
+    pub(crate) fn without_cut<'a, T: Copy>(
+        &self,
+        parts: &'a [(Range<usize>, T)],
+    ) -> Cow<'a, [(Range<usize>, T)]> {
+        let Some(cut) = self.cut() else {
+            return Cow::Borrowed(parts);
+        };
+        let (len, shown) = (self.text.len(), self.shown_len());
+        let place = |range: &Range<usize>| {
+            if range.end <= cut.prefix {
+                Some(range.clone())
+            } else if range.start >= len - cut.suffix {
+                Some(shown - (len - range.start)..shown - (len - range.end))
+            } else {
+                None
+            }
+        };
+        parts.iter().filter_map(|(range, part)| Some((place(range)?, *part))).collect()
     }
 
     pub(crate) fn to_shown(&self, range: Range<usize>) -> Range<usize> {
@@ -86,11 +145,12 @@ impl TextLayoutInner {
 
     // The same for several ranges of the text, which is compared with the shown one only once.
     pub(crate) fn map_to_shown<'a>(&self, ranges: impl Iterator<Item = &'a mut Range<usize>>) {
-        let Some(cut) = self.cut() else {
+        let cut = self.cut();
+        if cut.is_none() && self.stand_ins.is_none() {
             return;
-        };
-        let (len, shown) = (self.source.len(), self.shown_len());
-        let place = |index: usize, hidden: usize| {
+        }
+        let (len, shown) = (self.text.len(), self.shown_len());
+        let place = |cut: &Cut, index: usize, hidden: usize| {
             if index <= cut.prefix {
                 index
             } else if index >= len - cut.suffix {
@@ -100,7 +160,11 @@ impl TextLayoutInner {
             }
         };
         for range in ranges {
-            *range = place(range.start, cut.prefix)..place(range.end, shown - cut.suffix);
+            *range = self.standing_for(range);
+            if let Some(cut) = &cut {
+                let (start, end) = (cut.prefix, shown - cut.suffix);
+                *range = place(cut, range.start, start)..place(cut, range.end, end);
+            }
         }
     }
 
@@ -118,7 +182,9 @@ impl TextLayoutInner {
             Granularity::Word => {
                 let words = text.split_word_bound_indices();
                 let word = words.take_while(|(start, _)| *start <= under).last();
-                word.map_or(caret..caret, |(start, word)| start..start + word.len())
+                word.map_or(caret..caret, |(start, word)| {
+                    self.with_whole_parts(start..start + word.len())
+                })
             }
             Granularity::Paragraph => {
                 let start = text[..under].rfind('\n').map_or(0, |at| at + 1);
@@ -291,7 +357,11 @@ fn rows(
     let mut offset = px(0.);
     for (run_ix, run) in layout.runs.iter().enumerate() {
         let ends = run.glyphs.first().zip(run.glyphs.last());
-        let is_rtl = ends.is_some_and(|(first, last)| first.index > last.index);
+        // Some platforms list the glyphs of such a run from its right end, which is the order of the text.
+        let is_rtl = ends.is_some_and(|(first, last)| {
+            first.index != last.index
+                && (first.index > last.index) == (first.position.x <= last.position.x)
+        });
         for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
             if boundaries.get(row) == Some(&WrapBoundary { run_ix, glyph_ix }) {
                 row += 1;
@@ -301,13 +371,17 @@ fn rows(
             let left = row.left + (glyph.position.x - offset);
             let right = row.right;
             let begins = start + glyph.index;
-            if let Some(last) = row.cells.last_mut() {
-                if last.text.start == begins {
-                    continue;
-                }
-                last.right = left;
+            if let Some(last) = row.cells.last_mut().filter(|last| last.text.start == begins) {
+                last.left = last.left.min(left);
+                continue;
             }
             row.cells.push(Cell { left, right, text: begins..start + end_of(glyph.index), is_rtl });
+        }
+    }
+    for row in &mut rows {
+        row.cells.sort_by(|a, b| a.left.partial_cmp(&b.left).unwrap_or(Ordering::Equal));
+        for next in 1..row.cells.len() {
+            row.cells[next - 1].right = row.cells[next].left;
         }
     }
     rows

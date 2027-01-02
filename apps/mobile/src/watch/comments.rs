@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferristube_backend::{Backend, CommentPages, Translation, short};
-use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, Target, plain_digit};
+use ferristube_innertube::{CommentBox, CommentSource, EditFailure, LikeStatus, RichText, Target, plain_digit};
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
@@ -189,8 +189,8 @@ impl Comments {
     }
 
     // For the page: who wrote the first one, and what.
-    pub fn first(&self) -> Option<(Option<ImageSource>, SharedString)> {
-        self.comments.first().map(|comment| (comment.avatar.clone(), comment.text()))
+    pub fn first(&self) -> Option<(Option<ImageSource>, &RichText)> {
+        self.comments.first().map(|comment| (comment.avatar.clone(), comment.content()))
     }
 
     pub fn message(&self) -> Option<SharedString> {

@@ -3,6 +3,9 @@ use std::borrow::Cow;
 use gpui::{App, FontWeight, Styled};
 
 const HEADLINE: &str = "Roboto Condensed";
+// Has only `PICTURE`, which is empty and wide enough for an emoji with a little room on both sides.
+pub const PICTURES: &str = "FerrisTube Pictures";
+pub const PICTURE: &str = "\u{fffc}";
 
 macro_rules! font {
     ($file:literal) => {
@@ -16,6 +19,7 @@ pub fn load(cx: &App) {
         font!("Roboto-Medium.ttf"),
         font!("Roboto-Bold.ttf"),
         font!("RobotoCondensed-SemiBold.ttf"),
+        font!("FerrisTubePictures.ttf"),
     ];
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         log::warn!("couldn't load the fonts: {error:#}");

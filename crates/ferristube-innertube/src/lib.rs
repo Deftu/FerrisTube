@@ -136,7 +136,7 @@ pub use posts::{
 };
 pub use queue::{Audience, KnownVideo};
 pub use reports::{PlayState, Report, Reports};
-pub use rich_text::{Link, RichText, Target};
+pub use rich_text::{Link, RichText, Target, TextEmoji};
 pub use save::SaveOption;
 pub use saved_videos::{SavedEntry, SavedVideo, SavedVideos};
 pub use search::{Correction, Filter, FilterGroup, OriginalSearch, SearchResults, SearchSection, asks_for_shorts};

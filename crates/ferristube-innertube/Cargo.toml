@@ -24,4 +24,5 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+unicode-properties = "0.1"
 url.workspace = true

@@ -1,7 +1,9 @@
+use std::ops::Range;
+
 use serde_json::Value;
 
 use crate::json::{array, find, find_all, text};
-use crate::rich_text::{Link, RichText, Target, target};
+use crate::rich_text::{Link, RichText, Target, TextEmoji, target};
 
 // Background that YouTube itself adds below a video: about its topic, or who pays for its publisher.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -95,8 +97,9 @@ fn split_source(paragraph: RichText) -> (Option<String>, RichText) {
     let parts = paragraph.text.split_once(MARK).filter(|(source, _)| source.len() <= LONGEST);
     let Some((source, rest)) = parts else { return (None, paragraph) };
     let start = source.len() + MARK.len();
-    let links = paragraph.links.iter().filter(|link| link.range.start >= start);
-    let links =
-        links.map(|link| Link { range: link.range.start - start..link.range.end - start, target: link.target.clone() });
-    (Some(source.to_owned()), RichText { text: rest.into(), links: links.collect() })
+    let moved = |range: &Range<usize>| Some(range.start.checked_sub(start)?..range.end - start);
+    let links = paragraph.links.iter().filter_map(|link| Some(Link { range: moved(&link.range)?, ..link.clone() }));
+    let emojis = paragraph.emojis.iter();
+    let emojis = emojis.filter_map(|emoji| Some(TextEmoji { range: moved(&emoji.range)?, ..emoji.clone() }));
+    (Some(source.to_owned()), RichText { text: rest.into(), links: links.collect(), emojis: emojis.collect() })
 }

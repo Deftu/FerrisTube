@@ -48,6 +48,11 @@ video surfaces, for Linux and Android:
   have the window.
 - `src/android_fonts.rs`: Android's fonts and which one to take for each script, because `cosmic-text` knows neither.
   `src/cosmic_text_system.rs` uses it on Android, and `Cargo.toml` has `sys-locale` and `unicode-script` for it.
+- `src/cosmic_text_system.rs`: what Unicode calls an emoji gets the installed font for colored emojis, except on Android,
+  whose order of fonts begins with it. `cosmic-text` only takes it for what no other font has, and DejaVu Sans has plain shapes
+  for many faces. `EmojiFont` is looked for once, with the first emoji: "Noto Color Emoji", then one whose name says so, then any
+  other that draws a face in color. U+FE0E still asks for the plain shape, and what is a plain sign by default, like a heart
+  without U+FE0F, keeps its font. `Cargo.toml` has `unicode-properties` for it.
 - `src/wgpu_hardware_buffer.rs` and its folder, only for Android: takes the buffers that MediaCodec writes into. wgpu has
   no textures for their formats, so a small Vulkan pass copies the samples, unchanged, into textures for luma and chroma.
   `src/wgpu_context.rs` opens the device with the extensions for it. The `.spv` files are made from the GLSL beside them

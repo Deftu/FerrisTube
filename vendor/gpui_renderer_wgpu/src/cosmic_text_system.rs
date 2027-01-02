@@ -20,6 +20,7 @@ use swash::{
     scale::{Render, ScaleContext, Source, StrikeWith},
     zeno::{Format, Vector},
 };
+use unicode_properties::{EmojiStatus, UnicodeEmoji};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub struct CosmicTextSystem(RwLock<CosmicTextSystemState>);
@@ -60,6 +61,28 @@ struct CosmicTextSystemState {
     font_ids_by_family_cache: FxHashMap<FontKey, SmallVec<[FontId; 4]>>,
     system_font_fallback: String,
     missing_glyph_sink: Option<Arc<dyn MissingGlyphSink>>,
+    /// The font for emojis, once a text had one. Nothing in it if no installed font draws them in color.
+    emoji_font: Option<Option<EmojiFont>>,
+}
+
+#[derive(Clone)]
+struct EmojiFont {
+    font_id: FontId,
+    family: SharedString,
+    stretch: Stretch,
+    style: Style,
+    weight: Weight,
+}
+
+impl EmojiFont {
+    fn attributes(&self) -> Attrs<'_> {
+        Attrs::new()
+            .metadata(self.font_id.0)
+            .family(Family::Name(&self.family))
+            .stretch(self.stretch)
+            .style(self.style)
+            .weight(self.weight)
+    }
 }
 
 struct LoadedFont {
@@ -145,6 +168,7 @@ impl CosmicTextSystem {
             font_ids_by_family_cache: FxHashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
+            emoji_font: None,
         }))
     }
 
@@ -164,6 +188,7 @@ impl CosmicTextSystem {
             font_ids_by_family_cache: FxHashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
+            emoji_font: None,
         }))
     }
 }
@@ -332,6 +357,7 @@ impl CosmicTextSystemState {
     #[profiling::function]
     fn add_fonts(&mut self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         self.font_ids_by_family_cache.clear();
+        self.emoji_font = None;
         let db = self.font_system.db_mut();
         for bytes in fonts {
             db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(bytes)));
@@ -593,6 +619,67 @@ impl CosmicTextSystemState {
         }
     }
 
+    /// Which font draws the emojis of a text. Android's own order of fonts already begins with the right one.
+    fn emoji_font_for(&mut self, text: &str) -> Option<EmojiFont> {
+        if cfg!(target_os = "android") || text.is_ascii() || !text.chars().any(may_make_emoji) {
+            return None;
+        }
+        if self.emoji_font.is_none() {
+            let found = self.find_emoji_font();
+            self.emoji_font = Some(found);
+        }
+        self.emoji_font.clone().flatten()
+    }
+
+    fn find_emoji_font(&mut self) -> Option<EmojiFont> {
+        let mut families = vec![(0, USUAL_EMOJI_FONT.to_owned())];
+        let faces = self.font_system.db().faces();
+        families.extend(faces.filter_map(|face| {
+            let family = &face.families.first()?.0;
+            let name = family.to_ascii_lowercase();
+            let is_named_so = ["moji", "joypixels"].iter().any(|part| name.contains(part));
+            Some((if is_named_so { 1 } else { 2 }, family.clone()))
+        }));
+        families.sort();
+        families.dedup();
+        families.into_iter().find_map(|(_, family)| self.emoji_font_of(family))
+    }
+
+    fn emoji_font_of(&mut self, family: String) -> Option<EmojiFont> {
+        let family = SharedString::from(family);
+        let db = self.font_system.db();
+        let is_of_family = |face: &cosmic_text::fontdb::FaceInfo| {
+            face.families.first().is_some_and(|(name, _)| *name == *family)
+        };
+        let face = db.faces().find(|face| is_of_family(face) && has_color_glyphs(db, face.id))?;
+        let (stretch, style, weight) = (face.stretch, face.style, face.weight);
+        // Several files can have the same name, and this is the one that text with it gets.
+        let id = db.query(&cosmic_text::fontdb::Query {
+            families: &[Family::Name(&family)],
+            weight,
+            stretch,
+            style,
+        })?;
+        let font_id = self.font_id_for_cosmic_id(id).ok()?;
+        let font = EmojiFont { font_id, family, stretch, style, weight };
+        self.draws_in_color(font.font_id).then_some(font)
+    }
+
+    /// Whether we can draw the emojis of a font. Some have colors only in a format that `swash` can't read.
+    fn draws_in_color(&mut self, font_id: FontId) -> bool {
+        let font = self.loaded_fonts[font_id.0].font.as_swash();
+        let glyph = font.charmap().map('\u{1f600}');
+        if glyph == 0 {
+            return false;
+        }
+        let mut scaler = self.swash_scale_context.builder(font).size(16.).build();
+        let sources = [Source::ColorOutline(0), Source::ColorBitmap(StrikeWith::BestFit)];
+        let image = Render::new(&sources).render(&mut scaler, glyph);
+        image.is_some_and(|image| {
+            image.content == swash::scale::image::Content::Color && !image.data.is_empty()
+        })
+    }
+
     #[profiling::function]
     fn layout_line(&mut self, text: &str, font_size: Pixels, font_runs: &[FontRun]) -> LineLayout {
         if contains_paragraph_separator(text) {
@@ -688,6 +775,7 @@ impl CosmicTextSystemState {
         font_size: Pixels,
         font_runs: &[FontRun],
     ) -> LineLayout {
+        let emoji_font = self.emoji_font_for(text);
         let mut attrs_list = AttrsList::new(&Attrs::new());
         let mut offs = 0;
         for run in font_runs {
@@ -733,6 +821,16 @@ impl CosmicTextSystemState {
                     Some(ix) => &fallback_attrs[ix],
                 };
                 attrs_list.add_span(span.start..span.end, attrs);
+            }
+            if let Some(font) = &emoji_font {
+                let attrs = font.attributes();
+                for (start, cluster) in text[offs..run_end].grapheme_indices(true) {
+                    let is_covered = |ch| charmap_covers(&self.loaded_fonts, font.font_id, ch);
+                    if is_color_emoji(cluster) && cluster.chars().next().is_some_and(is_covered) {
+                        let start = offs + start;
+                        attrs_list.add_span(start..start + cluster.len(), &attrs);
+                    }
+                }
             }
             offs = run_end;
         }
@@ -1125,6 +1223,47 @@ fn pick_covering_slot(
     fallback_chain
         .iter()
         .position(|(fb_id, _)| covers(*fb_id, ch))
+}
+
+/// The one that `cosmic-text` takes on Linux, too, for what no other font has.
+const USUAL_EMOJI_FONT: &str = "Noto Color Emoji";
+const PLAIN_SELECTOR: char = '\u{fe0e}';
+const COLOR_SELECTOR: char = '\u{fe0f}';
+
+fn is_emoji_by_default(ch: char) -> bool {
+    use EmojiStatus::{
+        EmojiPresentation, EmojiPresentationAndEmojiComponent, EmojiPresentationAndModifierAndEmojiComponent,
+        EmojiPresentationAndModifierBase,
+    };
+    matches!(
+        ch.emoji_status(),
+        EmojiPresentation
+            | EmojiPresentationAndEmojiComponent
+            | EmojiPresentationAndModifierAndEmojiComponent
+            | EmojiPresentationAndModifierBase
+    )
+}
+
+/// Keeps texts without emojis from being taken apart. Letters of most languages are ruled out by their number.
+fn may_make_emoji(ch: char) -> bool {
+    matches!(ch, '\u{200d}' | COLOR_SELECTOR)
+        || (matches!(ch, '\u{231a}'..='\u{2b55}' | '\u{1f000}'..) && is_emoji_by_default(ch))
+}
+
+/// Whether Unicode wants one in color: because of its own properties, the character that asks for it, a skin tone, or
+/// because several are joined into one.
+fn is_color_emoji(cluster: &str) -> bool {
+    let mut chars = cluster.chars();
+    let Some(first) = chars.next().filter(|ch| !ch.is_ascii_alphabetic()) else {
+        return false;
+    };
+    let second = chars.clone().next();
+    if second == Some(PLAIN_SELECTOR) || !first.is_emoji_char() {
+        return false;
+    }
+    is_emoji_by_default(first)
+        || second == Some(COLOR_SELECTOR)
+        || chars.any(|ch| is_emoji_by_default(ch) || ch == COLOR_SELECTOR)
 }
 
 fn charmap_covers(loaded_fonts: &[LoadedFont], id: FontId, ch: char) -> bool {

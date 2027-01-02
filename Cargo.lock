@@ -2801,6 +2801,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "unicode-properties",
  "url",
 ]
 
@@ -4480,6 +4481,7 @@ dependencies = [
  "sys-locale",
  "ttf-parser",
  "unicode-bidi",
+ "unicode-properties",
  "unicode-script",
  "unicode-segmentation",
  "web-sys",

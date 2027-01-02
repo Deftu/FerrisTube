@@ -51,7 +51,7 @@ impl From<&RichText> for LinkedText {
 impl From<&LinkedText> for RichText {
     fn from(saved: &LinkedText) -> Self {
         let link = |link: &TextLink| Link { range: link.start..link.end, target: Target::Web(link.url.clone()) };
-        Self { text: saved.text.as_str().into(), links: saved.links.iter().map(link).collect() }
+        Self { text: saved.text.as_str().into(), links: saved.links.iter().map(link).collect(), ..Self::default() }
     }
 }
 

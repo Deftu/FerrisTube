@@ -45,6 +45,12 @@ impl ChatEmojis {
         Self::before_usual(choices, Arc::default())
     }
 
+    // For a name in a text, like ":smile:".
+    pub fn picture(&self, name: &str) -> Option<String> {
+        let emoji = self.all.iter().find(|emoji| emoji.text == name)?;
+        emoji.picture.as_ref().map(ToString::to_string)
+    }
+
     fn before_usual(own: impl Iterator<Item = EmojiChoice>, shortcuts: Arc<[SharedString]>) -> Self {
         let standard = STANDARD.split_whitespace().map(|emoji| EmojiChoice {
             text: emoji.into(),

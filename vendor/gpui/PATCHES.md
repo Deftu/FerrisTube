@@ -24,6 +24,7 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 
 ## Images
 
+- `src/elements/img.rs`: `ImageSource::has_failed`, for showing something else in its place.
 - `src/assets.rs`: a still image loaded with `img()` keeps its compressed file and gives up its
   pixels once they're uploaded, through `RenderImage::from_encoded` and `bytes_to_upload`.
   `src/elements/img.rs`, `src/platform.rs` and `Window::paint_image` use them.
@@ -89,6 +90,11 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
 - `src/elements/text.rs` registers the texts and paints the selection behind the glyphs.
 - `src/elements/div.rs` decides what is selectable and holds back the click that ends a selection.
 - `src/elements/list.rs` and `src/elements/uniform_list.rs` mark rows.
+- `src/elements/text.rs`, `src/text_selection/shown.rs`: `StyledText::standing_for` lets parts of a text stand for others,
+  like a letter with a picture over it for the name of the picture. People select, copy and find the name.
+  `TextLayout::each_box_of` says where such parts are.
+- `src/text_selection/shown.rs`: `rows` sorts the glyphs of a row, as `cosmic-text` lists those of a word that is read from
+  right to left from its right end.
 - `src/element.rs` has `PathHash::as_u64`, and `src/gpui.rs` exports `TextRow`.
 
 ## Finding text

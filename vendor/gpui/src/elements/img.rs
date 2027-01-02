@@ -592,6 +592,13 @@ impl ImageSource {
         }
     }
 
+    /// Whether it couldn't be loaded. It begins to load with the first call, and the current view is drawn
+    /// again once that is done.
+    pub fn has_failed(&self, window: &mut Window, cx: &mut App) -> bool {
+        let cache = window.image_cache_stack.last().cloned();
+        matches!(self.use_data(cache, window, cx), Some(Err(_)))
+    }
+
     pub(crate) fn get_data(
         &self,
         cache: Option<AnyImageCache>,

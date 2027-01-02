@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
-use ferristube_innertube::{CommentAnswer, EditFailure, EmojiSet};
+use ferristube_innertube::{CommentAnswer, EditFailure, EmojiSet, RichText};
 use ferristube_streamer::Cover;
 use ferristube_tidy::Part;
 use gpui::prelude::*;
@@ -65,6 +65,11 @@ pub struct EmojiShelf {
 impl EmojiShelf {
     pub fn new(set: EmojiSet) -> Self {
         Self { set, choices: OnceCell::new() }
+    }
+
+    // What was written here, as it's going to look.
+    pub fn typed(&self, text: String) -> RichText {
+        RichText { text: text.into(), ..RichText::default() }.with_pictures(|name| self.set.picture(name))
     }
 
     fn choices(&self) -> Rc<EmojiChoices> {

@@ -48,6 +48,12 @@ pub struct Emoji {
 }
 
 impl EmojiSet {
+    // The picture for a name in a text, for YouTube's own emojis and the channel's.
+    pub fn picture(&self, name: &str) -> Option<String> {
+        let emojis = self.groups.iter().flat_map(|group| &group.emojis);
+        emojis.filter(|emoji| emoji.text == name).find_map(|emoji| emoji.picture.clone())
+    }
+
     // For a live chat, which sends one list of the emoji that aren't standard ones.
     pub fn of_chat(emojis: &[ChatEmoji]) -> Self {
         let group = |name: &str, kind| {

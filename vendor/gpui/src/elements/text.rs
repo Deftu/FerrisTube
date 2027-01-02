@@ -264,7 +264,7 @@ impl Element for &'static str {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let state = TextLayout::default();
-        let layout_id = state.layout(SharedString::new_static(self), None, window, cx);
+        let layout_id = state.layout(SharedString::new_static(self), None, None, window, cx);
         (layout_id, state)
     }
 
@@ -330,7 +330,7 @@ impl Element for SharedString {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let state = TextLayout::default();
-        let layout_id = state.layout(self.clone(), None, window, cx);
+        let layout_id = state.layout(self.clone(), None, None, window, cx);
         (layout_id, state)
     }
 
@@ -370,7 +370,16 @@ pub struct StyledText {
     runs: Option<Vec<TextRun>>,
     delayed_highlights: Option<Vec<(Range<usize>, HighlightStyle)>>,
     delayed_font_family_overrides: Option<Vec<(Range<usize>, SharedString)>>,
+    stand_ins: Option<StandIns>,
     layout: TextLayout,
+}
+
+/// Parts of a text that stand for parts of another one.
+#[derive(Clone, PartialEq)]
+pub(crate) struct StandIns {
+    source: SharedString,
+    // Ranges of the shown text, each with its range of `source`.
+    parts: Rc<[(Range<usize>, Range<usize>)]>,
 }
 
 impl StyledText {
@@ -381,6 +390,7 @@ impl StyledText {
             runs: None,
             delayed_highlights: None,
             delayed_font_family_overrides: None,
+            stand_ins: None,
             layout: TextLayout::default(),
         }
     }
@@ -499,6 +509,20 @@ impl StyledText {
         }
     }
 
+    /// Lets parts of this text stand for parts of `source`, which is what people select, copy and find. A
+    /// letter with a picture over it can stand for the name of the picture that way.
+    ///
+    /// Each part is a range of this text with its range of `source`, in order. Everything between them has to
+    /// be the same in both.
+    pub fn standing_for(
+        mut self,
+        source: SharedString,
+        parts: Rc<[(Range<usize>, Range<usize>)]>,
+    ) -> Self {
+        self.stand_ins = Some(StandIns { source, parts });
+        self
+    }
+
     /// Set the text runs for this piece of text.
     pub fn with_runs(mut self, runs: Vec<TextRun>) -> Self {
         let mut text = &*self.text;
@@ -548,7 +572,8 @@ impl Element for StyledText {
             Self::apply_font_family_overrides(runs, overrides);
         }
 
-        let layout_id = self.layout.layout(self.text.clone(), runs, window, cx);
+        let stand_ins = self.stand_ins.take();
+        let layout_id = self.layout.layout(self.text.clone(), runs, stand_ins, window, cx);
         (layout_id, ())
     }
 
@@ -591,7 +616,10 @@ enum TextPaintPass {
 
 pub(crate) struct TextLayoutInner {
     // The whole text, where `lines` may be cut to fit.
+    pub(crate) text: SharedString,
+    // What people select and copy, which differs from `text` in `stand_ins`.
     pub(crate) source: SharedString,
+    pub(crate) stand_ins: Option<Rc<[(Range<usize>, Range<usize>)]>>,
     len: usize,
     pub(crate) lines: SmallVec<[WrappedLine; 1]>,
     pub(crate) line_height: Pixels,
@@ -616,6 +644,7 @@ pub(crate) struct TextMeasure {
     line_height: Pixels,
     scale_factor: f32,
     font_generation: usize,
+    stand_ins: Option<StandIns>,
     element_state: TextLayout,
 }
 
@@ -629,6 +658,7 @@ impl TextMeasure {
             || self.scale_factor != previous.scale_factor
             || self.font_generation != previous.font_generation
             || self.runs != previous.runs
+            || self.stand_ins != previous.stand_ins
             || self.text_style != previous.text_style
         {
             return false;
@@ -679,6 +709,7 @@ impl TextMeasure {
             text_style,
             font_size,
             line_height,
+            stand_ins,
             element_state,
             ..
         } = self;
@@ -786,7 +817,9 @@ impl TextMeasure {
         }
         if final_layout || element_state.0.borrow().is_none() {
             element_state.0.borrow_mut().replace(TextLayoutInner {
-                source: self.text.clone(),
+                text: self.text.clone(),
+                source: stand_ins.as_ref().map_or(&self.text, |it| &it.source).clone(),
+                stand_ins: stand_ins.as_ref().map(|it| it.parts.clone()),
                 lines,
                 len,
                 line_height,
@@ -806,7 +839,9 @@ impl TextMeasure {
 impl TextLayoutInner {
     fn clone_measurement(&self) -> Self {
         Self {
+            text: self.text.clone(),
             source: self.source.clone(),
+            stand_ins: self.stand_ins.clone(),
             len: self.len,
             lines: self
                 .lines
@@ -835,12 +870,13 @@ impl TextLayout {
         &self,
         text: SharedString,
         runs: Option<Vec<TextRun>>,
+        stand_ins: Option<StandIns>,
         window: &mut Window,
         _: &mut App,
     ) -> LayoutId {
         window.request_keyed_measure(
             &crate::Style::default(),
-            self.measurement(text, runs, window),
+            self.measurement(text, runs, stand_ins, window),
             TextMeasure::reuse_measurement,
             TextMeasure::measure,
         )
@@ -850,6 +886,7 @@ impl TextLayout {
         &self,
         text: SharedString,
         runs: Option<Vec<TextRun>>,
+        stand_ins: Option<StandIns>,
         window: &Window,
     ) -> TextMeasure {
         let text_style = window.text_style();
@@ -873,6 +910,7 @@ impl TextLayout {
             line_height,
             scale_factor: window.scale_factor(),
             font_generation: window.text_system().font_generation(),
+            stand_ins,
             element_state: self.clone(),
         }
     }
@@ -1061,6 +1099,18 @@ impl TextLayout {
             ));
         }
         None
+    }
+
+    /// Visits the box behind each of these parts of the text, as high as its line. They come in the text's order and
+    /// don't overlap. One that was cut off has no box.
+    pub fn each_box_of<T: Copy>(
+        &self,
+        parts: &[(Range<usize>, T)],
+        visit: impl FnMut(Bounds<Pixels>, T),
+    ) {
+        if let Some(layout) = self.0.borrow().as_ref() {
+            layout.each_box_of(&layout.without_cut(parts), visit);
+        }
     }
 
     /// Retrieve the layout for the line containing the given byte index.
@@ -1478,12 +1528,12 @@ mod tests {
             let fresh_size =
                 |space: Size<crate::AvailableSpace>, window: &mut Window, cx: &mut App| {
                     TextLayout::default()
-                        .measurement(text.clone(), None, window)
+                        .measurement(text.clone(), None, None, window)
                         .measure(Size::default(), space, false, window, cx)
                 };
 
             let layout = TextLayout::default();
-            let mut measure = layout.measurement(text.clone(), None, window);
+            let mut measure = layout.measurement(text.clone(), None, None, window);
             let narrow_size = measure.measure(Size::default(), narrow, true, window, cx);
             // An unconstrained probe measures the unwrapped text, rather than answering
             // with the size of whatever was measured before it.
@@ -1504,7 +1554,7 @@ mod tests {
             // A measure with the same inputs takes over the lines, and measures the same
             // as one measuring from scratch.
             let next_layout = TextLayout::default();
-            let mut next = next_layout.measurement(text.clone(), None, window);
+            let mut next = next_layout.measurement(text.clone(), None, None, window);
             assert!(next.reuse_measurement(&mut measure));
             assert_eq!(painted_height(&next_layout), Some(wide_size.height));
             for space in [narrow, wide, unconstrained] {
@@ -1514,7 +1564,7 @@ mod tests {
                 );
             }
 
-            let mut changed = TextLayout::default().measurement("Other text".into(), None, window);
+            let mut changed = TextLayout::default().measurement("Other text".into(), None, None, window);
             assert!(!changed.reuse_measurement(&mut next));
         });
     }

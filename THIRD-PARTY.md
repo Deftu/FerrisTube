@@ -114,7 +114,7 @@ They are the rounded ones, 24 pixels, with a weight of 400, or 300 for `notifica
 - Copyright 2011 The Roboto Project Authors (<https://github.com/googlefonts/roboto-3-classic>)
 - Where: `crates/ferristube-look/assets/fonts`
 
-The files are single weights cut out of the variable fonts: Roboto 400, 500 and 700, and Roboto Condensed 600.
+The files are single weights cut out of the variable fonts: Roboto 400, 500 and 700, and Roboto Condensed 600. `FerrisTubePictures.ttf` is our own: it only has one empty letter, as high as Roboto.
 
 ## YouTube app icons
 

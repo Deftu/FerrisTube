@@ -4,10 +4,11 @@ use ferristube_innertube::{Link, RichText, Target};
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ClickEvent, CursorStyle, Direction, DispatchPhase, ElementId, Fill,
-    HighlightStyle, HitboxBehavior, MouseButton, MouseMoveEvent, Pixels, Point, Rgba, SharedString, StyledText,
+    HighlightStyle, HitboxBehavior, MouseButton, MouseMoveEvent, Pixels, Point, Rgba, Role, SharedString, StyledText,
     TextLayout, Window, canvas, div, is_right_to_left, point, px, size,
 };
 
+use crate::emojis::{Pictured, pictures};
 use crate::theme::Theme;
 
 // The widest thing that follows a text that was cut.
@@ -79,18 +80,33 @@ impl LinkedText {
 }
 
 impl RenderOnce for LinkedText {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { id, text, on_open, on_menu, color, cut, change } = self;
         let changed = change.and_then(|change| change(&text, cx));
-        let RichText { text, links } = changed.unwrap_or(text);
-        let text = SharedString::from(text);
-        let is_rtl = is_right_to_left(&text);
-        if links.is_empty() && cut.is_none() {
-            return div().id(id).child(text);
+        let text = changed.unwrap_or(text);
+        let pictured = Pictured::new(&text, window, cx);
+        let spoken = pictured.as_ref().map(|pictured| pictured.spoken.clone());
+        let spoken = spoken.unwrap_or_else(|| text.text.clone().into());
+        let base = div().id(id).role(Role::Paragraph).aria_label(spoken);
+        let links = pictured.as_ref().map_or(&text.links, |pictured| &pictured.links).clone();
+        let text = SharedString::from(text.text);
+        if pictured.is_none() && links.is_empty() && cut.is_none() {
+            return base.child(text);
         }
 
         let style = HighlightStyle::color(color.unwrap_or(cx.global::<Theme>().link).into());
-        let text = StyledText::new(text).with_highlights(links.iter().map(|link| (link.range.clone(), style)));
+        let is_rtl = is_right_to_left(pictured.as_ref().map_or(&text, |pictured| &pictured.text));
+        let (text, emojis) = match pictured {
+            None => {
+                let styles = links.iter().map(|link| (link.range.clone(), style));
+                (StyledText::new(text).with_highlights(styles), None)
+            }
+            Some(pictured) => {
+                let text = pictured.styled(text, style);
+                let emojis = pictures(text.layout().clone(), pictured.places, window);
+                (text, Some(emojis))
+            }
+        };
         let layout = text.layout().clone();
         let cursor = canvas(|bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal), {
             let (links, layout) = (links.clone(), layout.clone());
@@ -126,10 +142,9 @@ impl RenderOnce for LinkedText {
             }
         };
         let end = cut.map(|cut| (cut.height, end_of(layout.clone(), cut, is_rtl)));
-        div()
-            .id(id)
-            .selectable(true)
+        base.selectable(true)
             .child(text)
+            .children(emojis)
             .child(cursor.absolute().inset_0())
             .on_click(on_click)
             .when_some(on_menu, |text, on_menu| {

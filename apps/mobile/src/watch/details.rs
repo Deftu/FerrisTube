@@ -7,6 +7,7 @@ use ferristube_innertube::{ChannelBell, Chapter, LikeStatus, RichText, Watch as 
 use ferristube_tidy::Part;
 use ferristube_ui::Replays;
 use ferristube_ui::like_motion::LikeMotion;
+use ferristube_ui::plain_text;
 use ferristube_ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{AnyElement, Context, Div, FontWeight, ImageSource, Role, ScrollHandle, SharedString, Stateful, div, px};
@@ -305,7 +306,7 @@ impl Watch {
                     .items_center()
                     .gap(px(BESIDE_AVATAR))
                     .child(avatar(picture, TEASER_AVATAR, theme))
-                    .child(text.line_clamp(2).text_ellipsis().child(words)),
+                    .child(text.line_clamp(2).text_ellipsis().child(plain_text(words))),
             ),
             (None, Some(message)) => card.child(title).child(text.text_color(theme.text_secondary).child(message)),
             (None, None) => card.children(waiting_teaser(theme)),

@@ -101,8 +101,11 @@ fn stay_awake(ask: &impl Fn()) {
         let tick = Tick::begin();
         sleep(TICK);
         let now = WORKS.load(Relaxed);
-        if now != works || IS_PAUSED.load(Relaxed) || tick.had_gap(TICK) {
-            (works, since, has_asked) = (now, None, false);
+        // The answer to a question is work too, and would keep this awake for good.
+        let is_new = now.wrapping_sub(works) > u32::from(has_asked);
+        works = now;
+        if is_new || IS_PAUSED.load(Relaxed) || tick.had_gap(TICK) {
+            (since, has_asked) = (None, false);
             answer();
             continue;
         }

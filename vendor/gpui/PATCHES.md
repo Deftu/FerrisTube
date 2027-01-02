@@ -182,5 +182,5 @@ docs and test fonts are left out, with their entries in `Cargo.toml`. These are 
   drawn again, and not the whole window.
 - `src/elements/list.rs`: `ListState::place` and `ListState::go_to_place` find an item again after the items were made anew,
   for a list whose rows hold more of them on a wider screen. The place is a share of the item's height.
-- `src/work_listener.rs`, `src/app.rs`: `set_work_listener` tells when the app begins an update and when it's done with it, so
-  that another thread can notice a freeze.
+- `src/work_listener.rs`, `src/app.rs`, `src/executor.rs`: `set_work_listener` tells when the app begins an update or goes on
+  with a task of the main thread, and when it's done with it, so that another thread can notice a freeze.

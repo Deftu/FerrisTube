@@ -264,6 +264,11 @@ fn is_v6(text: &str) -> bool {
 
 fn is_secret(text: &str) -> bool {
     text.split(['/', '.']).any(|piece| {
+        // `FerrisTube+0x1234567` is a place in a library.
+        let piece = match piece.split_once("+0x") {
+            Some((name, place)) if u64::from_str_radix(place, 16).is_ok() => name,
+            _ => piece,
+        };
         if piece.len() < 20 || (is_detailed() && is_channel(piece)) {
             return false;
         }

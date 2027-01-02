@@ -79,6 +79,7 @@ use crate::selection;
 use crate::settings::{Folders, Settings};
 use crate::settings_page::{OfferExtension, SettingsPage};
 use crate::share_dialog::ShareDialog;
+use crate::shelf::{AnyShelf, make_room};
 use crate::shortcuts::Shortcut;
 use crate::shorts_page::{ShortChanged, ShortsPage};
 use crate::streamer::{Streamer, YOU, cover_panel, covers, without_handles};
@@ -1152,6 +1153,7 @@ impl Root {
             }
             _ => {}
         }
+        self.make_room(cx);
         self.share_playback(cx);
         // The title of the last page could be one that is covered by now.
         let window = self.window;
@@ -1160,6 +1162,12 @@ impl Root {
         })
         .detach();
         cx.notify();
+    }
+
+    fn make_room(&self, cx: &mut App) {
+        let shelves: [&dyn AnyShelf; 7] =
+            [&self.feed, &self.channel, &self.explore, &self.search, &self.playlist, &self.post, &self.page];
+        make_room(&shelves, cx);
     }
 
     fn stand(&self) -> Stand {

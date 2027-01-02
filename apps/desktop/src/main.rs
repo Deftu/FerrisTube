@@ -97,6 +97,7 @@ mod selection;
 mod settings;
 mod settings_page;
 mod share_dialog;
+mod shelf;
 mod shortcut_editor;
 mod shortcuts;
 mod shortcuts_dialog;

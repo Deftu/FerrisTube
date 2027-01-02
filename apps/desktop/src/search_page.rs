@@ -31,6 +31,7 @@ use crate::placeholder;
 use crate::popover::{Origin, card, popover};
 use crate::post_card::{POST_WIDTH, post_card};
 use crate::scrollbar::page_scrollbar;
+use crate::shelf::{Filling, HasShelf, Shelf};
 use crate::subscribe_button::{SubscribeButton, SubscribeEvent};
 use crate::theme::{Theme, black};
 use crate::watch_page::TOP_BAR;
@@ -50,14 +51,13 @@ const OVERDRAW: f32 = 400.0;
 const LOAD_AHEAD: usize = 5;
 // YouTube can send page after page with nothing this app shows.
 const MAX_EMPTY_PAGES: usize = 3;
-const MAX_SEARCHES: usize = 5;
 const TITLE: &str = "results-title";
 const CARD: &str = "result";
 
 pub struct SearchPage {
     backend: Backend,
     // The open one is last.
-    searches: Vec<Search>,
+    searches: Shelf<Search>,
     // Closes the filters with Escape. Only there while they're open.
     dialog: Option<Subscription>,
     dialog_look: Presence,
@@ -156,11 +156,21 @@ struct FilterView {
 
 impl EventEmitter<PageEvent> for SearchPage {}
 
+impl HasShelf for SearchPage {
+    fn filling(&self, _: &App) -> Filling {
+        self.searches.filling(|_| true)
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.searches.drop_page(used);
+    }
+}
+
 impl SearchPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             backend: cx.global::<Backend>().clone(),
-            searches: Vec::new(),
+            searches: Shelf::default(),
             dialog: None,
             dialog_look: Presence::hidden(),
             dialog_focus: FocusScope::new(cx),
@@ -177,9 +187,6 @@ impl SearchPage {
         self.drop_filters();
         let known = self.searches.iter().position(|search| search.query == query);
         let search = known.map_or_else(|| Search::new(query.into()), |index| self.searches.remove(index));
-        if self.searches.len() == MAX_SEARCHES {
-            self.searches.remove(0);
-        }
         let is_waiting = matches!(search.next, Next::First) && search.load.is_none();
         self.searches.push(search);
         if is_waiting {

@@ -28,13 +28,14 @@ use crate::placeholder::GridOf;
 use crate::playlist_form::{FormEvent, PlaylistForm};
 use crate::scrollbar::page_scrollbar;
 use crate::settings::Settings;
+use crate::shelf::{Filling, HasShelf, Shelf};
 use crate::theme::Theme;
 
 pub struct FeedPage {
     backend: Backend,
     kind: FeedKind,
-    // At most one of each kind.
-    feeds: Vec<OpenFeed>,
+    // At most one of each kind. The open one is last.
+    feeds: Shelf<OpenFeed>,
     hides_home: bool,
     // Home was opened while it's hidden, so nothing has loaded.
     is_home_waiting: bool,
@@ -58,6 +59,16 @@ struct OpenFeed {
 
 impl EventEmitter<PageEvent> for FeedPage {}
 
+impl HasShelf for FeedPage {
+    fn filling(&self, _: &App) -> Filling {
+        self.feeds.filling(|_| true)
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.feeds.drop_page(used);
+    }
+}
+
 impl FeedPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let extensions = cx.observe_global::<Extensions>(|this, cx| {
@@ -80,7 +91,7 @@ impl FeedPage {
         Self {
             backend: cx.global::<Backend>().clone(),
             kind: FeedKind::Home,
-            feeds: Vec::new(),
+            feeds: Shelf::default(),
             hides_home: hides(Part::HomeVideos, cx),
             is_home_waiting: false,
             form,
@@ -96,6 +107,9 @@ impl FeedPage {
         if self.is_home_waiting {
             cx.notify();
             return;
+        }
+        if let Some(feed) = self.feeds.take(|feed| feed.kind == kind) {
+            self.feeds.push(feed);
         }
         let changes = changes_to(kind, cx);
         match self.current() {
@@ -173,7 +187,7 @@ impl FeedPage {
     // So that Home loads anew. The others stay for the way back.
     pub fn forget_home(&mut self) {
         self.is_home_waiting = false;
-        self.feeds.retain(|feed| feed.kind != FeedKind::Home);
+        self.feeds.take(|feed| feed.kind == FeedKind::Home);
     }
 
     pub fn title(&self, cx: &App) -> Option<SharedString> {

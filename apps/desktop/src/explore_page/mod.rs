@@ -15,14 +15,13 @@ use crate::card_list::Spot;
 use crate::feed_view::{FeedView, Outside, Retry};
 use crate::navigation::PageEvent;
 use crate::scrollbar::page_scrollbar;
-
-const MAX_PAGES: usize = 4;
+use crate::shelf::{Filling, HasShelf, Shelf};
 
 // The pages under "Explore" in the guide, and those of games.
 pub struct ExploreView {
     backend: Backend,
     // The open one is last.
-    pages: Vec<OpenPage>,
+    pages: Shelf<OpenPage>,
 }
 
 struct OpenPage {
@@ -35,9 +34,19 @@ struct OpenPage {
 
 impl EventEmitter<PageEvent> for ExploreView {}
 
+impl HasShelf for ExploreView {
+    fn filling(&self, _: &App) -> Filling {
+        self.pages.filling(|_| true)
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.pages.drop_page(used);
+    }
+}
+
 impl ExploreView {
     pub fn new(cx: &Context<Self>) -> Self {
-        Self { backend: cx.global::<Backend>().clone(), pages: Vec::new() }
+        Self { backend: cx.global::<Backend>().clone(), pages: Shelf::default() }
     }
 
     // Keeps what is already there if the same one is opened again.
@@ -52,9 +61,6 @@ impl ExploreView {
         };
         let feed = open.feed.read(cx);
         let is_waiting = known.is_none() || (open.load.is_none() && (feed.has_failed() || feed.is_empty()));
-        if self.pages.len() == MAX_PAGES {
-            self.pages.remove(0);
-        }
         if has_header {
             open.feed.update(cx, |feed, _| feed.enter());
         }

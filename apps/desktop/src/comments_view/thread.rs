@@ -382,6 +382,10 @@ impl Thread {
         std::iter::successors(Some(self.first()), |row| self.after(*row))
     }
 
+    pub fn comments(&self) -> impl Iterator<Item = &CommentItem> {
+        self.items.iter().filter_map(Item::comment)
+    }
+
     fn open_reply(&self, index: usize) -> Option<&OpenBox> {
         self.items.get(index)?.comment()?.reply.as_ref()
     }

@@ -110,6 +110,11 @@ impl ThreadList {
         self.threads.is_empty()
     }
 
+    pub fn has_draft(&self, cx: &App) -> bool {
+        let boxes = self.threads.iter().flat_map(Thread::comments).flat_map(|comment| [&comment.reply, &comment.edit]);
+        boxes.flatten().any(|open| open.composer.read(cx).has_draft(cx))
+    }
+
     // Replies that are still loading for the old comments are dropped with them.
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.threads.clear();

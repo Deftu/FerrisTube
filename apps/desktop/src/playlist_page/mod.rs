@@ -48,6 +48,7 @@ use crate::playlist_form::{FormEvent, PlaylistForm};
 use crate::row_drag::{DragWatch, RowDrag};
 use crate::scrollbar::page_scrollbar;
 use crate::share_dialog::ShareDialog;
+use crate::shelf::Shelf;
 use crate::theme::Theme;
 use crate::watch_page::{SaveMenu, StartShuffled};
 
@@ -115,8 +116,7 @@ pub struct PlaylistPage {
     add: Entity<AddVideos>,
     // Whether the page misses videos that were added.
     has_added: bool,
-    // The ones left last come last.
-    kept: Vec<Kept>,
+    kept: Shelf<Kept>,
     _subscriptions: [Subscription; 7],
 }
 
@@ -185,7 +185,7 @@ impl PlaylistPage {
             share,
             add,
             has_added: false,
-            kept: Vec::new(),
+            kept: Shelf::default(),
             _subscriptions: subscriptions,
         }
     }

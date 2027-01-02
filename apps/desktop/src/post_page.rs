@@ -23,13 +23,13 @@ use crate::placeholder::{bar, circle};
 use crate::post_card::{POST_WIDTH, PostCard, post_card};
 use crate::rich_text::follow;
 use crate::scrollbar::page_scrollbar;
+use crate::shelf::{Filling, HasShelf, Shelf};
 use crate::streamer::is_hidden_channel;
 use crate::theme::Theme;
 use ferristube_tidy::Part;
 use log::Level;
 
 const AVATAR: f32 = 40.0;
-const MOST_KEPT: usize = 3;
 // Of a post that nobody has seen yet.
 const PICTURE: f32 = 360.0;
 const POST: TextSpot = TextSpot { part: "open-post", row: 0 };
@@ -45,8 +45,7 @@ pub struct PostView {
     load: Option<Task<()>>,
     comments: Entity<CommentsView>,
     scroll: ScrollHandle,
-    // The ones left last come last.
-    kept: Vec<Kept>,
+    kept: Shelf<Kept>,
     _comments: Subscription,
     _extensions: Subscription,
 }
@@ -61,6 +60,16 @@ struct Kept {
 }
 
 impl EventEmitter<PageEvent> for PostView {}
+
+impl HasShelf for PostView {
+    fn filling(&self, cx: &App) -> Filling {
+        self.kept.filling(|kept| !kept.comments.0.read(cx).has_draft(cx))
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.kept.drop_page(used);
+    }
+}
 
 fn new_comments(cx: &mut Context<PostView>) -> (Entity<CommentsView>, Subscription) {
     let comments = cx.new(|cx| CommentsView::new(cx).about(CommentSource::Post, cx));
@@ -87,7 +96,7 @@ impl PostView {
             load: None,
             comments,
             scroll: ScrollHandle::new(),
-            kept: Vec::new(),
+            kept: Shelf::default(),
             _comments: events,
             _extensions: cx.observe_global::<Extensions>(|_, cx| cx.notify()),
         }
@@ -100,8 +109,7 @@ impl PostView {
             return;
         }
         self.keep(cx);
-        if let Some(at) = self.kept.iter().position(|kept| kept.link == link) {
-            let Kept { link, post, title, comments, scroll } = self.kept.remove(at);
+        if let Some(Kept { link, post, title, comments, scroll }) = self.kept.take(|kept| kept.link == link) {
             self.load = None;
             self.has_failed = false;
             self.message = None;
@@ -119,9 +127,6 @@ impl PostView {
         let Some((link, post)) = self.link.take().zip(self.post.take()) else { return };
         let (comments, events) = new_comments(cx);
         let comments = (replace(&mut self.comments, comments), replace(&mut self._comments, events));
-        if self.kept.len() == MOST_KEPT {
-            self.kept.remove(0);
-        }
         self.kept.push(Kept { link, post, title: self.title.take(), comments, scroll: take(&mut self.scroll) });
     }
 

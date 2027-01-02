@@ -129,6 +129,12 @@ impl CommentsView {
         self.pages.explain(message);
     }
 
+    // Whether something that somebody has written here would be lost with it.
+    pub fn has_draft(&self, cx: &App) -> bool {
+        let own_box = self.own_box.as_ref().and_then(|own_box| own_box.open.as_ref());
+        own_box.is_some_and(|(composer, _)| composer.read(cx).has_draft(cx)) || self.threads.read(cx).has_draft(cx)
+    }
+
     fn start_over(&mut self, cx: &mut Context<Self>) {
         self.threads.update(cx, |threads, cx| threads.clear(cx));
         self.order_menu.update(cx, PageMenu::drop_entries);

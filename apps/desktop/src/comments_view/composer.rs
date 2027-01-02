@@ -163,6 +163,12 @@ impl Composer {
         }
     }
 
+    // Whether somebody has written something that isn't sent yet, or is on its way.
+    pub fn has_draft(&self, cx: &App) -> bool {
+        let text = self.input.read(cx).text();
+        self.is_sending || (!text.trim().is_empty() && *text != self.before)
+    }
+
     fn can_send(&self, cx: &App) -> bool {
         let text = self.input.read(cx).text();
         !self.is_sending && !text.trim().is_empty() && (self.purpose != Purpose::Edit || *text != self.before)

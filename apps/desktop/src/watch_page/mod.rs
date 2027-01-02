@@ -81,6 +81,7 @@ use crate::queue::{Facts, Queue, Queued};
 use crate::rich_text::follow;
 use crate::scrollbar::page_scrollbar;
 use crate::settings::Settings;
+use crate::shelf::Shelf;
 use crate::streamer::{covers, is_title_covered, small_cover};
 use crate::subscribe_button::SubscribeButton;
 use crate::theme::Theme;
@@ -123,8 +124,7 @@ pub struct WatchPage {
     context: Entity<ContextPanel>,
     subscribe: Entity<SubscribeButton>,
     _parts: [Subscription; 4],
-    // The ones left last come last.
-    kept: Vec<Kept>,
+    kept: Shelf<Kept>,
     // What is on the page was here before, and YouTube's answer only brings the rest.
     is_back: bool,
     // What is on the page isn't worth keeping.
@@ -266,7 +266,7 @@ impl WatchPage {
             context,
             subscribe,
             _parts: parts,
-            kept: Vec::new(),
+            kept: Shelf::default(),
             is_back: false,
             is_outdated: false,
             playlist,

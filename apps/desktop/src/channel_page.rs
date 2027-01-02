@@ -19,9 +19,9 @@ use crate::find::{Findable, More, Texts};
 use crate::navigation::{PageEvent, Place};
 use crate::placeholder::GridOf;
 use crate::scrollbar::page_scrollbar;
+use crate::shelf::{Filling, HasShelf, Shelf};
 use crate::streamer::{Streamer, covers};
 
-const MAX_CHANNELS: usize = 4;
 const MAX_TABS: usize = 4;
 
 // Set right before a channel opens to show what it says about itself.
@@ -32,7 +32,7 @@ impl Global for ShowAbout {}
 pub struct ChannelView {
     backend: Backend,
     // The open one is last.
-    channels: Vec<Channel>,
+    channels: Shelf<Channel>,
     is_about_open: bool,
     // Opens once the channel is there.
     is_about_wanted: bool,
@@ -73,11 +73,21 @@ struct OpenTab {
 
 impl EventEmitter<PageEvent> for ChannelView {}
 
+impl HasShelf for ChannelView {
+    fn filling(&self, _: &App) -> Filling {
+        self.channels.filling(|_| true)
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.channels.drop_page(used);
+    }
+}
+
 impl ChannelView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             backend: cx.global::<Backend>().clone(),
-            channels: Vec::new(),
+            channels: Shelf::default(),
             is_about_open: false,
             is_about_wanted: false,
             _escape: cx.observe_keystrokes(|this, event, _, cx| {
@@ -130,9 +140,6 @@ impl ChannelView {
             open.feed.update(cx, |feed, _| feed.enter());
         }
         channel.tabs.push(open);
-        if self.channels.len() == MAX_CHANNELS {
-            self.channels.remove(0);
-        }
         self.channels.push(channel);
         self.open_wanted_about(cx);
         if is_waiting {

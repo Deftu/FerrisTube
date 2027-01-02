@@ -1,7 +1,7 @@
 use std::mem::replace;
 
 use gpui::prelude::*;
-use gpui::{Context, Entity, SharedString, Subscription, point, px};
+use gpui::{App, Context, Entity, SharedString, Subscription, point, px};
 
 use super::context::ContextPanel;
 use super::details::Details;
@@ -11,10 +11,8 @@ use super::{GAP, TOP_BAR, WatchPage};
 use crate::comments_view::{CommentsEvent, CommentsView};
 use crate::discord::Shareable;
 use crate::navigation::PageEvent;
+use crate::shelf::{Filling, HasShelf};
 use crate::subscribe_button::{SubscribeButton, SubscribeEvent};
-
-// Each can have thousands of comments.
-const MOST: usize = 4;
 
 pub(super) struct Parts {
     pub comments: Entity<CommentsView>,
@@ -33,6 +31,16 @@ pub(super) struct Kept {
     owner: Option<(SharedString, SharedString)>,
     shareable: Option<Shareable>,
     is_description_open: bool,
+}
+
+impl HasShelf for WatchPage {
+    fn filling(&self, cx: &App) -> Filling {
+        self.kept.filling(|kept| !kept.parts.comments.read(cx).has_draft(cx))
+    }
+
+    fn drop_page(&mut self, used: u64, _: &mut Context<Self>) {
+        self.kept.drop_page(used);
+    }
 }
 
 impl Parts {
@@ -81,10 +89,7 @@ impl WatchPage {
             shareable: self.shareable.take(),
             is_description_open: self.is_description_open,
         };
-        self.kept.retain(|other| other.video_id != kept.video_id || other.playlist != kept.playlist);
-        if self.kept.len() == MOST {
-            self.kept.remove(0);
-        }
+        self.kept.take(|other| other.video_id == kept.video_id && other.playlist == kept.playlist);
         self.kept.push(kept);
     }
 
@@ -92,8 +97,7 @@ impl WatchPage {
     pub fn come_back(&mut self, video_id: &str, playlist: Option<&String>, cx: &mut Context<Self>) -> bool {
         self.keep(cx);
         let is_it = |kept: &Kept| *kept.video_id == *video_id && kept.playlist.as_ref() == playlist;
-        let Some(at) = self.kept.iter().position(is_it) else { return false };
-        let kept = self.kept.remove(at);
+        let Some(kept) = self.kept.take(is_it) else { return false };
         // YouTube still has to say what plays next, what the chat is, and what else may have changed.
         self.open(video_id.to_owned(), playlist.cloned(), cx);
         self.change_parts(kept.parts);

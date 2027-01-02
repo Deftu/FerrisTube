@@ -95,6 +95,11 @@ impl Registry {
         Ok(())
     }
 
+    // What is registered is as this version writes it.
+    pub fn renew(self) -> Result<()> {
+        Ok(())
+    }
+
     pub fn unregister(self) -> Result<()> {
         if let Ok(apps) = CURRENT_USER.options().read().write().open(self.path(APPS))
             && apps.get_type(NAME).is_ok()

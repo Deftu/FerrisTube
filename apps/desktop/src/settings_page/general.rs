@@ -332,7 +332,12 @@ impl SettingsPage {
         let rows = card(theme)
             .child(switch)
             .when(matches!(stage, Stage::TurningOn | Stage::TurningOff), |rows| {
-                let open = button("links-settings", SYSTEM.words("Open", "Change"), theme)
+                let label = match stage {
+                    _ if SYSTEM.is_windows => "Open".into(),
+                    Stage::TurningOn => "Use FerrisTube".into(),
+                    _ => format!("Use {browser}"),
+                };
+                let open = button("links-settings", label, theme)
                     .on_click(cx.listener(|_, _, _, cx| Self::tell_failure(Links::open_settings(cx), cx)));
                 rows.child(
                     row("links-step", SYSTEM.words("Windows Settings", "Default browser"), None, theme).child(open),
@@ -351,7 +356,9 @@ impl SettingsPage {
         cx.spawn(async move |this, cx| {
             if let Err(error) = work.await {
                 log::error!("opening links here wasn't changed: {error:#}");
-                let _ = this.update(cx, |_, cx| cx.emit(PageEvent::Notice("That didn't work. Try again.".into())));
+                let text = SYSTEM
+                    .words("That didn't work. Try again.", "That didn't work. Your system kept its default browser.");
+                let _ = this.update(cx, |_, cx| cx.emit(PageEvent::Notice(text.into())));
             }
         })
         .detach();

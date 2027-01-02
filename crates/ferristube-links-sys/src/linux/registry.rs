@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail, ensure};
 use url::Url;
 
-use super::entry::{quoted, value};
+use super::entry::{launcher, value};
 use super::programs::{ask, browser, browsers, program, start};
 use super::sandbox::{self, is_flatpak, lasting};
 use super::{folder, start_file};
@@ -44,6 +44,14 @@ impl Registry {
         let path = program.to_str().context("the program's path isn't text")?;
         ensure!(!path.contains(['\n', '\r']), "the program's path has a line break");
         let before = self.default_id("https").filter(|id| !is_own(id)).or_else(|| self.before()).unwrap_or_default();
+        self.write_entry(path, &before)?;
+        for scheme in ["http", "https", SCHEME] {
+            set_default(OWN, scheme)?;
+        }
+        Ok(())
+    }
+
+    fn write_entry(self, path: &str, before: &str) -> Result<()> {
         let file = own_file()?;
         create_dir_all(file.parent().context("the file has no folder")?)?;
         let entry = format!(
@@ -52,14 +60,21 @@ impl Registry {
              Exec={} {LINK_FLAG} %u\nStartupWMClass=dev.deftu.FerrisTube\n\
              MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/{SCHEME};\n\
              {PROGRAM}={path}\n{BEFORE}={before}\n",
-            quoted(program)?
+            launcher(Path::new(path))?
         );
+        if read_to_string(&file).is_ok_and(|written| written == entry) {
+            return Ok(());
+        }
         write(&file, entry)?;
         announce_change();
-        for scheme in ["http", "https", SCHEME] {
-            set_default(OWN, scheme)?;
-        }
         Ok(())
+    }
+
+    // Writes the app's entry as this version does. Which browser is the default stays up to the person.
+    pub fn renew(self) -> Result<()> {
+        let Some(program) = self.registered_program().filter(|program| program.is_file()) else { return Ok(()) };
+        let path = program.to_str().context("the program's path isn't text")?;
+        self.write_entry(path, &self.before().unwrap_or_default()).context("renewing the app's entry")
     }
 
     pub fn unregister(self) -> Result<()> {
@@ -140,9 +155,14 @@ impl Registry {
 
     // There is no page to open. Gives the links to this browser if there is one, or else to FerrisTube.
     pub fn open_settings(self, browser: Option<&Browser>) -> Result<()> {
+        let wanted = browser.map_or(OWN, |browser| &browser.id);
         for scheme in ["http", "https"] {
-            set_default(browser.map_or(OWN, |browser| &browser.id), scheme)?;
+            set_default(wanted, scheme)?;
         }
+        // The tool says nothing if another list of the desktop's own counts for more than the one it writes.
+        let chosen = self.default_id("https").unwrap_or_default();
+        let is_done = if browser.is_some() { !is_own(&chosen) } else { is_own(&chosen) };
+        ensure!(is_done, "the desktop kept {chosen}");
         if browser.is_some() { self.unregister() } else { Ok(()) }
     }
 

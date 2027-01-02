@@ -2,6 +2,18 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
+// The start of the `Exec` line for links. `xdg-mime` takes the first word for the program with its quotes, finds nothing
+// by that name and passes the app over, so a path that needs quotes goes to `env`.
+pub fn launcher(program: &Path) -> Result<String> {
+    let path = program.to_str().context("the program's path isn't text")?;
+    if path.chars().all(|letter| letter.is_alphanumeric() || "/._-+".contains(letter)) {
+        return Ok(path.to_owned());
+    }
+    let quoted = quoted(program)?;
+    // It would take the path for a variable.
+    Ok(if path.contains('=') { quoted } else { format!("env {quoted}") })
+}
+
 // A program's path for the `Exec` line of a desktop file: first the quotes of the command, then the escapes of the file
 // around it.
 pub fn quoted(program: &Path) -> Result<String> {

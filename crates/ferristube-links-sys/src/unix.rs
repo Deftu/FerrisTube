@@ -39,6 +39,10 @@ impl Registry {
         bail!(REASON)
     }
 
+    pub fn renew(self) -> Result<()> {
+        Ok(())
+    }
+
     pub fn is_registered(self, _: &Path) -> bool {
         false
     }

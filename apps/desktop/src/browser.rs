@@ -287,6 +287,8 @@ impl Job {
             if registry.is_misplaced() || (is_new && !is_registered) {
                 registry.register(&program)?;
                 ensure!(registry.is_registered(&program), "the registration didn't last");
+            } else {
+                registry.renew()?;
             }
         } else if is_registered && !is_any_default(registry) {
             // Before that, removing it would leave the user without a browser.

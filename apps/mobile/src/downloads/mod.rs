@@ -13,6 +13,7 @@ use ferristube_backend::Backend;
 use ferristube_backend::downloads::{KnownDownloads, Round, Viewers};
 use ferristube_downloads::{Disk, Downloads, Item, Pace, Problem, ProblemKind, Setup, Snapshot, State, VideoId};
 use ferristube_phone_sys::{DownloadPress, Network, download_presses};
+use ferristube_text::{self as text, Text};
 use futures::StreamExt;
 use gpui::prelude::*;
 use gpui::{App, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task};
@@ -217,11 +218,11 @@ impl DownloadList {
     }
 
     // Why nothing goes on although something waits.
-    pub fn waits_for(&self) -> Option<&'static str> {
+    pub fn waits_for(&self) -> Option<Text> {
         match self.network {
             _ if !self.is_held => None,
-            Some(Network::CostsMoney) => Some("Waiting for Wi-Fi"),
-            _ => Some("Waiting for a connection"),
+            Some(Network::CostsMoney) => Some(text::phone_downloads::WAITS_FOR_WIFI),
+            _ => Some(text::phone_downloads::WAITS_FOR_CONNECTION),
         }
     }
 

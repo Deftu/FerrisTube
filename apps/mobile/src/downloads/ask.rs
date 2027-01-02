@@ -4,6 +4,7 @@ use ferristube_backend::downloads::SavedDownloads;
 use ferristube_backend::{Word, word};
 use ferristube_downloads::{AudioChoice, AudioOffer, Choice, Offer, Problem, ProblemKind, Quality, Request};
 use ferristube_phone_sys::ask_for_notifications;
+use ferristube_text as text;
 use ferristube_ui::downloads::{megabytes, menu_label};
 use ferristube_ui::icons::Icon;
 use gpui::{App, Context, SharedString, Task, Window};
@@ -13,8 +14,6 @@ use crate::account::Deed;
 use crate::settings::Settings;
 use crate::sheet::{Act, Entry, Menu};
 use crate::video::Video;
-
-const NOTICE: &str = "YouTube doesn't authorize this. You're responsible for what you download.";
 
 // What the open sheet asks about.
 pub struct Asking {
@@ -63,7 +62,12 @@ impl DownloadList {
         }
         self.menus += 1;
         self.asking = Some(Asking { video: video.clone(), offer: None, audio: None, _load: None });
-        let menu = Menu { id: Some(self.menus), title: Some("Download".into()), is_waiting: true, ..Menu::default() };
+        let menu = Menu {
+            id: Some(self.menus),
+            title: Some(text::phone_downloads::SHEET_TITLE.get().into()),
+            is_waiting: true,
+            ..Menu::default()
+        };
         cx.emit(DownloadEvent::Menu(menu));
         self.look(cx);
     }
@@ -122,17 +126,21 @@ impl DownloadList {
                     this.backend.youtube.agree_to_warning(&video.id);
                     again(this, &video, cx);
                 });
-                Some(Entry::new(Icon::Check, "I understand", agree))
+                Some(Entry::new(Icon::Check, text::phone_downloads::UNDERSTOOD.get(), agree))
             }
             ProblemKind::NeedsSignIn | ProblemKind::BotCheck if !self.backend.youtube.account().is_signed_in() => {
                 let sign_in = Self::act(cx, |_, cx| cx.emit(DownloadEvent::Needs(Deed::Watch)));
                 Some(Entry::new(Icon::Account, word(Word::SignIn, cx), sign_in))
             }
-            _ => Some(Entry::new(Icon::Replay, "Try again", Self::act(cx, move |this, cx| again(this, &video, cx)))),
+            _ => Some(Entry::new(
+                Icon::Replay,
+                text::common::TRY_AGAIN.get(),
+                Self::act(cx, move |this, cx| again(this, &video, cx)),
+            )),
         };
         let menu = Menu {
             id: Some(self.menus),
-            title: Some("Download".into()),
+            title: Some(text::phone_downloads::SHEET_TITLE.get().into()),
             note: Some(problem.text().into()),
             entries: entry.into_iter().collect(),
             ..Menu::default()
@@ -148,7 +156,7 @@ impl DownloadList {
         if offer.audios.len() > 1 {
             let audio = choice(Quality::AudioOnly).audio;
             let name = asking.audio_offer(&audio).map(audio_name).unwrap_or_default();
-            let tracks = Entry::new(Icon::AudioTrack, "Audio track", Self::act(cx, Self::ask_for_audio));
+            let tracks = Entry::new(Icon::AudioTrack, word(Word::AudioTrack, cx), Self::act(cx, Self::ask_for_audio));
             entries.push(tracks.set_to(name));
         }
         let labels = offer.videos.iter().map(|video| (Icon::Download, Quality::Exact(video.label.clone())));
@@ -157,7 +165,7 @@ impl DownloadList {
             let size = offer.size(&choice).map(megabytes);
             let name = match &choice.quality {
                 Quality::Exact(label) => label.clone().into(),
-                _ => SharedString::from("Audio only"),
+                _ => SharedString::from(text::download_choice::AUDIO_ONLY.get()),
             };
             let act = Self::act(cx, move |this, cx| {
                 if let Some(asking) = this.asking.take() {
@@ -167,7 +175,12 @@ impl DownloadList {
             let entry = Entry::new(icon, name, act);
             if let Some(size) = size { entry.set_to(size) } else { entry }
         }));
-        Some(Menu { id: Some(self.menus), title: Some("Download".into()), entries, ..Menu::default() })
+        Some(Menu {
+            id: Some(self.menus),
+            title: Some(text::phone_downloads::SHEET_TITLE.get().into()),
+            entries,
+            ..Menu::default()
+        })
     }
 
     fn ask_for_audio(&mut self, cx: &mut Context<Self>) {
@@ -189,7 +202,7 @@ impl DownloadList {
             Entry::choice(audio_name(audio), is_chosen, pick)
         });
         // Another number, so that a size that comes meanwhile doesn't take its place.
-        let menu = Menu { title: Some("Audio track".into()), entries: entries.collect(), ..Menu::default() };
+        let menu = Menu { title: Some(word(Word::AudioTrack, cx)), entries: entries.collect(), ..Menu::default() };
         cx.emit(DownloadEvent::Menu(menu));
     }
 
@@ -204,8 +217,13 @@ impl DownloadList {
             ask_for_notifications();
             this.order(&video, choice.clone(), cx);
         });
-        let entries = vec![Entry::new(Icon::Check, "I understand", agree)];
-        let menu = Menu { title: Some("Downloads".into()), note: Some(NOTICE.into()), entries, ..Menu::default() };
+        let entries = vec![Entry::new(Icon::Check, text::phone_downloads::UNDERSTOOD.get(), agree)];
+        let menu = Menu {
+            title: Some(text::downloads::TITLE.get().into()),
+            note: Some(text::phone_downloads::NOTICE.get().into()),
+            entries,
+            ..Menu::default()
+        };
         cx.emit(DownloadEvent::Menu(menu));
     }
 
@@ -224,7 +242,7 @@ impl DownloadList {
             has_agreed: self.backend.youtube.has_agreed_to_warning(&video.id),
         };
         self.watch(self.downloads.add(request), cx);
-        cx.emit(DownloadEvent::Say(self.waits_for().unwrap_or("Added to Downloads").into()));
+        cx.emit(DownloadEvent::Say(self.waits_for().unwrap_or(text::downloads::ADDED).get().into()));
     }
 }
 
@@ -252,5 +270,10 @@ impl Asking {
 }
 
 fn audio_name(audio: &AudioOffer) -> SharedString {
-    audio.name.clone().or_else(|| audio.language.clone()).unwrap_or_else(|| "Default".into()).into()
+    audio
+        .name
+        .clone()
+        .or_else(|| audio.language.clone())
+        .unwrap_or_else(|| text::downloads::DEFAULT_TRACK.get().into())
+        .into()
 }

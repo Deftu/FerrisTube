@@ -4,6 +4,7 @@ use ferristube_backend::downloads::percent;
 use ferristube_downloads::{Item, Snapshot, State};
 use ferristube_gpui_sys::Progress;
 use ferristube_phone_sys::{DownloadNotice, forget_downloaded, show_downloads, tell_downloaded};
+use ferristube_text as text;
 use ferristube_ui::downloads::{megabytes, title};
 use gpui::Context;
 
@@ -53,9 +54,10 @@ impl Away {
         };
         self.has_told = true;
         match told {
-            (title, 1) => tell_downloaded(&title, if has_failed { "Didn't download" } else { "Downloaded" }),
-            (_, count) if has_failed => tell_downloaded(&format!("{count} videos didn't download"), ""),
-            (_, count) => tell_downloaded(&format!("{count} videos downloaded"), ""),
+            (title, 1) if has_failed => tell_downloaded(&title, text::phone_downloads::FAILED_ONE.get()),
+            (title, 1) => tell_downloaded(&title, text::download_state::DOWNLOADED.get()),
+            (_, count) if has_failed => tell_downloaded(&text::phone_downloads::failed_videos(count), ""),
+            (_, count) => tell_downloaded(&text::phone_downloads::done_videos(count), ""),
         }
     }
 }
@@ -101,30 +103,44 @@ impl DownloadList {
         let items = &self.known.snapshot().items;
         let is_active = |item: &&Arc<Item>| matches!(item.state, State::Waiting | State::Downloading { .. });
         let only = items.iter().find(is_active).filter(|_| self.round.active == 1);
-        let videos = |count: usize| if count == 1 { "1 video".into() } else { format!("{count} videos") };
         if self.round.active == 0 {
-            let text = videos(self.exports.len());
-            return Some(DownloadNotice { title: "Saving".into(), text, percent: None, is_busy: true });
+            let text = text::phone_downloads::videos(self.exports.len());
+            return Some(DownloadNotice {
+                title: text::phone_downloads::SAVING.get().into(),
+                text,
+                percent: None,
+                is_busy: true,
+            });
         }
         if let Some(reason) = self.waits_for() {
-            let text = only.map_or_else(|| videos(self.round.active), |item| title(item, false));
-            return Some(DownloadNotice { title: reason.into(), text, percent: None, is_busy: false });
+            let text = match only {
+                Some(item) => title(item, false),
+                None => text::phone_downloads::videos(self.round.active),
+            };
+            return Some(DownloadNotice { title: reason.get().into(), text, percent: None, is_busy: false });
         }
         let percent = match (only, self.round.progress) {
             (Some(item), _) => item.size.map(|_| percent(item) as u8),
             (None, Progress::Running(percent)) => Some(percent),
             _ => None,
         };
-        let share = percent.map(|percent| format!("{percent}%"));
         Some(match only {
             Some(item) => {
-                let size = item.size.map(|size| format!(" of {}", megabytes(size))).unwrap_or_default();
-                let text = share.map_or_else(|| "Getting ready...".into(), |share| format!("{share}{size}"));
+                let text = match (percent, item.size) {
+                    (Some(percent), Some(size)) => {
+                        text::download_state::progress(text::download_state::ProgressValues {
+                            percent: &percent.to_string(),
+                            size: &megabytes(size),
+                        })
+                    }
+                    _ => text::download_state::GETTING_READY.get().into(),
+                };
                 DownloadNotice { title: title(item, false), text, percent, is_busy: true }
             }
             None => {
-                let title = format!("Downloading {}", videos(self.round.active));
-                DownloadNotice { title, text: share.unwrap_or_default(), percent, is_busy: true }
+                let title = text::downloads::running(self.round.active);
+                let text = percent.map(|percent| format!("{percent}%")).unwrap_or_default();
+                DownloadNotice { title, text, percent, is_busy: true }
             }
         })
     }

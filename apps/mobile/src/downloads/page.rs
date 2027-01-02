@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use std::mem::{replace, take};
 use std::sync::Arc;
 
-use ferristube_backend::{LeftOff, Word, word};
+use ferristube_backend::{KnownWords, LeftOff, Word, word};
 use ferristube_downloads::{Item, ProblemKind, Snapshot, State};
+use ferristube_text as text;
 use ferristube_ui::downloads::{Kind, finished_at, megabytes};
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::Theme;
@@ -52,6 +53,7 @@ pub struct DownloadsPage {
     scroll: UniformListScrollHandle,
     _list: Subscription,
     _tools: Subscription,
+    _words: Subscription,
 }
 
 impl EventEmitter<PageEvent> for DownloadsPage {}
@@ -63,6 +65,10 @@ impl DownloadsPage {
         let mut this = Self {
             _list: cx.observe(&list, |this, _, cx| this.follow(cx)),
             _tools: cx.observe_global::<Tools>(Self::look_again),
+            _words: cx.observe_global::<KnownWords>(|this, cx| {
+                this.write_sizes();
+                this.look_again(cx);
+            }),
             list,
             snapshot: Arc::default(),
             rows: Vec::new(),
@@ -163,8 +169,14 @@ impl DownloadsPage {
     }
 
     fn write_sizes(&mut self) {
-        let free = self.free.map(|free| format!(" · {} free", megabytes(free))).unwrap_or_default();
-        self.sizes = format!("{}{free}", megabytes(self.size)).into();
+        let size = megabytes(self.size);
+        self.sizes = match self.free {
+            Some(free) => {
+                let values = text::phone_downloads::SizesValues { size: &size, free: &megabytes(free) };
+                text::phone_downloads::sizes(values).into()
+            }
+            None => size.into(),
+        };
     }
 
     fn open(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -184,18 +196,18 @@ impl DownloadsPage {
         let facts = match (&row.text, list.export_of(row.id)) {
             (_, Some(export)) => export.text.clone(),
             (Some(text), None) if text.kind == Kind::Waiting => {
-                list.waits_for().map_or_else(|| text.facts.clone(), Into::into)
+                list.waits_for().map_or_else(|| text.facts.clone(), |reason| reason.get().into())
             }
             // The rest of the sentence wouldn't fit.
-            (Some(text), None) if is_full(&text.item) => "Not enough space".into(),
+            (Some(text), None) if is_full(&text.item) => text::phone_downloads::NO_SPACE.get().into(),
             (Some(text), None) => text.facts.clone(),
             (None, None) => SharedString::default(),
         };
         let (icon, label) = match kind {
-            Some(Kind::Running | Kind::Waiting) => (Icon::Pause, "Pause"),
-            Some(Kind::Paused) => (Icon::Play, "Resume"),
-            Some(Kind::Failed) => (Icon::Replay, "Try again"),
-            _ => (Icon::More, "More"),
+            Some(Kind::Running | Kind::Waiting) => (Icon::Pause, text::downloads::PAUSE),
+            Some(Kind::Paused) => (Icon::Play, text::downloads::RESUME),
+            Some(Kind::Failed) => (Icon::Replay, text::common::TRY_AGAIN),
+            _ => (Icon::More, text::common::MORE),
         };
         let id = row.id;
         let act = cx.listener(move |this, _, _, cx| {
@@ -213,7 +225,7 @@ impl DownloadsPage {
         let button = div()
             .id("act")
             .role(Role::Button)
-            .aria_label(label)
+            .aria_label(label.get())
             .flex_none()
             .size(px(BUTTON))
             .flex()
@@ -252,9 +264,9 @@ impl DownloadsPage {
     fn render_list(&self, bar: Pixels, side: Pixels, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         if self.rows.is_empty() {
             return match self.list.read(cx).known().snapshot().is_loaded {
-                true => {
-                    message(Some(Icon::Download), "No downloads yet".into(), None, theme).pb(bar).into_any_element()
-                }
+                true => message(Some(Icon::Download), text::downloads::NONE.get().into(), None, theme)
+                    .pb(bar)
+                    .into_any_element(),
                 false => div().into_any_element(),
             };
         }
@@ -297,7 +309,7 @@ impl Render for DownloadsPage {
         let safe = page_insets(window);
         let theme = cx.global::<Theme>().clone();
         let (leaver, list) = (cx.weak_entity(), self.list.clone());
-        let bar = title_bar("Downloads".into(), &theme, move |_, cx| {
+        let bar = title_bar(text::downloads::TITLE.get().into(), &theme, move |_, cx| {
             let _ = leaver.update(cx, |_, cx| cx.emit(PageEvent::Leave));
         });
         let gear = icon_button("download-settings", Icon::SettingsOutline, word(Word::Settings, cx), 24.0, &theme)

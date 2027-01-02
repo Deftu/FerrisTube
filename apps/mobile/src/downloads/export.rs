@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use ferristube_downloads::{ExportKind, ExportProgress, ExportTarget, VideoId};
 use ferristube_phone_sys::{save_to_gallery, tidy_gallery};
+use ferristube_text::{self as text, Text};
 use futures::future::{Either, select};
 use gpui::{App, Context, SharedString, Task};
 
@@ -29,7 +30,7 @@ impl Export {
         let percent = ((self.progress.fraction() * 100.0) as u32).min(99);
         let is_new = self.percent.replace(percent) != Some(percent);
         if is_new {
-            self.text = format!("Saving {percent}%").into();
+            self.text = text::phone_downloads::saving_part(&percent.to_string()).into();
         }
         is_new
     }
@@ -86,7 +87,7 @@ impl DownloadList {
                 // It's there twice for a moment.
                 let free = (disk.free)(&folder)?;
                 if free < 2 * saved.size + disk.kept_free {
-                    return Ok(Err("Not enough space"));
+                    return Ok(Err(text::phone_downloads::NO_SPACE));
                 }
                 let target = ExportTarget { path: path.clone(), kind, overwrite: true, with_details: false };
                 downloads.export_as(id, target, &progress).await?;
@@ -94,7 +95,10 @@ impl DownloadList {
             }
         });
         let work = self.finish_export(id, folder, work, cx);
-        self.exports.insert(id, Export { progress: shown, text: "Saving".into(), percent: None, work });
+        self.exports.insert(
+            id,
+            Export { progress: shown, text: text::phone_downloads::SAVING.get().into(), percent: None, work },
+        );
         self.tell_phone(cx);
         cx.notify();
     }
@@ -103,7 +107,7 @@ impl DownloadList {
         &self,
         id: VideoId,
         folder: PathBuf,
-        work: impl Future<Output = Result<Result<&'static str, &'static str>>> + 'static,
+        work: impl Future<Output = Result<Result<&'static str, Text>>> + 'static,
         cx: &Context<Self>,
     ) -> Task<()> {
         let backend = self.backend.clone();
@@ -129,11 +133,11 @@ impl DownloadList {
             let _ = this.update(cx, |this, cx| {
                 let is_wanted = this.exports.remove(&id).is_some();
                 let text: SharedString = match result {
-                    Ok(Ok(place)) => format!("Saved to {place}").into(),
-                    Ok(Err(problem)) => problem.into(),
+                    Ok(Ok(place)) => text::phone_downloads::saved_to(place).into(),
+                    Ok(Err(problem)) => problem.get().into(),
                     Err(error) => {
                         log::warn!("a download wasn't saved as a file: {error:#}");
-                        "Couldn't save the file".into()
+                        text::phone_downloads::NOT_SAVED.get().into()
                     }
                 };
                 if is_wanted {

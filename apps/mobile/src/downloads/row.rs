@@ -4,6 +4,7 @@ use std::sync::Arc;
 use ferristube_backend::LeftOff;
 use ferristube_backend::downloads::fraction;
 use ferristube_downloads::{Damaged, Item, VideoId};
+use ferristube_text as text;
 use ferristube_ui::downloads::{Kind, RowText, length};
 use gpui::SharedString;
 
@@ -43,7 +44,8 @@ impl Row {
     }
 
     pub fn damaged(damaged: &Damaged) -> Self {
-        let video = Video { title: "Damaged download".into(), ..Video::with_id(damaged.id.to_string()) };
+        let video =
+            Video { title: text::phone_downloads::DAMAGED.get().into(), ..Video::with_id(damaged.id.to_string()) };
         Self { id: damaged.id, text: None, video: Rc::new(video) }
     }
 

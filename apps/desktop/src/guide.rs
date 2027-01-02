@@ -187,6 +187,14 @@ impl Guide {
         cx.notify();
     }
 
+    // For when YouTube answers in another language. Its guide also has words for someone without an account.
+    pub fn follow_language(&mut self, cx: &mut Context<Self>) {
+        self.reload(cx);
+        if self.load.is_none() {
+            self.load(cx);
+        }
+    }
+
     // Opens or closes the guide, as a drawer over the page where there is no room beside it.
     pub fn toggle(&mut self, window: &Window, cx: &mut Context<Self>) {
         if has_room(window) && self.is_beside() {

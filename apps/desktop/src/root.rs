@@ -1547,7 +1547,7 @@ impl Root {
         self.channel.update(cx, |channel, _| channel.forget());
         self.explore.update(cx, |explore, _| explore.forget());
         self.playlist.update(cx, PlaylistPage::drop_page);
-        self.guide.update(cx, |guide, cx| guide.reload(cx));
+        self.guide.update(cx, Guide::follow_language);
         match change {
             Changed::Pages => self.shorts.update(cx, ShortsPage::reload),
             Changed::Videos => self.shorts.update(cx, |shorts, cx| shorts.forget(cx)),
@@ -1556,7 +1556,12 @@ impl Root {
             self.page.update(cx, |page, cx| page.open(video_id, playlist, cx));
         }
         match self.place.clone() {
-            Place::Settings | Place::Downloads | Place::Saved(_) | Place::Cleanup(_) | Place::Clip(_) => {}
+            // Nothing here comes from YouTube, but the words of the top bar come with a page.
+            Place::Settings | Place::Downloads | Place::Saved(_) | Place::Cleanup(_) | Place::Clip(_) => {
+                if change == Changed::Pages {
+                    self.feed.update(cx, |feed, cx| feed.open(FeedKind::Home, cx));
+                }
+            }
             Place::Feed(kind) => self.feed.update(cx, |feed, cx| feed.open(kind, cx)),
             Place::Channel { id, tab } => self.channel.update(cx, |channel, cx| channel.open(id, tab, cx)),
             Place::ChannelSearch { id, query } => {

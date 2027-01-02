@@ -12,6 +12,7 @@ use tokio::task::spawn_blocking;
 
 use crate::guest::Guest;
 use crate::identity::{Identity, ProfileKey};
+use crate::pref::Choices;
 use crate::profile::GoogleAccount;
 use crate::saved::{SavedAccount, Summary};
 use crate::session::{Session, SessionId};
@@ -265,22 +266,29 @@ impl Account {
 
     // Sends the request as the session `id`, or as the guest without one, and keeps the cookies that
     // come back. A request for a session that has ended is anonymous: it isn't the guest's either.
-    pub async fn send(&self, client: &Client, mut request: Request, id: Option<SessionId>) -> Result<Response> {
-        let is_signed = self.sign(&mut request, id)?;
+    // `choices` only go with this request, in YouTube's cookie for them.
+    pub async fn send(
+        &self,
+        client: &Client,
+        mut request: Request,
+        id: Option<SessionId>,
+        choices: &Choices<'_>,
+    ) -> Result<Response> {
+        let is_signed = self.sign(&mut request, id, choices)?;
         let response = client.execute(request).await.map_err(Error::without_url)?;
         if is_signed {
-            self.adopt(id, response.url(), response.headers());
+            self.adopt(id, response.url(), response.headers(), choices);
         }
         Ok(response)
     }
 
     // Adds nothing for other hosts, so a tracking link can't leak the cookies.
-    fn sign(&self, request: &mut Request, id: Option<SessionId>) -> Result<bool> {
+    fn sign(&self, request: &mut Request, id: Option<SessionId>, choices: &Choices) -> Result<bool> {
         if !is_youtube(request.url()) {
             return Ok(false);
         }
         let Some(id) = id else {
-            if let Some(cookies) = self.guest.cookie_header() {
+            if let Some(cookies) = self.guest.cookie_header(choices) {
                 request.headers_mut().insert(COOKIE, secret(&cookies)?);
             }
             return Ok(true);
@@ -289,30 +297,30 @@ impl Account {
         let Some(session) = state.session(id) else { return Ok(false) };
         let authorization = session.authorization(&request.url().origin().ascii_serialization())?;
         let headers = request.headers_mut();
-        headers.insert(COOKIE, secret(&session.cookie_header())?);
+        headers.insert(COOKIE, secret(&session.cookie_header(choices))?);
         headers.insert(AUTHORIZATION, secret(&authorization)?);
         Ok(true)
     }
 
     // `url` is where the headers came from: any host can claim to set a cookie for youtube.com.
-    fn adopt(&self, id: Option<SessionId>, url: &Url, headers: &HeaderMap) {
+    fn adopt(&self, id: Option<SessionId>, url: &Url, headers: &HeaderMap, choices: &Choices) {
         let mut lines = headers.get_all(SET_COOKIE).iter().filter_map(|value| value.to_str().ok()).peekable();
         if lines.peek().is_none() || !is_youtube(url) {
             return;
         }
         let Some(id) = id else {
-            self.guest.adopt(lines);
+            self.guest.adopt(lines, choices);
             return;
         };
         let mut state = self.state.write();
         if let Some(candidate) = state.candidate.as_mut().filter(|session| session.id == id) {
-            candidate.adopt(lines);
+            candidate.adopt(lines, choices);
             return;
         }
         let is_changed = state
             .account(id)
             .filter(|account| !account.session.is_ended())
-            .is_some_and(|account| account.session.adopt(lines));
+            .is_some_and(|account| account.session.adopt(lines, choices));
         drop(state);
         if is_changed {
             let account = self.clone();
@@ -340,7 +348,7 @@ impl Account {
                 .post(format!("{ACCOUNTS}/RotateCookies"))
                 .header(ORIGIN, ACCOUNTS)
                 .header(CONTENT_TYPE, "application/json")
-                .header(COOKIE, secret(&session.cookie_header())?)
+                .header(COOKIE, secret(&session.cookie_header(&[]))?)
                 .timeout(Duration::from_secs(15))
                 .body(ROTATE_BODY)
         };
@@ -350,7 +358,7 @@ impl Account {
             return Ok(spawn_blocking(move || account.end(id)).await?);
         }
         let response = response.error_for_status().context("refreshing the sign-in")?;
-        self.adopt(Some(id), response.url(), response.headers());
+        self.adopt(Some(id), response.url(), response.headers(), &[]);
         Ok(None)
     }
 }

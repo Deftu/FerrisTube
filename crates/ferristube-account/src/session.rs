@@ -8,6 +8,8 @@ use cookie::{Cookie, Expiration};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
+use crate::pref::{self, Choices};
+
 const HASHES: [(&str, &str); 3] =
     [("SAPISIDHASH", "SAPISID"), ("SAPISID1PHASH", "__Secure-1PAPISID"), ("SAPISID3PHASH", "__Secure-3PAPISID")];
 
@@ -49,8 +51,8 @@ impl Session {
         self.cookies.clear();
     }
 
-    pub fn cookie_header(&self) -> String {
-        self.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ")
+    pub fn cookie_header(&self, choices: &Choices) -> String {
+        pref::header(self.cookies.iter().map(|(name, value)| (&**name, &**value)), choices)
     }
 
     pub fn authorization(&self, origin: &str) -> Result<String> {
@@ -68,21 +70,24 @@ impl Session {
 
     // Google replaces cookies as a session is used, and takes a session that never adopts them
     // for a stolen copy. Deletions are ignored: a revoked session shows up as signed out instead.
-    pub fn adopt<'a>(&mut self, set_cookies: impl IntoIterator<Item = &'a str>) -> bool {
+    pub fn adopt<'a>(&mut self, set_cookies: impl IntoIterator<Item = &'a str>, choices: &Choices) -> bool {
         let now = now();
         let mut changed = false;
         for cookie in shared_cookies(set_cookies) {
             if cookie.value().is_empty() || expiry(&cookie, now).is_some_and(|at| at <= now) {
                 continue;
             }
-            match self.cookies.iter_mut().find(|(name, _)| name == cookie.name()) {
-                Some((_, value)) if value == cookie.value() => {}
-                Some((_, value)) => {
-                    cookie.value().clone_into(value);
+            let old = self.cookies.iter_mut().find(|(name, _)| name == cookie.name()).map(|(_, value)| value);
+            let new = pref::received(cookie.name(), old.as_ref().map(|old| &***old), cookie.value(), choices);
+            match old {
+                Some(value) if *value == new => {}
+                _ if new.is_empty() => {}
+                Some(value) => {
+                    *value = new;
                     changed = true;
                 }
                 None => {
-                    self.cookies.push((cookie.name().to_owned(), cookie.value().to_owned()));
+                    self.cookies.push((cookie.name().to_owned(), new));
                     changed = true;
                 }
             }

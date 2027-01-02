@@ -1,6 +1,7 @@
 mod account;
 mod guest;
 mod identity;
+mod pref;
 mod profile;
 mod saved;
 mod session;

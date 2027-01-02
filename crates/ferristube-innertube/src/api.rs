@@ -1,6 +1,7 @@
 // Adapted from Aeri (GPL-3.0-only). See THIRD-PARTY.md.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use crate::config::Config;
 use crate::consent::Consents;
 use crate::edit::EditFailure;
 use crate::format::{AudioFormat, Source, Stream, VideoFormat};
+use crate::json::text;
 use crate::locale::Locale;
 use crate::player::{Player, Refused};
 use crate::reports::Report;
@@ -77,6 +79,8 @@ pub struct YouTube {
     // The same for requests that the account isn't told about.
     guest_config: Mutex<Option<Known>>,
     locale: RwLock<Arc<Locale>>,
+    // Whether the log should still say which language comes for the chosen one.
+    wants_answer: AtomicBool,
     pub(crate) words: watch::Sender<Words>,
     pub(crate) consents: Consents,
     pub(crate) additions: Additions,
@@ -108,6 +112,7 @@ impl YouTube {
             config: Mutex::default(),
             guest_config: Mutex::default(),
             locale: RwLock::default(),
+            wants_answer: AtomicBool::default(),
             words: watch::Sender::default(),
             consents: Consents::default(),
             additions: Additions::default(),
@@ -156,6 +161,7 @@ impl YouTube {
 
     // For every request from now on.
     pub fn set_locale(&self, locale: Locale) {
+        self.wants_answer.store(locale.language.is_some(), Ordering::Relaxed);
         *self.locale.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(locale);
     }
 
@@ -189,11 +195,16 @@ impl YouTube {
 
     async fn execute(&self, mut request: Request, user_agent: &str, session: Option<SessionId>) -> Result<Response> {
         request.headers_mut().insert(USER_AGENT, HeaderValue::from_str(user_agent)?);
-        if is_youtube(request.url()) && self.locale().is_restricted {
+        let locale = self.locale();
+        if is_youtube(request.url()) && locale.is_restricted {
             request.headers_mut().insert(RESTRICT, STRICT);
         }
         *request.timeout_mut() = Some(TIMEOUT);
-        let response = self.account.send(&self.client, request, session).await?;
+        // The cookie would say something else than the request, which has the same choices.
+        let chosen = [("hl", locale.language.as_deref()), ("gl", locale.region.as_deref())];
+        let chosen = chosen.into_iter().filter(|_| request.url().path().starts_with("/youtubei/"));
+        let chosen: Vec<_> = chosen.filter_map(|(key, value)| Some((key, value?))).collect();
+        let response = self.account.send(&self.client, request, session, &chosen).await?;
         response.error_for_status().map_err(|error| error.without_url().into())
     }
 
@@ -214,8 +225,16 @@ impl YouTube {
         // A late answer can still be in the language before.
         if Arc::ptr_eq(&locale, &self.locale()) {
             self.words.send_if_modified(|words| words.learn(&config.language, &response));
+            self.compare_language(&config.language, &response);
         }
         Ok(response)
+    }
+
+    fn compare_language(&self, asked: &str, response: &Value) {
+        let Some(answer) = answered_in(response) else { return };
+        if self.wants_answer.swap(false, Ordering::Relaxed) {
+            log::info!("YouTube was asked for the language {asked} and answered in {answer}");
+        }
     }
 
     pub(crate) async fn web_as(&self, config: &Config, endpoint: &str, mut body: Value) -> Result<Value> {
@@ -484,6 +503,15 @@ impl Known {
         };
         Self { page, locale, used }
     }
+}
+
+// Only pages say it. The code could be a copy of the one in the request, so an English text counts more.
+fn answered_in(response: &Value) -> Option<&str> {
+    let search = &response["topbar"]["desktopTopbarRenderer"]["searchbox"]["fusionSearchboxRenderer"];
+    let code = search["config"]["webSearchboxConfig"]["requestLanguage"].as_str()?;
+    let is_code = code.len() <= 12 && code.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-');
+    let is_english = text(&search["placeholderText"]).is_some_and(|text| text == "Search");
+    is_code.then_some(if is_english && !code.starts_with("en") { "en" } else { code })
 }
 
 fn tvs(config: &Config) -> &'static [Tv] {

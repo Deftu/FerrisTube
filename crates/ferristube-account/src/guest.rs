@@ -5,6 +5,7 @@ use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use tokio::task::spawn_blocking;
 
+use crate::pref::{self, Choices};
 use crate::session::{expiry, now, shared_cookies};
 
 const SECRET: &str = "youtube guest";
@@ -45,19 +46,16 @@ impl Guest {
         Self { cookies: RwLock::new(cookies), saved }
     }
 
-    pub fn cookie_header(&self) -> Option<String> {
+    pub fn cookie_header(&self, choices: &Choices) -> Option<String> {
         let now = now();
         let cookies = self.cookies.read();
-        let pairs: Vec<_> = cookies
-            .iter()
-            .filter(|cookie| cookie.is_live(now))
-            .map(|cookie| format!("{}={}", cookie.name, cookie.value))
-            .collect();
-        (!pairs.is_empty()).then(|| pairs.join("; "))
+        let live = cookies.iter().filter(|cookie| cookie.is_live(now));
+        let header = pref::header(live.map(|cookie| (&*cookie.name, &*cookie.value)), choices);
+        (!header.is_empty()).then_some(header)
     }
 
-    pub fn adopt<'a>(self: &Arc<Self>, set_cookies: impl IntoIterator<Item = &'a str>) {
-        if self.merge(set_cookies) && self.saved.is_some() {
+    pub fn adopt<'a>(self: &Arc<Self>, set_cookies: impl IntoIterator<Item = &'a str>, choices: &Choices) {
+        if self.merge(set_cookies, choices) && self.saved.is_some() {
             let guest = self.clone();
             spawn_blocking(move || {
                 if let Err(error) = guest.save() {
@@ -67,17 +65,17 @@ impl Guest {
         }
     }
 
-    fn merge<'a>(&self, set_cookies: impl IntoIterator<Item = &'a str>) -> bool {
+    fn merge<'a>(&self, set_cookies: impl IntoIterator<Item = &'a str>, choices: &Choices) -> bool {
         let now = now();
         let mut changed = false;
         let mut cookies = self.cookies.write();
         for line in shared_cookies(set_cookies) {
+            let old = cookies.iter().position(|cookie| cookie.name == line.name());
             let new = GuestCookie {
                 name: line.name().to_owned(),
-                value: line.value().to_owned(),
+                value: pref::received(line.name(), old.map(|at| &*cookies[at].value), line.value(), choices),
                 expires: expiry(&line, now),
             };
-            let old = cookies.iter().position(|cookie| cookie.name == new.name);
             match old {
                 Some(at) if !new.is_live(now) => {
                     cookies.remove(at);

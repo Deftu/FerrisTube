@@ -219,7 +219,7 @@ impl Root {
         let player = cx.new(PlayerView::new);
         let extensions = UserExtensions::of(cx);
         extensions.update(cx, |extensions, cx| extensions.follow(&player, cx));
-        let queue = cx.new(|cx| Queue::new(cx));
+        let queue = cx.new(Queue::new);
         let page = cx.new(|cx| WatchPage::new(player.clone(), queue.clone(), cx));
         let shorts = cx.new(|cx| ShortsPage::new(player.clone(), cx));
         let field = cx.new(|cx| SearchField::new("Search or paste a link", cx));

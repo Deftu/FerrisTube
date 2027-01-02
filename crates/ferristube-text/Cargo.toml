@@ -1,0 +1,23 @@
+[package]
+name = "ferristube-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The texts of the apps, in the language of the person"
+
+[features]
+# Two languages for checks of the app. One has long words, the other runs from right to left.
+made-up = []
+
+[lints]
+workspace = true
+
+[dependencies]
+icu_locale_core = "2.4"
+icu_plurals = "2.4"
+miniz_oxide = "0.9"
+
+[build-dependencies]
+anyhow.workspace = true
+ferristube-text-build.workspace = true

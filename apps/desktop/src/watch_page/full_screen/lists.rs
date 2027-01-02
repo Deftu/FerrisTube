@@ -1,3 +1,4 @@
+use ferristube_text as text;
 use gpui::prelude::*;
 use gpui::{ClickEvent, Context, Div, MouseButton, SharedString, Stateful, Window, div, px};
 
@@ -22,7 +23,7 @@ impl WatchPage {
     // What the button for the queue and the playlist says. Nothing without either.
     fn lists_label(&self, cx: &Context<Self>) -> Option<SharedString> {
         if self.queue_panel.read(cx).is_shown() {
-            return Some("Queue".into());
+            return Some(text::queue::TITLE.get().into());
         }
         self.playlist.read(cx).label(cx)
     }

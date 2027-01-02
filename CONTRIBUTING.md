@@ -221,6 +221,8 @@ If both keys are gone, no installed app can update any more. Publish a version w
 | `crates/ferristube-log`, `-log-sys` | The log files, crashes and the report that people can save |
 | `crates/ferristube-look` | Colours, icons, fonts, buttons and motion, for every window of ours |
 | `crates/ferristube-ui` | What both apps share of the interface beyond that |
+| `crates/ferristube-text` | The apps' own texts, in `l10n/en.json`, with notes for translators in `l10n/notes/en.json` |
+| `crates/ferristube-text-build` | Checks these texts while `ferristube-text` is built, and packs them |
 | `crates/ferristube-backend` | Runs work beside the window and loads the videos that both apps play |
 | `crates/ferristube-player` | Downloading, decoding, audio and timing |
 | `crates/ferristube-innertube` | YouTube's internal API: pages, streams, ads and reports |
@@ -251,6 +253,7 @@ If both keys are gone, no installed app can update any more. Publish a version w
 - Data from the network, a file or a decoder never crashes the app. Return an error with a sentence that says what was being done. `expect` is for things that can't happen, and its message says why.
 - Code for one system goes into a `-sys` crate, and looks the same from outside on every system.
 - Every `unsafe` block has a `SAFETY:` comment.
+- Texts that people read go into `l10n/en.json`, with a note that says where they are. Write whole sentences, and give each plural form its own line. Messages in the log stay in the code, in English.
 - Each file covers one topic. Import names instead of writing whole paths.
 - Only comment what the code can't show, such as the reason for a workaround.
 - Use a maintained crate for parsing, cryptography and codecs. Its licence has to fit GPL-3.0.

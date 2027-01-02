@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
 use ferristube_link::{Video as SharedVideo, VideoId};
+use ferristube_text as text;
 use ferristube_ui::icons::Icon;
 use gpui::{App, Entity, Global, SharedString, WeakEntity, Window};
 
@@ -38,7 +39,7 @@ pub fn open_queue(cx: &mut App) {
 pub fn queue_entry(player: &Player, cx: &App) -> Option<Entry> {
     let count = player.queue().read(cx).entries().len();
     let open = |_: &mut Window, cx: &mut App| open_queue(cx);
-    (count > 0).then(|| Entry::new(Icon::Playlist, "Queue", Rc::new(open)).set_to(count.to_string()))
+    (count > 0).then(|| Entry::new(Icon::Playlist, text::queue::TITLE.get(), Rc::new(open)).set_to(count.to_string()))
 }
 
 // For the menu of a video.
@@ -52,8 +53,10 @@ pub fn play_entries(video: &Rc<Video>, cx: &App) -> Vec<Entry> {
         let video = video.clone();
         Entry::new(icon, name, Rc::new(move |_: &mut Window, cx: &mut App| add(&video, id, is_next, cx)))
     };
-    let mut entries =
-        vec![entry(Icon::Next, "Play next".into(), true), entry(Icon::AddToQueue, word(Word::AddToQueue, cx), false)];
+    let mut entries = vec![
+        entry(Icon::Next, text::queue::PLAY_NEXT.get().into(), true),
+        entry(Icon::AddToQueue, word(Word::AddToQueue, cx), false),
+    ];
     entries.extend(device_entries(video, cx));
     entries
 }
@@ -93,5 +96,5 @@ fn add(video: &Rc<Video>, id: VideoId, is_next: bool, cx: &mut App) {
     };
     let queue = player.read(cx).queue().clone();
     let text = queue.update(cx, |queue, cx| queue.add(video.clone(), is_next, Some(playing), cx));
-    Notice::offer(text, "Show", Rc::new(|_, cx| open_queue(cx)), cx);
+    Notice::offer(text, text::queue::OPEN.get(), Rc::new(|_, cx| open_queue(cx)), cx);
 }

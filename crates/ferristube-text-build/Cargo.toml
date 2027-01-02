@@ -1,0 +1,19 @@
+[package]
+name = "ferristube-text-build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Reads and checks the texts of the apps in every language, and packs them for ferristube-text"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+icu_locale_core = "2.4"
+icu_plurals = "2.4"
+miniz_oxide = "0.9"
+serde.workspace = true
+serde_json.workspace = true
+unicode-script = "0.5"

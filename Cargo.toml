@@ -41,6 +41,8 @@ members = [
     "crates/ferristube-sign-in-sys",
     "crates/ferristube-sponsorblock",
     "crates/ferristube-streamer",
+    "crates/ferristube-text",
+    "crates/ferristube-text-build",
     "crates/ferristube-tidy",
     "crates/ferristube-tray-sys",
     "crates/ferristube-ui",
@@ -96,6 +98,8 @@ ferristube-sign-in-page = { path = "crates/ferristube-sign-in-page" }
 ferristube-sign-in-sys = { path = "crates/ferristube-sign-in-sys" }
 ferristube-sponsorblock = { path = "crates/ferristube-sponsorblock" }
 ferristube-streamer = { path = "crates/ferristube-streamer" }
+ferristube-text = { path = "crates/ferristube-text" }
+ferristube-text-build = { path = "crates/ferristube-text-build" }
 ferristube-tidy = { path = "crates/ferristube-tidy" }
 ferristube-tray-sys = { path = "crates/ferristube-tray-sys" }
 ferristube-ui = { path = "crates/ferristube-ui" }

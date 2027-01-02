@@ -2,9 +2,10 @@ use std::mem::{replace, take};
 use std::rc::Rc;
 
 use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
-use ferristube_backend::{Word, word};
+use ferristube_backend::{KnownWords, Word, word};
 use ferristube_innertube::{Audience, FoundVideo, KnownVideo};
 use ferristube_link::Queue as SharedQueue;
+use ferristube_text as text;
 use gpui::{Context, EventEmitter, ImageSource, SharedString};
 use tokio::sync::Semaphore;
 
@@ -107,7 +108,8 @@ pub struct Queue {
 impl EventEmitter<Removed> for Queue {}
 
 impl Queue {
-    pub fn new(cx: &Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        cx.observe_global::<KnownWords>(Self::count_anew).detach();
         Self {
             backend: cx.global::<Backend>().clone(),
             list: List::default(),
@@ -168,11 +170,11 @@ impl Queue {
     // `playing` becomes the first entry of a new queue. Returns what to tell the person.
     pub fn add(&mut self, video: Queued, spot: Spot, playing: Option<Queued>, cx: &mut Context<Self>) -> SharedString {
         if playing.as_ref().is_some_and(|playing| playing.video_id == video.video_id) {
-            return "This video is already playing".into();
+            return text::queue::ALREADY_PLAYING.get().into();
         }
         let known = self.list.index_of(&video.video_id);
         if known.is_none() && self.list.entries.len() >= MAX_QUEUED {
-            return "The queue is full. Remove a video first.".into();
+            return text::queue::FULL.get().into();
         }
         if self.is_empty()
             && let Some(playing) = playing
@@ -188,7 +190,7 @@ impl Queue {
         self.list.entries.insert(index, entry);
         self.before = None;
         self.change(cx);
-        if spot == Spot::Next { "Playing next".into() } else { word(Word::AddedToQueue, cx) }
+        if spot == Spot::Next { text::queue::PLAYING_NEXT.get().into() } else { word(Word::AddedToQueue, cx) }
     }
 
     fn entry(&self, video: Queued, cx: &mut Context<Self>) -> Entry {
@@ -268,7 +270,7 @@ impl Queue {
         self.resume = None;
         self.change(cx);
         if is_any_lost {
-            cx.emit(Removed("Your queue was replaced"));
+            cx.emit(Removed(text::queue::REPLACED.get()));
         }
     }
 
@@ -329,14 +331,14 @@ impl Queue {
         self.before = Some(self.list.clone());
         self.list.take(index);
         self.change(cx);
-        cx.emit(Removed("Removed from queue"));
+        cx.emit(Removed(text::queue::REMOVED.get()));
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         if !self.is_empty() {
             self.before = Some(take(&mut self.list));
             self.change(cx);
-            cx.emit(Removed("Queue cleared"));
+            cx.emit(Removed(text::queue::CLEARED.get()));
         }
     }
 
@@ -357,14 +359,17 @@ impl Queue {
     }
 
     fn change(&mut self, cx: &mut Context<Self>) {
-        let count = self.list.entries.len();
-        if count == 0 {
+        if self.is_empty() {
             self.resume = None;
         }
+        self.count_anew(cx);
+    }
+
+    fn count_anew(&mut self, cx: &mut Context<Self>) {
+        let count = self.list.entries.len();
         self.position = match self.current() {
             Some(current) => format!("{} / {count}", current + 1).into(),
-            None if count == 1 => "1 video".into(),
-            None => format!("{count} videos").into(),
+            None => text::queue::videos(count).into(),
         };
         cx.notify();
     }

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use ferristube_backend::devices::{Listed, MAX_QUEUED, QueueList};
 use ferristube_backend::{Backend, Word, word};
 use ferristube_link::{Queue as SharedQueue, VideoId};
+use ferristube_text as text;
 use gpui::{Context, SharedString};
 use tokio::sync::Semaphore;
 
@@ -71,11 +72,11 @@ impl Queue {
         cx: &mut Context<Self>,
     ) -> SharedString {
         if playing.as_ref().is_some_and(|playing| playing.id == video.id) {
-            return "Already playing".into();
+            return text::queue::ALREADY_PLAYING_SHORT.get().into();
         }
         let known = self.list.index_of(&video.id);
         if known.is_none() && self.list.entries.len() >= MAX_QUEUED {
-            return "The queue is full".into();
+            return text::queue::FULL_SHORT.get().into();
         }
         if self.list.entries.is_empty()
             && let Some(playing) = playing
@@ -90,7 +91,7 @@ impl Queue {
         self.list.entries.insert(index, entry);
         self.before = None;
         cx.notify();
-        if is_next { "Playing next".into() } else { word(Word::AddedToQueue, cx) }
+        if is_next { text::queue::PLAYING_NEXT.get().into() } else { word(Word::AddedToQueue, cx) }
     }
 
     fn entry(video: Rc<Video>, cx: &Context<Self>) -> Entry {

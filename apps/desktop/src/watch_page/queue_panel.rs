@@ -4,6 +4,7 @@ use std::mem::take;
 use std::rc::Rc;
 
 use ferristube_backend::{Word, word};
+use ferristube_text as text;
 use gpui::prelude::*;
 use gpui::{
     App, Context, CursorStyle, Div, Entity, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
@@ -256,11 +257,11 @@ impl QueuePanel {
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !cx.global::<Backend>().youtube.account().is_signed_in() {
-            cx.emit(PageEvent::Notice("Sign in to save your queue as a playlist.".into()));
+            cx.emit(PageEvent::Notice(text::queue::SIGN_IN_TO_SAVE.get().into()));
             return;
         }
         let video_ids = self.lines.iter().map(|line| line.video.video_id.to_string()).collect();
-        self.save.update(cx, |form, cx| form.create("Save queue as a playlist", video_ids, window, cx));
+        self.save.update(cx, |form, cx| form.create(text::queue::SAVE_TITLE.get(), video_ids, window, cx));
     }
 
     fn remove(&mut self, video_id: &str, cx: &mut Context<Self>) {
@@ -440,7 +441,7 @@ impl QueuePanel {
                 .rounded_full()
                 .when(!has_ring, |remove| remove.invisible().group_hover(GROUP, |style| style.visible()))
                 .hover(move |style| style.bg(hover))
-                .tooltip(tooltip("Remove from queue"))
+                .tooltip(tooltip(text::queue::REMOVE.get()))
                 .child(Icon::Delete.view(20.0, theme.text))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
@@ -502,16 +503,18 @@ impl QueuePanel {
 
     fn render_buttons(&self, theme: &Theme, cx: &Context<Self>) -> [Stateful<Div>; 2] {
         [
-            button("save-queue", Icon::Save, "Save as a playlist", true, theme).on_click(cx.listener(
+            button("save-queue", Icon::Save, text::queue::SAVE.get(), true, theme).on_click(cx.listener(
                 |this, _, window, cx| {
                     cx.stop_propagation();
                     this.save(window, cx);
                 },
             )),
-            button("clear-queue", Icon::Delete, "Clear queue", true, theme).on_click(cx.listener(|this, _, _, cx| {
-                cx.stop_propagation();
-                this.queue.update(cx, |queue, cx| queue.clear(cx));
-            })),
+            button("clear-queue", Icon::Delete, text::queue::CLEAR.get(), true, theme).on_click(cx.listener(
+                |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.queue.update(cx, |queue, cx| queue.clear(cx));
+                },
+            )),
         ]
     }
 
@@ -536,8 +539,12 @@ impl QueuePanel {
                     .child(div().truncate().child(next.video.look(cx).0)),
                 None => line.child(queue.position().clone()),
             });
-        let title = div().text_size(px(18.0)).line_height(px(26.0)).headline().truncate().child("Queue");
-        let (icon, hint) = if self.is_open() { (Icon::ExpandLess, "Collapse") } else { (Icon::ExpandMore, "Expand") };
+        let title =
+            div().text_size(px(18.0)).line_height(px(26.0)).headline().truncate().child(text::queue::TITLE.get());
+        let (icon, hint) = match self.is_open() {
+            true => (Icon::ExpandLess, text::queue::COLLAPSE.get()),
+            false => (Icon::ExpandMore, text::queue::EXPAND.get()),
+        };
         div()
             .h(px(HEADER))
             .flex_none()
@@ -575,7 +582,7 @@ impl QueuePanel {
             .gap_1()
             .text_size(px(14.0))
             .line_height(px(20.0))
-            .child(div().font_weight(FontWeight::MEDIUM).child("Queue"))
+            .child(div().font_weight(FontWeight::MEDIUM).child(text::queue::TITLE.get()))
             .child(div().text_color(theme.text_secondary).child("•"))
             .child(div().text_color(theme.text_secondary).child(queue.position().clone()));
         let next = next.map(|title| {

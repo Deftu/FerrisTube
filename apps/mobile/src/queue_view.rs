@@ -3,8 +3,9 @@ mod order;
 use std::rc::Rc;
 
 use ferristube_backend::devices::Listed;
-use ferristube_backend::{Word, word_or};
+use ferristube_backend::{KnownWords, Word, word_or};
 use ferristube_link::{Command, Video as SharedVideo, VideoId};
+use ferristube_text as text;
 use ferristube_ui::RowDrag;
 use ferristube_ui::icons::Icon;
 use ferristube_ui::theme::{Theme, black, white};
@@ -55,6 +56,9 @@ pub struct QueueView {
     // How far each row is from its place.
     shifts: Vec<Spring>,
     put: Option<Put>,
+    title: SharedString,
+    // How many videos the text speaks of.
+    counted: (usize, SharedString),
 }
 
 struct Row {
@@ -68,6 +72,11 @@ impl QueueView {
         let queue = player.read(cx).queue().clone();
         cx.observe(&queue, |this, _, cx| this.follow(cx)).detach();
         cx.observe(&computers, |this, _, cx| this.follow(cx)).detach();
+        cx.observe_global::<KnownWords>(|this, cx| {
+            this.counted = Default::default();
+            this.follow(cx);
+        })
+        .detach();
         Self {
             computers,
             player,
@@ -77,14 +86,24 @@ impl QueueView {
             drag: None,
             shifts: Vec::new(),
             put: None,
+            title: SharedString::default(),
+            counted: Default::default(),
         }
     }
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         if self.panel.is_there() {
             self.look_up(cx);
+            self.name(cx);
             cx.notify();
         }
+    }
+
+    fn name(&mut self, cx: &App) {
+        self.title = match self.of {
+            Some(computer) => text::queue::on_device(&self.computers.read(cx).name_of(computer)).into(),
+            None => text::queue::TITLE.get().into(),
+        };
     }
 
     // Nothing for the phone's own.
@@ -96,6 +115,7 @@ impl QueueView {
         self.put = None;
         self.panel.open(cx);
         self.look_up(cx);
+        self.name(cx);
         cx.notify();
     }
 
@@ -176,7 +196,7 @@ impl QueueView {
             (Some(_), None) => {}
             (None, _) => {
                 self.queue(cx).update(cx, |queue, cx| queue.remove(&video.id, cx));
-                self.offer_undo("Removed from queue", cx);
+                self.offer_undo(text::queue::REMOVED.get(), cx);
             }
         }
     }
@@ -186,7 +206,7 @@ impl QueueView {
             Some(computer) => self.tell(computer, Command::ClearQueue, cx),
             None => {
                 self.queue(cx).update(cx, Queue::clear);
-                self.offer_undo("Queue cleared", cx);
+                self.offer_undo(text::queue::CLEARED.get(), cx);
             }
         }
         self.close(cx);
@@ -203,7 +223,7 @@ impl QueueView {
             let playing = playing.ok().flatten();
             let _ = queue.update(cx, |queue, cx| queue.undo(playing.as_deref(), cx));
         };
-        Notice::offer(text, "Undo", Rc::new(undo), cx);
+        Notice::offer(text, text::common::UNDO.get(), Rc::new(undo), cx);
     }
 
     fn offer(&mut self, video: &Rc<Video>, cx: &mut Context<Self>) {
@@ -217,9 +237,9 @@ impl QueueView {
         let mut entries = Vec::with_capacity(2);
         // Nobody knows whether a TV moves a video that is in its queue already, or has it twice then.
         if !matches!(self.of, Some(Target::Tv(_))) {
-            entries.push(entry(Icon::Next, "Play next", Self::play_next));
+            entries.push(entry(Icon::Next, text::queue::PLAY_NEXT.get(), Self::play_next));
         }
-        entries.push(entry(Icon::Delete, "Remove from queue", Self::remove));
+        entries.push(entry(Icon::Delete, text::queue::REMOVE.get(), Self::remove));
         cx.emit(QueueEvent::Menu(Menu { entries, ..Menu::default() }));
     }
 
@@ -228,7 +248,7 @@ impl QueueView {
         let Row { video, is_current, is_broken } = row;
         let (title, picture) = video.look(cx);
         let known = Some(title).filter(|title| !title.is_empty());
-        let title = known.clone().unwrap_or_else(|| "A video".into());
+        let title = known.clone().unwrap_or_else(|| text::queue::UNNAMED_VIDEO.get().into());
         let waiting = known.is_none().then(|| div().py(px(4.0)).child(waiting_bar(0.6, theme)));
         let playing = is_current.then(|| {
             let shade = div().absolute().inset_0().rounded(px(RADIUS)).bg(black(0.6));
@@ -237,7 +257,7 @@ impl QueueView {
         // Its sign takes the place of the length, which can reach the middle with large letters.
         let badge = video.badge.clone().filter(|_| !is_current);
         let shown = Video { badge, ..video.as_ref().clone() };
-        let line = if *is_broken { Some("Can't be played".into()) } else { video.channel.clone() };
+        let line = if *is_broken { Some(text::queue::CANNOT_PLAY.get().into()) } else { video.channel.clone() };
         let (opened, asked) = (video.clone(), video.clone());
         div()
             .id(("queued", index))
@@ -298,12 +318,14 @@ impl QueueView {
         let rows = self.rows(cx);
         self.follow_count(rows.len(), cx);
         self.scroll_by_drag(window, cx);
+        if self.counted.0 != rows.len() {
+            self.counted = (rows.len(), text::queue::videos(rows.len()).into());
+        }
         let theme = cx.global::<Theme>();
         if rows.is_empty() {
             let words = div().p(px(24.0)).text_center().text_color(theme.text_secondary);
-            return words.child("Nothing is in the queue").into_any_element();
+            return words.child(text::queue::EMPTY.get()).into_any_element();
         }
-        let count = if rows.len() == 1 { "1 video".into() } else { format!("{} videos", rows.len()) };
         let bar = div()
             .flex_none()
             .tall(BAR)
@@ -312,12 +334,12 @@ impl QueueView {
             .items_center()
             .justify_between()
             .text_color(theme.text_secondary)
-            .child(SharedString::from(count))
+            .child(self.counted.1.clone())
             .child(
                 div()
                     .id("clear-queue")
                     .role(Role::Button)
-                    .aria_label("Clear the queue")
+                    .aria_label(text::queue::CLEAR_LABEL.get())
                     .occlude()
                     .tall(BAR)
                     .px(px(SIDE))
@@ -328,7 +350,7 @@ impl QueueView {
                     .text_color(theme.text)
                     .lights_up(theme)
                     .on_click(cx.listener(|this, _, _, cx| this.clear(cx)))
-                    .child("Clear"),
+                    .child(text::queue::CLEAR_BUTTON.get()),
             );
         let list = div()
             .id("queue")
@@ -367,10 +389,7 @@ impl Render for QueueView {
         if !self.panel.is_there() {
             return layer;
         }
-        let title = match self.of {
-            Some(computer) => format!("Queue on {}", self.computers.read(cx).name_of(computer)).into(),
-            None => "Queue".into(),
-        };
+        let title = self.title.clone();
         let body = self.render_body(window, cx);
         let panel = self.panel.view(title, body, is_up(&self.scroll), |this: &mut Self| &mut this.panel, window, cx);
         let top = window.insets().safe_area.top;

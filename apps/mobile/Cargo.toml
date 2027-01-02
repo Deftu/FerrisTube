@@ -42,6 +42,7 @@ ferristube-phone-sys.workspace = true
 ferristube-player.workspace = true
 ferristube-return-dislike.workspace = true
 ferristube-sponsorblock.workspace = true
+ferristube-text.workspace = true
 ferristube-tidy.workspace = true
 ferristube-ui.workspace = true
 ferristube-update.workspace = true
